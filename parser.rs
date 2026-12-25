@@ -3407,6 +3407,368 @@ pub unsafe extern "C" fn rntfs_cached_prefetch(
     }
 }
 
+// Reader-only alternate DATA stream interface. A distinct explicit xattr
+// namespace uses canonical lowercase hex of the *exact* UTF-8 stream name.
+// This neither interprets the name as a path nor aliases user/security/EA
+// xattrs. Directory, reparse and listed stream access are unsupported.
+const STREAM_PREFIX: &[u8] = b"user.ntfs.stream.";
+const STREAM_NAME_BYTES: usize = (255 - STREAM_PREFIX.len()) / 2;
+const STREAM_VALUE_MAX: usize = 65536;
+const STREAM_RUNS: usize = 256;
+const STREAM_RUN_BYTES: usize = STREAM_RUNS * size_of::<Run>();
+const STREAM_LARGE_WORK: usize = STREAM_RUN_BYTES + 2 * 65536;
+const ENODATA: i32 = -61;
+const ERANGE: i32 = -34;
+const ENOBUFS: i32 = -105;
+const HEX: &[u8] = b"0123456789abcdef";
+fn named_data_name(a: Attr<'_>) -> Res<&[u8]> {
+    if a.kind != DATA || !a.named {
+        return Err(EINVAL);
+    }
+    let n = *a.raw.get(9).ok_or(EIO)? as usize;
+    let off = u16_at(a.raw, 10)? as usize;
+    let minimum = if a.resident {
+        24
+    } else if a.flags & 0x8001 != 0 {
+        72
+    } else {
+        64
+    };
+    let content = u16_at(a.raw, if a.resident { 20 } else { 32 })? as usize;
+    let len = n.checked_mul(2).ok_or(OVERFLOW)?;
+    if n == 0
+        || off < minimum
+        || off % 2 != 0
+        || off.checked_add(len).ok_or(OVERFLOW)? > content
+        || content > a.raw.len()
+    {
+        return Err(EIO);
+    }
+    bytes(a.raw, off, len)
+}
+// Returns None for an otherwise valid name beyond the Linux xattr name cap.
+fn stream_utf8(raw: &[u8], out: &mut [u8]) -> Res<Option<usize>> {
+    if raw.is_empty() || raw.len() % 2 != 0 {
+        return Err(EIO);
+    }
+    let mut at = 0usize;
+    for ch in char::decode_utf16(raw.chunks_exact(2).map(|p| u16_at(p, 0).unwrap_or(0))) {
+        let ch = ch.map_err(|_| EIO)?;
+        if ch == '\0' {
+            return Err(EIO);
+        }
+        let mut encoded = [0; 4];
+        let b = ch.encode_utf8(&mut encoded).as_bytes();
+        let end = at.checked_add(b.len()).ok_or(OVERFLOW)?;
+        if let Some(dst) = out.get_mut(at..end) {
+            dst.copy_from_slice(b);
+        }
+        at = end;
+    }
+    Ok(if at <= out.len() { Some(at) } else { None })
+}
+fn unhex_name(name: &[u8], out: &mut [u8; STREAM_NAME_BYTES]) -> Res<usize> {
+    if name.is_empty() || name.len() % 2 != 0 || name.len() > out.len() * 2 {
+        return Err(EINVAL);
+    }
+    fn nibble(b: u8) -> Res<u8> {
+        match b {
+            b'0'..=b'9' => Ok(b - b'0'),
+            b'a'..=b'f' => Ok(b - b'a' + 10),
+            _ => Err(EINVAL),
+        }
+    }
+    for (dst, pair) in out.iter_mut().zip(name.chunks_exact(2)) {
+        *dst = (nibble(*pair.first().ok_or(EINVAL)?)? << 4) | nibble(*pair.get(1).ok_or(EINVAL)?)?;
+    }
+    let len = name.len() / 2;
+    let data = out.get(..len).ok_or(EINVAL)?;
+    if core::str::from_utf8(data).is_err() || data.contains(&0) {
+        return Err(EINVAL);
+    }
+    Ok(len)
+}
+fn stream_record(
+    v: &Volume,
+    ctx: *mut c_void,
+    num: u64,
+    seq: u16,
+    scratch: &mut [u8],
+) -> Res<usize> {
+    if num < 16 {
+        return Err(EOPNOTSUPP);
+    }
+    let r = v.record(ctx, num, scratch)?;
+    if u16_at(r, 16)? != seq {
+        return Err(EIO);
+    }
+    if u16_at(r, 22)? & 2 != 0 || attr_list(r)?.is_some() {
+        return Err(EOPNOTSUPP);
+    }
+    Ok(r.len())
+}
+fn stream_list(record: &[u8], mut out: Option<&mut [u8]>) -> Res<usize> {
+    let mut len = 0usize;
+    let mut utf = [0u8; STREAM_NAME_BYTES];
+    visit(record, |a| {
+        if a.kind != DATA || !a.named {
+            return Ok(());
+        }
+        let raw = named_data_name(a)?;
+        // Duplicate exact names without an attribute list are ambiguous.
+        let mut duplicates = 0usize;
+        visit(record, |other| {
+            if other.kind == DATA && other.named && named_data_name(other)? == raw {
+                duplicates = duplicates.checked_add(1).ok_or(OVERFLOW)?;
+            }
+            Ok(())
+        })?;
+        if duplicates != 1 {
+            return Err(EIO);
+        }
+        let Some(n) = stream_utf8(raw, &mut utf)? else {
+            return Ok(());
+        };
+        let hex_len = n.checked_mul(2).ok_or(OVERFLOW)?;
+        let entry_len = STREAM_PREFIX
+            .len()
+            .checked_add(hex_len)
+            .and_then(|x| x.checked_add(1))
+            .ok_or(OVERFLOW)?;
+        let end = len.checked_add(entry_len).ok_or(OVERFLOW)?;
+        if end > STREAM_VALUE_MAX {
+            return Err(E2BIG);
+        }
+        if let Some(buf) = out.as_deref_mut() {
+            let dest = buf.get_mut(len..end).ok_or(ERANGE)?;
+            let (prefix, rest) = dest.split_at_mut(STREAM_PREFIX.len());
+            prefix.copy_from_slice(STREAM_PREFIX);
+            let (hex, zero) = rest.split_at_mut(hex_len);
+            for (p, b) in hex.chunks_exact_mut(2).zip(utf.get(..n).ok_or(EIO)?) {
+                *p.first_mut().ok_or(EIO)? = *HEX.get((b >> 4) as usize).ok_or(EIO)?;
+                *p.get_mut(1).ok_or(EIO)? = *HEX.get((b & 15) as usize).ok_or(EIO)?;
+            }
+            zero.fill(0);
+        }
+        len = end;
+        Ok(())
+    })?;
+    Ok(len)
+}
+fn stream_get(
+    v: &Volume,
+    ctx: *mut c_void,
+    record: &[u8],
+    encoded: &[u8],
+    output: Option<&mut [u8]>,
+    storage: &mut [Run],
+    extra: &mut [u8],
+) -> Res<usize> {
+    let mut name = [0u8; STREAM_NAME_BYTES];
+    let n = unhex_name(encoded, &mut name)?;
+    let wanted = name.get(..n).ok_or(EINVAL)?;
+    // Validate every named attribute, including ambiguity unrelated to the
+    // requested name, before exposing a value.
+    stream_list(record, None)?;
+    let mut selected = None;
+    let mut utf = [0u8; STREAM_NAME_BYTES];
+    visit(record, |a| {
+        if a.kind != DATA || !a.named {
+            return Ok(());
+        }
+        let raw = named_data_name(a)?;
+        if let Some(len) = stream_utf8(raw, &mut utf)? {
+            if utf.get(..len).ok_or(EIO)? == wanted {
+                if selected.is_some() {
+                    return Err(EIO);
+                }
+                selected = Some(a);
+            }
+        }
+        Ok(())
+    })?;
+    let a = selected.ok_or(ENODATA)?;
+    if a.flags & !0x8001 != 0 {
+        return Err(EOPNOTSUPP);
+    }
+    if a.resident {
+        let data = a.value()?;
+        if let Some(out) = output {
+            out.get_mut(..data.len())
+                .ok_or(ERANGE)?
+                .copy_from_slice(data);
+        }
+        return Ok(data.len());
+    }
+    // Named DATA uses the same mapping/compression format as unnamed DATA.
+    // Its name and content are already validated separately above.
+    let size = u64_at(a.raw, 48)?;
+    if size > STREAM_VALUE_MAX as u64 {
+        return Err(E2BIG);
+    }
+    let mut runs = RunStorage::empty(storage);
+    let (size, initialized, unit) = if a.flags & 1 != 0 {
+        let unnamed = Attr { named: false, ..a };
+        unnamed.compressed_into(v.geometry, &mut runs, EOPNOTSUPP)?
+    } else {
+        if u64_at(a.raw, 16)? != 0 {
+            return Err(EOPNOTSUPP);
+        }
+        let offset = u16_at(a.raw, 32)? as usize;
+        runs.append_encoded(
+            a.raw.get(offset..).ok_or(EIO)?,
+            v.geometry,
+            true,
+            true,
+            EOPNOTSUPP,
+        )?;
+        let init = u64_at(a.raw, 56)?;
+        if runs.covered != u64_at(a.raw, 40)? {
+            return Err(EIO);
+        }
+        if a.flags & 0x8000 != 0 {
+            let mut used = 0u64;
+            for run in runs.all()? {
+                if run.disk != SPARSE {
+                    used = used.checked_add(run.bytes).ok_or(OVERFLOW)?;
+                }
+            }
+            if used != u64_at(a.raw, 64)? {
+                return Err(EIO);
+            }
+        } else if runs.all()?.iter().any(|r| r.disk == SPARSE) {
+            return Err(EIO);
+        }
+        if init > size
+            || size > runs.covered
+            || (runs.covered != 0
+                && u64_at(a.raw, 24)?.checked_add(1).ok_or(OVERFLOW)?
+                    != runs.covered.checked_div(v.geometry.cluster).ok_or(EIO)?)
+        {
+            return Err(EIO);
+        }
+        (size, init, 0)
+    };
+    let map = FileMapping {
+        size,
+        initialized,
+        compression_unit: unit,
+        runs,
+        resident_len: None,
+        listed: false,
+    };
+    let n = usize::try_from(size).map_err(|_| OVERFLOW)?;
+    let Some(out) = output else {
+        return Ok(n);
+    };
+    let out = out.get_mut(..n).ok_or(ERANGE)?;
+    if unit == 0 {
+        return map.read_mode(v, ctx, 0, out, None, false);
+    }
+    let unit = usize::try_from(unit).map_err(|_| OVERFLOW)?;
+    let work = extra
+        .get_mut(..unit.checked_mul(2).ok_or(OVERFLOW)?)
+        .ok_or(ENOBUFS)?;
+    let (scratch, decoded) = work.split_at_mut(unit);
+    let mut cached = u64::MAX;
+    map.compressed_read(v, ctx, 0, out, scratch, decoded, &mut cached)
+}
+#[no_mangle]
+pub extern "C" fn rntfs_stream_workspace_size(compressed: i32) -> usize {
+    if compressed != 0 {
+        STREAM_LARGE_WORK
+    } else {
+        STREAM_RUN_BYTES
+    }
+}
+#[no_mangle]
+pub unsafe extern "C" fn rntfs_stream_list(
+    ctx: *mut c_void,
+    state: *const c_void,
+    num: u64,
+    seq: u16,
+    scratch: *mut u8,
+    out: *mut u8,
+    len: usize,
+) -> i32 {
+    if ctx.is_null() || scratch.is_null() || len > STREAM_VALUE_MAX || (len != 0 && out.is_null()) {
+        return EINVAL;
+    }
+    let Some(v) = (unsafe { state.cast::<Volume>().as_ref() }) else {
+        return EINVAL;
+    };
+    let scratch = unsafe { slice::from_raw_parts_mut(scratch, MAX_RECORD) };
+    let output = if len == 0 {
+        None
+    } else {
+        Some(unsafe { slice::from_raw_parts_mut(out, len) })
+    };
+    let result = stream_record(v, ctx, num, seq, scratch)
+        .and_then(|n| stream_list(scratch.get(..n).ok_or(EIO)?, output));
+    match result {
+        Ok(n) => n as i32,
+        Err(e) => e,
+    }
+}
+#[no_mangle]
+pub unsafe extern "C" fn rntfs_stream_get(
+    ctx: *mut c_void,
+    state: *const c_void,
+    num: u64,
+    seq: u16,
+    name: *const u8,
+    name_len: usize,
+    scratch: *mut u8,
+    out: *mut u8,
+    len: usize,
+    work: *mut u8,
+    work_len: usize,
+) -> i32 {
+    if ctx.is_null()
+        || name.is_null()
+        || scratch.is_null()
+        || work.is_null()
+        || name_len == 0
+        || name_len > 2 * STREAM_NAME_BYTES
+        || len > STREAM_VALUE_MAX
+        || (len != 0 && out.is_null())
+        || !matches!(work_len, STREAM_RUN_BYTES | STREAM_LARGE_WORK)
+        || (work as usize) % core::mem::align_of::<Run>() != 0
+    {
+        return EINVAL;
+    }
+    let Some(v) = (unsafe { state.cast::<Volume>().as_ref() }) else {
+        return EINVAL;
+    };
+    let scratch = unsafe { slice::from_raw_parts_mut(scratch, MAX_RECORD) };
+    let name = unsafe { slice::from_raw_parts(name, name_len) };
+    let output = if len == 0 {
+        None
+    } else {
+        Some(unsafe { slice::from_raw_parts_mut(out, len) })
+    };
+    // C owns zeroed aligned work and disjoint record/name/output buffers.
+    let runs = unsafe { slice::from_raw_parts_mut(work.cast::<Run>(), STREAM_RUNS) };
+    let extra = unsafe {
+        slice::from_raw_parts_mut(work.add(STREAM_RUN_BYTES), work_len - STREAM_RUN_BYTES)
+    };
+    let result = stream_record(v, ctx, num, seq, scratch).and_then(|n| {
+        stream_get(
+            v,
+            ctx,
+            scratch.get(..n).ok_or(EIO)?,
+            name,
+            output,
+            runs,
+            extra,
+        )
+    });
+    match result {
+        Ok(n) => n as i32,
+        Err(e) => e,
+    }
+}
+
 const UPCASE_BYTES: usize = 65_536 * 2;
 
 fn upcase(table: &[u8], word: u16) -> Res<u16> {
@@ -3864,6 +4226,47 @@ mod tests {
             assert_eq!(*b, ((j * 37 + (j >> 9) + 13) % 251) as u8);
         }
         assert!(unsafe { cached_mapping(p.cast::<u8>().add(1).cast()) }.is_err());
+    }
+
+    #[test]
+    fn stream_names_exact_and_bounded() {
+        let mut out = [0; STREAM_NAME_BYTES];
+        let n = unhex_name(b"4d657461", &mut out).unwrap();
+        assert_eq!(&out[..n], b"Meta");
+        for bad in [b"".as_slice(), b"4", b"4D", b"gg", b"00", b"ff", b"c080"] {
+            assert_eq!(unhex_name(bad, &mut out), Err(EINVAL));
+        }
+        let raw: Vec<u8> = "Привет.标签"
+            .encode_utf16()
+            .flat_map(u16::to_le_bytes)
+            .collect();
+        let n = stream_utf8(&raw, &mut out).unwrap().unwrap();
+        assert_eq!(&out[..n], "Привет.标签".as_bytes());
+        assert_eq!(stream_utf8(&[0x00, 0xd8], &mut out), Err(EIO));
+        assert_eq!(stream_utf8(&[0, 0], &mut out), Err(EIO));
+        assert_eq!(stream_utf8(&[1], &mut out), Err(EIO));
+        let long: Vec<u8> = "x"
+            .repeat(STREAM_NAME_BYTES + 1)
+            .encode_utf16()
+            .flat_map(u16::to_le_bytes)
+            .collect();
+        assert_eq!(stream_utf8(&long, &mut out), Ok(None));
+        let mut state = 0x9e3779b9u32;
+        let mut raw = [0u8; 256];
+        for i in 0..4096 {
+            for b in raw.iter_mut() {
+                state ^= state << 13;
+                state ^= state >> 17;
+                state ^= state << 5;
+                *b = state as u8;
+            }
+            if let Ok(Some(n)) = stream_utf8(&raw[..(i % 128) * 2], &mut out) {
+                let txt = std::str::from_utf8(&out[..n]).unwrap();
+                assert!(!txt.contains('\0'));
+                let original: Vec<u8> = txt.encode_utf16().flat_map(u16::to_le_bytes).collect();
+                assert_eq!(original, &raw[..(i % 128) * 2]);
+            }
+        }
     }
 
     fn geometry() -> Geometry {
