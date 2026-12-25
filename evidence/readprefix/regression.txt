@@ -1,0 +1,12 @@
+test result: ok. 108 passed; 0 failed; 2 ignored; 0 measured; 0 filtered out; finished in 11.82s
+RNTFS_GUEST_RESULT=PASS
+All attached read-only images unchanged.
+PREFIXEDGE_GUEST=PASS
+PASS: Unicode common prefix, capped long prefix, diverse and empty names, missing before/within prefix
+PREFIXEDGE_GUEST=PASS
+PREFIXEDGE_SUITE=PASS: all synthetic readonly bytes unchanged.
+=== dos ===
+DOS_LOOKUP_GUEST=PASS
+=== dirlist ===
+DIRLIST_GUEST=PASS
+DIRLIST_GUEST=PASS

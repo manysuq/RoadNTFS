@@ -1,0 +1,96 @@
+READPROFILE_SLAB driver=rustntfs phase=before kmalloc_active_bytes=2651616 kmalloc4k_active=60 kmalloc1k_active=384 kmalloc_small_bytes=699936 inode_active=56 dentry_active=780
+READPROFILE_WORK driver=rustntfs phase=cold_stat files=6000 sum=240000 traced_ms=4623.969
+READPROFILE_STAT driver=rustntfs phase=cold_stat cpu=0   rntfs_read_disk                        291    484225.8 us     1664.006 us     12524398 us
+READPROFILE_STAT driver=rustntfs phase=cold_stat cpu=0   rntfs_lookup                            38    97060.58 us     2554.225 us     26066283 us
+READPROFILE_STAT driver=rustntfs phase=cold_stat cpu=0   rntfs_get_dir_cache                     38    11518.83 us     303.127 us      996505.5 us
+READPROFILE_STAT driver=rustntfs phase=cold_stat cpu=0   rntfs_read_disk_window                   1    4799.604 us     4799.604 us     0.000 us
+READPROFILE_STAT driver=rustntfs phase=cold_stat cpu=0   rntfs_iget                              38    3327.197 us     87.557 us       7780.528 us
+READPROFILE_STAT driver=rustntfs phase=cold_stat cpu=0   rntfs_d_hash                           110    549.382 us      4.994 us        585.462 us
+READPROFILE_STAT driver=rustntfs phase=cold_stat cpu=0   rntfs_getattr                           37    121.576 us      3.285 us        0.925 us
+READPROFILE_STAT driver=rustntfs phase=cold_stat cpu=0   rntfs_d_compare                         72    97.796 us       1.358 us        0.307 us
+READPROFILE_STAT driver=rustntfs phase=cold_stat cpu=0   rntfs_save_birth                        38    86.894 us       2.286 us        3.333 us
+READPROFILE_STAT driver=rustntfs phase=cold_stat cpu=1   rntfs_lookup                          5988    3696187 us      617.265 us      75411.03 us
+READPROFILE_STAT driver=rustntfs phase=cold_stat cpu=1   rntfs_read_disk                      11237    2514821 us      223.798 us      131017.0 us
+READPROFILE_STAT driver=rustntfs phase=cold_stat cpu=1   rntfs_get_dir_cache                   5988    899394.0 us     150.199 us      324051.0 us
+READPROFILE_STAT driver=rustntfs phase=cold_stat cpu=1   rntfs_read_disk_window                3825    535039.2 us     139.879 us      104609.1 us
+READPROFILE_STAT driver=rustntfs phase=cold_stat cpu=1   rntfs_iget                            5988    186886.3 us     31.210 us       2600.148 us
+READPROFILE_STAT driver=rustntfs phase=cold_stat cpu=1   rntfs_d_hash                         16690    22633.11 us     1.356 us        21.607 us
+READPROFILE_STAT driver=rustntfs phase=cold_stat cpu=1   rntfs_getattr                         5963    9782.575 us     1.640 us        41.773 us
+READPROFILE_STAT driver=rustntfs phase=cold_stat cpu=1   rntfs_d_compare                      10702    8814.896 us     0.823 us        29.467 us
+READPROFILE_STAT driver=rustntfs phase=cold_stat cpu=1   rntfs_save_birth                      5988    6229.551 us     1.040 us        46.674 us
+READPROFILE_SLAB driver=rustntfs phase=cold_stat kmalloc_active_bytes=4394976 kmalloc4k_active=60 kmalloc1k_active=384 kmalloc_small_bytes=2431776 inode_active=6076 dentry_active=6780
+READPROFILE_WORK driver=rustntfs phase=warm_stat files=6000 sum=240000 traced_ms=55.748
+READPROFILE_STAT driver=rustntfs phase=warm_stat cpu=0   rntfs_d_hash                         16800    5880.318 us     0.350 us        0.224 us
+READPROFILE_STAT driver=rustntfs phase=warm_stat cpu=0   rntfs_d_compare                      16800    3525.064 us     0.209 us        0.283 us
+READPROFILE_STAT driver=rustntfs phase=warm_stat cpu=0   rntfs_getattr                         6000    2077.044 us     0.346 us        0.007 us
+READPROFILE_SLAB driver=rustntfs phase=warm_stat kmalloc_active_bytes=4394976 kmalloc4k_active=60 kmalloc1k_active=384 kmalloc_small_bytes=2431776 inode_active=6076 dentry_active=6780
+READPROFILE_WORK driver=rustntfs phase=first_read files=6000 sum=240000 traced_ms=159.035
+READPROFILE_STAT driver=rustntfs phase=first_read cpu=0   rntfs_read_iter                       6000    71283.40 us     11.880 us       1282.460 us
+READPROFILE_STAT driver=rustntfs phase=first_read cpu=0   rntfs_readahead                       6000    26679.73 us     4.446 us        103.091 us
+READPROFILE_STAT driver=rustntfs phase=first_read cpu=0   rntfs_fill_folio                      6000    9099.056 us     1.516 us        12.603 us
+READPROFILE_STAT driver=rustntfs phase=first_read cpu=0   rntfs_d_hash                         16800    6853.907 us     0.407 us        0.423 us
+READPROFILE_STAT driver=rustntfs phase=first_read cpu=0   rntfs_d_compare                      16800    3705.885 us     0.220 us        0.328 us
+READPROFILE_STAT driver=rustntfs phase=first_read cpu=0   rntfs_folio_phys                      6000    2854.953 us     0.475 us        9.090 us
+READPROFILE_STAT driver=rustntfs phase=first_read cpu=0   rntfs_open_file                       6000    2133.217 us     0.355 us        0.690 us
+READPROFILE_STAT driver=rustntfs phase=first_read cpu=0   rntfs_try_folio_multi                 6000    1315.069 us     0.219 us        1.010 us
+READPROFILE_STAT driver=rustntfs phase=first_read cpu=0   rntfs_release_file                    6000    1209.774 us     0.201 us        1.652 us
+READPROFILE_SLAB driver=rustntfs phase=first_read kmalloc_active_bytes=4394976 kmalloc4k_active=60 kmalloc1k_active=384 kmalloc_small_bytes=2431776 inode_active=6076 dentry_active=6780
+READPROFILE_WORK driver=rustntfs phase=warm_read files=6000 sum=240000 traced_ms=83.283
+READPROFILE_STAT driver=rustntfs phase=warm_read cpu=0   rntfs_read_iter                       6000    6741.623 us     1.123 us        2.454 us
+READPROFILE_STAT driver=rustntfs phase=warm_read cpu=0   rntfs_d_hash                         16800    6198.379 us     0.368 us        0.175 us
+READPROFILE_STAT driver=rustntfs phase=warm_read cpu=0   rntfs_d_compare                      16800    3538.938 us     0.210 us        0.203 us
+READPROFILE_STAT driver=rustntfs phase=warm_read cpu=0   rntfs_open_file                       6000    1955.234 us     0.325 us        0.263 us
+READPROFILE_STAT driver=rustntfs phase=warm_read cpu=0   rntfs_release_file                    6000    1151.320 us     0.191 us        0.072 us
+READPROFILE_SLAB driver=rustntfs phase=warm_read kmalloc_active_bytes=4394976 kmalloc4k_active=60 kmalloc1k_active=384 kmalloc_small_bytes=2431776 inode_active=6076 dentry_active=6780
+READPROFILE_SLAB driver=ntfs3 phase=before kmalloc_active_bytes=2945632 kmalloc4k_active=60 kmalloc1k_active=396 kmalloc_small_bytes=901536 inode_active=364 dentry_active=1440
+READPROFILE_WORK driver=ntfs3 phase=cold_stat files=6000 sum=240000 traced_ms=3856.911
+READPROFILE_STAT driver=ntfs3 phase=cold_stat cpu=0   ntfs_lookup                           1682    1165507 us      692.929 us      4741473 us
+READPROFILE_STAT driver=ntfs3 phase=cold_stat cpu=0   ntfs_read_bh_ra                       6100    1002032 us      164.267 us      232833.1 us
+READPROFILE_STAT driver=ntfs3 phase=cold_stat cpu=0   ntfs_read_run_nb_ra                   6100    986862.8 us     161.780 us      230655.2 us
+READPROFILE_STAT driver=ntfs3 phase=cold_stat cpu=0   ntfs_bread                            6105    969111.0 us     158.740 us      229131.5 us
+READPROFILE_STAT driver=ntfs3 phase=cold_stat cpu=0   ntfs_iget5_flags                      1682    817595.8 us     486.085 us      3142123 us
+READPROFILE_STAT driver=ntfs3 phase=cold_stat cpu=0   ntfs_get_wsl_perm                     1681    41082.50 us     24.439 us       1943.175 us
+READPROFILE_STAT driver=ntfs3 phase=cold_stat cpu=0   ntfs_get_ea                           6724    30819.90 us     4.583 us        294.937 us
+READPROFILE_STAT driver=ntfs3 phase=cold_stat cpu=0   ntfs_read_ea                          6724    15823.51 us     2.353 us        100.258 us
+READPROFILE_STAT driver=ntfs3 phase=cold_stat cpu=0   ntfs_cmp_names_cpu                   16235    10601.67 us     0.653 us        21.369 us
+READPROFILE_STAT driver=ntfs3 phase=cold_stat cpu=0   ntfs_alloc_inode                      1682    8165.402 us     4.854 us        737.527 us
+READPROFILE_STAT driver=ntfs3 phase=cold_stat cpu=0   ntfs_nls_to_utf16                     1682    4971.827 us     2.955 us        110.265 us
+READPROFILE_STAT driver=ntfs3 phase=cold_stat cpu=0   ntfs_fix_post_read                    6099    3700.194 us     0.606 us        16.886 us
+READPROFILE_STAT driver=ntfs3 phase=cold_stat cpu=0   ntfs_getattr                          1676    2963.077 us     1.767 us        65.419 us
+READPROFILE_STAT driver=ntfs3 phase=cold_stat cpu=0   ntfs_set_inode                        1682    842.850 us      0.501 us        0.329 us
+READPROFILE_STAT driver=ntfs3 phase=cold_stat cpu=0   ntfs_test_inode                         28    45.153 us       1.612 us        6.474 us
+READPROFILE_STAT driver=ntfs3 phase=cold_stat cpu=1   ntfs_lookup                           4344    2428630 us      559.077 us      146132.9 us
+READPROFILE_STAT driver=ntfs3 phase=cold_stat cpu=1   ntfs_read_bh_ra                      12687    2088751 us      164.637 us      31303.45 us
+READPROFILE_STAT driver=ntfs3 phase=cold_stat cpu=1   ntfs_read_run_nb_ra                  12687    2057097 us      162.142 us      28125.11 us
+READPROFILE_STAT driver=ntfs3 phase=cold_stat cpu=1   ntfs_bread                           12708    2020931 us      159.028 us      28007.10 us
+READPROFILE_STAT driver=ntfs3 phase=cold_stat cpu=1   ntfs_iget5_flags                      4344    1715072 us      394.814 us      768908.7 us
+READPROFILE_STAT driver=ntfs3 phase=cold_stat cpu=1   ntfs_get_wsl_perm                     4345    89669.01 us     20.637 us       1195.421 us
+READPROFILE_STAT driver=ntfs3 phase=cold_stat cpu=1   ntfs_get_ea                          17380    67501.41 us     3.883 us        163.810 us
+READPROFILE_STAT driver=ntfs3 phase=cold_stat cpu=1   ntfs_read_ea                         17380    35492.59 us     2.042 us        96.286 us
+READPROFILE_STAT driver=ntfs3 phase=cold_stat cpu=1   ntfs_cmp_names_cpu                   33797    21070.62 us     0.623 us        12.184 us
+READPROFILE_STAT driver=ntfs3 phase=cold_stat cpu=1   ntfs_alloc_inode                      4344    18777.88 us     4.322 us        637.863 us
+READPROFILE_STAT driver=ntfs3 phase=cold_stat cpu=1   ntfs_nls_to_utf16                     4344    9538.514 us     2.195 us        26.075 us
+READPROFILE_STAT driver=ntfs3 phase=cold_stat cpu=1   ntfs_fix_post_read                   12688    8207.226 us     0.646 us        21.917 us
+READPROFILE_STAT driver=ntfs3 phase=cold_stat cpu=1   ntfs_getattr                          4324    6099.613 us     1.410 us        21.957 us
+READPROFILE_STAT driver=ntfs3 phase=cold_stat cpu=1   ntfs_set_inode                        4344    2102.655 us     0.484 us        6.901 us
+READPROFILE_STAT driver=ntfs3 phase=cold_stat cpu=1   ntfs_test_inode                        440    151.937 us      0.345 us        0.117 us
+READPROFILE_SLAB driver=ntfs3 phase=cold_stat kmalloc_active_bytes=9130592 kmalloc4k_active=64 kmalloc1k_active=6420 kmalloc_small_bytes=901536 inode_active=364 dentry_active=6780
+READPROFILE_WORK driver=ntfs3 phase=warm_stat files=6000 sum=240000 traced_ms=34.993
+READPROFILE_STAT driver=ntfs3 phase=warm_stat cpu=1   ntfs_getattr                          6000    2214.669 us     0.369 us        1.384 us
+READPROFILE_SLAB driver=ntfs3 phase=warm_stat kmalloc_active_bytes=9130592 kmalloc4k_active=64 kmalloc1k_active=6420 kmalloc_small_bytes=901536 inode_active=364 dentry_active=6780
+READPROFILE_WORK driver=ntfs3 phase=first_read files=6000 sum=240000 traced_ms=203.904
+READPROFILE_STAT driver=ntfs3 phase=first_read cpu=0   ntfs_file_read_iter                   6000    122955.4 us     20.492 us       267.889 us
+READPROFILE_STAT driver=ntfs3 phase=first_read cpu=0   ntfs_read_folio                       6000    52881.35 us     8.813 us        81.054 us
+READPROFILE_STAT driver=ntfs3 phase=first_read cpu=0   ntfs_iomap_next                      12000    42481.86 us     3.540 us        16.743 us
+READPROFILE_STAT driver=ntfs3 phase=first_read cpu=0   ntfs_iomap_begin                     12000    32747.76 us     2.728 us        13.735 us
+READPROFILE_STAT driver=ntfs3 phase=first_read cpu=0   ntfs_file_open                        6000    1825.083 us     0.304 us        0.654 us
+READPROFILE_STAT driver=ntfs3 phase=first_read cpu=0   ntfs_file_release                     6000    1326.484 us     0.221 us        0.022 us
+READPROFILE_STAT driver=ntfs3 phase=first_read cpu=0   ntfs_readahead                        6000    1317.621 us     0.219 us        0.295 us
+READPROFILE_SLAB driver=ntfs3 phase=first_read kmalloc_active_bytes=9130592 kmalloc4k_active=64 kmalloc1k_active=6420 kmalloc_small_bytes=901536 inode_active=364 dentry_active=6780
+READPROFILE_WORK driver=ntfs3 phase=warm_read files=6000 sum=240000 traced_ms=62.522
+READPROFILE_STAT driver=ntfs3 phase=warm_read cpu=0   ntfs_file_read_iter                   6000    7023.046 us     1.170 us        1.451 us
+READPROFILE_STAT driver=ntfs3 phase=warm_read cpu=0   ntfs_file_open                        6000    1471.951 us     0.245 us        0.218 us
+READPROFILE_STAT driver=ntfs3 phase=warm_read cpu=0   ntfs_file_release                     6000    1016.539 us     0.169 us        0.155 us
+READPROFILE_SLAB driver=ntfs3 phase=warm_read kmalloc_active_bytes=9130592 kmalloc4k_active=64 kmalloc1k_active=6420 kmalloc_small_bytes=901536 inode_active=364 dentry_active=6780
+READPROFILE_GUEST=PASS
+READPROFILE_SUITE=PASS: all synthetic images unchanged.

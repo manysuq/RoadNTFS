@@ -2469,6 +2469,7 @@ pub unsafe extern "C" fn rntfs_index_lookup(
 // live MFT target's sequence, type and FILE_NAME; entries never authorize
 // access by themselves. C publishes only complete successful snapshots.
 const DIR_CACHE_LIMIT: usize = 4096;
+const DIR_CACHE_PREFIX_WORDS: usize = 32;
 const DIR_CACHE_NAMES: usize = 1024 * 1024;
 #[repr(C)]
 #[derive(Clone, Copy)]
@@ -2545,7 +2546,7 @@ fn dir_cache_capacity(
     Ok((entries, names))
 }
 
-fn collect_dir_cache(
+fn collect_dir_cache_prefix(
     v: &Volume,
     ctx: *mut c_void,
     parent: u64,
@@ -2555,12 +2556,15 @@ fn collect_dir_cache(
     work: &mut [u8],
     entries: &mut [CachedDirEntry],
     arena: &mut [u8],
-) -> Res<usize> {
+    prefix: &mut [u16],
+) -> Res<(usize, usize)> {
+    if prefix.len() > DIR_CACHE_PREFIX_WORDS { return Err(EINVAL); }
     let mut count = 0usize;
     let mut visible = 0u16;
     let mut used = 0usize;
     let mut previous = [0u16; 255];
     let mut previous_len = 0usize;
+    let mut first_len = 0usize;
     walk_index_filtered(
         v,
         ctx,
@@ -2582,6 +2586,11 @@ fn collect_dir_cache(
             let utf8_len = utf16_name(name, &mut utf8)?;
             let utf8 = utf8.get(..utf8_len).ok_or(EIO)?;
             let folded = folded_name(table, utf8, &mut previous)?;
+            if count == 0 {
+                first_len = prefix.len().min(folded);
+                prefix.get_mut(..first_len).ok_or(EIO)?
+                    .copy_from_slice(previous.get(..first_len).ok_or(EIO)?);
+            }
             let middle = used.checked_add(name.len()).ok_or(OVERFLOW)?;
             let end = middle.checked_add(utf8_len).ok_or(OVERFLOW)?;
             arena
@@ -2606,10 +2615,25 @@ fn collect_dir_cache(
             Ok(true)
         },
     )?;
-    Ok(count)
+    // Every adjacent folded key was checked nondecreasing. All keys in a
+    // lexicographically sorted sequence share the prefix of its first and
+    // last keys, including hidden DOS aliases. The cache and this derived
+    // prefix are published together only after the complete walk succeeds.
+    let common = prefix.get(..first_len).ok_or(EIO)?.iter()
+        .zip(previous.get(..previous_len).ok_or(EIO)?.iter())
+        .take_while(|(a,b)| a == b).count();
+    Ok((count, common))
 }
 
-fn cached_dir_lookup(
+#[cfg(test)]
+fn collect_dir_cache(v: &Volume, ctx: *mut c_void, parent: u64, seq: u16,
+    table: &[u8], dir_record: &mut [u8], work: &mut [u8], entries: &mut [CachedDirEntry],
+    arena: &mut [u8]) -> Res<usize> {
+    collect_dir_cache_prefix(v,ctx,parent,seq,table,dir_record,work,entries,arena,&mut [])
+        .map(|(count,_)|count)
+}
+
+fn cached_dir_lookup_prefix(
     v: &Volume,
     ctx: *mut c_void,
     parent: u64,
@@ -2618,12 +2642,17 @@ fn cached_dir_lookup(
     wanted: &[u8],
     entries: &[CachedDirEntry],
     arena: &[u8],
+    prefix: &[u16],
     file_record: &mut [u8],
 ) -> Res<Option<(u64, FileInfo)>> {
     use core::cmp::Ordering;
     let mut folded = [0u16; 255];
     let len = folded_name(table, wanted, &mut folded)?;
     let wanted_folded = folded.get(..len).ok_or(EIO)?;
+    if prefix.len() > DIR_CACHE_PREFIX_WORDS { return Err(EINVAL); }
+    if !wanted_folded.starts_with(prefix) { return Ok(None); }
+    let skip = prefix.len().checked_mul(2).ok_or(OVERFLOW)?;
+    let wanted_suffix = wanted_folded.get(prefix.len()..).ok_or(EIO)?;
     let mut lo = 0usize;
     let mut hi = entries.len();
     // Find the lower bound. Equal folded names may represent a case
@@ -2634,7 +2663,7 @@ fn cached_dir_lookup(
             .ok_or(OVERFLOW)?;
         let e = entries.get(middle).ok_or(EIO)?;
         let raw = e.raw(arena)?;
-        if compare_index_name(table, raw, wanted_folded)? == Ordering::Less {
+        if compare_index_name(table, raw.get(skip..).ok_or(EIO)?, wanted_suffix)? == Ordering::Less {
             lo = middle.checked_add(1).ok_or(OVERFLOW)?;
         } else {
             hi = middle;
@@ -2643,7 +2672,7 @@ fn cached_dir_lookup(
     let mut selected = None;
     for e in entries.get(lo..).ok_or(EIO)? {
         let raw = e.raw(arena)?;
-        if compare_index_name(table, raw, wanted_folded)? != Ordering::Equal {
+        if compare_index_name(table, raw.get(skip..).ok_or(EIO)?, wanted_suffix)? != Ordering::Equal {
             break;
         }
         if !names_equal(table, e.utf8(arena)?, wanted)? {
@@ -2664,6 +2693,13 @@ fn cached_dir_lookup(
         selected = Some((number, metadata));
     }
     Ok(selected)
+}
+
+#[cfg(test)]
+fn cached_dir_lookup(v: &Volume, ctx: *mut c_void, parent: u64, seq: u16,
+    table: &[u8], wanted: &[u8], entries: &[CachedDirEntry], arena: &[u8],
+    file_record: &mut [u8]) -> Res<Option<(u64, FileInfo)>> {
+    cached_dir_lookup_prefix(v,ctx,parent,seq,table,wanted,entries,arena,&[],file_record)
 }
 
 #[no_mangle]
@@ -2709,6 +2745,9 @@ pub unsafe extern "C" fn rntfs_collect_dir_cache(
     capacity: usize,
     names: *mut u8,
     name_capacity: usize,
+    prefix: *mut u16,
+    prefix_capacity: usize,
+    prefix_len: *mut usize,
 ) -> i32 {
     if ctx.is_null()
         || table.is_null()
@@ -2720,6 +2759,9 @@ pub unsafe extern "C" fn rntfs_collect_dir_cache(
         || names.is_null()
         || name_capacity == 0
         || name_capacity > DIR_CACHE_NAMES
+        || prefix.is_null() || (prefix as usize) % size_of::<u16>() != 0
+        || prefix_capacity == 0 || prefix_capacity > DIR_CACHE_PREFIX_WORDS
+        || prefix_len.is_null() || (prefix_len as usize) % size_of::<usize>() != 0
     {
         return EINVAL;
     }
@@ -2733,8 +2775,9 @@ pub unsafe extern "C" fn rntfs_collect_dir_cache(
     let scratch = unsafe { slice::from_raw_parts_mut(scratch, MAX_RECORD) };
     let work = unsafe { slice::from_raw_parts_mut(work, work_len) };
     let names = unsafe { slice::from_raw_parts_mut(names, name_capacity) };
-    match collect_dir_cache(v, ctx, parent, seq, table, scratch, work, entries, names) {
-        Ok(n) => n as i32,
+    let prefix = unsafe { slice::from_raw_parts_mut(prefix, prefix_capacity) };
+    match collect_dir_cache_prefix(v, ctx, parent, seq, table, scratch, work, entries, names, prefix) {
+        Ok((n, common)) => { unsafe { prefix_len.write(common) }; n as i32 },
         Err(e) => e,
     }
 }
@@ -2752,6 +2795,8 @@ pub unsafe extern "C" fn rntfs_cached_dir_lookup(
     count: usize,
     names: *const u8,
     name_capacity: usize,
+    prefix: *const u16,
+    prefix_len: usize,
     file_record: *mut u8,
     number: *mut u64,
     out: *mut FileInfo,
@@ -2765,6 +2810,8 @@ pub unsafe extern "C" fn rntfs_cached_dir_lookup(
         || names.is_null()
         || name_capacity == 0
         || name_capacity > DIR_CACHE_NAMES
+        || prefix.is_null() || (prefix as usize) % size_of::<u16>() != 0
+        || prefix_len > DIR_CACHE_PREFIX_WORDS
         || file_record.is_null()
         || number.is_null()
         || out.is_null()
@@ -2779,7 +2826,10 @@ pub unsafe extern "C" fn rntfs_cached_dir_lookup(
     let wanted = unsafe { slice::from_raw_parts(wanted, wanted_len) };
     let file = unsafe { slice::from_raw_parts_mut(file_record, MAX_RECORD) };
     let names = unsafe { slice::from_raw_parts(names, name_capacity) };
-    match cached_dir_lookup(v, ctx, parent, seq, table, wanted, entries, names, file) {
+    // The immutable prefix is derived by the successful complete collector,
+    // covered by the same live directory inode reference as entries/names.
+    let prefix = unsafe { slice::from_raw_parts(prefix, prefix_len) };
+    match cached_dir_lookup_prefix(v, ctx, parent, seq, table, wanted, entries, names, prefix, file) {
         Ok(Some((n, metadata))) => {
             unsafe {
                 number.write(n);
@@ -6917,7 +6967,8 @@ mod tests {
         assert!((180..=DIR_CACHE_LIMIT).contains(&capacity));
         let mut cache = vec![EMPTY_CACHED_ENTRY; capacity];
         let mut names = vec![0u8; name_capacity];
-        let count = collect_dir_cache(
+        let mut prefix = [0u16; DIR_CACHE_PREFIX_WORDS];
+        let (count, prefix_len) = collect_dir_cache_prefix(
             &v,
             ctx,
             wide,
@@ -6927,13 +6978,19 @@ mod tests {
             &mut work,
             &mut cache,
             &mut names,
+            &mut prefix,
         )
         .unwrap();
         assert_eq!(count, 180);
+        assert_eq!(prefix_len, 6); // ENTRY-; numeric names diverge after this.
+        let prefix = &prefix[..prefix_len];
+        for e in &cache[..count] {
+            assert_eq!(compare_index_name(&table, &e.raw(&names).unwrap()[..2*prefix_len], prefix), Ok(core::cmp::Ordering::Equal));
+        }
         cache.truncate(count);
         for (i, entry) in cache.iter().enumerate() {
             let want = format!("ENTRY-{i:03}-LONG-NAME.TXT");
-            let (n, meta) = cached_dir_lookup(
+            let (n, meta) = cached_dir_lookup_prefix(
                 &v,
                 ctx,
                 wide,
@@ -6942,6 +6999,7 @@ mod tests {
                 want.as_bytes(),
                 &cache,
                 &names,
+                prefix,
                 &mut file,
             )
             .unwrap()
@@ -7002,7 +7060,7 @@ mod tests {
                 state.as_ptr().cast(), compact.as_ptr(), 0, compact_out.as_mut_ptr(), compact_out.len()) }, EIO);
         }
         for missing in [b"nonexistent".as_slice(), b"aaa", b"zzz"] {
-            assert!(cached_dir_lookup(
+            assert!(cached_dir_lookup_prefix(
                 &v,
                 ctx,
                 wide,
@@ -7011,6 +7069,7 @@ mod tests {
                 missing,
                 &cache,
                 &names,
+                prefix,
                 &mut file
             )
             .unwrap()

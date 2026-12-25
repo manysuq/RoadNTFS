@@ -151,6 +151,7 @@ def initramfs(kind, guest, old_module=None):
         source="staginglater"
     if kind in ("warmedge","warmedge-long-s","warmedge-cross","warmedge-both"):
         source="warmedge"
+    if kind=="prefixedge-prep":source="prefixedge"
     if kind.startswith("stagingfinal2-"):
         if kind+".cpio.gz" not in STAGINGFINAL2_NAMES: raise RuntimeError("invalid bounded staging case")
         source="stagingfinal2"
@@ -341,6 +342,7 @@ def initramfs(kind, guest, old_module=None):
         extra.append("-DSL_"+kind.removeprefix("staginglater-").replace("-","_").upper()+"=1")
     if kind in ("warmedge-long-s","warmedge-both"):extra.append("-DWARM_LONG_S=1")
     if kind in ("warmedge-cross","warmedge-both"):extra.append("-DWARM_CROSS_LEN=1")
+    if kind=="prefixedge-prep":extra.append("-DPREFIXEDGE_PREP=1")
     if kind.startswith("stagingfinal2-"):
         fixture,mode=kind.removeprefix("stagingfinal2-").split("-",1)
         clusters=int(fixture.removeprefix("bulk")) if fixture.startswith("bulk") else int(fixture[-1])
@@ -390,9 +392,9 @@ def initramfs(kind, guest, old_module=None):
         get_native(root/"ntfs3.ko")
     elif kind in tuple(f"nrlink-{prefix}{mode}" for prefix in ("","cross-","native-","native-cross-","c1-","c1-cross-","c4-","c4-cross-") for mode in ("prep","init","smoke","add-init","add-fail","remove-fail","one","two")):
         get_native(root/"ntfs3.ko")
-    if kind=="readprofile":
+    if kind in ("readprofile","prepare-prefixmix","prefixedge-prep"):
         get_native(root/"ntfs3.ko")
-    if kind in ("scatterwidebench","scattersortbench","readcompactbench"):
+    if kind in ("scatterwidebench","scattersortbench","readcompactbench","prefixbench","prefixblockbench"):
         baseline=regular(guest/"baseline-rust_ntfs.ko")
         if not baseline.resolve().is_relative_to(ROOT):raise RuntimeError("baseline module must be a private experimental copy")
         shutil.copyfile(baseline,root/"rust_ntfs_baseline.ko")
@@ -469,7 +471,7 @@ def qemu(archive, paths, log, writable=False, fault_config=None, cut_marker=None
     staginglater_faults=tuple("staginglater-"+name+".cpio.gz" for name in ("nr-fail","dir-move-fail","sep-delete-fail"))
     expected.update({name:1 for name,mode in STAGINGFINAL2_NAMES.items() if not mode.startswith("verify-")})
     stagingfinal2_faults=tuple(name for name,mode in STAGINGFINAL2_NAMES.items() if mode.endswith("-fail"))
-    expected["scatterwidebench.cpio.gz"]=5;expected["scattersortbench.cpio.gz"]=7
+    expected["scatterwidebench.cpio.gz"]=5;expected["scattersortbench.cpio.gz"]=7;expected["prepare-prefixmix.cpio.gz"]=1;expected["prefixedge-prep.cpio.gz"]=1
     wide_modes=("mode","before","overflow","overflow-multi","fsync","rmw-fail","write-fail","flush-fail","other","sparse-before","sparse-fsync","fragment")
     for slots in (64,128):
         for mode in wide_modes:expected[f"scatterwide-{slots}-{mode}.cpio.gz"]=1

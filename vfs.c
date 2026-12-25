@@ -64,6 +64,7 @@ struct rntfs_file_data {
 #define RNTFS_LARGE_INDEX_BUDGET (16UL * 1024 * 1024)
 #define RNTFS_LARGE_INDEX_LIMIT (544UL * 1024)
 #define RNTFS_DIR_CACHE_LIMIT 4096
+#define RNTFS_DIR_PREFIX_WORDS 32
 #define RNTFS_DIR_CACHE_NAMES (1024 * 1024)
 struct rntfs_dir_data {
 	struct rntfs_inode_times times;
@@ -71,6 +72,8 @@ struct rntfs_dir_data {
 	void *entries;
 	u8 *names;
 	size_t bytes, count, name_capacity;
+	u16 folded_prefix[RNTFS_DIR_PREFIX_WORDS];
+	size_t folded_prefix_len;
 	bool disabled;
 	atomic_t opens;
 };
@@ -172,10 +175,10 @@ extern size_t rntfs_index_next_workspace_size(size_t);
 extern size_t rntfs_dir_cache_entry_size(void);
 extern int rntfs_dir_cache_capacity(void *, const void *, u64, u16, u8 *, u8 *, size_t *);
 extern int rntfs_collect_dir_cache(void *, const void *, u64, u16,
-				  const u8 *, u8 *, u8 *, size_t, void *, size_t, u8 *, size_t);
+				  const u8 *, u8 *, u8 *, size_t, void *, size_t, u8 *, size_t, u16 *, size_t, size_t *);
 extern int rntfs_cached_dir_lookup(void *, const void *, u64, u16,
 				  const u8 *, const u8 *, size_t,
-				  const void *, size_t, const u8 *, size_t, u8 *, u64 *, struct rntfs_info *);
+				  const void *, size_t, const u8 *, size_t, const u16 *, size_t, u8 *, u64 *, struct rntfs_info *);
 extern int rntfs_cached_dir_iterate(const void *, size_t, const u8 *, size_t, u64, void *);
 
 extern int rntfs_index_iterate(void *, const void *, u64, u16, u64, u8 *, u8 *, size_t, void *);
@@ -817,12 +820,14 @@ static struct rntfs_dir_data *rntfs_get_dir_cache(struct inode *parent)
     do {
         count = rntfs_collect_dir_cache(sb, mnt->parser, parent->i_ino,
             parent->i_generation, mnt->upcase,scratch, work,work_size,
-            entries, capacity, names, name_capacity);
+            entries, capacity, names, name_capacity, data->folded_prefix,
+            ARRAY_SIZE(data->folded_prefix), &data->folded_prefix_len);
         if (count != -ENOBUFS) break;
         count = rntfs_grow_index_work(sb,&work,&work_size);
         if (count) break;
     } while (true);
-	if (count < 0 || count > capacity) {
+	if (count < 0 || count > capacity ||
+	    data->folded_prefix_len > ARRAY_SIZE(data->folded_prefix)) {
 		WRITE_ONCE(data->disabled, true);
 		goto out;
 	}
@@ -878,7 +883,8 @@ static struct dentry *rntfs_lookup(struct inode *parent, struct dentry *dentry,
 					     parent->i_generation, mount->upcase,
 					     dentry->d_name.name, dentry->d_name.len,
 					     cached->entries, cached->count,
-					     cached->names, cached->name_capacity, file_record,
+					     cached->names, cached->name_capacity,
+					     cached->folded_prefix, cached->folded_prefix_len, file_record,
 					     &selected, &selected_info);
 		/* Listed data needs the full lookup resolver, not cached info(). */
 		if (rc == -EOPNOTSUPP)
