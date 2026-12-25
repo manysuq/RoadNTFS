@@ -70,3 +70,22 @@ wof-lzx-test:
 .PHONY: wof-listed-test
 wof-listed-test:
 	python3 scripts/wof-listed-test.py
+
+.PHONY: wof-xpress-oracle-test wof-geometry-test wof-extra-ads-test wof-frag-many-test wof-bench wof-bench-varied
+wof-xpress-oracle-test:
+	python3 scripts/wof-xpress-oracle-test.py --wimlib "$(WIMLIB)"
+
+wof-geometry-test:
+	python3 scripts/wof-geometry-test.py
+
+wof-extra-ads-test:
+	python3 scripts/wof-extra-ads-test.py
+
+wof-frag-many-test:
+	python3 scripts/wof-frag-many-test.py
+
+wof-bench:
+	python3 scripts/wof-bench.py --wimlib "$(WIMLIB)"
+
+wof-bench-varied:
+	python3 scripts/wof-bench-varied.py --wimlib "$(WIMLIB)"
