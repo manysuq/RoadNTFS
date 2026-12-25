@@ -48,5 +48,7 @@ Results:
 - [results/integration-many-checks.txt](results/integration-many-checks.txt)
 
 Separate unchanged prior indexed namespace and batched-resident actual
-regression run ongoing at commit publication; will record final results
-without altering code under its feet.
+regression complete: deep/create/resize/name and resident batch all PASS.
+One first index-name guest boot panicked in stock clocksource code before
+module load; the complete retry passed all original write ordinals and
+exact native recovery. See `results/integration-prior-regression.txt`.

@@ -1,0 +1,67 @@
+tmp/integration-index-deep.log:INDEX_DEEP_SUITE=PASS: native multi-level tree, all original images unchanged.
+tmp/integration-index-create.log:Exact raw rollback/finalization after write ordinal 1
+tmp/integration-index-create.log:Exact raw rollback/finalization after write ordinal 2
+tmp/integration-index-create.log:Exact raw rollback/finalization after write ordinal 3
+tmp/integration-index-create.log:Exact raw rollback/finalization after write ordinal 4
+tmp/integration-index-create.log:Exact raw rollback/finalization after write ordinal 5
+tmp/integration-index-create.log:Exact raw rollback/finalization after write ordinal 6
+tmp/integration-index-create.log:Exact raw rollback/finalization after write ordinal 7
+tmp/integration-index-create.log:Exact raw rollback/finalization after write ordinal 8
+tmp/integration-index-create.log:Exact raw rollback/finalization after write ordinal 9
+tmp/integration-index-create.log:Exact raw rollback/finalization after write ordinal 10
+tmp/integration-index-create.log:Exact raw rollback/finalization after write ordinal 11
+tmp/integration-index-create.log:Exact raw rollback/finalization after write ordinal 12
+tmp/integration-index-create.log:Exact raw rollback/finalization after write ordinal 13
+tmp/integration-index-create.log:Exact raw rollback/finalization after write ordinal 14
+tmp/integration-index-create.log:Exact raw rollback/finalization after write ordinal 15
+tmp/integration-index-create.log:Exact raw rollback/finalization after write ordinal 16
+tmp/integration-index-create.log:INDEX_CREATE_SUITE=PASS: all original synthetic images unchanged.
+tmp/integration-index-resize.log:Exact raw index-resize rollback/finalization after write ordinal 1
+tmp/integration-index-resize.log:Exact raw index-resize rollback/finalization after write ordinal 2
+tmp/integration-index-resize.log:Exact raw index-resize rollback/finalization after write ordinal 3
+tmp/integration-index-resize.log:Exact raw index-resize rollback/finalization after write ordinal 4
+tmp/integration-index-resize.log:Exact raw index-resize rollback/finalization after write ordinal 5
+tmp/integration-index-resize.log:Exact raw index-resize rollback/finalization after write ordinal 6
+tmp/integration-index-resize.log:Exact raw index-resize rollback/finalization after write ordinal 7
+tmp/integration-index-resize.log:Exact raw index-resize rollback/finalization after write ordinal 8
+tmp/integration-index-resize.log:Exact raw index-resize rollback/finalization after write ordinal 9
+tmp/integration-index-resize.log:Exact raw index-resize rollback/finalization after write ordinal 10
+tmp/integration-index-resize.log:Exact raw index-resize rollback/finalization after write ordinal 11
+tmp/integration-index-resize.log:Exact raw index-resize rollback/finalization after write ordinal 12
+tmp/integration-index-resize.log:Exact raw index-resize rollback/finalization after write ordinal 13
+tmp/integration-index-resize.log:INDEX_RESIZE_SUITE=PASS: original synthetic image unchanged.
+Exact raw index-rename rollback/finalization after write ordinal 1
+Exact raw index-rename rollback/finalization after write ordinal 2
+Exact raw index-rename rollback/finalization after write ordinal 3
+Exact raw index-rename rollback/finalization after write ordinal 4
+Exact raw index-rename rollback/finalization after write ordinal 5
+Exact raw index-rename rollback/finalization after write ordinal 6
+Exact raw index-rename rollback/finalization after write ordinal 7
+Exact raw index-rename rollback/finalization after write ordinal 8
+Exact raw index-rename rollback/finalization after write ordinal 9
+Exact raw index-rename rollback/finalization after write ordinal 10
+Independent exact rename torn-sector old-overlay rollback.
+Exact raw index-rename rollback/finalization after write ordinal 11
+Exact raw index-rename rollback/finalization after write ordinal 12
+Exact raw index-rename rollback/finalization after write ordinal 13
+Exact raw index-unlink rollback/finalization after write ordinal 1
+Exact raw index-unlink rollback/finalization after write ordinal 2
+Exact raw index-unlink rollback/finalization after write ordinal 3
+Exact raw index-unlink rollback/finalization after write ordinal 4
+Exact raw index-unlink rollback/finalization after write ordinal 5
+Exact raw index-unlink rollback/finalization after write ordinal 6
+Exact raw index-unlink rollback/finalization after write ordinal 7
+Exact raw index-unlink rollback/finalization after write ordinal 8
+Exact raw index-unlink rollback/finalization after write ordinal 9
+Exact raw index-unlink rollback/finalization after write ordinal 10
+Exact raw index-unlink rollback/finalization after write ordinal 11
+Exact raw index-unlink rollback/finalization after write ordinal 12
+Exact raw index-unlink rollback/finalization after write ordinal 13
+Independent exact unlink torn-sector old-overlay rollback.
+Exact raw index-unlink rollback/finalization after write ordinal 14
+Exact raw index-unlink rollback/finalization after write ordinal 15
+Exact raw index-unlink rollback/finalization after write ordinal 16
+INDEX_NAME_SUITE=PASS: all original synthetic images unchanged.
+resize: all actual write ordinals 1..9 exercised; ordinal 10 had no write to inject
+RESIZE_SWEEP=PASS: all observed write ordinals, exact independent recovery and torn fixture
+RESIZE_SUITE=PASS: original synthetic seed unchanged.
