@@ -244,6 +244,82 @@ fn ea_attr(record: &[u8], kind: u32) -> Res<Option<Attr<'_>>> {
     })?;
     Ok(found)
 }
+/// A complete bounded plain EA mapping. Every extent's mapping-pair LCN
+/// accumulator restarts at zero; logical coverage continues exactly. Only
+/// VCN0 owns the authoritative allocated/initialized/logical sizes.
+struct EaRuns {
+    runs: Runs,
+    allocated: Option<u64>,
+}
+impl EaRuns {
+    fn new() -> Self {
+        Self {
+            runs: Runs::empty([EMPTY_RUN; MAX_RUNS]),
+            allocated: None,
+        }
+    }
+    fn push(&mut self, a: Attr<'_>, g: Geometry, vcn: u64, info: EaInfo) -> Res<()> {
+        if a.kind != EA
+            || a.named
+            || a.flags != 0
+            || a.resident
+            || u16_at(a.raw, 34)? != 0
+            || u64_at(a.raw, 16)? != vcn
+            || self.runs.covered.checked_div(g.cluster).ok_or(EIO)? != vcn
+        {
+            return Err(EIO);
+        }
+        if vcn == 0 {
+            let alloc = u64_at(a.raw, 40)?;
+            let size = u64_at(a.raw, 48)?;
+            let init = u64_at(a.raw, 56)?;
+            if self.allocated.replace(alloc).is_some()
+                || alloc == 0
+                || alloc % g.cluster != 0
+                || size != info.unpacked as u64
+                || size != init
+                || size > alloc
+            {
+                return Err(EIO);
+            }
+        }
+        let alloc = self.allocated.ok_or(EIO)?;
+        let off = u16_at(a.raw, 32)? as usize;
+        if off < 64 {
+            return Err(EIO);
+        }
+        let before = self.runs.covered;
+        self.runs
+            .append_encoded(a.raw.get(off..).ok_or(EIO)?, g, false, true, EOPNOTSUPP)?;
+        // reject_overlap checks each physical run against all earlier
+        // extents too. VCN end must match exactly, not merely cover size.
+        if self.runs.covered <= before
+            || self.runs.covered > alloc
+            || self.runs.covered.checked_rem(g.cluster).ok_or(EIO)? != 0
+            || u64_at(a.raw, 24)?.checked_add(1)
+                != Some(self.runs.covered.checked_div(g.cluster).ok_or(EIO)?)
+        {
+            return Err(EIO);
+        }
+        Ok(())
+    }
+    fn read(
+        &self,
+        v: &Volume,
+        ctx: *mut c_void,
+        info: EaInfo,
+        encoded: Option<&[u8]>,
+        out: Option<&mut [u8]>,
+        work: &mut [u8],
+    ) -> Res<usize> {
+        if self.allocated != Some(self.runs.covered) || self.runs.count == 0 {
+            return Err(EIO);
+        }
+        let target = work.get_mut(..info.unpacked).ok_or(ENOBUFS)?;
+        self.runs.read(ctx, v.geometry, 0, target)?;
+        apply(target, info, encoded, out)
+    }
+}
 fn read_value(
     v: &Volume,
     ctx: *mut c_void,
@@ -259,30 +335,9 @@ fn read_value(
     if a.resident {
         return apply(a.value()?, info, encoded, out);
     }
-    if u16_at(a.raw, 34)? != 0 {
-        return Err(EOPNOTSUPP);
-    }
-    let (runs, size, init) = a.nonresident(v.geometry, false)?;
-    if size != info.unpacked as u64
-        || size != init
-        || runs.covered != u64_at(a.raw, 40)?
-        || runs.count == 0
-    {
-        return Err(EIO);
-    }
-    for (i, r) in runs.all()?.iter().enumerate() {
-        if r.disk == SPARSE {
-            return Err(EIO);
-        }
-        for p in runs.all()?.get(..i).ok_or(EIO)? {
-            if overlap(*r, *p)? {
-                return Err(EIO);
-            }
-        }
-    }
-    let target = work.get_mut(..info.unpacked).ok_or(ENOBUFS)?;
-    runs.read(ctx, v.geometry, 0, target)?;
-    apply(target, info, encoded, out)
+    let mut map = EaRuns::new();
+    map.push(a, v.geometry, 0, info)?;
+    map.read(v, ctx, info, encoded, out, work)
 }
 fn absent(encoded: Option<&[u8]>) -> Res<usize> {
     if encoded.is_some() {
@@ -306,15 +361,22 @@ fn plain(
     }
 }
 fn verify_record(record: &[u8], list: &[u8], reference: u64) -> Res<()> {
-    for kind in [EA_INFORMATION, EA] {
-        let Some(a) = ea_attr(record, kind)? else {
-            continue;
-        };
+    visit(record, |a| {
+        if !matches!(a.kind, EA_INFORMATION | EA) {
+            return Ok(());
+        }
+        if a.named || a.flags != 0 {
+            return Err(EIO);
+        }
         let id = u16_at(a.raw, 14)?;
         let vcn = if a.resident { 0 } else { u64_at(a.raw, 16)? };
         let (mut at, mut found) = (0usize, false);
         while let Some(e) = next_list_entry(list, &mut at)? {
-            if e.reference == reference && e.kind == kind && !e.named && e.id == id && e.vcn == vcn
+            if e.reference == reference
+                && e.kind == a.kind
+                && !e.named
+                && e.id == id
+                && e.vcn == vcn
             {
                 if found {
                     return Err(EIO);
@@ -325,8 +387,45 @@ fn verify_record(record: &[u8], list: &[u8], reference: u64) -> Res<()> {
         if !found {
             return Err(EIO);
         }
+        Ok(())
+    })
+}
+#[inline(never)]
+fn listed_value(
+    v: &Volume,
+    ctx: *mut c_void,
+    num: u64,
+    seq: u16,
+    dir: bool,
+    list: &[u8],
+    scratch: &mut [u8],
+    info: EaInfo,
+    extent_count: usize,
+    encoded: Option<&[u8]>,
+    out: Option<&mut [u8]>,
+    work: &mut [u8],
+) -> Res<usize> {
+    let mut map = EaRuns::new();
+    let (mut pos, mut seen) = (0usize, 0usize);
+    while let Some(e) = next_list_entry(list, &mut pos)? {
+        if e.kind != EA {
+            continue;
+        }
+        listed_record(v, ctx, num, seq, dir, e, scratch)?;
+        let a = listed_stream_attr(scratch.get(..v.geometry.record_size).ok_or(EIO)?, e)?;
+        if a.resident {
+            if extent_count != 1 || e.vcn != 0 || seen != 0 || a.flags != 0 || a.named {
+                return Err(EIO);
+            }
+            return apply(a.value()?, info, encoded, out);
+        }
+        map.push(a, v.geometry, e.vcn, info)?;
+        seen = seen.checked_add(1).ok_or(OVERFLOW)?;
     }
-    Ok(())
+    if seen != extent_count {
+        return Err(EIO);
+    }
+    map.read(v, ctx, info, encoded, out, work)
 }
 #[inline(never)]
 fn listed(
@@ -345,7 +444,9 @@ fn listed(
     let base_ref = num | ((seq as u64) << 48);
     verify_record(base, list, base_ref)?;
     let (mut pos, mut count, mut last_kind) = (0usize, 0usize, 0u32);
-    let (mut info, mut ea) = (None, None);
+    let mut info = None;
+    let mut previous = None;
+    let mut ea_count = 0usize;
     loop {
         let start = pos;
         let Some(e) = next_list_entry(list, &mut pos)? else {
@@ -380,33 +481,37 @@ fn listed(
         if e.named {
             return Err(EIO);
         }
-        if e.vcn != 0 {
-            return Err(EOPNOTSUPP);
-        }
-        let slot = if e.kind == EA_INFORMATION {
-            &mut info
+        if e.kind == EA_INFORMATION {
+            if e.vcn != 0 || info.replace(e).is_some() {
+                return Err(EIO);
+            }
         } else {
-            &mut ea
-        };
-        if slot.replace(e).is_some() {
-            return Err(EIO);
+            if previous.map_or(e.vcn != 0, |p| e.vcn <= p) {
+                return Err(EIO);
+            }
+            previous = Some(e.vcn);
+            ea_count = ea_count.checked_add(1).ok_or(OVERFLOW)?;
+            if ea_count > MAX_RUNS {
+                return Err(EOPNOTSUPP);
+            }
         }
     }
-    match (info, ea) {
-        (None, None) => absent(encoded),
-        (Some(i), Some(e)) => {
+    match (info, ea_count) {
+        (None, 0) => absent(encoded),
+        (Some(i), n) if n != 0 => {
             listed_record(v, ctx, num, seq, dir, i, scratch)?;
             let info = EaInfo::parse(listed_stream_attr(
                 scratch.get(..v.geometry.record_size).ok_or(EIO)?,
                 i,
             )?)?;
-            listed_record(v, ctx, num, seq, dir, e, scratch)?;
-            let a = listed_stream_attr(scratch.get(..v.geometry.record_size).ok_or(EIO)?, e)?;
-            read_value(v, ctx, a, info, encoded, out, work)
+            listed_value(
+                v, ctx, num, seq, dir, list, scratch, info, n, encoded, out, work,
+            )
         }
         _ => Err(EIO),
     }
 }
+
 fn query(
     v: &Volume,
     ctx: *mut c_void,
@@ -650,5 +755,63 @@ mod tests {
         let entries: Vec<_> = names.iter().map(|n| (n.as_slice(), &b""[..], 0)).collect();
         let (raw, info) = fixture(&entries);
         assert_eq!(validate(&raw, info), Err(EOPNOTSUPP));
+    }
+    #[test]
+    fn split_ea_runlist_requires_exact_vcn_sizes_and_disjoint_physical_ranges() {
+        fn attr(vcn: u64, last: u64, alloc: u64, size: u64, init: u64, pair: &[u8]) -> Vec<u8> {
+            let mut r = vec![0; 64 + pair.len()];
+            r[8] = 1;
+            r[16..24].copy_from_slice(&vcn.to_le_bytes());
+            r[24..32].copy_from_slice(&last.to_le_bytes());
+            r[32..34].copy_from_slice(&64u16.to_le_bytes());
+            r[40..48].copy_from_slice(&alloc.to_le_bytes());
+            r[48..56].copy_from_slice(&size.to_le_bytes());
+            r[56..64].copy_from_slice(&init.to_le_bytes());
+            r[64..].copy_from_slice(pair);
+            r
+        }
+        fn a(r: &[u8]) -> Attr<'_> {
+            Attr {
+                kind: EA,
+                raw: r,
+                resident: false,
+                named: false,
+                flags: 0,
+            }
+        }
+        let g = Geometry {
+            volume_bytes: 4096 * 1000,
+            sector: 512,
+            cluster: 4096,
+            record_size: 1024,
+            mft_offset: 16384,
+            serial: 1,
+        };
+        let info = EaInfo {
+            packed: 0,
+            required: 0,
+            unpacked: 4456,
+        };
+        let first = attr(0, 0, 8192, 4456, 4456, &[0x11, 1, 50, 0]);
+        let second = attr(1, 1, 0, 0, 0, &[0x21, 1, 0x90, 0x01, 0]);
+        let mut map = EaRuns::new();
+        assert_eq!(map.push(a(&first), g, 0, info), Ok(()));
+        assert_eq!(map.push(a(&second), g, 1, info), Ok(()));
+        assert_eq!(map.runs.covered, 8192);
+        assert_eq!(map.runs.values[1].logical, 4096);
+        assert_eq!(map.runs.values[1].disk, 400 * 4096);
+        for bad in [
+            attr(1, 1, 0, 0, 0, &[0x11, 1, 50, 0]),
+            attr(2, 2, 0, 0, 0, &[0x21, 1, 0x90, 0x01, 0]),
+            attr(1, 2, 0, 0, 0, &[0x21, 1, 0x90, 0x01, 0]),
+            attr(1, 1, 0, 0, 0, &[0x01, 1, 0]),
+            attr(1, 1, 0, 0, 0, &[0]),
+        ] {
+            let mut m = EaRuns::new();
+            m.push(a(&first), g, 0, info).unwrap();
+            assert!(m.push(a(&bad), g, u64_at(&bad, 16).unwrap(), info).is_err());
+        }
+        let short = attr(0, 0, 8192, 4456, 4455, &[0x11, 1, 50, 0]);
+        assert!(EaRuns::new().push(a(&short), g, 0, info).is_err());
     }
 }

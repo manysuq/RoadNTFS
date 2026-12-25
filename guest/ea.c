@@ -63,9 +63,11 @@ int main(void){
  good_check(0);
  #endif
  stop(1);
-#elif defined(EA_MALFORMED) || defined(EA_LISTED_MALFORMED)
+#elif defined(EA_MALFORMED) || defined(EA_LISTED_MALFORMED) || defined(EA_SPLIT_MALFORMED)
  module("/rust_ntfs.ko");for(char c='a';c<='h';c++){char dev[]="/dev/vda";dev[7]=c;if(access(dev,F_OK))break;ck(!mount(dev,"/mnt","rustntfs",MS_RDONLY,NULL),"malformed EA image mount");base();char x[256];
- #ifdef EA_LISTED_MALFORMED
+ #ifdef EA_SPLIT_MALFORMED
+ const int resident=0;
+ #elif defined(EA_LISTED_MALFORMED)
  const int resident=c<'d';
  #else
  const int resident=c<'f';
