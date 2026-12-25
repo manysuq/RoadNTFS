@@ -1,0 +1,94 @@
+make -C /lib/modules/7.3.8-arch1-1/build M=/workspace/roadntfs-home/projects/rust-ntfs-kernel-readparse RUSTC=/usr/bin/rustc modules
+make[1]: Entering directory '/usr/lib/modules/7.3.8-arch1-1/build'
+make[2]: Entering directory '/workspace/roadntfs-home/projects/rust-ntfs-kernel-readparse'
+make[2]: Leaving directory '/workspace/roadntfs-home/projects/rust-ntfs-kernel-readparse'
+make[1]: Leaving directory '/usr/lib/modules/7.3.8-arch1-1/build'
+/workspace/roadntfs-home/projects/rust-ntfs-kernel-readparse/tmp/compression-1r8t3wvk/compressed.img is not a block device.
+mkntfs forced anyway.
+The partition start sector was not specified for /workspace/roadntfs-home/projects/rust-ntfs-kernel-readparse/tmp/compression-1r8t3wvk/compressed.img and it could not be obtained automatically.  It has been set to 0.
+The number of sectors per track was not specified for /workspace/roadntfs-home/projects/rust-ntfs-kernel-readparse/tmp/compression-1r8t3wvk/compressed.img and it could not be obtained automatically.  It has been set to 0.
+The number of heads was not specified for /workspace/roadntfs-home/projects/rust-ntfs-kernel-readparse/tmp/compression-1r8t3wvk/compressed.img and it could not be obtained automatically.  It has been set to 0.
+To boot from a device, Windows needs the 'partition start sector', the 'sectors per track' and the 'number of heads' to be set.
+Windows will not be able to boot from this device.
+Creating NTFS volume structures.
+mkntfs completed successfully. Have a nice day.
+17162 blocks
+Dump: /compressed.bin
+    0x10 - resident
+    0x30 - resident
+    0x50 - resident
+    0x80 - non-resident
+             VCN     LCN     Length
+               0     8704        1
+               1       -1       15
+              16     8705        3
+              19       -1       29
+              48     8708       16
+
+[    0.842146][    T1] mtrr: your CPUs had inconsistent fixed MTRR settings
+[    0.843046][    T1] mtrr: your CPUs had inconsistent variable MTRR settings
+[    0.843232][    T1] mtrr: your CPUs had inconsistent MTRRdefType settings
+[    0.843429][    T1] virt/tdx: TDX not supported by the host platform
+[    1.057045][    T1] acpi PNP0A03:00: fail to add MMCONFIG information, can't access extended configuration space under this bridge
+[    1.190672][    T1] ACPI: IRQ 4 override to edge(!), high(!)
+PASS: devtmpfs
+[    1.938193][    T1] rust_ntfs: loading out-of-tree module taints kernel.
+PASS: /rust_ntfs.ko
+PASS: ro mount
+PASS: open compressed data
+PASS: full compressed read
+PASS: cross-unit unaligned
+PASS: sparse to uncompressed unit
+PASS: EOF tail
+PASS: mmap compressed
+PASS: open partial compressed
+PASS: partial initialized CU EOF
+PASS: open resident compressed-flag data
+PASS: resident compressed flag stores plain bytes
+PASS: unmount
+PASS: malformed fixture mount
+PASS: open malformed data
+PASS: bad chunk header read fails closed
+PASS: malformed fixture unmount
+PASS: bad token fixture mount
+PASS: open bad token data
+PASS: invalid backreference fails closed
+PASS: bad token unmount
+PASS: bad metadata mount
+PASS: bad compressed mapping refused
+PASS: bad metadata unmount
+PASS: bad metadata mount
+PASS: bad compressed mapping refused
+PASS: bad metadata unmount
+PASS: bad metadata mount
+PASS: bad compressed mapping refused
+PASS: bad metadata unmount
+PASS: initialized-tail mount
+PASS: open initialized-tail file
+PASS: initialized-tail full read
+PASS: initialized prefix preserved
+PASS: all uninitialized tail is zero despite backing data
+PASS: tail unmount
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: ro mount
+PASS: open compressed data
+PASS: full compressed read
+PASS: cross-unit unaligned
+PASS: sparse to uncompressed unit
+PASS: EOF tail
+PASS: mmap compressed
+PASS: open partial compressed
+PASS: partial initialized CU EOF
+PASS: open resident compressed-flag data
+PASS: resident compressed flag stores plain bytes
+PASS: unmount
+PASS: stock initialized-tail mount
+PASS: stock initialized-tail open
+PASS: stock initialized prefix
+STOCK_INIT_TAIL_NONZERO=57925 FIRST=204000 (independent ntfscat/Rust require zero)
+PASS: stock tail unmount
+COMPRESSION_GUEST=PASS
+[    2.195155][    T1] reboot: Power down
+
+Log: /workspace/roadntfs-home/projects/rust-ntfs-kernel-readparse/tmp/compression-u0mvz6uk.log

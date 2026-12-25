@@ -93,3 +93,5 @@ this experimental module on the host. Cold sequential/list wins do not mean
 all operations are faster: random reads generally near parity, stock remains
 faster in warm metadata and some other workloads. Results apply only to
 these matched guest fixtures and measured cache regimes.
+
+Additional nested mixed-workload/EOF read evidence: [READMIXED.md](READMIXED.md).

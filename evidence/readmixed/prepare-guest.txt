@@ -1,0 +1,9 @@
+[    0.836558][    T1] mtrr: your CPUs had inconsistent fixed MTRR settings
+[    0.837326][    T1] mtrr: your CPUs had inconsistent variable MTRR settings
+[    0.837517][    T1] mtrr: your CPUs had inconsistent MTRRdefType settings
+[    0.837704][    T1] virt/tdx: TDX not supported by the host platform
+[    1.041529][    T1] acpi PNP0A03:00: fail to add MMCONFIG information, can't access extended configuration space under this bridge
+[    1.127705][    T1] ACPI: IRQ 4 override to edge(!), high(!)
+MIXED_PREP files=768 bytes=26552048
+READMIXED_GUEST=PASS
+[    2.361221][    T1] reboot: Power down

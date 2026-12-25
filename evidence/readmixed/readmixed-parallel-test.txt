@@ -1,0 +1,138 @@
+make -C /lib/modules/7.3.8-arch1-1/build M=/workspace/roadntfs-home/projects/rust-ntfs-kernel-readparse RUSTC=/usr/bin/rustc modules
+make[1]: Entering directory '/usr/lib/modules/7.3.8-arch1-1/build'
+make[2]: Entering directory '/workspace/roadntfs-home/projects/rust-ntfs-kernel-readparse'
+make[2]: Leaving directory '/workspace/roadntfs-home/projects/rust-ntfs-kernel-readparse'
+make[1]: Leaving directory '/usr/lib/modules/7.3.8-arch1-1/build'
+17661 blocks
+[    0.809666][    T1] mtrr: your CPUs had inconsistent fixed MTRR settings
+[    0.810497][    T1] mtrr: your CPUs had inconsistent variable MTRR settings
+[    0.810658][    T1] mtrr: your CPUs had inconsistent MTRRdefType settings
+[    0.810823][    T1] virt/tdx: TDX not supported by the host platform
+[    1.014273][    T1] acpi PNP0A03:00: fail to add MMCONFIG information, can't access extended configuration space under this bridge
+[    1.101695][    T1] ACPI: IRQ 4 override to edge(!), high(!)
+[    1.803825][    T1] rust_ntfs: loading out-of-tree module taints kernel.
+PARBENCH driver=rustntfs workload=seq64MiB cache=cold threads=1 rep=0 ms=54.908 bytes=67108864 sum=127685 sectors=131072
+PARBENCH driver=rustntfs workload=seq64MiB cache=warm threads=1 rep=0 ms=18.139 bytes=67108864 sum=127685 sectors=0
+PARBENCH driver=rustntfs workload=random4k cache=cold threads=1 rep=0 ms=769.493 bytes=16777216 sum=1024585 sectors=54680
+PARBENCH driver=rustntfs workload=random4k cache=warm threads=1 rep=0 ms=9.948 bytes=16777216 sum=1024585 sectors=0
+PARBENCH driver=rustntfs workload=seq64MiB cache=cold threads=2 rep=0 ms=41.196 bytes=67108864 sum=127685 sectors=131072
+PARBENCH driver=rustntfs workload=seq64MiB cache=warm threads=2 rep=0 ms=18.658 bytes=67108864 sum=127685 sectors=0
+PARBENCH driver=rustntfs workload=random4k cache=cold threads=2 rep=0 ms=499.001 bytes=16777216 sum=1024585 sectors=43768
+PARBENCH driver=rustntfs workload=random4k cache=warm threads=2 rep=0 ms=10.828 bytes=16777216 sum=1024585 sectors=0
+PARBENCH driver=rustntfs workload=seq64MiB cache=cold threads=4 rep=0 ms=45.943 bytes=67108864 sum=127685 sectors=131072
+PARBENCH driver=rustntfs workload=seq64MiB cache=warm threads=4 rep=0 ms=19.917 bytes=67108864 sum=127685 sectors=0
+PARBENCH driver=rustntfs workload=random4k cache=cold threads=4 rep=0 ms=344.244 bytes=16777216 sum=1024585 sectors=43768
+PARBENCH driver=rustntfs workload=random4k cache=warm threads=4 rep=0 ms=11.029 bytes=16777216 sum=1024585 sectors=0
+PARBENCH driver=ntfs3 workload=seq64MiB cache=cold threads=1 rep=0 ms=89.945 bytes=67108864 sum=127685 sectors=131072
+PARBENCH driver=ntfs3 workload=seq64MiB cache=warm threads=1 rep=0 ms=22.158 bytes=67108864 sum=127685 sectors=0
+PARBENCH driver=ntfs3 workload=random4k cache=cold threads=1 rep=0 ms=734.634 bytes=16777216 sum=1024585 sectors=54680
+PARBENCH driver=ntfs3 workload=random4k cache=warm threads=1 rep=0 ms=9.899 bytes=16777216 sum=1024585 sectors=0
+PARBENCH driver=ntfs3 workload=seq64MiB cache=cold threads=2 rep=0 ms=80.138 bytes=67108864 sum=127685 sectors=131072
+PARBENCH driver=ntfs3 workload=seq64MiB cache=warm threads=2 rep=0 ms=19.312 bytes=67108864 sum=127685 sectors=0
+PARBENCH driver=ntfs3 workload=random4k cache=cold threads=2 rep=0 ms=461.053 bytes=16777216 sum=1024585 sectors=43768
+PARBENCH driver=ntfs3 workload=random4k cache=warm threads=2 rep=0 ms=10.247 bytes=16777216 sum=1024585 sectors=0
+PARBENCH driver=ntfs3 workload=seq64MiB cache=cold threads=4 rep=0 ms=89.480 bytes=67108864 sum=127685 sectors=131072
+PARBENCH driver=ntfs3 workload=seq64MiB cache=warm threads=4 rep=0 ms=20.573 bytes=67108864 sum=127685 sectors=0
+PARBENCH driver=ntfs3 workload=random4k cache=cold threads=4 rep=0 ms=332.606 bytes=16777216 sum=1024585 sectors=43768
+PARBENCH driver=ntfs3 workload=random4k cache=warm threads=4 rep=0 ms=10.715 bytes=16777216 sum=1024585 sectors=0
+PARBENCH driver=ntfs3 workload=seq64MiB cache=cold threads=1 rep=1 ms=83.528 bytes=67108864 sum=127685 sectors=131072
+PARBENCH driver=ntfs3 workload=seq64MiB cache=warm threads=1 rep=1 ms=21.086 bytes=67108864 sum=127685 sectors=0
+PARBENCH driver=ntfs3 workload=random4k cache=cold threads=1 rep=1 ms=743.991 bytes=16777216 sum=1024100 sectors=54600
+PARBENCH driver=ntfs3 workload=random4k cache=warm threads=1 rep=1 ms=10.214 bytes=16777216 sum=1024100 sectors=0
+PARBENCH driver=ntfs3 workload=seq64MiB cache=cold threads=2 rep=1 ms=84.680 bytes=67108864 sum=127685 sectors=131072
+PARBENCH driver=ntfs3 workload=seq64MiB cache=warm threads=2 rep=1 ms=19.167 bytes=67108864 sum=127685 sectors=0
+PARBENCH driver=ntfs3 workload=random4k cache=cold threads=2 rep=1 ms=466.225 bytes=16777216 sum=1024100 sectors=43704
+PARBENCH driver=ntfs3 workload=random4k cache=warm threads=2 rep=1 ms=10.240 bytes=16777216 sum=1024100 sectors=0
+PARBENCH driver=ntfs3 workload=seq64MiB cache=cold threads=4 rep=1 ms=89.525 bytes=67108864 sum=127685 sectors=131072
+PARBENCH driver=ntfs3 workload=seq64MiB cache=warm threads=4 rep=1 ms=20.825 bytes=67108864 sum=127685 sectors=0
+PARBENCH driver=ntfs3 workload=random4k cache=cold threads=4 rep=1 ms=338.393 bytes=16777216 sum=1024100 sectors=43688
+PARBENCH driver=ntfs3 workload=random4k cache=warm threads=4 rep=1 ms=10.805 bytes=16777216 sum=1024100 sectors=0
+PARBENCH driver=rustntfs workload=seq64MiB cache=cold threads=1 rep=1 ms=41.666 bytes=67108864 sum=127685 sectors=131072
+PARBENCH driver=rustntfs workload=seq64MiB cache=warm threads=1 rep=1 ms=19.803 bytes=67108864 sum=127685 sectors=0
+PARBENCH driver=rustntfs workload=random4k cache=cold threads=1 rep=1 ms=777.837 bytes=16777216 sum=1024100 sectors=54600
+PARBENCH driver=rustntfs workload=random4k cache=warm threads=1 rep=1 ms=10.543 bytes=16777216 sum=1024100 sectors=0
+PARBENCH driver=rustntfs workload=seq64MiB cache=cold threads=2 rep=1 ms=39.680 bytes=67108864 sum=127685 sectors=131072
+PARBENCH driver=rustntfs workload=seq64MiB cache=warm threads=2 rep=1 ms=18.372 bytes=67108864 sum=127685 sectors=0
+PARBENCH driver=rustntfs workload=random4k cache=cold threads=2 rep=1 ms=467.214 bytes=16777216 sum=1024100 sectors=43704
+PARBENCH driver=rustntfs workload=random4k cache=warm threads=2 rep=1 ms=10.705 bytes=16777216 sum=1024100 sectors=0
+PARBENCH driver=rustntfs workload=seq64MiB cache=cold threads=4 rep=1 ms=47.515 bytes=67108864 sum=127685 sectors=131072
+PARBENCH driver=rustntfs workload=seq64MiB cache=warm threads=4 rep=1 ms=20.366 bytes=67108864 sum=127685 sectors=0
+PARBENCH driver=rustntfs workload=random4k cache=cold threads=4 rep=1 ms=343.638 bytes=16777216 sum=1024100 sectors=43688
+PARBENCH driver=rustntfs workload=random4k cache=warm threads=4 rep=1 ms=10.757 bytes=16777216 sum=1024100 sectors=0
+PARBENCH driver=rustntfs workload=seq64MiB cache=cold threads=1 rep=2 ms=45.256 bytes=67108864 sum=127685 sectors=131072
+PARBENCH driver=rustntfs workload=seq64MiB cache=warm threads=1 rep=2 ms=23.139 bytes=67108864 sum=127685 sectors=0
+PARBENCH driver=rustntfs workload=random4k cache=cold threads=1 rep=2 ms=728.968 bytes=16777216 sum=1023048 sectors=54600
+PARBENCH driver=rustntfs workload=random4k cache=warm threads=1 rep=2 ms=10.588 bytes=16777216 sum=1023048 sectors=0
+PARBENCH driver=rustntfs workload=seq64MiB cache=cold threads=2 rep=2 ms=39.730 bytes=67108864 sum=127685 sectors=131072
+PARBENCH driver=rustntfs workload=seq64MiB cache=warm threads=2 rep=2 ms=19.400 bytes=67108864 sum=127685 sectors=0
+PARBENCH driver=rustntfs workload=random4k cache=cold threads=2 rep=2 ms=461.938 bytes=16777216 sum=1023048 sectors=43704
+PARBENCH driver=rustntfs workload=random4k cache=warm threads=2 rep=2 ms=10.289 bytes=16777216 sum=1023048 sectors=0
+PARBENCH driver=rustntfs workload=seq64MiB cache=cold threads=4 rep=2 ms=43.399 bytes=67108864 sum=127685 sectors=131072
+PARBENCH driver=rustntfs workload=seq64MiB cache=warm threads=4 rep=2 ms=19.675 bytes=67108864 sum=127685 sectors=0
+PARBENCH driver=rustntfs workload=random4k cache=cold threads=4 rep=2 ms=323.486 bytes=16777216 sum=1023048 sectors=43688
+PARBENCH driver=rustntfs workload=random4k cache=warm threads=4 rep=2 ms=10.256 bytes=16777216 sum=1023048 sectors=0
+PARBENCH driver=ntfs3 workload=seq64MiB cache=cold threads=1 rep=2 ms=86.558 bytes=67108864 sum=127685 sectors=131072
+PARBENCH driver=ntfs3 workload=seq64MiB cache=warm threads=1 rep=2 ms=22.551 bytes=67108864 sum=127685 sectors=0
+PARBENCH driver=ntfs3 workload=random4k cache=cold threads=1 rep=2 ms=714.635 bytes=16777216 sum=1023048 sectors=54600
+PARBENCH driver=ntfs3 workload=random4k cache=warm threads=1 rep=2 ms=10.545 bytes=16777216 sum=1023048 sectors=0
+PARBENCH driver=ntfs3 workload=seq64MiB cache=cold threads=2 rep=2 ms=82.404 bytes=67108864 sum=127685 sectors=131072
+PARBENCH driver=ntfs3 workload=seq64MiB cache=warm threads=2 rep=2 ms=19.867 bytes=67108864 sum=127685 sectors=0
+PARBENCH driver=ntfs3 workload=random4k cache=cold threads=2 rep=2 ms=463.343 bytes=16777216 sum=1023048 sectors=43704
+PARBENCH driver=ntfs3 workload=random4k cache=warm threads=2 rep=2 ms=10.216 bytes=16777216 sum=1023048 sectors=0
+PARBENCH driver=ntfs3 workload=seq64MiB cache=cold threads=4 rep=2 ms=90.099 bytes=67108864 sum=127685 sectors=131072
+PARBENCH driver=ntfs3 workload=seq64MiB cache=warm threads=4 rep=2 ms=20.693 bytes=67108864 sum=127685 sectors=0
+PARBENCH driver=ntfs3 workload=random4k cache=cold threads=4 rep=2 ms=339.090 bytes=16777216 sum=1023048 sectors=43688
+PARBENCH driver=ntfs3 workload=random4k cache=warm threads=4 rep=2 ms=10.964 bytes=16777216 sum=1023048 sectors=0
+PARBENCH driver=ntfs3 workload=seq64MiB cache=cold threads=1 rep=3 ms=86.568 bytes=67108864 sum=127685 sectors=131072
+PARBENCH driver=ntfs3 workload=seq64MiB cache=warm threads=1 rep=3 ms=23.150 bytes=67108864 sum=127685 sectors=0
+PARBENCH driver=ntfs3 workload=random4k cache=cold threads=1 rep=3 ms=731.052 bytes=16777216 sum=1024320 sectors=54584
+PARBENCH driver=ntfs3 workload=random4k cache=warm threads=1 rep=3 ms=10.346 bytes=16777216 sum=1024320 sectors=0
+PARBENCH driver=ntfs3 workload=seq64MiB cache=cold threads=2 rep=3 ms=81.166 bytes=67108864 sum=127685 sectors=131072
+PARBENCH driver=ntfs3 workload=seq64MiB cache=warm threads=2 rep=3 ms=19.067 bytes=67108864 sum=127685 sectors=0
+PARBENCH driver=ntfs3 workload=random4k cache=cold threads=2 rep=3 ms=469.478 bytes=16777216 sum=1024320 sectors=43704
+PARBENCH driver=ntfs3 workload=random4k cache=warm threads=2 rep=3 ms=10.538 bytes=16777216 sum=1024320 sectors=0
+PARBENCH driver=ntfs3 workload=seq64MiB cache=cold threads=4 rep=3 ms=97.266 bytes=67108864 sum=127685 sectors=131072
+PARBENCH driver=ntfs3 workload=seq64MiB cache=warm threads=4 rep=3 ms=21.770 bytes=67108864 sum=127685 sectors=0
+PARBENCH driver=ntfs3 workload=random4k cache=cold threads=4 rep=3 ms=364.949 bytes=16777216 sum=1024320 sectors=43672
+PARBENCH driver=ntfs3 workload=random4k cache=warm threads=4 rep=3 ms=11.014 bytes=16777216 sum=1024320 sectors=0
+PARBENCH driver=rustntfs workload=seq64MiB cache=cold threads=1 rep=3 ms=41.923 bytes=67108864 sum=127685 sectors=131072
+PARBENCH driver=rustntfs workload=seq64MiB cache=warm threads=1 rep=3 ms=19.519 bytes=67108864 sum=127685 sectors=0
+PARBENCH driver=rustntfs workload=random4k cache=cold threads=1 rep=3 ms=728.198 bytes=16777216 sum=1024320 sectors=54584
+PARBENCH driver=rustntfs workload=random4k cache=warm threads=1 rep=3 ms=11.142 bytes=16777216 sum=1024320 sectors=0
+PARBENCH driver=rustntfs workload=seq64MiB cache=cold threads=2 rep=3 ms=42.987 bytes=67108864 sum=127685 sectors=131072
+PARBENCH driver=rustntfs workload=seq64MiB cache=warm threads=2 rep=3 ms=20.001 bytes=67108864 sum=127685 sectors=0
+PARBENCH driver=rustntfs workload=random4k cache=cold threads=2 rep=3 ms=483.030 bytes=16777216 sum=1024320 sectors=43704
+PARBENCH driver=rustntfs workload=random4k cache=warm threads=2 rep=3 ms=10.485 bytes=16777216 sum=1024320 sectors=0
+PARBENCH driver=rustntfs workload=seq64MiB cache=cold threads=4 rep=3 ms=45.409 bytes=67108864 sum=127685 sectors=131072
+PARBENCH driver=rustntfs workload=seq64MiB cache=warm threads=4 rep=3 ms=20.541 bytes=67108864 sum=127685 sectors=0
+PARBENCH driver=rustntfs workload=random4k cache=cold threads=4 rep=3 ms=336.170 bytes=16777216 sum=1024320 sectors=43672
+PARBENCH driver=rustntfs workload=random4k cache=warm threads=4 rep=3 ms=9.976 bytes=16777216 sum=1024320 sectors=0
+READPARALLEL_GUEST=PASS
+[   18.224553][    T1] reboot: Power down
+
+random4k cold 1 ntfs3 732.8430000000001 samples {0: 734.634, 1: 743.991, 2: 714.635, 3: 731.052} read sectors {0: 54680, 1: 54600, 2: 54600, 3: 54584}
+random4k cold 1 rustntfs 749.2305 samples {0: 769.493, 1: 777.837, 2: 728.968, 3: 728.198} read sectors {0: 54680, 1: 54600, 2: 54600, 3: 54584}
+random4k cold 2 ntfs3 464.784 samples {0: 461.053, 1: 466.225, 2: 463.343, 3: 469.478} read sectors {0: 43768, 1: 43704, 2: 43704, 3: 43704}
+random4k cold 2 rustntfs 475.12199999999996 samples {0: 499.001, 1: 467.214, 2: 461.938, 3: 483.03} read sectors {0: 43768, 1: 43704, 2: 43704, 3: 43704}
+random4k cold 4 ntfs3 338.7415 samples {0: 332.606, 1: 338.393, 2: 339.09, 3: 364.949} read sectors {0: 43768, 1: 43688, 2: 43688, 3: 43672}
+random4k cold 4 rustntfs 339.904 samples {0: 344.244, 1: 343.638, 2: 323.486, 3: 336.17} read sectors {0: 43768, 1: 43688, 2: 43688, 3: 43672}
+random4k warm 1 ntfs3 10.280000000000001 samples {0: 9.899, 1: 10.214, 2: 10.545, 3: 10.346} read sectors {0: 0, 1: 0, 2: 0, 3: 0}
+random4k warm 1 rustntfs 10.5655 samples {0: 9.948, 1: 10.543, 2: 10.588, 3: 11.142} read sectors {0: 0, 1: 0, 2: 0, 3: 0}
+random4k warm 2 ntfs3 10.243500000000001 samples {0: 10.247, 1: 10.24, 2: 10.216, 3: 10.538} read sectors {0: 0, 1: 0, 2: 0, 3: 0}
+random4k warm 2 rustntfs 10.594999999999999 samples {0: 10.828, 1: 10.705, 2: 10.289, 3: 10.485} read sectors {0: 0, 1: 0, 2: 0, 3: 0}
+random4k warm 4 ntfs3 10.8845 samples {0: 10.715, 1: 10.805, 2: 10.964, 3: 11.014} read sectors {0: 0, 1: 0, 2: 0, 3: 0}
+random4k warm 4 rustntfs 10.506499999999999 samples {0: 11.029, 1: 10.757, 2: 10.256, 3: 9.976} read sectors {0: 0, 1: 0, 2: 0, 3: 0}
+seq64MiB cold 1 ntfs3 86.563 samples {0: 89.945, 1: 83.528, 2: 86.558, 3: 86.568} read sectors {0: 131072, 1: 131072, 2: 131072, 3: 131072}
+seq64MiB cold 1 rustntfs 43.5895 samples {0: 54.908, 1: 41.666, 2: 45.256, 3: 41.923} read sectors {0: 131072, 1: 131072, 2: 131072, 3: 131072}
+seq64MiB cold 2 ntfs3 81.785 samples {0: 80.138, 1: 84.68, 2: 82.404, 3: 81.166} read sectors {0: 131072, 1: 131072, 2: 131072, 3: 131072}
+seq64MiB cold 2 rustntfs 40.462999999999994 samples {0: 41.196, 1: 39.68, 2: 39.73, 3: 42.987} read sectors {0: 131072, 1: 131072, 2: 131072, 3: 131072}
+seq64MiB cold 4 ntfs3 89.81200000000001 samples {0: 89.48, 1: 89.525, 2: 90.099, 3: 97.266} read sectors {0: 131072, 1: 131072, 2: 131072, 3: 131072}
+seq64MiB cold 4 rustntfs 45.676 samples {0: 45.943, 1: 47.515, 2: 43.399, 3: 45.409} read sectors {0: 131072, 1: 131072, 2: 131072, 3: 131072}
+seq64MiB warm 1 ntfs3 22.3545 samples {0: 22.158, 1: 21.086, 2: 22.551, 3: 23.15} read sectors {0: 0, 1: 0, 2: 0, 3: 0}
+seq64MiB warm 1 rustntfs 19.661 samples {0: 18.139, 1: 19.803, 2: 23.139, 3: 19.519} read sectors {0: 0, 1: 0, 2: 0, 3: 0}
+seq64MiB warm 2 ntfs3 19.2395 samples {0: 19.312, 1: 19.167, 2: 19.867, 3: 19.067} read sectors {0: 0, 1: 0, 2: 0, 3: 0}
+seq64MiB warm 2 rustntfs 19.029 samples {0: 18.658, 1: 18.372, 2: 19.4, 3: 20.001} read sectors {0: 0, 1: 0, 2: 0, 3: 0}
+seq64MiB warm 4 ntfs3 20.759 samples {0: 20.573, 1: 20.825, 2: 20.693, 3: 21.77} read sectors {0: 0, 1: 0, 2: 0, 3: 0}
+seq64MiB warm 4 rustntfs 20.1415 samples {0: 19.917, 1: 20.366, 2: 19.675, 3: 20.541} read sectors {0: 0, 1: 0, 2: 0, 3: 0}
+Log: /workspace/roadntfs-home/projects/rust-ntfs-kernel-readparse/tmp/readparallelbench-ohjsxzkd.log
+READPARALLEL_SUITE=PASS: all synthetic images unchanged.

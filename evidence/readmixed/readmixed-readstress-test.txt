@@ -1,0 +1,349 @@
+python3 scripts/readstress.py
+make[1]: Entering directory '/workspace/roadntfs-home/projects/rust-ntfs-kernel-readparse'
+make -C /lib/modules/7.3.8-arch1-1/build M=/workspace/roadntfs-home/projects/rust-ntfs-kernel-readparse RUSTC=/usr/bin/rustc modules
+make[2]: Entering directory '/usr/lib/modules/7.3.8-arch1-1/build'
+make[3]: Entering directory '/workspace/roadntfs-home/projects/rust-ntfs-kernel-readparse'
+make[3]: Leaving directory '/workspace/roadntfs-home/projects/rust-ntfs-kernel-readparse'
+make[2]: Leaving directory '/usr/lib/modules/7.3.8-arch1-1/build'
+make[1]: Leaving directory '/workspace/roadntfs-home/projects/rust-ntfs-kernel-readparse'
+16077 blocks
+15830 blocks
+15783 blocks
+15782 blocks
+[    0.792516][    T1] mtrr: your CPUs had inconsistent fixed MTRR settings
+[    0.792958][    T1] mtrr: your CPUs had inconsistent variable MTRR settings
+[    0.793094][    T1] mtrr: your CPUs had inconsistent MTRRdefType settings
+[    0.793263][    T1] virt/tdx: TDX not supported by the host platform
+[    0.986756][    T1] acpi PNP0A03:00: fail to add MMCONFIG information, can't access extended configuration space under this bridge
+[    1.075739][    T1] ACPI: IRQ 4 override to edge(!), high(!)
+PASS: guest proc
+PASS: devtmpfs
+[    1.770581][    T1] rust_ntfs: loading out-of-tree module taints kernel.
+PASS: load module
+PASS: mount read-only
+PASS: open small-getdents directory
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: all 180 cached names and cookies exact
+PASS: seek to saved readdir cookie
+PASS: resume at exact next entry
+PASS: large folio file
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: map sequentially populated data
+PASS: guest pagemap and kpageflags available
+LARGE_FOLIO_COMPOUND_PAGES=960/1024
+PASS: actual file page-cache compound folios observed
+PASS: spawn reader
+PASS: spawn reader
+PASS: spawn reader
+PASS: spawn reader
+PASS: reader complete exact data and metadata
+PASS: reader complete exact data and metadata
+PASS: reader complete exact data and metadata
+PASS: reader complete exact data and metadata
+PASS: mmap fd
+PASS: mmap fault data exact
+PASS: unmount and drain read-ahead
+PASS: module unload
+PASS: load module
+PASS: mount read-only
+PASS: spawn reader
+PASS: spawn reader
+PASS: spawn reader
+PASS: spawn reader
+PASS: reader complete exact data and metadata
+PASS: reader complete exact data and metadata
+PASS: reader complete exact data and metadata
+PASS: reader complete exact data and metadata
+PASS: mmap fd
+PASS: mmap fault data exact
+PASS: unmount and drain read-ahead
+PASS: module unload
+PASS: load module
+PASS: mount read-only
+PASS: spawn reader
+PASS: spawn reader
+PASS: spawn reader
+PASS: spawn reader
+PASS: reader complete exact data and metadata
+PASS: reader complete exact data and metadata
+PASS: reader complete exact data and metadata
+PASS: reader complete exact data and metadata
+PASS: mmap fd
+PASS: mmap fault data exact
+PASS: unmount and drain read-ahead
+PASS: module unload
+PASS: load module
+PASS: mount read-only
+PASS: spawn reader
+PASS: spawn reader
+PASS: spawn reader
+PASS: spawn reader
+PASS: reader complete exact data and metadata
+PASS: reader complete exact data and metadata
+PASS: reader complete exact data and metadata
+PASS: reader complete exact data and metadata
+PASS: mmap fd
+PASS: mmap fault data exact
+PASS: unmount and drain read-ahead
+PASS: module unload
+PASS: load module
+PASS: mount read-only
+PASS: spawn reader
+PASS: spawn reader
+PASS: spawn reader
+PASS: spawn reader
+PASS: reader complete exact data and metadata
+PASS: reader complete exact data and metadata
+PASS: reader complete exact data and metadata
+PASS: reader complete exact data and metadata
+PASS: mmap fd
+PASS: mmap fault data exact
+PASS: unmount and drain read-ahead
+PASS: module unload
+PASS: load module
+PASS: mount read-only
+PASS: spawn reader
+PASS: spawn reader
+PASS: spawn reader
+PASS: spawn reader
+PASS: reader complete exact data and metadata
+PASS: reader complete exact data and metadata
+PASS: reader complete exact data and metadata
+PASS: reader complete exact data and metadata
+PASS: mmap fd
+PASS: mmap fault data exact
+PASS: unmount and drain read-ahead
+PASS: module unload
+STRESS_COUNTS=6_mounts_24_readers_1536_random_reads_and_metadata
+READSTRESS_GUEST=PASS
+[    2.872398][    T1] reboot: Power down
+
+Log: /workspace/roadntfs-home/projects/rust-ntfs-kernel-readparse/tmp/readstress-vocl1hca.log
+[    0.805531][    T1] mtrr: your CPUs had inconsistent fixed MTRR settings
+[    0.806409][    T1] mtrr: your CPUs had inconsistent variable MTRR settings
+[    0.806522][    T1] mtrr: your CPUs had inconsistent MTRRdefType settings
+[    0.806686][    T1] virt/tdx: TDX not supported by the host platform
+[    0.995231][    T1] acpi PNP0A03:00: fail to add MMCONFIG information, can't access extended configuration space under this bridge
+[    1.084345][    T1] ACPI: IRQ 4 override to edge(!), high(!)
+PASS: devtmpfs
+[    1.788508][    T1] rust_ntfs: loading out-of-tree module taints kernel.
+PASS: load module
+PASS: mount read-only
+PASS: open file with read fault
+[    1.850258][    C0] I/O error, dev vda, sector 264856 op 0x0:(READ) flags 0x80700 phys_seg 4 prio class 2
+[    1.850882][    C0] I/O error, dev vda, sector 264856 op 0x0:(READ) flags 0x800800 phys_seg 1 prio class 2
+PASS: persistent read fault reaches syscall
+[    1.851677][    C0] I/O error, dev vda, sector 264856 op 0x0:(READ) flags 0x800800 phys_seg 1 prio class 2
+PASS: failed folio never uptodate
+PASS: fork mmap fault
+PASS: fork mmap fault
+[    1.860026][    C1] I/O error, dev vda, sector 264856 op 0x0:(READ) flags 0x800800 phys_seg 1 prio class 2
+[    1.860424][    C1] I/O error, dev vda, sector 264856 op 0x0:(READ) flags 0x800800 phys_seg 1 prio class 2
+[    1.860565][    C1] I/O error, dev vda, sector 264856 op 0x0:(READ) flags 0x800800 phys_seg 1 prio class 2
+PASS: failed mmap page signals SIGBUS
+PASS: unaffected data readable exactly
+PASS: unmount and drain read-ahead
+PASS: module unload
+READSTRESS_GUEST=PASS
+[    1.930870][    T1] reboot: Power down
+
+Log: /workspace/roadntfs-home/projects/rust-ntfs-kernel-readparse/tmp/readfault-jawwyoxg.log
+[    0.796355][    T1] mtrr: your CPUs had inconsistent fixed MTRR settings
+[    0.796959][    T1] mtrr: your CPUs had inconsistent variable MTRR settings
+[    0.797100][    T1] mtrr: your CPUs had inconsistent MTRRdefType settings
+[    0.797270][    T1] virt/tdx: TDX not supported by the host platform
+[    1.010535][    T1] acpi PNP0A03:00: fail to add MMCONFIG information, can't access extended configuration space under this bridge
+[    1.099716][    T1] ACPI: IRQ 4 override to edge(!), high(!)
+PASS: devtmpfs
+[    1.786592][    T1] rust_ntfs: loading out-of-tree module taints kernel.
+PASS: load module
+PASS: mount read-only
+PASS: open file with read fault
+[    1.848124][    C0] I/O error, dev vda, sector 264856 op 0x0:(READ) flags 0x80700 phys_seg 4 prio class 2
+PASS: one-shot readahead error or verified demand retry
+PASS: failed speculative folio retried exactly
+PASS: unaffected data readable exactly
+PASS: unmount and drain read-ahead
+PASS: module unload
+READSTRESS_GUEST=PASS
+[    1.916419][    T1] reboot: Power down
+
+Log: /workspace/roadntfs-home/projects/rust-ntfs-kernel-readparse/tmp/readfault-once-g9j_wb7s.log
+[    0.808131][    T1] mtrr: your CPUs had inconsistent fixed MTRR settings
+[    0.808970][    T1] mtrr: your CPUs had inconsistent variable MTRR settings
+[    0.809102][    T1] mtrr: your CPUs had inconsistent MTRRdefType settings
+[    0.809273][    T1] virt/tdx: TDX not supported by the host platform
+[    1.009208][    T1] acpi PNP0A03:00: fail to add MMCONFIG information, can't access extended configuration space under this bridge
+[    1.087302][    T1] ACPI: IRQ 4 override to edge(!), high(!)
+PASS: devtmpfs
+[    1.785919][    T1] rust_ntfs: loading out-of-tree module taints kernel.
+PASS: load module
+PASS: mount read-only
+[    1.845413][    C1] I/O error, dev vda, sector 456 op 0x0:(READ) flags 0x880700 phys_seg 9 prio class 2
+[    1.846193][    C1] I/O error, dev vda, sector 456 op 0x0:(READ) flags 0x800000 phys_seg 1 prio class 2
+PASS: persistent MFT buffer fault rejects lookup
+[    1.847183][    C1] I/O error, dev vda, sector 456 op 0x0:(READ) flags 0x880700 phys_seg 9 prio class 2
+[    1.847634][    C1] I/O error, dev vda, sector 456 op 0x0:(READ) flags 0x800000 phys_seg 1 prio class 2
+PASS: repeated MFT fault not cached as valid inode
+PASS: unaffected directory lookup after MFT fault
+PASS: unmount and drain read-ahead
+PASS: module unload
+READSTRESS_GUEST=PASS
+[    1.898961][    T1] reboot: Power down
+
+Log: /workspace/roadntfs-home/projects/rust-ntfs-kernel-readparse/tmp/mftfault-sdbin6tw.log
+READSTRESS_SUITE=PASS: all original/read-only clones unchanged.

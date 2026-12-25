@@ -1,0 +1,42 @@
+[    0.806135][    T1] mtrr: your CPUs had inconsistent fixed MTRR settings
+[    0.806826][    T1] mtrr: your CPUs had inconsistent variable MTRR settings
+[    0.806968][    T1] mtrr: your CPUs had inconsistent MTRRdefType settings
+[    0.807145][    T1] virt/tdx: TDX not supported by the host platform
+[    1.027850][    T1] acpi PNP0A03:00: fail to add MMCONFIG information, can't access extended configuration space under this bridge
+[    1.113124][    T1] ACPI: IRQ 4 override to edge(!), high(!)
+PASS: devtmpfs
+PASS: guest debug loglevel
+[    1.813420][    T1] rust_ntfs: loading out-of-tree module taints kernel.
+[    1.813576][    T1] rust_ntfs: module verification failed: signature and/or required key missing - tainting kernel
+PASS: module load
+PASS: tracefs
+PASS: tail trace filter
+PASS: tail trace enable
+PASS: RO mount
+[    1.944342][    T1] rustntfs: mounted read-only, 65 MFT records
+PASS: file open
+PASS: exact EOF
+[    1.953664][    C0] I/O error, dev vda, sector 36864 op 0x0:(READ) flags 0x880700 phys_seg 2 prio class 2
+PASS: unaffected first page
+PASS: permanent failed EOF sector not published
+[    1.956395][    C0] I/O error, dev vda, sector 36872 op 0x0:(READ) flags 0x800000 phys_seg 1 prio class 2
+PASS: mmap last page
+PASS: fault child
+PASS: fault child
+[    1.965556][    C1] I/O error, dev vda, sector 36872 op 0x0:(READ) flags 0x800000 phys_seg 1 prio class 2
+[    1.966602][    C1] I/O error, dev vda, sector 36872 op 0x0:(READ) flags 0x800000 phys_seg 1 prio class 2
+[    1.966788][    C1] I/O error, dev vda, sector 36872 op 0x0:(READ) flags 0x800000 phys_seg 1 prio class 2
+PASS: failed partial EOF mmap SIGBUS
+PASS: unmap
+PASS: close
+PASS: unmount
+PASS: tail trace disable
+PASS: trace stats
+TAILTRACE   rntfs_tail_end_io                        2    268.004 us      134.002 us      34244.49 us
+PASS: trace stats
+TAILTRACE   rntfs_tail_end_io                        3    331.498 us      110.499 us      34464.32 us
+PASS: actual EOF BIO completion observed
+PASS: module unload
+READTAIL_GUEST=PASS
+[    2.051804][    T1] ACPI: PM: Preparing to enter system sleep state S5
+[    2.052856][    T1] reboot: Power down

@@ -1,0 +1,472 @@
+[    0.015000][    T0] tsc: Unable to calibrate against PIT
+[    0.532255][    T1] mtrr: your CPUs had inconsistent fixed MTRR settings
+[    0.532813][    T1] mtrr: your CPUs had inconsistent variable MTRR settings
+[    0.532947][    T1] mtrr: your CPUs had inconsistent MTRRdefType settings
+[    0.533118][    T1] virt/tdx: TDX not supported by the host platform
+[    0.732628][    T1] acpi PNP0A03:00: fail to add MMCONFIG information, can't access extended configuration space under this bridge
+[    0.821474][    T1] ACPI: IRQ 4 override to edge(!), high(!)
+MIXEDBENCH driver=ntfs3 mode=0 threads=1 rep=0 cache=cold ms=82.459 files=768 bytes=0 sum=0 sectors=1848 list_ms=66.127 stat_ms=10.029 open_ms=0.000 read_ms=0.000 user_ms=7.847 kernel_ms=56.245
+MIXEDBENCH driver=ntfs3 mode=0 threads=1 rep=0 cache=warm ms=6.603 files=768 bytes=0 sum=0 sectors=0 list_ms=3.733 stat_ms=1.893 open_ms=0.000 read_ms=0.000 user_ms=2.959 kernel_ms=3.434
+MIXEDBENCH driver=ntfs3 mode=1 threads=1 rep=0 cache=cold ms=219.769 files=768 bytes=26552048 sum=997042 sectors=54544 list_ms=20.805 stat_ms=22.667 open_ms=12.260 read_ms=159.106 user_ms=8.202 kernel_ms=112.977
+MIXEDBENCH driver=ntfs3 mode=1 threads=1 rep=0 cache=warm ms=22.263 files=768 bytes=26552048 sum=997042 sectors=0 list_ms=3.143 stat_ms=2.659 open_ms=3.797 read_ms=10.919 user_ms=4.976 kernel_ms=16.899
+MIXEDBENCH driver=ntfs3 mode=2 threads=1 rep=0 cache=cold ms=159.863 files=768 bytes=1744960 sum=174854 sectors=5848 list_ms=19.441 stat_ms=21.540 open_ms=11.449 read_ms=103.161 user_ms=7.184 kernel_ms=71.707
+MIXEDBENCH driver=ntfs3 mode=2 threads=1 rep=0 cache=warm ms=13.327 files=768 bytes=1744960 sum=174854 sectors=0 list_ms=3.582 stat_ms=2.550 open_ms=3.838 read_ms=1.735 user_ms=3.971 kernel_ms=9.122
+MIXEDBENCH driver=ntfs3 mode=0 threads=4 rep=0 cache=cold ms=38.250 files=768 bytes=0 sum=0 sectors=272 list_ms=88.913 stat_ms=29.747 open_ms=0.000 read_ms=0.000 user_ms=6.045 kernel_ms=52.995
+MIXEDBENCH driver=ntfs3 mode=0 threads=4 rep=0 cache=warm ms=7.037 files=768 bytes=0 sum=0 sectors=0 list_ms=9.944 stat_ms=9.270 open_ms=0.000 read_ms=0.000 user_ms=3.960 kernel_ms=9.428
+MIXEDBENCH driver=ntfs3 mode=1 threads=4 rep=0 cache=cold ms=158.268 files=768 bytes=26552048 sum=997042 sectors=54544 list_ms=67.538 stat_ms=46.287 open_ms=23.116 read_ms=440.042 user_ms=14.982 kernel_ms=207.604
+MIXEDBENCH driver=ntfs3 mode=1 threads=4 rep=0 cache=warm ms=25.454 files=768 bytes=26552048 sum=997042 sectors=0 list_ms=13.168 stat_ms=8.909 open_ms=10.195 read_ms=34.990 user_ms=10.047 kernel_ms=37.126
+MIXEDBENCH driver=ntfs3 mode=2 threads=4 rep=0 cache=cold ms=109.148 files=768 bytes=1744960 sum=174854 sectors=5848 list_ms=59.991 stat_ms=42.863 open_ms=19.718 read_ms=284.983 user_ms=9.987 kernel_ms=133.016
+MIXEDBENCH driver=ntfs3 mode=2 threads=4 rep=0 cache=warm ms=14.305 files=768 bytes=1744960 sum=174854 sectors=0 list_ms=5.649 stat_ms=8.403 open_ms=11.793 read_ms=8.237 user_ms=3.564 kernel_ms=22.515
+MIXEDVERIFY driver=ntfs3 mode=1 threads=1 rep=0 cache=cold ms=376.572 files=768 bytes=26552048 sum=997042 sectors=54544 list_ms=21.075 stat_ms=25.872 open_ms=13.319 read_ms=157.125 user_ms=127.105 kernel_ms=145.434
+MIXEDPROFILE driver=ntfs3 mode=0 threads=1 rep=0 cache=cold ms=43.077 files=768 bytes=0 sum=0 sectors=272 list_ms=27.710 stat_ms=14.085 open_ms=0.000 read_ms=0.000 user_ms=0.000 kernel_ms=37.474
+MIXEDTRACE driver=ntfs3 mode=0 cpu=0   ntfs_readdir                            32    22731.88 us     710.371 us      523602.3 us
+MIXEDTRACE driver=ntfs3 mode=0 cpu=0   ntfs_iget5_flags                      1557    16170.76 us     10.385 us       187.082 us
+MIXEDTRACE driver=ntfs3 mode=0 cpu=0   ntfs_read_hdr                           48    15843.93 us     330.081 us      62020.48 us
+MIXEDTRACE driver=ntfs3 mode=0 cpu=0   ntfs_lookup                            789    11959.26 us     15.157 us       2184.997 us
+MIXEDTRACE driver=ntfs3 mode=0 cpu=0   ntfs_read_bh_ra                       1574    11673.98 us     7.416 us        1100.603 us
+MIXEDTRACE driver=ntfs3 mode=0 cpu=0   ntfs_read_run_nb_ra                   1574    9838.942 us     6.250 us        1038.142 us
+MIXEDTRACE driver=ntfs3 mode=0 cpu=0   ntfs_bread                            2150    7200.686 us     3.349 us        548.796 us
+MIXEDTRACE driver=ntfs3 mode=0 cpu=0   ntfs_get_wsl_perm                      789    6153.572 us     7.799 us        24.910 us
+MIXEDTRACE driver=ntfs3 mode=0 cpu=0   ntfs_get_ea                           3156    4732.590 us     1.499 us        5.101 us
+MIXEDTRACE driver=ntfs3 mode=0 cpu=0   ntfs_read_ea                          3156    2591.144 us     0.821 us        3.844 us
+MIXEDTRACE driver=ntfs3 mode=0 cpu=0   ntfs_cmp_names_cpu                    3889    882.284 us      0.226 us        0.093 us
+MIXEDTRACE driver=ntfs3 mode=0 cpu=0   ntfs_nls_to_utf16                      789    607.448 us      0.769 us        22.609 us
+MIXEDTRACE driver=ntfs3 mode=0 cpu=0   ntfs_alloc_inode                       789    603.838 us      0.765 us        10.697 us
+MIXEDTRACE driver=ntfs3 mode=0 cpu=0   ntfs_utf16_to_nls                      768    366.177 us      0.476 us        0.270 us
+MIXEDTRACE driver=ntfs3 mode=0 cpu=0   ntfs_fix_post_read                    1574    350.522 us      0.222 us        0.040 us
+MIXEDTRACE driver=ntfs3 mode=0 cpu=0   ntfs_getattr                           784    240.172 us      0.306 us        0.139 us
+MIXEDTRACE driver=ntfs3 mode=0 cpu=0   ntfs_test_inode                        770    157.437 us      0.204 us        0.126 us
+MIXEDTRACE driver=ntfs3 mode=0 cpu=0   ntfs_set_inode                         789    145.317 us      0.184 us        0.063 us
+MIXEDTRACE driver=ntfs3 mode=0 cpu=0   ntfs_file_open                          16    15.431 us       0.964 us        3.465 us
+MIXEDPROFILE driver=ntfs3 mode=1 threads=1 rep=0 cache=cold ms=228.069 files=768 bytes=26552048 sum=997042 sectors=54544 list_ms=27.259 stat_ms=27.893 open_ms=12.537 read_ms=155.773 user_ms=6.464 kernel_ms=127.053
+MIXEDTRACE driver=ntfs3 mode=1 cpu=0   ntfs_file_read_iter                   1808    150896.3 us     83.460 us       18706.36 us
+MIXEDTRACE driver=ntfs3 mode=1 cpu=0   ntfs_readdir                            32    23005.12 us     718.910 us      535178.7 us
+MIXEDTRACE driver=ntfs3 mode=1 cpu=0   ntfs_lookup                            789    18535.47 us     23.492 us       414.355 us
+MIXEDTRACE driver=ntfs3 mode=1 cpu=0   ntfs_iget5_flags                      1557    17855.01 us     11.467 us       200.814 us
+MIXEDTRACE driver=ntfs3 mode=1 cpu=0   ntfs_read_hdr                           48    16544.98 us     344.687 us      62006.62 us
+MIXEDTRACE driver=ntfs3 mode=1 cpu=0   ntfs_readahead                         728    12928.58 us     17.759 us       377.657 us
+MIXEDTRACE driver=ntfs3 mode=1 cpu=0   ntfs_read_bh_ra                       1574    12587.01 us     7.996 us        799.911 us
+MIXEDTRACE driver=ntfs3 mode=1 cpu=0   ntfs_read_run_nb_ra                   1574    10358.67 us     6.581 us        779.493 us
+MIXEDTRACE driver=ntfs3 mode=1 cpu=0   ntfs_bread                            2150    7195.998 us     3.346 us        410.018 us
+MIXEDTRACE driver=ntfs3 mode=1 cpu=0   ntfs_iomap_read_end_io                 568    6426.822 us     11.314 us       4.470 us
+MIXEDTRACE driver=ntfs3 mode=1 cpu=0   ntfs_get_wsl_perm                      789    6230.572 us     7.896 us        22.322 us
+MIXEDTRACE driver=ntfs3 mode=1 cpu=0   ntfs_get_ea                           3156    4805.732 us     1.522 us        4.876 us
+MIXEDTRACE driver=ntfs3 mode=1 cpu=0   ntfs_iomap_bio_submit_read             568    3993.528 us     7.030 us        42.390 us
+MIXEDTRACE driver=ntfs3 mode=1 cpu=0   ntfs_iomap_next                       1456    3772.776 us     2.591 us        11.753 us
+MIXEDTRACE driver=ntfs3 mode=1 cpu=0   ntfs_read_folio                        160    2550.486 us     15.940 us       7.199 us
+MIXEDTRACE driver=ntfs3 mode=1 cpu=0   ntfs_read_ea                          3156    2537.156 us     0.803 us        2.186 us
+MIXEDTRACE driver=ntfs3 mode=1 cpu=0   ntfs_iomap_begin                       888    2513.309 us     2.830 us        7.485 us
+MIXEDTRACE driver=ntfs3 mode=1 cpu=0   ntfs_cmp_names_cpu                    3889    1046.893 us     0.269 us        0.005 us
+MIXEDTRACE driver=ntfs3 mode=1 cpu=0   ntfs_nls_to_utf16                      789    780.498 us      0.989 us        0.244 us
+MIXEDTRACE driver=ntfs3 mode=1 cpu=0   ntfs_getattr                           784    596.424 us      0.760 us        1.593 us
+MIXEDTRACE driver=ntfs3 mode=1 cpu=0   ntfs_fix_post_read                    1574    581.455 us      0.369 us        4.390 us
+MIXEDTRACE driver=ntfs3 mode=1 cpu=0   ntfs_alloc_inode                       789    570.614 us      0.723 us        6.556 us
+MIXEDTRACE driver=ntfs3 mode=1 cpu=0   ntfs_utf16_to_nls                      768    374.645 us      0.487 us        0.112 us
+MIXEDTRACE driver=ntfs3 mode=1 cpu=0   ntfs_file_open                         784    352.891 us      0.450 us        0.011 us
+MIXEDTRACE driver=ntfs3 mode=1 cpu=0   ntfs_file_release                      768    247.739 us      0.322 us        1.248 us
+MIXEDTRACE driver=ntfs3 mode=1 cpu=0   ntfs_test_inode                        770    238.805 us      0.310 us        0.014 us
+MIXEDTRACE driver=ntfs3 mode=1 cpu=0   ntfs_set_inode                         789    138.607 us      0.175 us        0.001 us
+MIXEDPROFILE driver=ntfs3 mode=2 threads=1 rep=0 cache=cold ms=180.016 files=768 bytes=1744960 sum=174854 sectors=5848 list_ms=27.305 stat_ms=27.272 open_ms=12.746 read_ms=108.572 user_ms=9.133 kernel_ms=87.285
+MIXEDTRACE driver=ntfs3 mode=2 cpu=0   ntfs_file_read_iter                    704    106102.5 us     150.713 us      4582.361 us
+MIXEDTRACE driver=ntfs3 mode=2 cpu=0   ntfs_readdir                            32    23066.67 us     720.833 us      537288.2 us
+MIXEDTRACE driver=ntfs3 mode=2 cpu=0   ntfs_lookup                            789    18032.13 us     22.854 us       602.709 us
+MIXEDTRACE driver=ntfs3 mode=2 cpu=0   ntfs_iget5_flags                      1557    18024.54 us     11.576 us       206.539 us
+MIXEDTRACE driver=ntfs3 mode=2 cpu=0   ntfs_read_hdr                           48    16729.87 us     348.539 us      66610.16 us
+MIXEDTRACE driver=ntfs3 mode=2 cpu=0   ntfs_read_bh_ra                       1574    12257.23 us     7.787 us        827.604 us
+MIXEDTRACE driver=ntfs3 mode=2 cpu=0   ntfs_read_run_nb_ra                   1574    10181.94 us     6.468 us        807.845 us
+MIXEDTRACE driver=ntfs3 mode=2 cpu=0   ntfs_readahead                         704    7947.361 us     11.288 us       52.753 us
+MIXEDTRACE driver=ntfs3 mode=2 cpu=0   ntfs_bread                            2150    7318.040 us     3.403 us        450.980 us
+MIXEDTRACE driver=ntfs3 mode=2 cpu=0   ntfs_get_wsl_perm                      789    6386.582 us     8.094 us        25.459 us
+MIXEDTRACE driver=ntfs3 mode=2 cpu=0   ntfs_iomap_read_end_io                 544    5445.712 us     10.010 us       1.986 us
+MIXEDTRACE driver=ntfs3 mode=2 cpu=0   ntfs_get_ea                           3156    4794.869 us     1.519 us        3.369 us
+MIXEDTRACE driver=ntfs3 mode=2 cpu=0   ntfs_iomap_bio_submit_read             544    3151.626 us     5.793 us        2.734 us
+MIXEDTRACE driver=ntfs3 mode=2 cpu=0   ntfs_iomap_next                       1408    3122.917 us     2.217 us        9.652 us
+MIXEDTRACE driver=ntfs3 mode=2 cpu=0   ntfs_read_ea                          3156    2560.423 us     0.811 us        2.100 us
+MIXEDTRACE driver=ntfs3 mode=2 cpu=0   ntfs_iomap_begin                       864    2075.683 us     2.402 us        8.540 us
+MIXEDTRACE driver=ntfs3 mode=2 cpu=0   ntfs_read_folio                        160    2013.409 us     12.583 us       75.536 us
+MIXEDTRACE driver=ntfs3 mode=2 cpu=0   ntfs_cmp_names_cpu                    3889    1034.367 us     0.265 us        0.009 us
+MIXEDTRACE driver=ntfs3 mode=2 cpu=0   ntfs_nls_to_utf16                      789    758.540 us      0.961 us        0.213 us
+MIXEDTRACE driver=ntfs3 mode=2 cpu=0   ntfs_alloc_inode                       789    655.255 us      0.830 us        9.032 us
+MIXEDTRACE driver=ntfs3 mode=2 cpu=0   ntfs_getattr                           784    540.671 us      0.689 us        0.019 us
+MIXEDTRACE driver=ntfs3 mode=2 cpu=0   ntfs_fix_post_read                    1574    432.437 us      0.274 us        0.008 us
+MIXEDTRACE driver=ntfs3 mode=2 cpu=0   ntfs_utf16_to_nls                      768    369.871 us      0.481 us        0.063 us
+MIXEDTRACE driver=ntfs3 mode=2 cpu=0   ntfs_file_open                         784    343.760 us      0.438 us        0.009 us
+MIXEDTRACE driver=ntfs3 mode=2 cpu=0   ntfs_file_release                      768    237.311 us      0.308 us        0.008 us
+MIXEDTRACE driver=ntfs3 mode=2 cpu=0   ntfs_test_inode                        770    224.790 us      0.291 us        0.002 us
+MIXEDTRACE driver=ntfs3 mode=2 cpu=0   ntfs_set_inode                         789    200.063 us      0.253 us        3.797 us
+[    3.822887][    T1] rust_ntfs: loading out-of-tree module taints kernel.
+MIXEDBENCH driver=rustntfs mode=0 threads=1 rep=0 cache=cold ms=38.454 files=768 bytes=0 sum=0 sectors=1880 list_ms=18.484 stat_ms=18.627 open_ms=0.000 read_ms=0.000 user_ms=2.261 kernel_ms=26.981
+MIXEDBENCH driver=rustntfs mode=0 threads=1 rep=0 cache=warm ms=5.787 files=768 bytes=0 sum=0 sectors=0 list_ms=2.327 stat_ms=2.494 open_ms=0.000 read_ms=0.000 user_ms=4.120 kernel_ms=1.758
+MIXEDBENCH driver=rustntfs mode=1 threads=1 rep=0 cache=cold ms=216.854 files=768 bytes=26552048 sum=997042 sectors=54008 list_ms=11.832 stat_ms=33.326 open_ms=13.444 read_ms=153.591 user_ms=8.431 kernel_ms=105.152
+MIXEDBENCH driver=rustntfs mode=1 threads=1 rep=0 cache=warm ms=20.955 files=768 bytes=26552048 sum=997042 sectors=0 list_ms=2.070 stat_ms=3.005 open_ms=4.193 read_ms=10.042 user_ms=5.348 kernel_ms=15.028
+MIXEDBENCH driver=rustntfs mode=2 threads=1 rep=0 cache=cold ms=167.889 files=768 bytes=1744960 sum=174854 sectors=6120 list_ms=11.559 stat_ms=37.442 open_ms=12.701 read_ms=102.303 user_ms=7.285 kernel_ms=71.616
+MIXEDBENCH driver=rustntfs mode=2 threads=1 rep=0 cache=warm ms=11.723 files=768 bytes=1744960 sum=174854 sectors=0 list_ms=1.744 stat_ms=2.710 open_ms=4.064 read_ms=1.801 user_ms=1.058 kernel_ms=10.601
+MIXEDBENCH driver=rustntfs mode=0 threads=4 rep=0 cache=cold ms=26.128 files=768 bytes=0 sum=0 sectors=1896 list_ms=40.936 stat_ms=53.623 open_ms=0.000 read_ms=0.000 user_ms=1.417 kernel_ms=42.830
+MIXEDBENCH driver=rustntfs mode=0 threads=4 rep=0 cache=warm ms=5.735 files=768 bytes=0 sum=0 sectors=0 list_ms=5.190 stat_ms=6.365 open_ms=0.000 read_ms=0.000 user_ms=3.434 kernel_ms=6.878
+MIXEDBENCH driver=rustntfs mode=1 threads=4 rep=0 cache=cold ms=130.664 files=768 bytes=26552048 sum=997042 sectors=54232 list_ms=31.971 stat_ms=58.441 open_ms=21.465 read_ms=376.174 user_ms=8.611 kernel_ms=163.795
+MIXEDBENCH driver=rustntfs mode=1 threads=4 rep=0 cache=warm ms=24.370 files=768 bytes=26552048 sum=997042 sectors=0 list_ms=15.957 stat_ms=13.498 open_ms=12.686 read_ms=26.694 user_ms=15.442 kernel_ms=29.963
+MIXEDBENCH driver=rustntfs mode=2 threads=4 rep=0 cache=cold ms=98.860 files=768 bytes=1744960 sum=174854 sectors=6120 list_ms=37.570 stat_ms=70.153 open_ms=22.339 read_ms=254.058 user_ms=9.505 kernel_ms=118.976
+MIXEDBENCH driver=rustntfs mode=2 threads=4 rep=0 cache=warm ms=14.096 files=768 bytes=1744960 sum=174854 sectors=0 list_ms=3.354 stat_ms=13.169 open_ms=13.037 read_ms=3.473 user_ms=3.566 kernel_ms=22.777
+MIXEDVERIFY driver=rustntfs mode=1 threads=1 rep=0 cache=cold ms=371.143 files=768 bytes=26552048 sum=997042 sectors=54008 list_ms=13.053 stat_ms=37.897 open_ms=15.411 read_ms=152.254 user_ms=103.714 kernel_ms=160.326
+MIXEDPROFILE driver=rustntfs mode=0 threads=1 rep=0 cache=cold ms=34.654 files=768 bytes=0 sum=0 sectors=1864 list_ms=14.188 stat_ms=19.053 open_ms=0.000 read_ms=0.000 user_ms=0.000 kernel_ms=25.476
+MIXEDTRACE driver=rustntfs mode=0 cpu=0   rntfs_lookup                           789    15358.45 us     19.465 us       5220.053 us
+MIXEDTRACE driver=rustntfs mode=0 cpu=0   rntfs_iterate                           32    10000.61 us     312.519 us      101196.5 us
+MIXEDTRACE driver=rustntfs mode=0 cpu=0   rntfs_get_dir_cache                    821    9800.998 us     11.937 us       6561.493 us
+MIXEDTRACE driver=rustntfs mode=0 cpu=0   rntfs_read_disk                         74    7579.280 us     102.422 us      14562.64 us
+MIXEDTRACE driver=rustntfs mode=0 cpu=0   rntfs_read_disk_window                 789    5852.814 us     7.418 us        4623.486 us
+MIXEDTRACE driver=rustntfs mode=0 cpu=0   rntfs_iget                             789    4669.856 us     5.918 us        36.964 us
+MIXEDTRACE driver=rustntfs mode=0 cpu=0   rntfs_d_hash                           816    521.428 us      0.639 us        2.970 us
+MIXEDTRACE driver=rustntfs mode=0 cpu=0   rntfs_emit_index                       768    325.999 us      0.424 us        0.227 us
+MIXEDTRACE driver=rustntfs mode=0 cpu=0   rntfs_getattr                          784    281.992 us      0.359 us        0.222 us
+MIXEDTRACE driver=rustntfs mode=0 cpu=0   rntfs_save_birth                       789    218.830 us      0.277 us        0.178 us
+MIXEDTRACE driver=rustntfs mode=0 cpu=0   rntfs_d_compare                         27    25.393 us       0.940 us        7.926 us
+MIXEDTRACE driver=rustntfs mode=0 cpu=0   rntfs_release_dir                       16    15.233 us       0.952 us        6.979 us
+MIXEDTRACE driver=rustntfs mode=0 cpu=0   rntfs_open_dir                          16    12.964 us       0.810 us        3.403 us
+MIXEDPROFILE driver=rustntfs mode=1 threads=1 rep=0 cache=cold ms=229.861 files=768 bytes=26552048 sum=997042 sectors=54008 list_ms=13.302 stat_ms=36.857 open_ms=15.446 read_ms=159.449 user_ms=9.499 kernel_ms=113.683
+MIXEDTRACE driver=rustntfs mode=1 cpu=0   rntfs_read_iter                       1500    128643.7 us     85.762 us       19827.28 us
+MIXEDTRACE driver=rustntfs mode=1 cpu=0   rntfs_lookup                           655    20844.69 us     31.823 us       3058.825 us
+MIXEDTRACE driver=rustntfs mode=1 cpu=0   rntfs_readahead                        603    12291.37 us     20.383 us       306.619 us
+MIXEDTRACE driver=rustntfs mode=1 cpu=0   rntfs_iget                             655    8147.743 us     12.439 us       87.086 us
+MIXEDTRACE driver=rustntfs mode=1 cpu=0   rntfs_get_dir_cache                    683    7844.353 us     11.485 us       5344.278 us
+MIXEDTRACE driver=rustntfs mode=1 cpu=0   rntfs_iterate                           28    7697.004 us     274.893 us      79294.17 us
+MIXEDTRACE driver=rustntfs mode=1 cpu=0   rntfs_read_disk                         66    5392.332 us     81.702 us       9317.735 us
+MIXEDTRACE driver=rustntfs mode=1 cpu=0   rntfs_read_disk_window                 655    5026.933 us     7.674 us        2777.828 us
+MIXEDTRACE driver=rustntfs mode=1 cpu=0   rntfs_try_folio_tail                   530    3737.436 us     7.051 us        54.567 us
+MIXEDTRACE driver=rustntfs mode=1 cpu=0   rntfs_read_end_io                      253    2789.282 us     11.024 us       7.793 us
+MIXEDTRACE driver=rustntfs mode=1 cpu=0   rntfs_tail_end_io                      398    2729.378 us     6.857 us        21.720 us
+MIXEDTRACE driver=rustntfs mode=1 cpu=0   rntfs_folio_phys                      4182    1866.746 us     0.446 us        1.449 us
+MIXEDTRACE driver=rustntfs mode=1 cpu=0   rntfs_d_hash                          1314    1296.478 us     0.986 us        4.329 us
+MIXEDTRACE driver=rustntfs mode=1 cpu=0   rntfs_d_compare                        659    523.813 us      0.794 us        4.358 us
+MIXEDTRACE driver=rustntfs mode=1 cpu=0   rntfs_getattr                          650    509.784 us      0.784 us        0.016 us
+MIXEDTRACE driver=rustntfs mode=1 cpu=0   rntfs_fill_folio                       132    338.886 us      2.567 us        1.738 us
+MIXEDTRACE driver=rustntfs mode=1 cpu=0   rntfs_open_file                        636    280.455 us      0.440 us        0.470 us
+MIXEDTRACE driver=rustntfs mode=1 cpu=0   rntfs_save_birth                       655    271.780 us      0.414 us        0.028 us
+MIXEDTRACE driver=rustntfs mode=1 cpu=0   rntfs_emit_index                       672    234.119 us      0.348 us        0.033 us
+MIXEDTRACE driver=rustntfs mode=1 cpu=0   rntfs_release_file                     635    211.440 us      0.332 us        0.091 us
+MIXEDTRACE driver=rustntfs mode=1 cpu=0   rntfs_try_folio_multi                  132    86.474 us       0.655 us        5.317 us
+MIXEDTRACE driver=rustntfs mode=1 cpu=0   rntfs_open_dir                          14    11.352 us       0.810 us        0.746 us
+MIXEDTRACE driver=rustntfs mode=1 cpu=0   rntfs_release_dir                       13    5.949 us        0.457 us        0.010 us
+MIXEDTRACE driver=rustntfs mode=1 cpu=1   rntfs_read_iter                        308    25443.27 us     82.608 us       18531.09 us
+MIXEDTRACE driver=rustntfs mode=1 cpu=1   rntfs_lookup                           134    4037.662 us     30.131 us       2300.837 us
+MIXEDTRACE driver=rustntfs mode=1 cpu=1   rntfs_readahead                        125    2404.411 us     19.235 us       256.122 us
+MIXEDTRACE driver=rustntfs mode=1 cpu=1   rntfs_iget                             134    1646.169 us     12.284 us       41.047 us
+MIXEDTRACE driver=rustntfs mode=1 cpu=1   rntfs_iterate                            4    1014.117 us     253.529 us      84015.62 us
+MIXEDTRACE driver=rustntfs mode=1 cpu=1   rntfs_get_dir_cache                    138    1011.017 us     7.326 us        3167.558 us
+MIXEDTRACE driver=rustntfs mode=1 cpu=1   rntfs_read_disk_window                 134    886.380 us      6.614 us        2196.160 us
+MIXEDTRACE driver=rustntfs mode=1 cpu=1   rntfs_try_folio_tail                   110    799.169 us      7.265 us        81.969 us
+MIXEDTRACE driver=rustntfs mode=1 cpu=1   rntfs_read_disk                          8    708.183 us      88.522 us       8747.378 us
+MIXEDTRACE driver=rustntfs mode=1 cpu=1   rntfs_read_end_io                       51    551.816 us      10.819 us       4.952 us
+MIXEDTRACE driver=rustntfs mode=1 cpu=1   rntfs_tail_end_io                       82    537.962 us      6.560 us        19.228 us
+MIXEDTRACE driver=rustntfs mode=1 cpu=1   rntfs_folio_phys                       842    327.562 us      0.389 us        0.048 us
+MIXEDTRACE driver=rustntfs mode=1 cpu=1   rntfs_d_hash                           270    247.087 us      0.915 us        0.230 us
+MIXEDTRACE driver=rustntfs mode=1 cpu=1   rntfs_d_compare                        136    134.850 us      0.991 us        10.545 us
+MIXEDTRACE driver=rustntfs mode=1 cpu=1   rntfs_getattr                          134    103.548 us      0.772 us        0.011 us
+MIXEDTRACE driver=rustntfs mode=1 cpu=1   rntfs_fill_folio                        28    64.243 us       2.294 us        0.069 us
+MIXEDTRACE driver=rustntfs mode=1 cpu=1   rntfs_save_birth                       134    57.140 us       0.426 us        0.092 us
+MIXEDTRACE driver=rustntfs mode=1 cpu=1   rntfs_open_file                        132    56.317 us       0.426 us        0.006 us
+MIXEDTRACE driver=rustntfs mode=1 cpu=1   rntfs_release_file                     133    42.933 us       0.322 us        0.003 us
+MIXEDTRACE driver=rustntfs mode=1 cpu=1   rntfs_emit_index                        96    32.749 us       0.341 us        0.022 us
+MIXEDTRACE driver=rustntfs mode=1 cpu=1   rntfs_try_folio_multi                   28    11.559 us       0.412 us        0.011 us
+MIXEDTRACE driver=rustntfs mode=1 cpu=1   rntfs_release_dir                        3    1.559 us        0.519 us        0.016 us
+MIXEDTRACE driver=rustntfs mode=1 cpu=1   rntfs_open_dir                           2    0.898 us        0.449 us        0.000 us
+MIXEDPROFILE driver=rustntfs mode=2 threads=1 rep=0 cache=cold ms=189.202 files=768 bytes=1744960 sum=174854 sectors=6120 list_ms=13.931 stat_ms=43.910 open_ms=15.127 read_ms=112.057 user_ms=6.441 kernel_ms=85.321
+MIXEDTRACE driver=rustntfs mode=2 cpu=0   rntfs_read_iter                        704    109687.1 us     155.805 us      6148.382 us
+MIXEDTRACE driver=rustntfs mode=2 cpu=0   rntfs_lookup                           789    32882.97 us     41.676 us       10043.07 us
+MIXEDTRACE driver=rustntfs mode=2 cpu=0   rntfs_read_disk_window                 789    14663.74 us     18.585 us       9410.590 us
+MIXEDTRACE driver=rustntfs mode=2 cpu=0   rntfs_get_dir_cache                    821    9601.799 us     11.695 us       6011.723 us
+MIXEDTRACE driver=rustntfs mode=2 cpu=0   rntfs_iget                             789    9539.546 us     12.090 us       119.640 us
+MIXEDTRACE driver=rustntfs mode=2 cpu=0   rntfs_iterate                           32    9502.658 us     296.958 us      93413.41 us
+MIXEDTRACE driver=rustntfs mode=2 cpu=0   rntfs_readahead                        704    8731.626 us     12.402 us       58.348 us
+MIXEDTRACE driver=rustntfs mode=2 cpu=0   rntfs_read_disk                         74    6574.074 us     88.838 us       11317.42 us
+MIXEDTRACE driver=rustntfs mode=2 cpu=0   rntfs_try_folio_tail                   528    3279.826 us     6.211 us        27.817 us
+MIXEDTRACE driver=rustntfs mode=2 cpu=0   rntfs_tail_end_io                      368    2809.864 us     7.635 us        15.071 us
+MIXEDTRACE driver=rustntfs mode=2 cpu=0   rntfs_read_end_io                      272    2571.143 us     9.452 us        1.745 us
+MIXEDTRACE driver=rustntfs mode=2 cpu=0   rntfs_d_hash                          1584    1398.442 us     0.882 us        0.433 us
+MIXEDTRACE driver=rustntfs mode=2 cpu=0   rntfs_folio_phys                       857    667.840 us      0.779 us        0.105 us
+MIXEDTRACE driver=rustntfs mode=2 cpu=0   rntfs_getattr                          784    659.279 us      0.840 us        2.951 us
+MIXEDTRACE driver=rustntfs mode=2 cpu=0   rntfs_d_compare                        795    584.540 us      0.735 us        2.440 us
+MIXEDTRACE driver=rustntfs mode=2 cpu=0   rntfs_fill_folio                       160    384.800 us      2.405 us        12.451 us
+MIXEDTRACE driver=rustntfs mode=2 cpu=0   rntfs_open_file                        768    362.360 us      0.471 us        1.967 us
+MIXEDTRACE driver=rustntfs mode=2 cpu=0   rntfs_save_birth                       789    320.032 us      0.405 us        0.006 us
+MIXEDTRACE driver=rustntfs mode=2 cpu=0   rntfs_emit_index                       768    280.530 us      0.365 us        0.069 us
+MIXEDTRACE driver=rustntfs mode=2 cpu=0   rntfs_release_file                     768    253.371 us      0.329 us        0.007 us
+MIXEDTRACE driver=rustntfs mode=2 cpu=0   rntfs_try_folio_multi                  160    59.567 us       0.372 us        0.062 us
+MIXEDTRACE driver=rustntfs mode=2 cpu=0   rntfs_open_dir                          16    9.722 us        0.607 us        0.002 us
+MIXEDTRACE driver=rustntfs mode=2 cpu=0   rntfs_release_dir                       16    8.324 us        0.520 us        0.017 us
+MIXEDBENCH driver=baseline mode=0 threads=1 rep=0 cache=cold ms=37.319 files=768 bytes=0 sum=0 sectors=1880 list_ms=17.979 stat_ms=17.724 open_ms=0.000 read_ms=0.000 user_ms=2.917 kernel_ms=25.556
+MIXEDBENCH driver=baseline mode=0 threads=1 rep=0 cache=warm ms=6.142 files=768 bytes=0 sum=0 sectors=0 list_ms=2.140 stat_ms=2.618 open_ms=0.000 read_ms=0.000 user_ms=2.141 kernel_ms=4.059
+MIXEDBENCH driver=baseline mode=1 threads=1 rep=0 cache=cold ms=267.476 files=768 bytes=26552048 sum=997042 sectors=56136 list_ms=13.823 stat_ms=37.993 open_ms=14.715 read_ms=195.516 user_ms=7.698 kernel_ms=123.645
+MIXEDBENCH driver=baseline mode=1 threads=1 rep=0 cache=warm ms=22.446 files=768 bytes=26552048 sum=997042 sectors=0 list_ms=1.886 stat_ms=3.243 open_ms=4.498 read_ms=10.807 user_ms=8.360 kernel_ms=13.712
+MIXEDBENCH driver=baseline mode=2 threads=1 rep=0 cache=cold ms=199.887 files=768 bytes=1744960 sum=174854 sectors=7464 list_ms=12.626 stat_ms=40.422 open_ms=14.146 read_ms=128.450 user_ms=6.996 kernel_ms=84.359
+MIXEDBENCH driver=baseline mode=2 threads=1 rep=0 cache=warm ms=12.341 files=768 bytes=1744960 sum=174854 sectors=0 list_ms=2.066 stat_ms=2.970 open_ms=4.018 read_ms=1.796 user_ms=4.176 kernel_ms=7.978
+MIXEDBENCH driver=baseline mode=0 threads=4 rep=0 cache=cold ms=27.768 files=768 bytes=0 sum=0 sectors=2088 list_ms=47.768 stat_ms=48.720 open_ms=0.000 read_ms=0.000 user_ms=5.754 kernel_ms=36.485
+MIXEDBENCH driver=baseline mode=0 threads=4 rep=0 cache=warm ms=6.203 files=768 bytes=0 sum=0 sectors=0 list_ms=4.219 stat_ms=4.844 open_ms=0.000 read_ms=0.000 user_ms=4.322 kernel_ms=6.515
+MIXEDBENCH driver=baseline mode=1 threads=4 rep=0 cache=cold ms=186.423 files=768 bytes=26552048 sum=997042 sectors=56168 list_ms=39.149 stat_ms=67.678 open_ms=21.667 read_ms=600.404 user_ms=10.623 kernel_ms=170.626
+MIXEDBENCH driver=baseline mode=1 threads=4 rep=0 cache=warm ms=23.381 files=768 bytes=26552048 sum=997042 sectors=0 list_ms=7.019 stat_ms=14.483 open_ms=16.354 read_ms=44.043 user_ms=6.428 kernel_ms=38.530
+MIXEDBENCH driver=baseline mode=2 threads=4 rep=0 cache=cold ms=116.299 files=768 bytes=1744960 sum=174854 sectors=7464 list_ms=39.463 stat_ms=69.334 open_ms=20.709 read_ms=320.023 user_ms=14.038 kernel_ms=119.000
+MIXEDBENCH driver=baseline mode=2 threads=4 rep=0 cache=warm ms=15.321 files=768 bytes=1744960 sum=174854 sectors=0 list_ms=4.019 stat_ms=6.248 open_ms=15.805 read_ms=6.304 user_ms=5.673 kernel_ms=22.431
+MIXEDVERIFY driver=baseline mode=1 threads=1 rep=0 cache=cold ms=419.165 files=768 bytes=26552048 sum=997042 sectors=56136 list_ms=13.163 stat_ms=38.964 open_ms=15.989 read_ms=194.700 user_ms=117.564 kernel_ms=157.343
+MIXEDPROFILE driver=baseline mode=0 threads=1 rep=0 cache=cold ms=33.370 files=768 bytes=0 sum=0 sectors=1864 list_ms=13.467 stat_ms=18.479 open_ms=0.000 read_ms=0.000 user_ms=0.749 kernel_ms=24.408
+MIXEDTRACE driver=baseline mode=0 cpu=0   rntfs_lookup                           789    14470.05 us     18.339 us       4184.062 us
+MIXEDTRACE driver=baseline mode=0 cpu=0   rntfs_iterate                           32    9412.335 us     294.135 us      89402.67 us
+MIXEDTRACE driver=baseline mode=0 cpu=0   rntfs_get_dir_cache                    821    9286.174 us     11.310 us       5842.873 us
+MIXEDTRACE driver=baseline mode=0 cpu=0   rntfs_read_disk                         74    7027.755 us     94.969 us       12721.94 us
+MIXEDTRACE driver=baseline mode=0 cpu=0   rntfs_read_disk_window                 789    5438.557 us     6.892 us        3672.622 us
+MIXEDTRACE driver=baseline mode=0 cpu=0   rntfs_iget                             789    4323.081 us     5.479 us        22.204 us
+MIXEDTRACE driver=baseline mode=0 cpu=0   rntfs_d_hash                           816    477.285 us      0.584 us        1.305 us
+MIXEDTRACE driver=baseline mode=0 cpu=0   rntfs_getattr                          784    276.541 us      0.352 us        0.262 us
+MIXEDTRACE driver=baseline mode=0 cpu=0   rntfs_emit_index                       768    270.408 us      0.352 us        0.178 us
+MIXEDTRACE driver=baseline mode=0 cpu=0   rntfs_save_birth                       789    196.797 us      0.249 us        0.216 us
+MIXEDTRACE driver=baseline mode=0 cpu=0   rntfs_d_compare                         27    25.563 us       0.946 us        7.887 us
+MIXEDTRACE driver=baseline mode=0 cpu=0   rntfs_release_dir                       16    14.041 us       0.877 us        5.722 us
+MIXEDTRACE driver=baseline mode=0 cpu=0   rntfs_open_dir                          16    13.987 us       0.874 us        3.942 us
+MIXEDPROFILE driver=baseline mode=1 threads=1 rep=0 cache=cold ms=260.862 files=768 bytes=26552048 sum=997042 sectors=56136 list_ms=13.377 stat_ms=38.961 open_ms=17.018 read_ms=186.463 user_ms=7.402 kernel_ms=125.896
+MIXEDTRACE driver=baseline mode=1 cpu=0   rntfs_read_iter                       1808    181392.0 us     100.327 us      28713.64 us
+MIXEDTRACE driver=baseline mode=1 cpu=0   rntfs_readahead                        728    125412.8 us     172.270 us      21279.93 us
+MIXEDTRACE driver=baseline mode=1 cpu=0   rntfs_read_disk                        554    118148.7 us     213.264 us      12672.07 us
+MIXEDTRACE driver=baseline mode=1 cpu=0   rntfs_fill_folio                       640    114374.4 us     178.710 us      18083.00 us
+MIXEDTRACE driver=baseline mode=1 cpu=0   rntfs_read_disk_bulk                   480    112360.5 us     234.084 us      10187.16 us
+MIXEDTRACE driver=baseline mode=1 cpu=0   rntfs_lookup                           789    26342.67 us     33.387 us       3165.776 us
+MIXEDTRACE driver=baseline mode=1 cpu=0   rntfs_iget                             789    10691.84 us     13.551 us       69.224 us
+MIXEDTRACE driver=baseline mode=1 cpu=0   rntfs_get_dir_cache                    821    9154.873 us     11.150 us       5247.237 us
+MIXEDTRACE driver=baseline mode=1 cpu=0   rntfs_iterate                           32    9048.505 us     282.765 us      82410.82 us
+MIXEDTRACE driver=baseline mode=1 cpu=0   rntfs_read_disk_window                 789    6134.908 us     7.775 us        2882.619 us
+MIXEDTRACE driver=baseline mode=1 cpu=0   rntfs_folio_phys                      5024    1973.536 us     0.392 us        0.101 us
+MIXEDTRACE driver=baseline mode=1 cpu=0   rntfs_read_end_io                      304    1711.104 us     5.628 us        21.731 us
+MIXEDTRACE driver=baseline mode=1 cpu=0   rntfs_d_hash                          1584    1499.032 us     0.946 us        0.383 us
+MIXEDTRACE driver=baseline mode=1 cpu=0   rntfs_getattr                          784    663.921 us      0.846 us        1.886 us
+MIXEDTRACE driver=baseline mode=1 cpu=0   rntfs_d_compare                        795    632.407 us      0.795 us        1.759 us
+MIXEDTRACE driver=baseline mode=1 cpu=0   rntfs_open_file                        768    533.482 us      0.694 us        5.023 us
+MIXEDTRACE driver=baseline mode=1 cpu=0   rntfs_try_folio_multi                  640    428.449 us      0.669 us        0.888 us
+MIXEDTRACE driver=baseline mode=1 cpu=0   rntfs_emit_index                       768    334.482 us      0.435 us        4.014 us
+MIXEDTRACE driver=baseline mode=1 cpu=0   rntfs_save_birth                       789    305.975 us      0.387 us        0.008 us
+MIXEDTRACE driver=baseline mode=1 cpu=0   rntfs_release_file                     768    275.246 us      0.358 us        0.099 us
+MIXEDTRACE driver=baseline mode=1 cpu=0   rntfs_open_dir                          16    8.687 us        0.542 us        0.002 us
+MIXEDTRACE driver=baseline mode=1 cpu=0   rntfs_release_dir                       16    5.513 us        0.344 us        0.002 us
+MIXEDPROFILE driver=baseline mode=2 threads=1 rep=0 cache=cold ms=214.335 files=768 bytes=1744960 sum=174854 sectors=7464 list_ms=14.144 stat_ms=44.833 open_ms=16.934 read_ms=133.990 user_ms=6.994 kernel_ms=96.070
+MIXEDTRACE driver=baseline mode=2 cpu=0   rntfs_read_iter                        645    118315.1 us     183.434 us      10953.48 us
+MIXEDTRACE driver=baseline mode=2 cpu=0   rntfs_readahead                        645    80331.60 us     124.545 us      14523.54 us
+MIXEDTRACE driver=baseline mode=2 cpu=0   rntfs_read_disk                        394    79246.65 us     201.133 us      7017.302 us
+MIXEDTRACE driver=baseline mode=2 cpu=0   rntfs_fill_folio                       480    74734.14 us     155.696 us      13240.22 us
+MIXEDTRACE driver=baseline mode=2 cpu=0   rntfs_read_disk_bulk                   324    73340.79 us     226.360 us      2754.539 us
+MIXEDTRACE driver=baseline mode=2 cpu=0   rntfs_lookup                           725    30224.64 us     41.689 us       4539.106 us
+MIXEDTRACE driver=baseline mode=2 cpu=0   rntfs_read_disk_window                 725    12172.18 us     16.789 us       4020.634 us
+MIXEDTRACE driver=baseline mode=2 cpu=0   rntfs_get_dir_cache                    755    9310.763 us     12.332 us       6479.430 us
+MIXEDTRACE driver=baseline mode=2 cpu=0   rntfs_iterate                           30    9244.944 us     308.164 us      100015.3 us
+MIXEDTRACE driver=baseline mode=2 cpu=0   rntfs_iget                             725    9117.684 us     12.576 us       56.134 us
+MIXEDTRACE driver=baseline mode=2 cpu=0   rntfs_read_end_io                      250    1869.413 us     7.477 us        17.276 us
+MIXEDTRACE driver=baseline mode=2 cpu=0   rntfs_d_hash                          1455    1434.879 us     0.986 us        1.531 us
+MIXEDTRACE driver=baseline mode=2 cpu=0   rntfs_folio_phys                       781    740.173 us      0.947 us        13.281 us
+MIXEDTRACE driver=baseline mode=2 cpu=0   rntfs_d_compare                        730    655.490 us      0.897 us        8.305 us
+MIXEDTRACE driver=baseline mode=2 cpu=0   rntfs_getattr                          720    566.892 us      0.787 us        0.023 us
+MIXEDTRACE driver=baseline mode=2 cpu=0   rntfs_open_file                        705    442.970 us      0.628 us        0.027 us
+MIXEDTRACE driver=baseline mode=2 cpu=0   rntfs_release_file                     705    342.737 us      0.486 us        2.313 us
+MIXEDTRACE driver=baseline mode=2 cpu=0   rntfs_emit_index                       720    320.535 us      0.445 us        4.512 us
+MIXEDTRACE driver=baseline mode=2 cpu=0   rntfs_try_folio_multi                  480    308.772 us      0.643 us        0.066 us
+MIXEDTRACE driver=baseline mode=2 cpu=0   rntfs_save_birth                       725    289.047 us      0.398 us        0.014 us
+MIXEDTRACE driver=baseline mode=2 cpu=0   rntfs_open_dir                          15    9.115 us        0.607 us        0.004 us
+MIXEDTRACE driver=baseline mode=2 cpu=0   rntfs_release_dir                       15    5.933 us        0.395 us        0.002 us
+MIXEDTRACE driver=baseline mode=2 cpu=1   rntfs_read_iter                         59    12900.89 us     218.659 us      4932.358 us
+MIXEDTRACE driver=baseline mode=2 cpu=1   rntfs_readahead                         59    9961.905 us     168.845 us      10006.26 us
+MIXEDTRACE driver=baseline mode=2 cpu=1   rntfs_read_disk                         48    9596.290 us     199.922 us      3094.263 us
+MIXEDTRACE driver=baseline mode=2 cpu=1   rntfs_fill_folio                        48    9406.177 us     195.962 us      4821.907 us
+MIXEDTRACE driver=baseline mode=2 cpu=1   rntfs_read_disk_bulk                    44    9265.000 us     210.568 us      1442.720 us
+MIXEDTRACE driver=baseline mode=2 cpu=1   rntfs_lookup                            64    2565.914 us     40.092 us       2638.021 us
+MIXEDTRACE driver=baseline mode=2 cpu=1   rntfs_iget                              64    991.024 us      15.484 us       147.915 us
+MIXEDTRACE driver=baseline mode=2 cpu=1   rntfs_read_disk_window                  64    779.305 us      12.176 us       2394.131 us
+MIXEDTRACE driver=baseline mode=2 cpu=1   rntfs_iterate                            2    566.571 us      283.285 us      158423.1 us
+MIXEDTRACE driver=baseline mode=2 cpu=1   rntfs_get_dir_cache                     66    564.079 us      8.546 us        4185.459 us
+MIXEDTRACE driver=baseline mode=2 cpu=1   rntfs_read_end_io                       22    142.145 us      6.461 us        21.584 us
+MIXEDTRACE driver=baseline mode=2 cpu=1   rntfs_d_hash                           129    128.900 us      0.999 us        0.322 us
+MIXEDTRACE driver=baseline mode=2 cpu=1   rntfs_folio_phys                        76    59.548 us       0.783 us        0.066 us
+MIXEDTRACE driver=baseline mode=2 cpu=1   rntfs_getattr                           64    51.573 us       0.805 us        0.010 us
+MIXEDTRACE driver=baseline mode=2 cpu=1   rntfs_d_compare                         65    48.440 us       0.745 us        0.277 us
+MIXEDTRACE driver=baseline mode=2 cpu=1   rntfs_open_file                         63    40.615 us       0.644 us        0.013 us
+MIXEDTRACE driver=baseline mode=2 cpu=1   rntfs_try_folio_multi                   48    36.203 us       0.754 us        0.020 us
+MIXEDTRACE driver=baseline mode=2 cpu=1   rntfs_release_file                      63    32.629 us       0.517 us        0.028 us
+MIXEDTRACE driver=baseline mode=2 cpu=1   rntfs_save_birth                        64    27.219 us       0.425 us        0.007 us
+MIXEDTRACE driver=baseline mode=2 cpu=1   rntfs_emit_index                        48    16.110 us       0.335 us        0.060 us
+MIXEDTRACE driver=baseline mode=2 cpu=1   rntfs_release_dir                        1    0.547 us        0.547 us        0.000 us
+MIXEDTRACE driver=baseline mode=2 cpu=1   rntfs_open_dir                           1    0.498 us        0.498 us        0.000 us
+MIXEDBENCH driver=rustntfs mode=0 threads=1 rep=1 cache=cold ms=38.558 files=768 bytes=0 sum=0 sectors=1880 list_ms=19.545 stat_ms=17.415 open_ms=0.000 read_ms=0.000 user_ms=3.153 kernel_ms=24.539
+MIXEDBENCH driver=rustntfs mode=0 threads=1 rep=1 cache=warm ms=5.876 files=768 bytes=0 sum=0 sectors=0 list_ms=2.034 stat_ms=2.582 open_ms=0.000 read_ms=0.000 user_ms=2.008 kernel_ms=3.384
+MIXEDBENCH driver=rustntfs mode=1 threads=1 rep=1 cache=cold ms=224.264 files=768 bytes=26552048 sum=997042 sectors=54008 list_ms=12.426 stat_ms=34.280 open_ms=13.890 read_ms=159.196 user_ms=5.111 kernel_ms=111.063
+MIXEDBENCH driver=rustntfs mode=1 threads=1 rep=1 cache=warm ms=23.174 files=768 bytes=26552048 sum=997042 sectors=0 list_ms=2.212 stat_ms=3.239 open_ms=4.734 read_ms=11.009 user_ms=6.221 kernel_ms=16.308
+MIXEDBENCH driver=rustntfs mode=2 threads=1 rep=1 cache=cold ms=173.783 files=768 bytes=1744960 sum=175101 sectors=6168 list_ms=12.622 stat_ms=37.273 open_ms=13.616 read_ms=106.115 user_ms=12.355 kernel_ms=69.745
+MIXEDBENCH driver=rustntfs mode=2 threads=1 rep=1 cache=warm ms=12.105 files=768 bytes=1744960 sum=175101 sectors=0 list_ms=2.093 stat_ms=2.898 open_ms=4.030 read_ms=1.699 user_ms=2.087 kernel_ms=9.857
+MIXEDBENCH driver=rustntfs mode=0 threads=4 rep=1 cache=cold ms=27.454 files=768 bytes=0 sum=0 sectors=1896 list_ms=54.379 stat_ms=47.760 open_ms=0.000 read_ms=0.000 user_ms=3.833 kernel_ms=38.449
+MIXEDBENCH driver=rustntfs mode=0 threads=4 rep=1 cache=warm ms=6.041 files=768 bytes=0 sum=0 sectors=0 list_ms=6.266 stat_ms=5.222 open_ms=0.000 read_ms=0.000 user_ms=1.066 kernel_ms=10.292
+MIXEDBENCH driver=rustntfs mode=1 threads=4 rep=1 cache=cold ms=131.565 files=768 bytes=26552048 sum=997042 sectors=54040 list_ms=33.346 stat_ms=61.056 open_ms=20.628 read_ms=395.534 user_ms=11.152 kernel_ms=161.937
+MIXEDBENCH driver=rustntfs mode=1 threads=4 rep=1 cache=warm ms=23.233 files=768 bytes=26552048 sum=997042 sectors=0 list_ms=5.671 stat_ms=16.624 open_ms=15.214 read_ms=42.110 user_ms=9.581 kernel_ms=35.050
+MIXEDBENCH driver=rustntfs mode=2 threads=4 rep=1 cache=cold ms=99.255 files=768 bytes=1744960 sum=175101 sectors=6168 list_ms=34.550 stat_ms=72.095 open_ms=20.919 read_ms=253.386 user_ms=9.514 kernel_ms=115.959
+MIXEDBENCH driver=rustntfs mode=2 threads=4 rep=1 cache=warm ms=14.269 files=768 bytes=1744960 sum=175101 sectors=0 list_ms=3.402 stat_ms=11.579 open_ms=15.808 read_ms=3.834 user_ms=6.286 kernel_ms=20.874
+MIXEDBENCH driver=baseline mode=0 threads=1 rep=1 cache=cold ms=36.634 files=768 bytes=0 sum=0 sectors=1880 list_ms=18.162 stat_ms=17.135 open_ms=0.000 read_ms=0.000 user_ms=1.029 kernel_ms=26.575
+MIXEDBENCH driver=baseline mode=0 threads=1 rep=1 cache=warm ms=6.057 files=768 bytes=0 sum=0 sectors=0 list_ms=2.310 stat_ms=2.741 open_ms=0.000 read_ms=0.000 user_ms=3.050 kernel_ms=2.968
+MIXEDBENCH driver=baseline mode=1 threads=1 rep=1 cache=cold ms=243.040 files=768 bytes=26552048 sum=997042 sectors=56136 list_ms=12.401 stat_ms=34.117 open_ms=14.027 read_ms=177.604 user_ms=11.345 kernel_ms=107.471
+MIXEDBENCH driver=baseline mode=1 threads=1 rep=1 cache=warm ms=21.568 files=768 bytes=26552048 sum=997042 sectors=0 list_ms=1.881 stat_ms=3.076 open_ms=4.468 read_ms=10.523 user_ms=3.116 kernel_ms=18.113
+MIXEDBENCH driver=baseline mode=2 threads=1 rep=1 cache=cold ms=193.675 files=768 bytes=1744960 sum=175101 sectors=7512 list_ms=12.327 stat_ms=39.149 open_ms=13.520 read_ms=124.293 user_ms=11.286 kernel_ms=75.249
+MIXEDBENCH driver=baseline mode=2 threads=1 rep=1 cache=warm ms=12.768 files=768 bytes=1744960 sum=175101 sectors=0 list_ms=1.771 stat_ms=2.815 open_ms=4.582 read_ms=1.960 user_ms=3.176 kernel_ms=9.529
+MIXEDBENCH driver=baseline mode=0 threads=4 rep=1 cache=cold ms=25.954 files=768 bytes=0 sum=0 sectors=1896 list_ms=46.353 stat_ms=43.688 open_ms=0.000 read_ms=0.000 user_ms=2.487 kernel_ms=39.657
+MIXEDBENCH driver=baseline mode=0 threads=4 rep=1 cache=warm ms=5.567 files=768 bytes=0 sum=0 sectors=0 list_ms=3.172 stat_ms=4.850 open_ms=0.000 read_ms=0.000 user_ms=0.707 kernel_ms=9.647
+MIXEDBENCH driver=baseline mode=1 threads=4 rep=1 cache=cold ms=144.617 files=768 bytes=26552048 sum=997042 sectors=56168 list_ms=32.831 stat_ms=63.864 open_ms=23.978 read_ms=441.368 user_ms=17.420 kernel_ms=169.507
+MIXEDBENCH driver=baseline mode=1 threads=4 rep=1 cache=warm ms=23.417 files=768 bytes=26552048 sum=997042 sectors=0 list_ms=8.735 stat_ms=15.748 open_ms=16.603 read_ms=38.622 user_ms=8.664 kernel_ms=36.726
+MIXEDBENCH driver=baseline mode=2 threads=4 rep=1 cache=cold ms=118.518 files=768 bytes=1744960 sum=175101 sectors=7512 list_ms=34.765 stat_ms=79.682 open_ms=25.495 read_ms=318.509 user_ms=14.245 kernel_ms=129.236
+MIXEDBENCH driver=baseline mode=2 threads=4 rep=1 cache=warm ms=15.829 files=768 bytes=1744960 sum=175101 sectors=0 list_ms=3.994 stat_ms=16.329 open_ms=14.828 read_ms=9.752 user_ms=7.758 kernel_ms=22.111
+MIXEDBENCH driver=ntfs3 mode=0 threads=1 rep=1 cache=cold ms=68.742 files=768 bytes=0 sum=0 sectors=1848 list_ms=58.701 stat_ms=8.856 open_ms=0.000 read_ms=0.000 user_ms=4.032 kernel_ms=32.671
+MIXEDBENCH driver=ntfs3 mode=0 threads=1 rep=1 cache=warm ms=6.197 files=768 bytes=0 sum=0 sectors=0 list_ms=2.937 stat_ms=2.096 open_ms=0.000 read_ms=0.000 user_ms=1.076 kernel_ms=5.072
+MIXEDBENCH driver=ntfs3 mode=1 threads=1 rep=1 cache=cold ms=213.383 files=768 bytes=26552048 sum=997042 sectors=54544 list_ms=20.626 stat_ms=22.110 open_ms=11.519 read_ms=154.392 user_ms=8.835 kernel_ms=108.010
+MIXEDBENCH driver=ntfs3 mode=1 threads=1 rep=1 cache=warm ms=22.497 files=768 bytes=26552048 sum=997042 sectors=0 list_ms=3.182 stat_ms=2.670 open_ms=3.859 read_ms=10.993 user_ms=2.028 kernel_ms=20.171
+MIXEDBENCH driver=ntfs3 mode=2 threads=1 rep=1 cache=cold ms=166.009 files=768 bytes=1744960 sum=175101 sectors=5920 list_ms=20.781 stat_ms=21.934 open_ms=10.962 read_ms=107.971 user_ms=9.525 kernel_ms=71.673
+MIXEDBENCH driver=ntfs3 mode=2 threads=1 rep=1 cache=warm ms=12.645 files=768 bytes=1744960 sum=175101 sectors=0 list_ms=3.166 stat_ms=2.527 open_ms=3.666 read_ms=1.897 user_ms=2.055 kernel_ms=10.665
+MIXEDBENCH driver=ntfs3 mode=0 threads=4 rep=1 cache=cold ms=27.909 files=768 bytes=0 sum=0 sectors=272 list_ms=73.892 stat_ms=27.791 open_ms=0.000 read_ms=0.000 user_ms=2.584 kernel_ms=43.013
+MIXEDBENCH driver=ntfs3 mode=0 threads=4 rep=1 cache=warm ms=6.547 files=768 bytes=0 sum=0 sectors=0 list_ms=5.246 stat_ms=3.800 open_ms=0.000 read_ms=0.000 user_ms=0.555 kernel_ms=11.205
+MIXEDBENCH driver=ntfs3 mode=1 threads=4 rep=1 cache=cold ms=136.752 files=768 bytes=26552048 sum=997042 sectors=54544 list_ms=60.613 stat_ms=37.139 open_ms=18.457 read_ms=408.545 user_ms=15.351 kernel_ms=177.279
+MIXEDBENCH driver=ntfs3 mode=1 threads=4 rep=1 cache=warm ms=22.854 files=768 bytes=26552048 sum=997042 sectors=0 list_ms=9.129 stat_ms=10.354 open_ms=15.109 read_ms=43.790 user_ms=10.296 kernel_ms=33.717
+MIXEDBENCH driver=ntfs3 mode=2 threads=4 rep=1 cache=cold ms=100.229 files=768 bytes=1744960 sum=175101 sectors=5920 list_ms=54.692 stat_ms=36.029 open_ms=19.121 read_ms=278.487 user_ms=13.352 kernel_ms=114.713
+MIXEDBENCH driver=ntfs3 mode=2 threads=4 rep=1 cache=warm ms=14.307 files=768 bytes=1744960 sum=175101 sectors=0 list_ms=5.579 stat_ms=9.636 open_ms=23.514 read_ms=7.317 user_ms=3.541 kernel_ms=23.657
+MIXEDBENCH driver=baseline mode=0 threads=1 rep=2 cache=cold ms=35.586 files=768 bytes=0 sum=0 sectors=1880 list_ms=17.597 stat_ms=16.613 open_ms=0.000 read_ms=0.000 user_ms=0.000 kernel_ms=26.860
+MIXEDBENCH driver=baseline mode=0 threads=1 rep=2 cache=warm ms=5.805 files=768 bytes=0 sum=0 sectors=0 list_ms=2.047 stat_ms=2.778 open_ms=0.000 read_ms=0.000 user_ms=1.044 kernel_ms=4.698
+MIXEDBENCH driver=baseline mode=1 threads=1 rep=2 cache=cold ms=244.087 files=768 bytes=26552048 sum=997042 sectors=56136 list_ms=12.628 stat_ms=33.877 open_ms=13.880 read_ms=179.108 user_ms=5.955 kernel_ms=113.309
+MIXEDBENCH driver=baseline mode=1 threads=1 rep=2 cache=warm ms=21.801 files=768 bytes=26552048 sum=997042 sectors=0 list_ms=1.933 stat_ms=3.223 open_ms=4.162 read_ms=10.664 user_ms=5.191 kernel_ms=16.292
+MIXEDBENCH driver=baseline mode=2 threads=1 rep=2 cache=cold ms=191.918 files=768 bytes=1744960 sum=176890 sectors=7504 list_ms=12.182 stat_ms=37.471 open_ms=13.165 read_ms=124.830 user_ms=11.577 kernel_ms=73.188
+MIXEDBENCH driver=baseline mode=2 threads=1 rep=2 cache=warm ms=12.311 files=768 bytes=1744960 sum=176890 sectors=0 list_ms=1.959 stat_ms=2.748 open_ms=4.164 read_ms=2.040 user_ms=4.265 kernel_ms=7.825
+MIXEDBENCH driver=baseline mode=0 threads=4 rep=2 cache=cold ms=24.130 files=768 bytes=0 sum=0 sectors=2024 list_ms=44.472 stat_ms=39.545 open_ms=0.000 read_ms=0.000 user_ms=2.301 kernel_ms=34.595
+MIXEDBENCH driver=baseline mode=0 threads=4 rep=2 cache=warm ms=5.909 files=768 bytes=0 sum=0 sectors=0 list_ms=4.676 stat_ms=4.373 open_ms=0.000 read_ms=0.000 user_ms=3.600 kernel_ms=6.674
+MIXEDBENCH driver=baseline mode=1 threads=4 rep=2 cache=cold ms=151.375 files=768 bytes=26552048 sum=997042 sectors=56168 list_ms=34.645 stat_ms=62.718 open_ms=24.250 read_ms=457.931 user_ms=15.993 kernel_ms=168.974
+MIXEDBENCH driver=baseline mode=1 threads=4 rep=2 cache=warm ms=24.740 files=768 bytes=26552048 sum=997042 sectors=0 list_ms=7.028 stat_ms=11.273 open_ms=14.675 read_ms=44.161 user_ms=16.273 kernel_ms=31.112
+MIXEDBENCH driver=baseline mode=2 threads=4 rep=2 cache=cold ms=112.783 files=768 bytes=1744960 sum=176890 sectors=7504 list_ms=30.907 stat_ms=68.858 open_ms=19.203 read_ms=308.905 user_ms=8.816 kernel_ms=118.694
+MIXEDBENCH driver=baseline mode=2 threads=4 rep=2 cache=warm ms=14.630 files=768 bytes=1744960 sum=176890 sectors=0 list_ms=7.004 stat_ms=11.231 open_ms=10.005 read_ms=3.643 user_ms=5.532 kernel_ms=19.444
+MIXEDBENCH driver=ntfs3 mode=0 threads=1 rep=2 cache=cold ms=66.702 files=768 bytes=0 sum=0 sectors=1848 list_ms=56.706 stat_ms=8.543 open_ms=0.000 read_ms=0.000 user_ms=7.449 kernel_ms=28.229
+MIXEDBENCH driver=ntfs3 mode=0 threads=1 rep=2 cache=warm ms=5.926 files=768 bytes=0 sum=0 sectors=0 list_ms=2.944 stat_ms=1.884 open_ms=0.000 read_ms=0.000 user_ms=4.234 kernel_ms=1.696
+MIXEDBENCH driver=ntfs3 mode=1 threads=1 rep=2 cache=cold ms=215.152 files=768 bytes=26552048 sum=997042 sectors=54544 list_ms=20.204 stat_ms=22.674 open_ms=11.838 read_ms=155.699 user_ms=7.466 kernel_ms=109.945
+MIXEDBENCH driver=ntfs3 mode=1 threads=1 rep=2 cache=warm ms=22.327 files=768 bytes=26552048 sum=997042 sectors=0 list_ms=2.966 stat_ms=2.445 open_ms=3.862 read_ms=11.160 user_ms=2.013 kernel_ms=20.018
+MIXEDBENCH driver=ntfs3 mode=2 threads=1 rep=2 cache=cold ms=162.084 files=768 bytes=1744960 sum=176890 sectors=5896 list_ms=19.264 stat_ms=21.058 open_ms=10.996 read_ms=106.940 user_ms=5.413 kernel_ms=72.922
+MIXEDBENCH driver=ntfs3 mode=2 threads=1 rep=2 cache=warm ms=12.781 files=768 bytes=1744960 sum=176890 sectors=0 list_ms=3.035 stat_ms=2.553 open_ms=3.738 read_ms=1.960 user_ms=0.965 kernel_ms=11.823
+MIXEDBENCH driver=ntfs3 mode=0 threads=4 rep=2 cache=cold ms=27.019 files=768 bytes=0 sum=0 sectors=272 list_ms=76.628 stat_ms=23.631 open_ms=0.000 read_ms=0.000 user_ms=6.001 kernel_ms=38.263
+MIXEDBENCH driver=ntfs3 mode=0 threads=4 rep=2 cache=warm ms=6.993 files=768 bytes=0 sum=0 sectors=0 list_ms=8.629 stat_ms=4.111 open_ms=0.000 read_ms=0.000 user_ms=4.262 kernel_ms=8.334
+MIXEDBENCH driver=ntfs3 mode=1 threads=4 rep=2 cache=cold ms=142.256 files=768 bytes=26552048 sum=997042 sectors=54544 list_ms=56.481 stat_ms=38.122 open_ms=19.600 read_ms=423.748 user_ms=15.116 kernel_ms=176.898
+MIXEDBENCH driver=ntfs3 mode=1 threads=4 rep=2 cache=warm ms=23.402 files=768 bytes=26552048 sum=997042 sectors=0 list_ms=12.262 stat_ms=11.882 open_ms=12.180 read_ms=29.795 user_ms=6.338 kernel_ms=37.756
+MIXEDBENCH driver=ntfs3 mode=2 threads=4 rep=2 cache=cold ms=98.095 files=768 bytes=1744960 sum=176890 sectors=5896 list_ms=60.604 stat_ms=35.208 open_ms=20.759 read_ms=261.868 user_ms=14.668 kernel_ms=112.422
+MIXEDBENCH driver=ntfs3 mode=2 threads=4 rep=2 cache=warm ms=14.044 files=768 bytes=1744960 sum=176890 sectors=0 list_ms=5.396 stat_ms=13.785 open_ms=15.396 read_ms=7.266 user_ms=4.980 kernel_ms=21.791
+MIXEDBENCH driver=rustntfs mode=0 threads=1 rep=2 cache=cold ms=37.109 files=768 bytes=0 sum=0 sectors=1880 list_ms=18.146 stat_ms=17.541 open_ms=0.000 read_ms=0.000 user_ms=2.366 kernel_ms=25.356
+MIXEDBENCH driver=rustntfs mode=0 threads=1 rep=2 cache=warm ms=5.897 files=768 bytes=0 sum=0 sectors=0 list_ms=2.027 stat_ms=2.638 open_ms=0.000 read_ms=0.000 user_ms=2.171 kernel_ms=3.730
+MIXEDBENCH driver=rustntfs mode=1 threads=1 rep=2 cache=cold ms=213.819 files=768 bytes=26552048 sum=997042 sectors=54008 list_ms=11.778 stat_ms=33.084 open_ms=13.349 read_ms=151.043 user_ms=8.773 kernel_ms=102.237
+MIXEDBENCH driver=rustntfs mode=1 threads=1 rep=2 cache=warm ms=21.647 files=768 bytes=26552048 sum=997042 sectors=0 list_ms=2.136 stat_ms=3.092 open_ms=4.163 read_ms=10.661 user_ms=4.154 kernel_ms=17.146
+MIXEDBENCH driver=rustntfs mode=2 threads=1 rep=2 cache=cold ms=169.370 files=768 bytes=1744960 sum=176890 sectors=6160 list_ms=11.708 stat_ms=36.933 open_ms=12.710 read_ms=104.326 user_ms=6.608 kernel_ms=72.201
+MIXEDBENCH driver=rustntfs mode=2 threads=1 rep=2 cache=warm ms=13.287 files=768 bytes=1744960 sum=176890 sectors=0 list_ms=2.099 stat_ms=2.938 open_ms=4.512 read_ms=2.135 user_ms=3.219 kernel_ms=10.031
+MIXEDBENCH driver=rustntfs mode=0 threads=4 rep=2 cache=cold ms=28.689 files=768 bytes=0 sum=0 sectors=2088 list_ms=49.304 stat_ms=54.251 open_ms=0.000 read_ms=0.000 user_ms=4.946 kernel_ms=42.007
+MIXEDBENCH driver=rustntfs mode=0 threads=4 rep=2 cache=warm ms=6.633 files=768 bytes=0 sum=0 sectors=0 list_ms=5.257 stat_ms=4.826 open_ms=0.000 read_ms=0.000 user_ms=2.325 kernel_ms=8.683
+MIXEDBENCH driver=rustntfs mode=1 threads=4 rep=2 cache=cold ms=132.716 files=768 bytes=26552048 sum=997042 sectors=54040 list_ms=35.450 stat_ms=64.421 open_ms=19.784 read_ms=392.993 user_ms=12.666 kernel_ms=166.821
+MIXEDBENCH driver=rustntfs mode=1 threads=4 rep=2 cache=warm ms=23.634 files=768 bytes=26552048 sum=997042 sectors=0 list_ms=3.761 stat_ms=15.561 open_ms=17.012 read_ms=42.960 user_ms=5.295 kernel_ms=39.906
+MIXEDBENCH driver=rustntfs mode=2 threads=4 rep=2 cache=cold ms=99.274 files=768 bytes=1744960 sum=176890 sectors=6160 list_ms=32.199 stat_ms=67.386 open_ms=21.053 read_ms=256.820 user_ms=10.941 kernel_ms=115.622
+MIXEDBENCH driver=rustntfs mode=2 threads=4 rep=2 cache=warm ms=15.051 files=768 bytes=1744960 sum=176890 sectors=0 list_ms=3.705 stat_ms=11.588 open_ms=14.628 read_ms=9.810 user_ms=6.679 kernel_ms=21.020
+MIXEDBENCH driver=ntfs3 mode=0 threads=1 rep=3 cache=cold ms=65.603 files=768 bytes=0 sum=0 sectors=1848 list_ms=56.064 stat_ms=8.408 open_ms=0.000 read_ms=0.000 user_ms=2.049 kernel_ms=33.097
+MIXEDBENCH driver=ntfs3 mode=0 threads=1 rep=3 cache=warm ms=5.953 files=768 bytes=0 sum=0 sectors=0 list_ms=2.988 stat_ms=1.981 open_ms=0.000 read_ms=0.000 user_ms=2.132 kernel_ms=4.043
+MIXEDBENCH driver=ntfs3 mode=1 threads=1 rep=3 cache=cold ms=211.564 files=768 bytes=26552048 sum=997042 sectors=54544 list_ms=19.409 stat_ms=21.787 open_ms=11.947 read_ms=153.750 user_ms=9.278 kernel_ms=106.565
+MIXEDBENCH driver=ntfs3 mode=1 threads=1 rep=3 cache=warm ms=21.610 files=768 bytes=26552048 sum=997042 sectors=0 list_ms=2.974 stat_ms=2.494 open_ms=3.856 read_ms=10.560 user_ms=4.177 kernel_ms=17.088
+MIXEDBENCH driver=ntfs3 mode=2 threads=1 rep=3 cache=cold ms=162.847 files=768 bytes=1744960 sum=177591 sectors=5992 list_ms=19.657 stat_ms=20.884 open_ms=11.541 read_ms=106.779 user_ms=7.558 kernel_ms=71.747
+MIXEDBENCH driver=ntfs3 mode=2 threads=1 rep=3 cache=warm ms=13.321 files=768 bytes=1744960 sum=177591 sectors=0 list_ms=3.320 stat_ms=2.423 open_ms=4.057 read_ms=2.009 user_ms=3.040 kernel_ms=9.533
+MIXEDBENCH driver=ntfs3 mode=0 threads=4 rep=3 cache=cold ms=27.136 files=768 bytes=0 sum=0 sectors=272 list_ms=69.276 stat_ms=30.727 open_ms=0.000 read_ms=0.000 user_ms=6.042 kernel_ms=39.780
+MIXEDBENCH driver=ntfs3 mode=0 threads=4 rep=3 cache=warm ms=6.346 files=768 bytes=0 sum=0 sectors=0 list_ms=7.496 stat_ms=8.578 open_ms=0.000 read_ms=0.000 user_ms=2.259 kernel_ms=9.831
+MIXEDBENCH driver=ntfs3 mode=1 threads=4 rep=3 cache=cold ms=139.412 files=768 bytes=26552048 sum=997042 sectors=54544 list_ms=56.741 stat_ms=38.595 open_ms=19.833 read_ms=424.050 user_ms=14.342 kernel_ms=177.447
+MIXEDBENCH driver=ntfs3 mode=1 threads=4 rep=3 cache=warm ms=23.176 files=768 bytes=26552048 sum=997042 sectors=0 list_ms=5.586 stat_ms=6.379 open_ms=14.133 read_ms=39.075 user_ms=6.994 kernel_ms=36.982
+MIXEDBENCH driver=ntfs3 mode=2 threads=4 rep=3 cache=cold ms=99.091 files=768 bytes=1744960 sum=177591 sectors=5992 list_ms=55.273 stat_ms=37.243 open_ms=20.476 read_ms=268.645 user_ms=12.810 kernel_ms=116.156
+MIXEDBENCH driver=ntfs3 mode=2 threads=4 rep=3 cache=warm ms=13.785 files=768 bytes=1744960 sum=177591 sectors=0 list_ms=5.208 stat_ms=15.191 open_ms=14.153 read_ms=7.945 user_ms=0.929 kernel_ms=25.506
+MIXEDBENCH driver=rustntfs mode=0 threads=1 rep=3 cache=cold ms=36.459 files=768 bytes=0 sum=0 sectors=1880 list_ms=17.673 stat_ms=17.190 open_ms=0.000 read_ms=0.000 user_ms=3.294 kernel_ms=24.372
+MIXEDBENCH driver=rustntfs mode=0 threads=1 rep=3 cache=warm ms=6.295 files=768 bytes=0 sum=0 sectors=0 list_ms=1.950 stat_ms=2.827 open_ms=0.000 read_ms=0.000 user_ms=1.145 kernel_ms=4.826
+MIXEDBENCH driver=rustntfs mode=1 threads=1 rep=3 cache=cold ms=218.890 files=768 bytes=26552048 sum=997042 sectors=54008 list_ms=12.226 stat_ms=32.949 open_ms=13.280 read_ms=155.879 user_ms=9.143 kernel_ms=104.199
+MIXEDBENCH driver=rustntfs mode=1 threads=1 rep=3 cache=warm ms=21.835 files=768 bytes=26552048 sum=997042 sectors=0 list_ms=1.964 stat_ms=3.215 open_ms=4.229 read_ms=10.457 user_ms=6.338 kernel_ms=15.180
+MIXEDBENCH driver=rustntfs mode=2 threads=1 rep=3 cache=cold ms=170.726 files=768 bytes=1744960 sum=177591 sectors=6272 list_ms=11.769 stat_ms=36.868 open_ms=13.074 read_ms=104.897 user_ms=6.810 kernel_ms=73.486
+MIXEDBENCH driver=rustntfs mode=2 threads=1 rep=3 cache=warm ms=12.213 files=768 bytes=1744960 sum=177591 sectors=0 list_ms=1.864 stat_ms=2.866 open_ms=4.180 read_ms=1.809 user_ms=3.882 kernel_ms=8.130
+MIXEDBENCH driver=rustntfs mode=0 threads=4 rep=3 cache=cold ms=27.070 files=768 bytes=0 sum=0 sectors=1896 list_ms=52.501 stat_ms=45.854 open_ms=0.000 read_ms=0.000 user_ms=7.373 kernel_ms=35.714
+MIXEDBENCH driver=rustntfs mode=0 threads=4 rep=3 cache=warm ms=6.127 files=768 bytes=0 sum=0 sectors=0 list_ms=3.831 stat_ms=5.068 open_ms=0.000 read_ms=0.000 user_ms=2.167 kernel_ms=9.442
+MIXEDBENCH driver=rustntfs mode=1 threads=4 rep=3 cache=cold ms=134.080 files=768 bytes=26552048 sum=997042 sectors=54040 list_ms=39.263 stat_ms=63.931 open_ms=23.078 read_ms=394.315 user_ms=8.557 kernel_ms=177.607
+MIXEDBENCH driver=rustntfs mode=1 threads=4 rep=3 cache=warm ms=23.608 files=768 bytes=26552048 sum=997042 sectors=0 list_ms=9.697 stat_ms=14.589 open_ms=10.989 read_ms=30.391 user_ms=4.362 kernel_ms=37.455
+MIXEDBENCH driver=rustntfs mode=2 threads=4 rep=3 cache=cold ms=104.233 files=768 bytes=1744960 sum=177591 sectors=6272 list_ms=31.201 stat_ms=65.741 open_ms=19.536 read_ms=261.251 user_ms=10.010 kernel_ms=114.954
+MIXEDBENCH driver=rustntfs mode=2 threads=4 rep=3 cache=warm ms=15.707 files=768 bytes=1744960 sum=177591 sectors=0 list_ms=7.390 stat_ms=6.480 open_ms=23.392 read_ms=8.059 user_ms=8.635 kernel_ms=21.113
+MIXEDBENCH driver=baseline mode=0 threads=1 rep=3 cache=cold ms=36.056 files=768 bytes=0 sum=0 sectors=1880 list_ms=18.274 stat_ms=16.451 open_ms=0.000 read_ms=0.000 user_ms=0.088 kernel_ms=26.238
+MIXEDBENCH driver=baseline mode=0 threads=1 rep=3 cache=warm ms=5.636 files=768 bytes=0 sum=0 sectors=0 list_ms=1.927 stat_ms=2.744 open_ms=0.000 read_ms=0.000 user_ms=1.078 kernel_ms=4.640
+MIXEDBENCH driver=baseline mode=1 threads=1 rep=3 cache=cold ms=240.043 files=768 bytes=26552048 sum=997042 sectors=56136 list_ms=11.795 stat_ms=31.800 open_ms=13.634 read_ms=178.169 user_ms=5.069 kernel_ms=110.399
+MIXEDBENCH driver=baseline mode=1 threads=1 rep=3 cache=warm ms=21.075 files=768 bytes=26552048 sum=997042 sectors=0 list_ms=1.860 stat_ms=2.947 open_ms=4.444 read_ms=10.024 user_ms=2.984 kernel_ms=17.490
+MIXEDBENCH driver=baseline mode=2 threads=1 rep=3 cache=cold ms=191.836 files=768 bytes=1744960 sum=177591 sectors=7616 list_ms=11.637 stat_ms=37.776 open_ms=13.397 read_ms=124.948 user_ms=4.796 kernel_ms=81.518
+MIXEDBENCH driver=baseline mode=2 threads=1 rep=3 cache=warm ms=12.270 files=768 bytes=1744960 sum=177591 sectors=0 list_ms=2.034 stat_ms=2.950 open_ms=4.236 read_ms=1.677 user_ms=5.370 kernel_ms=6.222
+MIXEDBENCH driver=baseline mode=0 threads=4 rep=3 cache=cold ms=25.777 files=768 bytes=0 sum=0 sectors=1896 list_ms=41.464 stat_ms=51.900 open_ms=0.000 read_ms=0.000 user_ms=5.327 kernel_ms=37.667
+MIXEDBENCH driver=baseline mode=0 threads=4 rep=3 cache=warm ms=5.923 files=768 bytes=0 sum=0 sectors=0 list_ms=10.460 stat_ms=7.980 open_ms=0.000 read_ms=0.000 user_ms=1.845 kernel_ms=9.387
+MIXEDBENCH driver=baseline mode=1 threads=4 rep=3 cache=cold ms=151.745 files=768 bytes=26552048 sum=997042 sectors=56168 list_ms=34.169 stat_ms=61.593 open_ms=22.621 read_ms=462.030 user_ms=15.662 kernel_ms=171.435
+MIXEDBENCH driver=baseline mode=1 threads=4 rep=3 cache=warm ms=23.465 files=768 bytes=26552048 sum=997042 sectors=0 list_ms=4.036 stat_ms=7.989 open_ms=13.373 read_ms=39.578 user_ms=5.573 kernel_ms=39.960
+MIXEDBENCH driver=baseline mode=2 threads=4 rep=3 cache=cold ms=114.736 files=768 bytes=1744960 sum=177591 sectors=7616 list_ms=39.111 stat_ms=72.429 open_ms=22.039 read_ms=302.020 user_ms=5.234 kernel_ms=129.584
+MIXEDBENCH driver=baseline mode=2 threads=4 rep=3 cache=warm ms=15.237 files=768 bytes=1744960 sum=177591 sectors=0 list_ms=3.928 stat_ms=9.242 open_ms=18.245 read_ms=4.101 user_ms=6.901 kernel_ms=21.527
+MIXEDBENCH driver=rustntfs mode=0 threads=1 rep=4 cache=cold ms=37.416 files=768 bytes=0 sum=0 sectors=1880 list_ms=18.591 stat_ms=17.458 open_ms=0.000 read_ms=0.000 user_ms=0.000 kernel_ms=28.553
+MIXEDBENCH driver=rustntfs mode=0 threads=1 rep=4 cache=warm ms=5.909 files=768 bytes=0 sum=0 sectors=0 list_ms=1.923 stat_ms=2.706 open_ms=0.000 read_ms=0.000 user_ms=2.777 kernel_ms=3.128
+MIXEDBENCH driver=rustntfs mode=1 threads=1 rep=4 cache=cold ms=216.234 files=768 bytes=26552048 sum=997042 sectors=54008 list_ms=11.480 stat_ms=33.025 open_ms=13.405 read_ms=153.578 user_ms=8.399 kernel_ms=104.129
+MIXEDBENCH driver=rustntfs mode=1 threads=1 rep=4 cache=warm ms=21.384 files=768 bytes=26552048 sum=997042 sectors=0 list_ms=1.952 stat_ms=2.996 open_ms=4.255 read_ms=10.387 user_ms=6.424 kernel_ms=14.171
+MIXEDBENCH driver=rustntfs mode=2 threads=1 rep=4 cache=cold ms=168.296 files=768 bytes=1744960 sum=175369 sectors=6160 list_ms=11.187 stat_ms=36.708 open_ms=13.083 read_ms=103.444 user_ms=8.662 kernel_ms=70.635
+MIXEDBENCH driver=rustntfs mode=2 threads=1 rep=4 cache=warm ms=12.319 files=768 bytes=1744960 sum=175369 sectors=0 list_ms=1.969 stat_ms=3.213 open_ms=3.946 read_ms=1.885 user_ms=1.942 kernel_ms=9.675
+MIXEDBENCH driver=rustntfs mode=0 threads=4 rep=4 cache=cold ms=26.488 files=768 bytes=0 sum=0 sectors=1896 list_ms=46.317 stat_ms=50.379 open_ms=0.000 read_ms=0.000 user_ms=6.408 kernel_ms=35.339
+MIXEDBENCH driver=rustntfs mode=0 threads=4 rep=4 cache=warm ms=6.166 files=768 bytes=0 sum=0 sectors=0 list_ms=3.992 stat_ms=5.261 open_ms=0.000 read_ms=0.000 user_ms=4.495 kernel_ms=6.906
+MIXEDBENCH driver=rustntfs mode=1 threads=4 rep=4 cache=cold ms=135.554 files=768 bytes=26552048 sum=997042 sectors=54040 list_ms=35.633 stat_ms=64.843 open_ms=22.929 read_ms=397.941 user_ms=15.032 kernel_ms=172.124
+MIXEDBENCH driver=rustntfs mode=1 threads=4 rep=4 cache=warm ms=23.873 files=768 bytes=26552048 sum=997042 sectors=0 list_ms=9.054 stat_ms=15.187 open_ms=18.092 read_ms=37.944 user_ms=10.976 kernel_ms=34.717
+MIXEDBENCH driver=rustntfs mode=2 threads=4 rep=4 cache=cold ms=100.516 files=768 bytes=1744960 sum=175369 sectors=6160 list_ms=32.749 stat_ms=65.541 open_ms=22.640 read_ms=267.132 user_ms=10.550 kernel_ms=117.319
+MIXEDBENCH driver=rustntfs mode=2 threads=4 rep=4 cache=warm ms=15.635 files=768 bytes=1744960 sum=175369 sectors=0 list_ms=3.953 stat_ms=9.028 open_ms=19.163 read_ms=10.189 user_ms=5.436 kernel_ms=22.892
+MIXEDBENCH driver=baseline mode=0 threads=1 rep=4 cache=cold ms=37.875 files=768 bytes=0 sum=0 sectors=1880 list_ms=18.429 stat_ms=17.834 open_ms=0.000 read_ms=0.000 user_ms=7.217 kernel_ms=20.675
+MIXEDBENCH driver=baseline mode=0 threads=1 rep=4 cache=warm ms=5.962 files=768 bytes=0 sum=0 sectors=0 list_ms=2.056 stat_ms=2.834 open_ms=0.000 read_ms=0.000 user_ms=3.207 kernel_ms=2.657
+MIXEDBENCH driver=baseline mode=1 threads=1 rep=4 cache=cold ms=241.742 files=768 bytes=26552048 sum=997042 sectors=56136 list_ms=11.920 stat_ms=33.556 open_ms=13.782 read_ms=177.800 user_ms=10.304 kernel_ms=105.833
+MIXEDBENCH driver=baseline mode=1 threads=1 rep=4 cache=warm ms=21.819 files=768 bytes=26552048 sum=997042 sectors=0 list_ms=1.888 stat_ms=3.123 open_ms=4.265 read_ms=10.518 user_ms=4.110 kernel_ms=17.286
+MIXEDBENCH driver=baseline mode=2 threads=1 rep=4 cache=cold ms=189.522 files=768 bytes=1744960 sum=175369 sectors=7504 list_ms=12.220 stat_ms=37.493 open_ms=12.781 read_ms=123.187 user_ms=8.877 kernel_ms=74.897
+MIXEDBENCH driver=baseline mode=2 threads=1 rep=4 cache=warm ms=11.938 files=768 bytes=1744960 sum=175369 sectors=0 list_ms=1.754 stat_ms=2.844 open_ms=4.218 read_ms=1.727 user_ms=1.761 kernel_ms=10.043
+MIXEDBENCH driver=baseline mode=0 threads=4 rep=4 cache=cold ms=27.106 files=768 bytes=0 sum=0 sectors=1896 list_ms=43.795 stat_ms=48.746 open_ms=0.000 read_ms=0.000 user_ms=7.488 kernel_ms=34.153
+MIXEDBENCH driver=baseline mode=0 threads=4 rep=4 cache=warm ms=6.078 files=768 bytes=0 sum=0 sectors=0 list_ms=3.535 stat_ms=8.896 open_ms=0.000 read_ms=0.000 user_ms=6.491 kernel_ms=4.275
+MIXEDBENCH driver=baseline mode=1 threads=4 rep=4 cache=cold ms=149.674 files=768 bytes=26552048 sum=997042 sectors=56168 list_ms=35.309 stat_ms=63.229 open_ms=22.993 read_ms=452.715 user_ms=13.541 kernel_ms=173.482
+MIXEDBENCH driver=baseline mode=1 threads=4 rep=4 cache=warm ms=23.351 files=768 bytes=26552048 sum=997042 sectors=0 list_ms=16.311 stat_ms=13.047 open_ms=12.185 read_ms=33.659 user_ms=8.916 kernel_ms=35.307
+MIXEDBENCH driver=baseline mode=2 threads=4 rep=4 cache=cold ms=114.079 files=768 bytes=1744960 sum=175369 sectors=7504 list_ms=31.921 stat_ms=67.209 open_ms=21.128 read_ms=316.820 user_ms=15.227 kernel_ms=117.170
+MIXEDBENCH driver=baseline mode=2 threads=4 rep=4 cache=warm ms=14.534 files=768 bytes=1744960 sum=175369 sectors=0 list_ms=3.625 stat_ms=13.062 open_ms=15.523 read_ms=9.082 user_ms=4.850 kernel_ms=23.318
+MIXEDBENCH driver=ntfs3 mode=0 threads=1 rep=4 cache=cold ms=67.254 files=768 bytes=0 sum=0 sectors=1848 list_ms=57.544 stat_ms=8.422 open_ms=0.000 read_ms=0.000 user_ms=2.935 kernel_ms=33.129
+MIXEDBENCH driver=ntfs3 mode=0 threads=1 rep=4 cache=warm ms=5.871 files=768 bytes=0 sum=0 sectors=0 list_ms=2.739 stat_ms=2.000 open_ms=0.000 read_ms=0.000 user_ms=1.030 kernel_ms=4.537
+MIXEDBENCH driver=ntfs3 mode=1 threads=1 rep=4 cache=cold ms=210.565 files=768 bytes=26552048 sum=997042 sectors=54544 list_ms=19.368 stat_ms=21.645 open_ms=11.364 read_ms=153.589 user_ms=9.031 kernel_ms=106.208
+MIXEDBENCH driver=ntfs3 mode=1 threads=1 rep=4 cache=warm ms=21.848 files=768 bytes=26552048 sum=997042 sectors=0 list_ms=3.141 stat_ms=2.454 open_ms=3.678 read_ms=10.805 user_ms=4.266 kernel_ms=16.771
+MIXEDBENCH driver=ntfs3 mode=2 threads=1 rep=4 cache=cold ms=166.426 files=768 bytes=1744960 sum=175369 sectors=5896 list_ms=19.384 stat_ms=20.454 open_ms=11.600 read_ms=111.246 user_ms=5.991 kernel_ms=72.661
+MIXEDBENCH driver=ntfs3 mode=2 threads=1 rep=4 cache=warm ms=12.006 files=768 bytes=1744960 sum=175369 sectors=0 list_ms=2.877 stat_ms=2.502 open_ms=3.636 read_ms=1.611 user_ms=2.092 kernel_ms=9.798
+MIXEDBENCH driver=ntfs3 mode=0 threads=4 rep=4 cache=cold ms=26.786 files=768 bytes=0 sum=0 sectors=272 list_ms=67.706 stat_ms=31.603 open_ms=0.000 read_ms=0.000 user_ms=7.280 kernel_ms=39.186
+MIXEDBENCH driver=ntfs3 mode=0 threads=4 rep=4 cache=warm ms=6.375 files=768 bytes=0 sum=0 sectors=0 list_ms=5.559 stat_ms=4.204 open_ms=0.000 read_ms=0.000 user_ms=3.587 kernel_ms=8.476
+MIXEDBENCH driver=ntfs3 mode=1 threads=4 rep=4 cache=cold ms=139.187 files=768 bytes=26552048 sum=997042 sectors=54544 list_ms=58.356 stat_ms=39.286 open_ms=18.496 read_ms=410.058 user_ms=14.072 kernel_ms=180.168
+MIXEDBENCH driver=ntfs3 mode=1 threads=4 rep=4 cache=warm ms=24.884 files=768 bytes=26552048 sum=997042 sectors=0 list_ms=9.602 stat_ms=7.763 open_ms=11.382 read_ms=43.105 user_ms=11.287 kernel_ms=34.337
+MIXEDBENCH driver=ntfs3 mode=2 threads=4 rep=4 cache=cold ms=96.240 files=768 bytes=1744960 sum=175369 sectors=5896 list_ms=60.450 stat_ms=39.286 open_ms=19.222 read_ms=249.953 user_ms=15.337 kernel_ms=114.367
+MIXEDBENCH driver=ntfs3 mode=2 threads=4 rep=4 cache=warm ms=14.420 files=768 bytes=1744960 sum=175369 sectors=0 list_ms=8.444 stat_ms=5.069 open_ms=12.158 read_ms=3.830 user_ms=4.434 kernel_ms=21.691
+MIXEDBENCH driver=baseline mode=0 threads=1 rep=5 cache=cold ms=36.235 files=768 bytes=0 sum=0 sectors=1880 list_ms=18.119 stat_ms=16.697 open_ms=0.000 read_ms=0.000 user_ms=3.128 kernel_ms=23.410
+MIXEDBENCH driver=baseline mode=0 threads=1 rep=5 cache=warm ms=5.563 files=768 bytes=0 sum=0 sectors=0 list_ms=1.887 stat_ms=2.691 open_ms=0.000 read_ms=0.000 user_ms=3.405 kernel_ms=2.200
+MIXEDBENCH driver=baseline mode=1 threads=1 rep=5 cache=cold ms=247.629 files=768 bytes=26552048 sum=997042 sectors=56136 list_ms=11.940 stat_ms=34.449 open_ms=14.666 read_ms=181.577 user_ms=5.883 kernel_ms=115.290
+MIXEDBENCH driver=baseline mode=1 threads=1 rep=5 cache=warm ms=23.129 files=768 bytes=26552048 sum=997042 sectors=0 list_ms=2.171 stat_ms=3.358 open_ms=4.712 read_ms=11.198 user_ms=4.252 kernel_ms=18.377
+MIXEDBENCH driver=baseline mode=2 threads=1 rep=5 cache=cold ms=190.603 files=768 bytes=1744960 sum=175124 sectors=7592 list_ms=11.717 stat_ms=37.282 open_ms=13.437 read_ms=124.017 user_ms=9.797 kernel_ms=75.038
+MIXEDBENCH driver=baseline mode=2 threads=1 rep=5 cache=warm ms=12.317 files=768 bytes=1744960 sum=175124 sectors=0 list_ms=2.046 stat_ms=2.806 open_ms=4.215 read_ms=1.840 user_ms=6.559 kernel_ms=5.299
+MIXEDBENCH driver=baseline mode=0 threads=4 rep=5 cache=cold ms=27.787 files=768 bytes=0 sum=0 sectors=2024 list_ms=51.513 stat_ms=46.128 open_ms=0.000 read_ms=0.000 user_ms=5.451 kernel_ms=36.253
+MIXEDBENCH driver=baseline mode=0 threads=4 rep=5 cache=warm ms=6.477 files=768 bytes=0 sum=0 sectors=0 list_ms=3.983 stat_ms=5.529 open_ms=0.000 read_ms=0.000 user_ms=3.582 kernel_ms=8.593
+MIXEDBENCH driver=baseline mode=1 threads=4 rep=5 cache=cold ms=152.385 files=768 bytes=26552048 sum=997042 sectors=56168 list_ms=36.608 stat_ms=68.898 open_ms=22.501 read_ms=459.446 user_ms=14.332 kernel_ms=180.051
+MIXEDBENCH driver=baseline mode=1 threads=4 rep=5 cache=warm ms=24.699 files=768 bytes=26552048 sum=997042 sectors=0 list_ms=4.032 stat_ms=26.899 open_ms=19.255 read_ms=38.678 user_ms=5.858 kernel_ms=41.624
+MIXEDBENCH driver=baseline mode=2 threads=4 rep=5 cache=cold ms=113.687 files=768 bytes=1744960 sum=175124 sectors=7592 list_ms=30.691 stat_ms=76.798 open_ms=21.842 read_ms=312.716 user_ms=11.062 kernel_ms=127.354
+MIXEDBENCH driver=baseline mode=2 threads=4 rep=5 cache=warm ms=15.057 files=768 bytes=1744960 sum=175124 sectors=0 list_ms=3.780 stat_ms=14.155 open_ms=15.998 read_ms=5.840 user_ms=5.904 kernel_ms=21.800
+MIXEDBENCH driver=ntfs3 mode=0 threads=1 rep=5 cache=cold ms=65.997 files=768 bytes=0 sum=0 sectors=1848 list_ms=55.902 stat_ms=8.743 open_ms=0.000 read_ms=0.000 user_ms=0.861 kernel_ms=34.660
+MIXEDBENCH driver=ntfs3 mode=0 threads=1 rep=5 cache=warm ms=5.927 files=768 bytes=0 sum=0 sectors=0 list_ms=2.947 stat_ms=2.007 open_ms=0.000 read_ms=0.000 user_ms=1.055 kernel_ms=4.810
+MIXEDBENCH driver=ntfs3 mode=1 threads=1 rep=5 cache=cold ms=212.769 files=768 bytes=26552048 sum=997042 sectors=54544 list_ms=19.609 stat_ms=21.214 open_ms=11.086 read_ms=156.572 user_ms=5.006 kernel_ms=108.405
+MIXEDBENCH driver=ntfs3 mode=1 threads=1 rep=5 cache=warm ms=22.498 files=768 bytes=26552048 sum=997042 sectors=0 list_ms=3.078 stat_ms=2.509 open_ms=3.905 read_ms=11.137 user_ms=4.182 kernel_ms=17.616
+MIXEDBENCH driver=ntfs3 mode=2 threads=1 rep=5 cache=cold ms=160.342 files=768 bytes=1744960 sum=175124 sectors=5968 list_ms=18.972 stat_ms=20.562 open_ms=11.211 read_ms=105.721 user_ms=3.808 kernel_ms=74.135
+MIXEDBENCH driver=ntfs3 mode=2 threads=1 rep=5 cache=warm ms=12.295 files=768 bytes=1744960 sum=175124 sectors=0 list_ms=3.052 stat_ms=2.555 open_ms=3.576 read_ms=1.777 user_ms=0.994 kernel_ms=11.061
+MIXEDBENCH driver=ntfs3 mode=0 threads=4 rep=5 cache=cold ms=27.555 files=768 bytes=0 sum=0 sectors=272 list_ms=66.590 stat_ms=28.635 open_ms=0.000 read_ms=0.000 user_ms=8.817 kernel_ms=35.745
+MIXEDBENCH driver=ntfs3 mode=0 threads=4 rep=5 cache=warm ms=6.057 files=768 bytes=0 sum=0 sectors=0 list_ms=4.885 stat_ms=9.473 open_ms=0.000 read_ms=0.000 user_ms=0.675 kernel_ms=11.099
+MIXEDBENCH driver=ntfs3 mode=1 threads=4 rep=5 cache=cold ms=138.770 files=768 bytes=26552048 sum=997042 sectors=54544 list_ms=57.102 stat_ms=38.246 open_ms=19.328 read_ms=421.376 user_ms=16.382 kernel_ms=180.299
+MIXEDBENCH driver=ntfs3 mode=1 threads=4 rep=5 cache=warm ms=24.681 files=768 bytes=26552048 sum=997042 sectors=0 list_ms=17.198 stat_ms=8.788 open_ms=9.978 read_ms=33.015 user_ms=5.265 kernel_ms=40.455
+MIXEDBENCH driver=ntfs3 mode=2 threads=4 rep=5 cache=cold ms=96.776 files=768 bytes=1744960 sum=175124 sectors=5968 list_ms=54.369 stat_ms=37.191 open_ms=18.827 read_ms=260.396 user_ms=14.430 kernel_ms=113.262
+MIXEDBENCH driver=ntfs3 mode=2 threads=4 rep=5 cache=warm ms=13.949 files=768 bytes=1744960 sum=175124 sectors=0 list_ms=5.477 stat_ms=7.643 open_ms=15.893 read_ms=3.804 user_ms=7.875 kernel_ms=18.143
+MIXEDBENCH driver=rustntfs mode=0 threads=1 rep=5 cache=cold ms=36.153 files=768 bytes=0 sum=0 sectors=1880 list_ms=18.310 stat_ms=16.538 open_ms=0.000 read_ms=0.000 user_ms=0.000 kernel_ms=26.404
+MIXEDBENCH driver=rustntfs mode=0 threads=1 rep=5 cache=warm ms=5.909 files=768 bytes=0 sum=0 sectors=0 list_ms=1.829 stat_ms=2.886 open_ms=0.000 read_ms=0.000 user_ms=0.889 kernel_ms=5.021
+MIXEDBENCH driver=rustntfs mode=1 threads=1 rep=5 cache=cold ms=218.696 files=768 bytes=26552048 sum=997042 sectors=54008 list_ms=12.094 stat_ms=33.187 open_ms=13.474 read_ms=155.091 user_ms=6.655 kernel_ms=106.922
+MIXEDBENCH driver=rustntfs mode=1 threads=1 rep=5 cache=warm ms=21.600 files=768 bytes=26552048 sum=997042 sectors=0 list_ms=1.905 stat_ms=3.177 open_ms=4.281 read_ms=10.466 user_ms=4.191 kernel_ms=16.744
+MIXEDBENCH driver=rustntfs mode=2 threads=1 rep=5 cache=cold ms=172.684 files=768 bytes=1744960 sum=175124 sectors=6248 list_ms=12.069 stat_ms=36.938 open_ms=12.932 read_ms=106.808 user_ms=5.937 kernel_ms=74.663
+MIXEDBENCH driver=rustntfs mode=2 threads=1 rep=5 cache=warm ms=12.101 files=768 bytes=1744960 sum=175124 sectors=0 list_ms=1.892 stat_ms=2.787 open_ms=4.251 read_ms=1.733 user_ms=2.067 kernel_ms=9.731
+MIXEDBENCH driver=rustntfs mode=0 threads=4 rep=5 cache=cold ms=27.084 files=768 bytes=0 sum=0 sectors=2024 list_ms=48.001 stat_ms=48.824 open_ms=0.000 read_ms=0.000 user_ms=4.262 kernel_ms=37.081
+MIXEDBENCH driver=rustntfs mode=0 threads=4 rep=5 cache=warm ms=6.274 files=768 bytes=0 sum=0 sectors=0 list_ms=3.939 stat_ms=5.248 open_ms=0.000 read_ms=0.000 user_ms=3.324 kernel_ms=8.365
+MIXEDBENCH driver=rustntfs mode=1 threads=4 rep=5 cache=cold ms=136.751 files=768 bytes=26552048 sum=997042 sectors=54040 list_ms=38.764 stat_ms=65.156 open_ms=21.370 read_ms=400.289 user_ms=15.065 kernel_ms=169.256
+MIXEDBENCH driver=rustntfs mode=1 threads=4 rep=5 cache=warm ms=24.039 files=768 bytes=26552048 sum=997042 sectors=0 list_ms=6.571 stat_ms=16.422 open_ms=17.968 read_ms=26.255 user_ms=7.728 kernel_ms=38.148
+MIXEDBENCH driver=rustntfs mode=2 threads=4 rep=5 cache=cold ms=104.875 files=768 bytes=1744960 sum=175124 sectors=6248 list_ms=37.091 stat_ms=69.219 open_ms=20.715 read_ms=267.353 user_ms=10.188 kernel_ms=115.416
+MIXEDBENCH driver=rustntfs mode=2 threads=4 rep=5 cache=warm ms=15.089 files=768 bytes=1744960 sum=175124 sectors=0 list_ms=3.914 stat_ms=9.904 open_ms=12.957 read_ms=7.422 user_ms=9.911 kernel_ms=18.607
+READMIXED_GUEST=PASS
+[   22.845023][    T1] reboot: Power down

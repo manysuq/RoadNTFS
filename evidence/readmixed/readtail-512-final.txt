@@ -1,0 +1,177 @@
+make -C /lib/modules/7.3.8-arch1-1/build M=/workspace/roadntfs-home/projects/rust-ntfs-kernel-readparse RUSTC=/usr/bin/rustc modules
+make[1]: Entering directory '/usr/lib/modules/7.3.8-arch1-1/build'
+make[2]: Entering directory '/workspace/roadntfs-home/projects/rust-ntfs-kernel-readparse'
+make[2]: Leaving directory '/workspace/roadntfs-home/projects/rust-ntfs-kernel-readparse'
+make[1]: Leaving directory '/usr/lib/modules/7.3.8-arch1-1/build'
+/workspace/roadntfs-home/projects/rust-ntfs-kernel-readparse/tmp/readtail-_4ccg3en/new.img is not a block device.
+mkntfs forced anyway.
+The partition start sector was not specified for /workspace/roadntfs-home/projects/rust-ntfs-kernel-readparse/tmp/readtail-_4ccg3en/new.img and it could not be obtained automatically.  It has been set to 0.
+The number of sectors per track was not specified for /workspace/roadntfs-home/projects/rust-ntfs-kernel-readparse/tmp/readtail-_4ccg3en/new.img and it could not be obtained automatically.  It has been set to 0.
+The number of heads was not specified for /workspace/roadntfs-home/projects/rust-ntfs-kernel-readparse/tmp/readtail-_4ccg3en/new.img and it could not be obtained automatically.  It has been set to 0.
+To boot from a device, Windows needs the 'partition start sector', the 'sectors per track' and the 'number of heads' to be set.
+Windows will not be able to boot from this device.
+Creating NTFS volume structures.
+mkntfs completed successfully. Have a nice day.
+17154 blocks
+16054 blocks
+16054 blocks
+16101 blocks
+[    0.810503][    T1] mtrr: your CPUs had inconsistent fixed MTRR settings
+[    0.810817][    T1] mtrr: your CPUs had inconsistent variable MTRR settings
+[    0.810946][    T1] mtrr: your CPUs had inconsistent MTRRdefType settings
+[    0.811176][    T1] virt/tdx: TDX not supported by the host platform
+[    1.009410][    T1] acpi PNP0A03:00: fail to add MMCONFIG information, can't access extended configuration space under this bridge
+[    1.099294][    T1] ACPI: IRQ 4 override to edge(!), high(!)
+PASS: devtmpfs
+PASS: guest debug loglevel
+[    1.853457][    T1] ntfs3: Enabled Linux POSIX ACLs support
+[    1.853491][    T1] ntfs3: Read-only LZX/Xpress compression included
+PASS: module load
+PASS: tracefs
+PASS: RO mount
+PASS: file open
+PASS: exact EOF
+PASS: unaffected first page
+PASS: exact final bytes
+PASS: read EOF
+PASS: drop file cache before mmap
+PASS: mmap final partial page
+PASS: demand-only mmap
+PASS: mmap genuinely cold
+PASS: all 3069 mmap tail bytes zero
+PASS: close
+PASS: unmount
+PASS: module unload
+READTAIL_GUEST=PASS
+[    1.952132][    T1] ACPI: PM: Preparing to enter system sleep state S5
+[    1.953431][    T1] reboot: Power down
+
+Log: /workspace/roadntfs-home/projects/rust-ntfs-kernel-readparse/tmp/readtail-native-mzearmz0.log
+readtail-native verified native/EOF/EIO, same whole-image SHA256 92b47aff8e0cb268ae20ee5b8cf3aedeb3a5b6c116540e45695020f30ab6bf45
+[    0.799892][    T1] mtrr: your CPUs had inconsistent fixed MTRR settings
+[    0.800232][    T1] mtrr: your CPUs had inconsistent variable MTRR settings
+[    0.800380][    T1] mtrr: your CPUs had inconsistent MTRRdefType settings
+[    0.801225][    T1] virt/tdx: TDX not supported by the host platform
+[    1.000486][    T1] acpi PNP0A03:00: fail to add MMCONFIG information, can't access extended configuration space under this bridge
+[    1.090552][    T1] ACPI: IRQ 4 override to edge(!), high(!)
+PASS: devtmpfs
+PASS: guest debug loglevel
+[    1.797668][    T1] rust_ntfs: loading out-of-tree module taints kernel.
+[    1.797827][    T1] rust_ntfs: module verification failed: signature and/or required key missing - tainting kernel
+PASS: module load
+PASS: tracefs
+PASS: tail trace filter
+PASS: tail trace enable
+PASS: RO mount
+[    1.927911][    T1] rustntfs: mounted read-only, 65 MFT records
+PASS: file open
+PASS: exact EOF
+PASS: unaffected first page
+PASS: exact final bytes
+PASS: read EOF
+PASS: drop file cache before mmap
+PASS: mmap final partial page
+PASS: demand-only mmap
+PASS: mmap genuinely cold
+PASS: all 3069 mmap tail bytes zero
+PASS: close
+PASS: unmount
+PASS: tail trace disable
+PASS: trace stats
+TAILTRACE   rntfs_tail_end_io                        2    296.375 us      148.187 us      33086.98 us
+PASS: trace stats
+PASS: actual EOF BIO completion observed
+PASS: module unload
+READTAIL_GUEST=PASS
+[    2.014969][    T1] ACPI: PM: Preparing to enter system sleep state S5
+[    2.016082][    T1] reboot: Power down
+
+Log: /workspace/roadntfs-home/projects/rust-ntfs-kernel-readparse/tmp/readtail-26bqdy96.log
+readtail verified native/EOF/EIO, same whole-image SHA256 92b47aff8e0cb268ae20ee5b8cf3aedeb3a5b6c116540e45695020f30ab6bf45
+[    0.820119][    T1] mtrr: your CPUs had inconsistent fixed MTRR settings
+[    0.820479][    T1] mtrr: your CPUs had inconsistent variable MTRR settings
+[    0.820655][    T1] mtrr: your CPUs had inconsistent MTRRdefType settings
+[    0.820862][    T1] virt/tdx: TDX not supported by the host platform
+[    1.023931][    T1] acpi PNP0A03:00: fail to add MMCONFIG information, can't access extended configuration space under this bridge
+[    1.101026][    T1] ACPI: IRQ 4 override to edge(!), high(!)
+PASS: devtmpfs
+PASS: guest debug loglevel
+[    1.798788][    T1] rust_ntfs: loading out-of-tree module taints kernel.
+[    1.798957][    T1] rust_ntfs: module verification failed: signature and/or required key missing - tainting kernel
+PASS: module load
+PASS: tracefs
+PASS: tail trace filter
+PASS: tail trace enable
+PASS: RO mount
+[    1.928817][    T1] rustntfs: mounted read-only, 65 MFT records
+PASS: file open
+PASS: exact EOF
+[    1.938423][    C0] I/O error, dev vda, sector 36864 op 0x0:(READ) flags 0x880700 phys_seg 2 prio class 2
+PASS: unaffected first page
+PASS: exact final bytes
+PASS: read EOF
+PASS: drop file cache before mmap
+PASS: mmap final partial page
+PASS: demand-only mmap
+PASS: mmap genuinely cold
+PASS: all 3069 mmap tail bytes zero
+PASS: close
+PASS: unmount
+PASS: tail trace disable
+PASS: trace stats
+TAILTRACE   rntfs_tail_end_io                        3    398.130 us      132.710 us      15468.33 us
+PASS: trace stats
+PASS: actual EOF BIO completion observed
+PASS: module unload
+READTAIL_GUEST=PASS
+[    2.005942][    T1] ACPI: PM: Preparing to enter system sleep state S5
+[    2.007023][    T1] reboot: Power down
+
+Log: /workspace/roadntfs-home/projects/rust-ntfs-kernel-readparse/tmp/readtail-once-3n24mx96.log
+readtail-once verified native/EOF/EIO, same whole-image SHA256 92b47aff8e0cb268ae20ee5b8cf3aedeb3a5b6c116540e45695020f30ab6bf45
+[    0.806135][    T1] mtrr: your CPUs had inconsistent fixed MTRR settings
+[    0.806826][    T1] mtrr: your CPUs had inconsistent variable MTRR settings
+[    0.806968][    T1] mtrr: your CPUs had inconsistent MTRRdefType settings
+[    0.807145][    T1] virt/tdx: TDX not supported by the host platform
+[    1.027850][    T1] acpi PNP0A03:00: fail to add MMCONFIG information, can't access extended configuration space under this bridge
+[    1.113124][    T1] ACPI: IRQ 4 override to edge(!), high(!)
+PASS: devtmpfs
+PASS: guest debug loglevel
+[    1.813420][    T1] rust_ntfs: loading out-of-tree module taints kernel.
+[    1.813576][    T1] rust_ntfs: module verification failed: signature and/or required key missing - tainting kernel
+PASS: module load
+PASS: tracefs
+PASS: tail trace filter
+PASS: tail trace enable
+PASS: RO mount
+[    1.944342][    T1] rustntfs: mounted read-only, 65 MFT records
+PASS: file open
+PASS: exact EOF
+[    1.953664][    C0] I/O error, dev vda, sector 36864 op 0x0:(READ) flags 0x880700 phys_seg 2 prio class 2
+PASS: unaffected first page
+PASS: permanent failed EOF sector not published
+[    1.956395][    C0] I/O error, dev vda, sector 36872 op 0x0:(READ) flags 0x800000 phys_seg 1 prio class 2
+PASS: mmap last page
+PASS: fault child
+PASS: fault child
+[    1.965556][    C1] I/O error, dev vda, sector 36872 op 0x0:(READ) flags 0x800000 phys_seg 1 prio class 2
+[    1.966602][    C1] I/O error, dev vda, sector 36872 op 0x0:(READ) flags 0x800000 phys_seg 1 prio class 2
+[    1.966788][    C1] I/O error, dev vda, sector 36872 op 0x0:(READ) flags 0x800000 phys_seg 1 prio class 2
+PASS: failed partial EOF mmap SIGBUS
+PASS: unmap
+PASS: close
+PASS: unmount
+PASS: tail trace disable
+PASS: trace stats
+TAILTRACE   rntfs_tail_end_io                        2    268.004 us      134.002 us      34244.49 us
+PASS: trace stats
+TAILTRACE   rntfs_tail_end_io                        3    331.498 us      110.499 us      34464.32 us
+PASS: actual EOF BIO completion observed
+PASS: module unload
+READTAIL_GUEST=PASS
+[    2.051804][    T1] ACPI: PM: Preparing to enter system sleep state S5
+[    2.052856][    T1] reboot: Power down
+
+Log: /workspace/roadntfs-home/projects/rust-ntfs-kernel-readparse/tmp/readtail-perm-4c48qw2j.log
+readtail-perm verified native/EOF/EIO, same whole-image SHA256 92b47aff8e0cb268ae20ee5b8cf3aedeb3a5b6c116540e45695020f30ab6bf45
+READTAIL_SUITE=PASS

@@ -1,0 +1,37 @@
+[    0.799892][    T1] mtrr: your CPUs had inconsistent fixed MTRR settings
+[    0.800232][    T1] mtrr: your CPUs had inconsistent variable MTRR settings
+[    0.800380][    T1] mtrr: your CPUs had inconsistent MTRRdefType settings
+[    0.801225][    T1] virt/tdx: TDX not supported by the host platform
+[    1.000486][    T1] acpi PNP0A03:00: fail to add MMCONFIG information, can't access extended configuration space under this bridge
+[    1.090552][    T1] ACPI: IRQ 4 override to edge(!), high(!)
+PASS: devtmpfs
+PASS: guest debug loglevel
+[    1.797668][    T1] rust_ntfs: loading out-of-tree module taints kernel.
+[    1.797827][    T1] rust_ntfs: module verification failed: signature and/or required key missing - tainting kernel
+PASS: module load
+PASS: tracefs
+PASS: tail trace filter
+PASS: tail trace enable
+PASS: RO mount
+[    1.927911][    T1] rustntfs: mounted read-only, 65 MFT records
+PASS: file open
+PASS: exact EOF
+PASS: unaffected first page
+PASS: exact final bytes
+PASS: read EOF
+PASS: drop file cache before mmap
+PASS: mmap final partial page
+PASS: demand-only mmap
+PASS: mmap genuinely cold
+PASS: all 3069 mmap tail bytes zero
+PASS: close
+PASS: unmount
+PASS: tail trace disable
+PASS: trace stats
+TAILTRACE   rntfs_tail_end_io                        2    296.375 us      148.187 us      33086.98 us
+PASS: trace stats
+PASS: actual EOF BIO completion observed
+PASS: module unload
+READTAIL_GUEST=PASS
+[    2.014969][    T1] ACPI: PM: Preparing to enter system sleep state S5
+[    2.016082][    T1] reboot: Power down

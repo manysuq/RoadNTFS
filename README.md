@@ -523,3 +523,5 @@ primary/mirror crash recovery (kind 36). See [MFT_INIT.md](MFT_INIT.md) for
 the strict geometry, protocol, verified native interoperability and limitations.
 
 Bounded one-transaction allocation growth through twelve clusters: [BULK_GROWTH.md](BULK_GROWTH.md).
+
+Nested mixed workloads and readonly partial-EOF BIO: [READMIXED.md](READMIXED.md).

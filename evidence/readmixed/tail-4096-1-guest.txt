@@ -1,0 +1,29 @@
+[    0.817401][    T1] mtrr: your CPUs had inconsistent fixed MTRR settings
+[    0.818304][    T1] mtrr: your CPUs had inconsistent variable MTRR settings
+[    0.818442][    T1] mtrr: your CPUs had inconsistent MTRRdefType settings
+[    0.818613][    T1] virt/tdx: TDX not supported by the host platform
+[    0.991981][    T1] acpi PNP0A03:00: fail to add MMCONFIG information, can't access extended configuration space under this bridge
+[    1.080692][    T1] ACPI: IRQ 4 override to edge(!), high(!)
+PASS: devtmpfs
+PASS: guest debug loglevel
+[    1.888465][    T1] ntfs3: Enabled Linux POSIX ACLs support
+[    1.888498][    T1] ntfs3: Read-only LZX/Xpress compression included
+PASS: module load
+PASS: tracefs
+PASS: RO mount
+PASS: file open
+PASS: exact EOF
+PASS: unaffected first page
+PASS: exact final bytes
+PASS: read EOF
+PASS: drop file cache before mmap
+PASS: mmap final partial page
+PASS: demand-only mmap
+PASS: mmap genuinely cold
+PASS: all 3069 mmap tail bytes zero
+PASS: close
+PASS: unmount
+PASS: module unload
+READTAIL_GUEST=PASS
+[    1.984439][    T1] ACPI: PM: Preparing to enter system sleep state S5
+[    1.985715][    T1] reboot: Power down
