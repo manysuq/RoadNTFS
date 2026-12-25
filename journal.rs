@@ -17,6 +17,8 @@ pub(crate) const KIND_DATA: u32 = 1;
 pub(crate) const KIND_RESIDENT: u32 = 2;
 pub(crate) const KIND_CREATE: u32 = 3;
 pub(crate) const KIND_RESIZE: u32 = 4;
+// Kinds 5 and 6 reserved by the concurrent name-edit work.
+pub(crate) const KIND_ALLOCATE: u32 = 7;
 const ENTRY_AT: usize = 128;
 const ENTRY_SIZE: usize = 16;
 const CRC_AT: usize = BLOCK - 4;
@@ -177,7 +179,7 @@ impl Header {
                 return Err(EUCLEAN);
             }
             let end = self.offset.checked_add(self.length).ok_or(OVERFLOW)?;
-            if self.kind != KIND_RESIZE
+            if !matches!(self.kind, KIND_RESIZE | KIND_ALLOCATE)
                 && (self.argument != 0 || self.write_offset != 0 || self.write_length != 0)
             {
                 return Err(EUCLEAN);
@@ -211,13 +213,15 @@ impl Header {
                 {
                     return Err(EUCLEAN);
                 }
-            } else if self.kind == KIND_RESIZE {
-                if self.count != 3
+            } else if matches!(self.kind, KIND_RESIZE | KIND_ALLOCATE) {
+                let allocation = self.kind == KIND_ALLOCATE;
+                if self.count != if allocation { 5 } else { 3 }
                     || self.offset < 16
                     || self.offset == self.target_number
                     || self.offset == d.number
                     || self.length > u16::MAX as u64
                     || self.argument > BLOCK as u64
+                    || (allocation && self.argument <= 512)
                     || self
                         .write_offset
                         .checked_add(self.write_length as u64)
@@ -367,6 +371,24 @@ impl Header {
     }
 }
 
+// Invalid/torn checksums may be the interrupted alternating write.
+// A checksum-consistent magic-bearing header is NOT a torn slot. Refuse
+// semantic corruption/unknown kinds or identity instead of treating such
+// a header as absent and possibly selecting an older clean generation.
+fn parse_slot(d: &Desc, b: &[u8]) -> Res<Option<Header>> {
+    match Header::parse(d, b) {
+        Ok(h) => Ok(Some(h)),
+        Err(e)
+            if b.len() == BLOCK
+                && bytes(b, 0, 8)? == MAGIC
+                && u32_at(b, CRC_AT)? == crc32c(bytes(b, 0, CRC_AT)?) =>
+        {
+            Err(e)
+        }
+        Err(_) => Ok(None),
+    }
+}
+
 pub(crate) trait Io {
     fn read(&mut self, off: u64, buf: &mut [u8]) -> Res<()>;
     fn write(&mut self, off: u64, buf: &[u8]) -> Res<()>;
@@ -390,10 +412,10 @@ impl Journal {
         }
         io.read(desc.block(0)?, scratch)?;
         let zero0 = scratch.iter().all(|x| *x == 0);
-        let h0 = Header::parse(&desc, scratch).ok();
+        let h0 = parse_slot(&desc, scratch)?;
         io.read(desc.block(1)?, scratch)?;
         let zero1 = scratch.iter().all(|x| *x == 0);
-        let h1 = Header::parse(&desc, scratch).ok();
+        let h1 = parse_slot(&desc, scratch)?;
         let (header, slot) = match (h0, h1) {
             (Some(a), Some(b)) => {
                 // Alternating slots have adjacent generations. Equal or
@@ -471,7 +493,7 @@ impl Journal {
         Ok(())
     }
     pub(crate) fn read_new(&self, io: &mut impl Io, index: usize, scratch: &mut [u8]) -> Res<()> {
-        if !matches!(self.header.kind, KIND_CREATE | KIND_RESIZE)
+        if !matches!(self.header.kind, KIND_CREATE | KIND_RESIZE | KIND_ALLOCATE)
             || scratch.len() != BLOCK
             || index >= self.header.count
         {
@@ -501,12 +523,15 @@ impl Journal {
         let items = h.items.get(..h.count).ok_or(EIO)?;
         for i in 0..h.count {
             self.read_old(io, i, scratch)?;
-            if matches!(h.kind, KIND_CREATE | KIND_RESIZE) {
+            if matches!(h.kind, KIND_CREATE | KIND_RESIZE | KIND_ALLOCATE) {
                 self.read_new(io, i, scratch)?;
             }
         }
         if h.committed() {
-            if !matches!(h.kind, KIND_RESIDENT | KIND_CREATE | KIND_RESIZE) {
+            if !matches!(
+                h.kind,
+                KIND_RESIDENT | KIND_CREATE | KIND_RESIZE | KIND_ALLOCATE
+            ) {
                 return Err(EUCLEAN);
             }
             // COMMITTED proves new target blocks durable. Verify their exact
@@ -523,6 +548,18 @@ impl Journal {
                 io.write(item.target, scratch)?;
             }
             io.flush()?;
+        } else if h.kind == KIND_ALLOCATE {
+            // Undo must remove the mapping and its parent key durably
+            // BEFORE restoring the formerly free bitmap bit. Keep the
+            // volume dirty until even the old free-cluster bytes are back.
+            for i in [3usize, 4, 2, 1] {
+                let item = items.get(i).ok_or(EIO)?;
+                self.read_old(io, i, scratch)?;
+                io.write(item.target, scratch)?;
+                if i != 3 {
+                    io.flush()?;
+                }
+            }
         } else {
             // Restore metadata target(s) and flush before clearing the
             // original dirty marker. Repeated recovery remains idempotent.
@@ -753,6 +790,38 @@ impl Journal {
             scratch,
         )
     }
+    /// One cluster resident-to-nonresident allocation. The physical plan
+    /// is [dirty, data, volume bitmap, target record, parent record]. All
+    /// old/new blocks are saved, including previously free data bytes.
+    pub(crate) fn transact_allocate(
+        &mut self,
+        io: &mut impl Io,
+        number: u64,
+        seq: u16,
+        parent: u64,
+        parent_seq: u16,
+        new_size: u64,
+        write_offset: u64,
+        write_length: u32,
+        plan: &[u64],
+        new_data: &[u8],
+        scratch: &mut [u8],
+    ) -> Res<()> {
+        self.transact_namespace(
+            io,
+            KIND_ALLOCATE,
+            number,
+            seq,
+            parent,
+            parent_seq,
+            new_size,
+            write_offset,
+            write_length,
+            plan,
+            new_data,
+            scratch,
+        )
+    }
     fn transact_namespace(
         &mut self,
         io: &mut impl Io,
@@ -771,6 +840,7 @@ impl Journal {
         let count = match kind {
             KIND_CREATE => 4,
             KIND_RESIZE => 3,
+            KIND_ALLOCATE => 5,
             _ => return Err(EINVAL),
         };
         if self.header.pending() {
@@ -841,6 +911,12 @@ impl Journal {
                     .get(at..at.checked_add(BLOCK).ok_or(OVERFLOW)?)
                     .ok_or(EIO)?,
             )?;
+            // Allocation ordering is stronger than the namespace-only
+            // group: initialize all new data before publishing its bitmap
+            // reservation, and reserve it durably before any MFT mapping.
+            if kind == KIND_ALLOCATE && (i == 1 || i == 2) {
+                io.flush()?;
+            }
         }
         io.flush()?;
         let mut committed = h;
@@ -1247,6 +1323,162 @@ mod tests {
                     assert_eq!(got[BLOCK..], new[BLOCK..]);
                 }
                 assert!(!j.header.pending());
+            }
+        }
+    }
+    #[test]
+    fn five_block_allocate_ordering_and_all_cut_points() {
+        let plan = [64 * 1024u64, 128 * 1024, 192 * 1024, 224 * 1024, 240 * 1024];
+        for cut in [Cut::Before, Cut::After, Cut::Torn] {
+            for step in 1..=40 {
+                let mut io = seed();
+                let mut old = vec![0u8; 5 * BLOCK];
+                let mut new = vec![0u8; 5 * BLOCK];
+                for (i, p) in plan.iter().enumerate() {
+                    let v = *p as usize;
+                    old[i * BLOCK..(i + 1) * BLOCK].copy_from_slice(&io.durable[v..v + BLOCK]);
+                    new[i * BLOCK..(i + 1) * BLOCK].fill(0xa0 + i as u8);
+                }
+                let mut scratch = [0; BLOCK];
+                let mut j = Journal::open(&mut io, desc(), false, &mut scratch).unwrap();
+                io.step = 0;
+                io.fail = Some((step, cut));
+                let result = j.transact_allocate(
+                    &mut io,
+                    63,
+                    7,
+                    70,
+                    2,
+                    1024,
+                    512,
+                    512,
+                    &plan,
+                    &new,
+                    &mut scratch,
+                );
+                io.crash();
+                let new_data = &new[BLOCK..2 * BLOCK];
+                let new_bitmap = &new[2 * BLOCK..3 * BLOCK];
+                let read = |p: u64| &io.durable[p as usize..p as usize + BLOCK];
+                // Any target/parent publication (even torn) must follow
+                // durable initialization and reservation of its cluster.
+                if read(plan[3]) != &old[3 * BLOCK..4 * BLOCK]
+                    || read(plan[4]) != &old[4 * BLOCK..5 * BLOCK]
+                {
+                    assert_eq!(
+                        read(plan[1]),
+                        new_data,
+                        "data before mapping {cut:?} {step}"
+                    );
+                    assert_eq!(
+                        read(plan[2]),
+                        new_bitmap,
+                        "bitmap before mapping {cut:?} {step}"
+                    );
+                }
+                let mut j = Journal::open(&mut io, desc(), false, &mut scratch).unwrap();
+                let committed = j.header.committed();
+                if j.header.pending() {
+                    j.recover(&mut io, &plan, &mut scratch).unwrap();
+                }
+                let mut got = vec![0u8; 5 * BLOCK];
+                for (i, p) in plan.iter().enumerate() {
+                    let v = *p as usize;
+                    got[i * BLOCK..(i + 1) * BLOCK].copy_from_slice(&io.durable[v..v + BLOCK]);
+                }
+                assert_eq!(&got[..BLOCK], &old[..BLOCK]);
+                assert!(
+                    got[BLOCK..] == old[BLOCK..] || got[BLOCK..] == new[BLOCK..],
+                    "{cut:?} {step}"
+                );
+                if committed || result.is_ok() {
+                    assert_eq!(got[BLOCK..], new[BLOCK..]);
+                }
+                assert!(!j.header.pending());
+            }
+        }
+    }
+
+    #[test]
+    fn checksum_valid_unknown_kind_does_not_fall_back_to_clean_slot() {
+        let mut io = seed();
+        let mut scratch = [0; BLOCK];
+        io.read(desc().block(1).unwrap(), &mut scratch).unwrap();
+        // A CRC-consistent but unsupported header is a semantic failure,
+        // not an interrupted/torn publication. The older clean slot is
+        // present but must not be used by the current reader.
+        p32(&mut scratch, 104, 0xdead).unwrap();
+        let crc = crc32c(&scratch[..CRC_AT]);
+        p32(&mut scratch, CRC_AT, crc).unwrap();
+        io.write(desc().block(1).unwrap(), &scratch).unwrap();
+        io.flush().unwrap();
+        assert!(Journal::open(&mut io, desc(), false, &mut scratch).is_err());
+    }
+    #[test]
+    fn allocate_repeated_rollback_cuts_never_free_still_mapped_cluster() {
+        let plan = [64 * 1024u64, 128 * 1024, 192 * 1024, 224 * 1024, 240 * 1024];
+        let mut io = seed();
+        let mut old = vec![0u8; 5 * BLOCK];
+        let mut new = vec![0u8; 5 * BLOCK];
+        for (i, p) in plan.iter().enumerate() {
+            let v = *p as usize;
+            old[i * BLOCK..(i + 1) * BLOCK].copy_from_slice(&io.durable[v..v + BLOCK]);
+            new[i * BLOCK..(i + 1) * BLOCK].fill(0xa0 + i as u8);
+        }
+        let mut scratch = [0; BLOCK];
+        let mut j = Journal::open(&mut io, desc(), false, &mut scratch).unwrap();
+        // 10 payload writes, log flush, PREPARED and flush, dirty+flush,
+        // data+flush, bitmap+flush, target+parent+flush, COMMITTED write.
+        io.step = 0;
+        io.fail = Some((23, Cut::Before));
+        assert!(j
+            .transact_allocate(
+                &mut io,
+                63,
+                7,
+                70,
+                2,
+                1024,
+                512,
+                512,
+                &plan,
+                &new,
+                &mut scratch
+            )
+            .is_err());
+        io.crash();
+        let pending = io.durable.clone();
+        for cut in [Cut::Before, Cut::After, Cut::Torn] {
+            for step in 1..=15 {
+                let mut io = Sim::new();
+                io.live.clone_from(&pending);
+                io.durable.clone_from(&pending);
+                let mut j = Journal::open(&mut io, desc(), false, &mut scratch).unwrap();
+                assert!(j.header.pending() && !j.header.committed());
+                io.step = 0;
+                io.fail = Some((step, cut));
+                let _ = j.recover(&mut io, &plan, &mut scratch);
+                io.crash();
+                let read = |p: u64| &io.durable[p as usize..p as usize + BLOCK];
+                if read(plan[3]) != &old[3 * BLOCK..4 * BLOCK]
+                    || read(plan[4]) != &old[4 * BLOCK..5 * BLOCK]
+                {
+                    assert_eq!(
+                        read(plan[2]),
+                        &new[2 * BLOCK..3 * BLOCK],
+                        "cluster not freed before mapping gone {cut:?} {step}"
+                    );
+                    assert_eq!(read(plan[1]), &new[BLOCK..2 * BLOCK]);
+                }
+                let mut j = Journal::open(&mut io, desc(), false, &mut scratch).unwrap();
+                if j.header.pending() {
+                    j.recover(&mut io, &plan, &mut scratch).unwrap();
+                }
+                assert!(!j.header.pending());
+                for (i, p) in plan.iter().enumerate() {
+                    let v = *p as usize;
+                    assert_eq!(&io.durable[v..v + BLOCK], &old[i * BLOCK..(i + 1) * BLOCK]);
+                }
             }
         }
     }

@@ -138,6 +138,10 @@ def initramfs(kind, guest):
     if kind.startswith("resize-"):
         mode=kind.removeprefix("resize-").replace("-","_").upper()
         extra.append("-DRESIZE_"+mode+"=1")
+    if kind.startswith("allocate-"):
+        source="allocate"
+        mode=kind.removeprefix("allocate-").replace("-","_").upper()
+        extra.append("-DALLOCATE_"+mode+"=1")
     if kind in ("readstress","readfault","readfault-once","mftfault"):
         source="readstress"
         if kind in ("readfault","readfault-once"):extra=["-DRNTFS_READ_FAULT=1"]
@@ -164,7 +168,7 @@ def initramfs(kind, guest):
                     if lib.is_file():
                         shutil.copyfile(lib,out)
                         out.chmod(0o755)
-    if kind in ("prepare","bench","rw","journal-init","journal-recover","resident-init","resident-recover-old","resident-recover-new","ns-prep","create-init","create-recover-old","create-recover-new","resize-init","resize-recover-old","resize-recover-new","compression","attrlist","attrlist-prepare","i30bitmap","mftlist"):
+    if kind in ("prepare","bench","rw","journal-init","journal-recover","resident-init","resident-recover-old","resident-recover-new","ns-prep","alloc-prep","create-init","create-recover-old","create-recover-new","resize-init","resize-recover-old","resize-recover-new","allocate-init","allocate-success","allocate-recover-old","allocate-recover-new","compression","attrlist","attrlist-prepare","i30bitmap","mftlist"):
         get_native(root/"ntfs3.ko")
     # Python only orchestrates cpio; no host filesystem mounts or device nodes.
     listing=b"".join(os.fsencode(str(p.relative_to(root)))+b"\0"
@@ -186,7 +190,7 @@ def qemu(archive, paths, log, writable=False, fault_config=None, cut_marker=None
             raise RuntimeError("Image must be inside this experimental checkout")
     # RW is confined to fresh regular clones in the same private temporary
     # directory as the purpose-built guest archive. Never take a device path.
-    expected={"prepare.cpio.gz":1,"attrlist-prepare.cpio.gz":1,"mftlist-rw-refuse.cpio.gz":1,"rw.cpio.gz":4,"fault.cpio.gz":1,"faultpart.cpio.gz":1,
+    expected={"prepare.cpio.gz":1,"attrlist-prepare.cpio.gz":1,"mftlist-rw-refuse.cpio.gz":1,"alloc-prep.cpio.gz":1,"rw.cpio.gz":4,"fault.cpio.gz":1,"faultpart.cpio.gz":1,
               "journal-init.cpio.gz":1,"journal-fail.cpio.gz":1,
               "journal-recovery-fail.cpio.gz":1,"journal-recover.cpio.gz":1,
               "resident-init.cpio.gz":1,"resident-fail.cpio.gz":1,
@@ -195,12 +199,15 @@ def qemu(archive, paths, log, writable=False, fault_config=None, cut_marker=None
               "create-init.cpio.gz":1,"create-fail.cpio.gz":1,
               "create-recovery-fail.cpio.gz":1,"create-recover-old.cpio.gz":1,"create-recover-new.cpio.gz":1,
               "resize-init.cpio.gz":1,"resize-fail.cpio.gz":1,"resize-recovery-fail.cpio.gz":1,
-              "resize-recover-old.cpio.gz":1,"resize-recover-new.cpio.gz":1}
+              "resize-recover-old.cpio.gz":1,"resize-recover-new.cpio.gz":1,
+              "allocate-init.cpio.gz":1,"allocate-success.cpio.gz":1,"allocate-fail.cpio.gz":1,
+              "allocate-recovery-fail.cpio.gz":1,"allocate-recover-old.cpio.gz":1,"allocate-recover-new.cpio.gz":1,
+              "allocate-refuse.cpio.gz":1,"allocate-recovery-refuse.cpio.gz":1}
     if writable and (expected.get(archive.name)!=len(paths) or
                      any(p.resolve().parent!=archive.resolve().parent for p in paths)):
         raise RuntimeError("Unsafe writable guest request")
     if fault_config is not None:
-        write_fault=writable and archive.name in ("fault.cpio.gz","faultpart.cpio.gz","journal-fail.cpio.gz","journal-recovery-fail.cpio.gz","resident-fail.cpio.gz","resident-recovery-fail.cpio.gz","create-fail.cpio.gz","create-recovery-fail.cpio.gz","resize-fail.cpio.gz","resize-recovery-fail.cpio.gz")
+        write_fault=writable and archive.name in ("fault.cpio.gz","faultpart.cpio.gz","journal-fail.cpio.gz","journal-recovery-fail.cpio.gz","resident-fail.cpio.gz","resident-recovery-fail.cpio.gz","create-fail.cpio.gz","create-recovery-fail.cpio.gz","resize-fail.cpio.gz","resize-recovery-fail.cpio.gz","allocate-fail.cpio.gz","allocate-recovery-fail.cpio.gz")
         read_fault=not writable and archive.name in ("readfault.cpio.gz","readfault-once.cpio.gz","mftfault.cpio.gz")
         if not (write_fault or read_fault) or fault_config.resolve().parent!=archive.resolve().parent:
             raise RuntimeError("Fault-injection guard")
@@ -218,7 +225,7 @@ def qemu(archive, paths, log, writable=False, fault_config=None, cut_marker=None
         source=f"blkdebug:{fault_config}:{p}" if fault_config is not None else str(p)
         args+=["-drive",f"if=none,id=d{i},file={source},format=raw,cache=none,readonly={'off' if writable else 'on'}",
                "-device",f"virtio-blk-pci,drive=d{i}"]
-    if cut_marker is not None and archive.name not in ("journal-fail.cpio.gz","journal-recovery-fail.cpio.gz","resident-fail.cpio.gz","resident-recovery-fail.cpio.gz","create-fail.cpio.gz","create-recovery-fail.cpio.gz","resize-fail.cpio.gz","resize-recovery-fail.cpio.gz"):
+    if cut_marker is not None and archive.name not in ("journal-fail.cpio.gz","journal-recovery-fail.cpio.gz","resident-fail.cpio.gz","resident-recovery-fail.cpio.gz","create-fail.cpio.gz","create-recovery-fail.cpio.gz","resize-fail.cpio.gz","resize-recovery-fail.cpio.gz","allocate-fail.cpio.gz","allocate-recovery-fail.cpio.gz"):
         raise RuntimeError("Power-cut guard")
     with log.open("xb") as f:
         if cut_marker is None:

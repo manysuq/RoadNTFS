@@ -112,6 +112,12 @@ extern int rntfs_create_commit(void *, const void *, void *, u64, u16, u64, u16,
 extern int rntfs_resize_prepare(void *, const void *, const void *, u64, u16, u64, u64, size_t, const u8 *, u64, u8 *, u8 *, u64 *, u16 *, u64 *);
 extern int rntfs_resize_commit(void *, const void *, void *, u64, u16, u64, u16, u64, u64, size_t, const u8 *, const u64 *, u8 *);
 extern int rntfs_resident_resize_cache(void *, u64);
+extern size_t rntfs_journal_workspace_size(void);
+extern int rntfs_file_allocated_blocks(const void *, u64 *);
+extern int rntfs_alloc_prepare(void *, const void *, const void *, u64, u16, u64, u64, size_t, const u8 *, u64, u8 *, u8 *, u64 *, u16 *, u64 *);
+extern int rntfs_alloc_commit(void *, const void *, void *, u64, u16, u64, u16, u64, u64, size_t, const u8 *, const u64 *, u8 *);
+extern int rntfs_alloc_refresh(void *, const void *, void *, u64, u16, u64, u64, u8 *, u8 *);
+
 int rntfs_write_disk_raw(void *, u64, const u8 *, size_t);
 int rntfs_flush_disk(void *);
 extern int rntfs_cached_read(void *, const void *, const void *, const u8 *, u64, u8 *, size_t);
@@ -308,6 +314,7 @@ static int rntfs_init_file(struct inode *inode, const struct rntfs_info *info,
 	size_t size = rntfs_file_state_size();
 	struct rntfs_file_data *data = NULL;
 	u8 *scratch = NULL;
+	u64 blocks;
 	int rc = -ENOMEM;
 	if (!size || size > 4096)
 		return -EINVAL;
@@ -353,6 +360,10 @@ static int rntfs_init_file(struct inode *inode, const struct rntfs_info *info,
 		data->compression_cached = U64_MAX;
 		mutex_init(&data->compression_lock);
 	}
+	rc = rntfs_file_allocated_blocks(data->parser, &blocks);
+	if (rc)
+		goto fail;
+	inode->i_blocks = blocks;
 	inode->i_private = data;
 	kfree(scratch);
 	return 0;
@@ -859,6 +870,8 @@ int rntfs_flush_disk(void *ctx)
 }
 
 #define RNTFS_MAX_RESIDENT_SIZE 512
+#define RNTFS_MAX_ALLOCATION_SIZE 4096
+#define RNTFS_ALLOCATION_BLOCKS 5
 
 static int rntfs_time100ns(u64 *out)
 {
@@ -871,6 +884,67 @@ static int rntfs_time100ns(u64 *out)
 	    check_add_overflow(*out, (u64)now.tv_nsec / 100, out))
 		return -EOVERFLOW;
 	return 0;
+}
+
+/* One bounded cluster, no nonresident realloc/truncate. Both locks are
+ * held, mmap/splice refused in journal mode. All scratch is allocated
+ * before the durable transaction; refresh checked mapping without OOM or
+ * publish until commit. On any ambiguous failure latch reads/writes off. */
+static int rntfs_alloc_locked(struct inode *inode, u64 new_size, u64 off,
+			     const u8 *input, size_t count)
+{
+	struct super_block *sb = inode->i_sb;
+	struct rntfs_sb *mnt = sb->s_fs_info;
+	struct rntfs_file_data *data = inode->i_private;
+	struct address_space *mapping = inode->i_mapping;
+	u64 parent, plan[RNTFS_ALLOCATION_BLOCKS], time100ns;
+	u16 parent_seq;
+	u8 *blocks = NULL, *scratch = NULL;
+	int rc;
+	if (!mnt->journal || !data || !data->resident || data->compression_unit ||
+	    i_size_read(inode) > RNTFS_MAX_RESIDENT_SIZE ||
+	    new_size <= RNTFS_MAX_RESIDENT_SIZE || new_size > RNTFS_MAX_ALLOCATION_SIZE ||
+	    off > new_size || count > new_size - off)
+		return -EOPNOTSUPP;
+	rc = rntfs_time100ns(&time100ns);
+	if (rc)
+		return rc;
+	blocks = kvmalloc(RNTFS_ALLOCATION_BLOCKS * RNTFS_SCRATCH, GFP_NOFS);
+	scratch = kmalloc(RNTFS_SCRATCH, GFP_NOFS);
+	if (!blocks || !scratch) { rc = -ENOMEM; goto out; }
+	rc = rntfs_alloc_prepare(sb, mnt->parser, mnt->journal, inode->i_ino,
+				 inode->i_generation, new_size, off, count, input,
+				 time100ns, blocks, scratch, &parent, &parent_seq, plan);
+	if (rc)
+		goto out;
+	filemap_invalidate_lock(mapping);
+	rc = filemap_write_and_wait(mapping);
+	if (!rc)
+		rc = invalidate_inode_pages2(mapping);
+	if (rc)
+		goto cache_unlock;
+	rc = rntfs_alloc_commit(sb, mnt->parser, mnt->journal, inode->i_ino,
+				inode->i_generation, parent, parent_seq, new_size, off,
+				count, blocks, plan, scratch);
+	if (!rc)
+		rc = rntfs_alloc_refresh(sb, mnt->parser, data->parser, inode->i_ino,
+					 inode->i_generation, new_size, plan[1], scratch, data->resident);
+	if (rc) {
+		WRITE_ONCE(mnt->write_failed, true);
+		mapping_set_error(mapping, rc);
+		goto cache_unlock;
+	}
+	kfree(data->resident);
+	data->resident = NULL;
+	data->write_verified = false;
+	i_size_write(inode, new_size);
+	inode->i_blocks = RNTFS_SCRATCH / 512;
+cache_unlock:
+	filemap_invalidate_unlock(mapping);
+out:
+	kvfree(blocks);
+	kfree(scratch);
+	return rc;
 }
 
 /* Caller holds inode_lock and mount write_lock. No mmap/splice in journal
@@ -887,7 +961,9 @@ static int rntfs_resize_locked(struct inode *inode, u64 new_size, u64 off,
 	u16 parent_seq;
 	u8 *blocks = NULL, *scratch = NULL;
 	int rc;
-	if (!mnt->journal || !data || !data->resident || new_size > RNTFS_MAX_RESIDENT_SIZE ||
+	if (new_size > RNTFS_MAX_RESIDENT_SIZE)
+		return rntfs_alloc_locked(inode, new_size, off, input, count);
+	if (!mnt->journal || !data || !data->resident ||
 	    old_size > RNTFS_SCRATCH || off > new_size || count > new_size - off)
 		return -EOPNOTSUPP;
 	if (new_size == old_size && !count)
@@ -957,7 +1033,7 @@ static ssize_t rntfs_write_iter(struct kiocb *iocb, struct iov_iter *from)
 	pgoff_t first, last;
 	ssize_t rc;
 	bool consumed = false;
-	bool resident = mnt->journal && data->resident;
+	bool resident;
 
 	if (!mnt->experimental_overwrite || sb_rdonly(sb) || inode->i_ino == mnt->journal_number)
 		return -EROFS;
@@ -990,8 +1066,10 @@ static ssize_t rntfs_write_iter(struct kiocb *iocb, struct iov_iter *from)
 		rc = -EIO;
 		goto unlock;
 	}
-	/* Validate full range and RLIMIT. Only the bounded resident journal
-	 * resize path can extend; nonresident allocation remains unsupported. */
+	/* A concurrent resident conversion may precede this writer. Observe
+	 * the current mapping only after both locks. */
+	resident = mnt->journal && data->resident;
+	/* Only resident resize or a one-cluster conversion may extend. */
 	if ((u64)pos + count > rlimit(RLIMIT_FSIZE)) {
 		rc = -EFBIG;
 		goto unlock;
@@ -1172,7 +1250,7 @@ static int rntfs_file_setattr(struct mnt_idmap *idmap, struct dentry *dentry,
 	int rc;
 	if (!mnt->journal || sb_rdonly(sb) || !(attr->ia_valid & ATTR_SIZE) ||
 	    (attr->ia_valid & ~permitted) || attr->ia_size < 0 ||
-	    attr->ia_size > RNTFS_MAX_RESIDENT_SIZE)
+	    attr->ia_size > RNTFS_MAX_ALLOCATION_SIZE)
 		return -EOPNOTSUPP;
 	rc = setattr_prepare(idmap, dentry, attr);
 	if (rc)
@@ -1371,7 +1449,7 @@ static int rntfs_setup_journal(struct super_block *sb, struct rntfs_sb *mnt,
 			       const struct rntfs_context *opt)
 {
 	u8 *dir = NULL, *file = NULL, *work = NULL, *aux = NULL, *block = NULL;
-	size_t work_size = rntfs_index_workspace_size(), state_size = rntfs_journal_state_size();
+	size_t work_size = rntfs_journal_workspace_size(), state_size = rntfs_journal_state_size();
 	int rc = -ENOMEM;
 	if (!mnt->experimental_overwrite && opt->experimental_journal)
 		return -EROFS;

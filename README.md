@@ -381,3 +381,5 @@ verification. The current restriction protects data; exposing these
 operations before their consistency is proven would be irresponsible.
 
 License: GPL-2.0-only. The Linux kernel and stock ntfs3 are not vendored.
+
+Separate branch allocation experiment: [ALLOCATION.md](ALLOCATION.md).
