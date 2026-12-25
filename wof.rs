@@ -419,6 +419,21 @@ pub(crate) fn validate_table<T: AsRef<[Run]>>(
     }
     meta.valid_len(index, meta.payload.checked_sub(previous).ok_or(EIO)?)
 }
+pub(crate) enum CodecWorkspace<'a> {
+    Xpress(&'a mut xpress::Workspace),
+    Lzx(&'a mut lzx::Workspace),
+}
+impl CodecWorkspace<'_> {
+    fn decode(&mut self, unit: u64, input: &[u8], output: &mut [u8]) -> Res<()> {
+        match self {
+            Self::Xpress(work) if matches!(unit, 4096 | 8192 | 16384) => {
+                xpress::decode(input, output, work)
+            }
+            Self::Lzx(work) if unit == 32768 => lzx::decode(input, output, work),
+            _ => Err(EINVAL),
+        }
+    }
+}
 /// Optional per-inode read-only offset-table cache. Zeroed storage is
 /// valid; a page is published only after a complete verified source read.
 pub(crate) struct TableCache {
@@ -492,7 +507,7 @@ fn load_chunk<T: AsRef<[Run]>>(
     unit_buf: &mut [u8],
     cached: &mut u64,
     resident: Option<&[u8]>,
-    workspace: Option<&mut lzx::Workspace>,
+    workspace: Option<&mut CodecWorkspace<'_>>,
     mut offsets: Option<&mut TableCache>,
 ) -> Res<usize> {
     let base = index.checked_mul(m.unit).ok_or(OVERFLOW)?;
@@ -519,11 +534,7 @@ fn load_chunk<T: AsRef<[Run]>>(
         } else {
             let input = scratch.get_mut(..len as usize).ok_or(EIO)?;
             read_source(v, ctx, map, m, physical, input, resident)?;
-            if m.unit == 32768 {
-                lzx::decode(input, output, workspace.ok_or(EINVAL)?)?;
-            } else {
-                xpress::decode(input, output)?;
-            }
+            workspace.ok_or(EINVAL)?.decode(m.unit, input, output)?;
         }
         *cached = base;
     }
@@ -542,7 +553,7 @@ pub(crate) fn read_unit<T: AsRef<[Run]>>(
     unit_buf: &mut [u8],
     cached: &mut u64,
     resident: Option<&[u8]>,
-    workspace: Option<&mut lzx::Workspace>,
+    workspace: Option<&mut CodecWorkspace<'_>>,
     offsets: Option<&mut TableCache>,
 ) -> Res<usize> {
     let m = Meta::new(map.size, map.compression_unit, map.wof.ok_or(EIO)?)?;
@@ -582,7 +593,7 @@ pub(crate) fn read<T: AsRef<[Run]>>(
     unit_buf: &mut [u8],
     cached: &mut u64,
     resident: Option<&[u8]>,
-    mut workspace: Option<&mut lzx::Workspace>,
+    mut workspace: Option<&mut CodecWorkspace<'_>>,
     mut offsets: Option<&mut TableCache>,
 ) -> Res<usize> {
     let m = Meta::new(map.size, map.compression_unit, map.wof.ok_or(EIO)?)?;

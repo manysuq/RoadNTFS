@@ -28,7 +28,9 @@ fn main() {
     io::stdin().read_to_end(&mut input).unwrap();
     let n = u32_at(&input, 0).unwrap();
     let mut out = vec![0; n as usize];
-    match xpress::decode(&input[4..], &mut out) {
+    // Integer-only workspace, equivalent to kernel zeroed allocation.
+    let mut work = unsafe { std::mem::zeroed::<xpress::Workspace>() };
+    match xpress::decode(&input[4..], &mut out, &mut work) {
         Ok(()) => io::stdout().write_all(&out).unwrap(),
         Err(e) => {
             eprintln!("XPRESS error {}", e);

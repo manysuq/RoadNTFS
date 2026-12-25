@@ -7,54 +7,71 @@
 use super::{u16_at, Res, EIO, OVERFLOW};
 const SYMBOLS: usize = 512;
 const MAX_BITS: usize = 15;
-struct Codebook {
+/// Integer-only, bounded workspace owned by the inode and used exclusively
+/// under its compression mutex. No large return-value copy on kernel stack.
+pub(crate) struct Workspace {
     counts: [u16; 16],
     first: [u32; 16],
     starts: [u16; 16],
     symbols: [u16; SYMBOLS],
+    fast: [u16; 512],
     min_bits: usize,
     max_bits: usize,
 }
-impl Codebook {
-    fn new(raw: &[u8]) -> Res<Self> {
+impl Workspace {
+    #[cfg(test)]
+    fn new() -> Self {
+        Self {
+            counts: [0; 16],
+            first: [0; 16],
+            starts: [0; 16],
+            symbols: [0; SYMBOLS],
+            fast: [0; 512],
+            min_bits: 0,
+            max_bits: 0,
+        }
+    }
+    #[inline(never)]
+    fn build(&mut self, raw: &[u8]) -> Res<()> {
         let lens = raw.get(..256).ok_or(EIO)?;
-        let (mut counts, mut first, mut starts) = ([0u16; 16], [0u32; 16], [0u16; 16]);
+        self.counts.fill(0);
+        self.first.fill(0);
+        self.starts.fill(0);
+        self.fast.fill(0);
         for b in lens {
             for len in [b & 15, b >> 4] {
                 if len != 0 {
-                    let c = counts.get_mut(len as usize).ok_or(EIO)?;
+                    let c = self.counts.get_mut(len as usize).ok_or(EIO)?;
                     *c = c.checked_add(1).ok_or(OVERFLOW)?;
                 }
             }
         }
-        let mut code = 0u32;
-        let mut total = 0u16;
+        let (mut code, mut total) = (0u32, 0u16);
         for len in 1..=MAX_BITS {
-            let previous = *counts.get(len.checked_sub(1).ok_or(EIO)?).ok_or(EIO)? as u32;
+            let previous = u32::from(*self.counts.get(len.checked_sub(1).ok_or(EIO)?).ok_or(EIO)?);
             code = code
                 .checked_add(previous)
-                .and_then(|n| n.checked_mul(2))
+                .and_then(|v| v.checked_mul(2))
                 .ok_or(OVERFLOW)?;
-            let count = *counts.get(len).ok_or(EIO)?;
-            if code.checked_add(count as u32).ok_or(OVERFLOW)?
+            let count = *self.counts.get(len).ok_or(EIO)?;
+            if code.checked_add(u32::from(count)).ok_or(OVERFLOW)?
                 > 1u32.checked_shl(len as u32).ok_or(OVERFLOW)?
             {
                 return Err(EIO);
             }
-            *first.get_mut(len).ok_or(EIO)? = code;
-            *starts.get_mut(len).ok_or(EIO)? = total;
+            *self.first.get_mut(len).ok_or(EIO)? = code;
+            *self.starts.get_mut(len).ok_or(EIO)? = total;
             total = total.checked_add(count).ok_or(OVERFLOW)?;
         }
-        // MS-XCA requires the canonical table to be exactly complete.
+        // MS-XCA canonical tables must be exactly complete.
         if code
-            .checked_add(u32::from(*counts.last().ok_or(EIO)?))
+            .checked_add(u32::from(*self.counts.last().ok_or(EIO)?))
             .ok_or(OVERFLOW)?
             != 1u32 << MAX_BITS
         {
             return Err(EIO);
         }
-        let mut symbols = [0u16; SYMBOLS];
-        let mut next = starts;
+        let mut next = self.starts;
         for sym in 0..SYMBOLS {
             let b = *lens.get(sym / 2).ok_or(EIO)?;
             let len = if sym & 1 == 0 { b & 15 } else { b >> 4 } as usize;
@@ -62,34 +79,54 @@ impl Codebook {
                 continue;
             }
             let at = next.get_mut(len).ok_or(EIO)?;
-            *symbols.get_mut(*at as usize).ok_or(EIO)? = sym as u16;
+            *self.symbols.get_mut(*at as usize).ok_or(EIO)? = sym as u16;
+            if len <= 9 {
+                let ordinal = at
+                    .checked_sub(*self.starts.get(len).ok_or(EIO)?)
+                    .ok_or(EIO)?;
+                let code = self
+                    .first
+                    .get(len)
+                    .ok_or(EIO)?
+                    .checked_add(u32::from(ordinal))
+                    .ok_or(OVERFLOW)?;
+                let shift = 9usize.checked_sub(len).ok_or(EIO)? as u32;
+                let start = code.checked_shl(shift).ok_or(EIO)? as usize;
+                let end = start
+                    .checked_add(1usize.checked_shl(shift).ok_or(EIO)?)
+                    .ok_or(OVERFLOW)?;
+                self.fast
+                    .get_mut(start..end)
+                    .ok_or(EIO)?
+                    .fill(((len as u16) << 9) | sym as u16);
+            }
             *at = at.checked_add(1).ok_or(OVERFLOW)?;
         }
-        let min_bits = counts
-            .iter()
-            .enumerate()
-            .find(|&(_, c)| *c != 0)
-            .map(|(i, _)| i)
-            .ok_or(EIO)?;
-        let max_bits = counts
-            .iter()
-            .enumerate()
-            .rfind(|&(_, c)| *c != 0)
-            .map(|(i, _)| i)
-            .ok_or(EIO)?;
-        Ok(Self {
-            min_bits,
-            max_bits,
-            counts,
-            first,
-            starts,
-            symbols,
-        })
+        self.min_bits = 0;
+        self.max_bits = 0;
+        for n in 1..=MAX_BITS {
+            if *self.counts.get(n).ok_or(EIO)? != 0 {
+                if self.min_bits == 0 {
+                    self.min_bits = n
+                }
+                self.max_bits = n;
+            }
+        }
+        if self.min_bits == 0 {
+            return Err(EIO);
+        }
+        Ok(())
     }
     fn symbol(&self, bits: &mut Bits<'_>) -> Res<u16> {
+        // Keep full MS-XCA lookahead before interspersed raw lengths.
         bits.ensure(MAX_BITS as u32)?;
         let all = bits.peek(MAX_BITS as u32)?;
-        for n in self.min_bits..=self.max_bits {
+        let hit = *self.fast.get((all >> 6) as usize).ok_or(EIO)?;
+        if hit != 0 {
+            bits.pop(u32::from(hit >> 9))?;
+            return Ok(hit & 511);
+        }
+        for n in self.min_bits.max(10)..=self.max_bits {
             let code = all
                 .checked_shr(MAX_BITS.checked_sub(n).ok_or(EIO)? as u32)
                 .ok_or(EIO)?;
@@ -168,11 +205,11 @@ impl<'a> Bits<'a> {
     }
 }
 #[inline(never)]
-pub(crate) fn decode(raw: &[u8], output: &mut [u8]) -> Res<()> {
+pub(crate) fn decode(raw: &[u8], output: &mut [u8], book: &mut Workspace) -> Res<()> {
     if output.is_empty() || output.len() > 16384 {
         return Err(EIO);
     }
-    let book = Codebook::new(raw)?;
+    book.build(raw)?;
     let mut bits = Bits::new(raw.get(256..).ok_or(EIO)?);
     let mut pos = 0usize;
     while pos < output.len() {
@@ -211,6 +248,9 @@ pub(crate) fn decode(raw: &[u8], output: &mut [u8]) -> Res<()> {
 mod tests {
     use super::*;
     use std::{vec, vec::Vec};
+    fn decode(raw: &[u8], out: &mut [u8]) -> Res<()> {
+        super::decode(raw, out, &mut Workspace::new())
+    }
     fn rep(byte: u8, size: usize) -> Vec<u8> {
         let mut r = vec![0; 256];
         for sym in [byte as usize, 271] {
