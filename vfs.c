@@ -201,6 +201,7 @@ extern int rntfs_tail_prepare(void *, const void *, const void *, u64, u16, size
 extern int rntfs_tail_commit(void *, const void *, void *, u64, u16, u64, u16, size_t, u64, const u8 *, const u64 *, u8 *);
 extern int rntfs_tail_refresh(void *, const void *, void *, u64, u16, size_t, u64, const u64 *, u8 *, u8 *);
 extern int rntfs_unlink_many(void *, const void *, void *, const u8 *, void *, u64, u16, u64, u16, size_t, u8 *, u8 *, u8 *);
+extern int rntfs_index_nr_unlink(void *, const void *, void *, const u8 *, void *, u64, u16, u64, u16, size_t, u8 *, u8 *, u8 *, u8 *);
 
 
 extern int rntfs_hardlink_change(void *, const void *, void *, const u8 *, u64, u16, u64, u16, const u8 *, size_t, u64, u8, u8 *, u8 *, u8 *);
@@ -2501,6 +2502,23 @@ static int rntfs_namespace_edit(struct inode *parent, struct dentry *source,
             rc = rntfs_unlink_many(sb,mnt->parser,mnt->journal,mnt->upcase,data->parser,
                     parent->i_ino,parent->i_generation,inode->i_ino,inode->i_generation,n,
                     blocks,scratch,&attempted);
+        /* The resident-parent proof can deliberately reject an allocated
+         * index. Try its independent strict route only before PREPARED.
+         * Never fall back on ambiguous/corrupt metadata or attempted IO. */
+        if (rc == -EOPNOTSUPP && !attempted && n <= 2) {
+            size_t workspace = rntfs_index_create_workspace_size();
+            if (!workspace || workspace > 16384)
+                rc = -EIO;
+            else {
+                index_work = kvmalloc(workspace, GFP_NOFS);
+                if (!index_work)
+                    rc = -ENOMEM;
+                else
+                    rc = rntfs_index_nr_unlink(sb,mnt->parser,mnt->journal,mnt->upcase,data->parser,
+                            parent->i_ino,parent->i_generation,inode->i_ino,inode->i_generation,n,
+                            blocks,scratch,index_work,&attempted);
+            }
+        }
         if (!rc) {
             // Rust tombstoned the validated cache after committed FILE
             // readback. No stale mapping can expose the freed clusters.

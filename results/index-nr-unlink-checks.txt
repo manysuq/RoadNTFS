@@ -1,0 +1,50 @@
+Independent success 1 old [8708] exact INDX leaf 1 MFT retirement and both bitmaps, data unchanged.
+Independent success 2 old [8709, 8710] exact INDX leaf 1 MFT retirement and both bitmaps, data unchanged.
+INDEX_NR_SMOKE=PASS 1/2 clusters, allocated leaf exact membership/native statfs/remount.
+Independent indexed unlink exact INDX key removal, FILE retirement, both allocation bitmaps, preserved data witnesses and dirty block.
+Exact whole-volume indexed-unlink1 rollback after commit
+Independent indexed unlink exact INDX key removal, FILE retirement, both allocation bitmaps, preserved data witnesses and dirty block.
+Exact whole-volume indexed-unlink1 finalization after dirty-clear
+INDEX_NR_FAULT_SUITE=PASS indexed-unlink1
+Exact unchanged image and name on PREPARED publication failure.
+Independent indexed unlink exact INDX key removal, FILE retirement, both allocation bitmaps, preserved data witnesses and dirty block.
+Exact whole-volume indexed-unlink2 rollback after target-0
+Independent indexed unlink exact INDX key removal, FILE retirement, both allocation bitmaps, preserved data witnesses and dirty block.
+Exact whole-volume indexed-unlink2 rollback after target-1
+Independent indexed unlink exact INDX key removal, FILE retirement, both allocation bitmaps, preserved data witnesses and dirty block.
+Exact whole-volume indexed-unlink2 rollback after target-2
+Independent indexed unlink exact INDX key removal, FILE retirement, both allocation bitmaps, preserved data witnesses and dirty block.
+Exact whole-volume indexed-unlink2 rollback after target-3
+Independent indexed unlink exact INDX key removal, FILE retirement, both allocation bitmaps, preserved data witnesses and dirty block.
+Exact whole-volume indexed-unlink2 rollback after target-4
+Independent indexed unlink exact INDX key removal, FILE retirement, both allocation bitmaps, preserved data witnesses and dirty block.
+Exact whole-volume indexed-unlink2 rollback after commit
+Independent indexed unlink exact INDX key removal, FILE retirement, both allocation bitmaps, preserved data witnesses and dirty block.
+Exact whole-volume indexed-unlink2 finalization after dirty-clear
+Independent indexed unlink exact INDX key removal, FILE retirement, both allocation bitmaps, preserved data witnesses and dirty block.
+Exact whole-volume indexed-unlink2 finalization after clean-header
+CRC-valid dishonest new block 1 refused SHA-identically.
+CRC-valid dishonest new block 3 refused SHA-identically.
+CRC-valid dishonest new block 4 refused SHA-identically.
+CRC-valid dishonest new block 5 refused SHA-identically.
+Changed immutable live data witness refused SHA-identically.
+Pending physical owner alias 1 refused SHA-identically.
+Pending physical owner alias 3 refused SHA-identically.
+Pending physical owner alias 4 refused SHA-identically.
+Pending physical owner alias 5 refused SHA-identically.
+Preflight index alias refused SHA-identically.
+Preflight data alias refused SHA-identically.
+Preflight mftbitmap alias refused SHA-identically.
+Preflight volbitmap alias refused SHA-identically.
+Preflight dirty alias refused SHA-identically.
+Preflight target alias refused SHA-identically.
+Preflight false allocation mft refused SHA-identically.
+Preflight false allocation volume refused SHA-identically.
+Preflight malformed resident native EA-need refused SHA-identically.
+Preflight malformed resident native EA-unknown-name refused SHA-identically.
+Preflight malformed resident native EA-wrong-mode refused SHA-identically.
+INDEX_NR_FAULT_SUITE=PASS indexed-unlink2
+Exact indexed deletion recovery from mixed old/new sectors in all five mutable blocks (INDX, FILE, both bitmaps and dirty).
+Valid mapped internal separator unlink refused, all name/data/image bytes unchanged.
+Valid relocated synthetic mapped leaf spans two native volume bitmap blocks: [33100, 292]
+Valid allocated-index multi-bitmap deletion refused EOPNOTSUPP, complete image and named data unchanged.

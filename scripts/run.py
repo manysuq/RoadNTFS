@@ -234,6 +234,13 @@ def initramfs(kind, guest, old_module=None):
         source="many"
         mode=kind.removeprefix("many-").replace("-","_").upper()
         extra.append("-DMANY_"+mode+"=1")
+    if kind=="index-nr-prep":source="index_nr_prep"
+    if kind.startswith("index-nr-") and kind!="index-nr-prep":
+        source="index_nr_guest"
+        mode,count=kind.removeprefix("index-nr-").rsplit("-",1)
+        if count not in ("1","2") or mode not in ("init","success","fail","recovery-fail","recover-old","recover-new","refuse","refuse-separator","refuse-wide","recovery-refuse"):
+            raise RuntimeError("Unsupported indexed nonresident unlink guest")
+        extra.extend(["-DINR_"+mode.replace("-","_").upper()+"=1","-DINR_N="+count])
     if kind.startswith("unlink-many-"):
         source="unlink_many"
         mode,count=kind.removeprefix("unlink-many-").rsplit("-",1)
@@ -285,6 +292,8 @@ def initramfs(kind, guest, old_module=None):
         get_native(root/"ntfs3.ko")
     elif kind in tuple(f"unlink-many-{mode}-{n}" for mode in ("success","reuse","recover-old","recover-new") for n in (1,2,3)):
         get_native(root/"ntfs3.ko")
+    elif kind=="index-nr-prep" or kind in tuple(f"index-nr-{mode}-{n}" for mode in ("success","recover-old","recover-new") for n in (1,2)):
+        get_native(root/"ntfs3.ko")
     # Python only orchestrates cpio; no host filesystem mounts or device nodes.
     listing=b"".join(os.fsencode(str(p.relative_to(root)))+b"\0"
                      for p in sorted(root.rglob("*")))
@@ -335,6 +344,10 @@ def qemu(archive, paths, log, writable=False, fault_config=None, cut_marker=None
     unlink_modes=("success","reuse","fail","recovery-fail","recover-old","recover-new","refuse","refuse-wide","recovery-refuse")
     expected.update({f"unlink-many-{mode}-{n}.cpio.gz":1 for mode in unlink_modes for n in (1,2,3)})
     unlink_faults=tuple(f"unlink-many-{mode}-{n}.cpio.gz" for mode in ("fail","recovery-fail") for n in (1,2,3))
+    index_nr_modes=("init","success","fail","recovery-fail","recover-old","recover-new","refuse","refuse-separator","refuse-wide","recovery-refuse")
+    expected.update({f"index-nr-{mode}-{n}.cpio.gz":1 for mode in index_nr_modes for n in (1,2)})
+    expected["index-nr-prep.cpio.gz"]=1
+    unlink_faults+=tuple(f"index-nr-{mode}-{n}.cpio.gz" for mode in ("fail","recovery-fail") for n in (1,2))
     if writable and (expected.get(archive.name)!=len(paths) or
                      any(p.resolve().parent!=archive.resolve().parent for p in paths)):
         raise RuntimeError("Unsafe writable guest request")

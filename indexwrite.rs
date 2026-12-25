@@ -9,6 +9,9 @@ pub(crate) mod crossleaf;
 #[path = "promotion.rs"]
 pub(crate) mod promotion;
 
+#[path = "index_nr_unlink.rs"]
+pub(crate) mod index_nr_unlink;
+
 const BLOCK: usize = 4096;
 const WORK: usize = 3 * BLOCK; // INDX, audit record, bitmap/visited/name buffers
 const ROOT: u64 = u64::MAX;
@@ -20,7 +23,7 @@ struct Overlay<'a> {
 }
 impl<'a> Overlay<'a> {
     fn block(&self, disk: u64) -> Res<Option<&'a [u8]>> {
-        if self.plan.len() > 6 {
+        if self.plan.len() > 7 {
             return Err(EINVAL);
         }
         for i in 0..self.plan.len() {
@@ -914,6 +917,7 @@ enum Owner {
     MftBitmap,
     VolumeBitmap,
     Index(u64),
+    FileData(u64),
     Free,
 }
 fn audit_ownership(
@@ -926,16 +930,16 @@ fn audit_ownership(
     record: &mut [u8],
     old: Option<Overlay<'_>>,
 ) -> Res<()> {
-    if !(3..=6).contains(&plan.len())
+    if !(3..=7).contains(&plan.len())
         || roles.len() != plan.len()
         || (volume.is_none()
             && roles
                 .iter()
-                .any(|r| matches!(r, Owner::VolumeBitmap | Owner::Free)))
+                .any(|r| matches!(r, Owner::VolumeBitmap | Owner::Free | Owner::FileData(_))))
     {
         return Err(EINVAL);
     }
-    let mut owners = [0u8; 6];
+    let mut owners = [0u8; 7];
     let mut cached = u64::MAX;
     let mut bits = 0u8;
     for n in 0..v.records {
@@ -1007,6 +1011,7 @@ fn audit_ownership(
                         Owner::MftBitmap => bitmap,
                         Owner::VolumeBitmap => vol_owner,
                         Owner::Index(parent) => index && n == *parent,
+                        Owner::FileData(number) => n == *number && a.kind == DATA && !a.named,
                         Owner::Free => false,
                     };
                     if !expected || a.flags != 0 || *disk < run.disk || de > re {

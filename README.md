@@ -508,3 +508,5 @@ Combined dynamic-cache/index branch integration (bounded allocation through four
 Physical multi-cluster truncate/release: [RELEASE_MANY.md](RELEASE_MANY.md).
 
 Atomic closed nonresident unlink: [UNLINK_NONRESIDENT.md](UNLINK_NONRESIDENT.md).
+
+Atomic closed nonresident unlink from allocated I30: [UNLINK_INDEX_NONRESIDENT.md](UNLINK_INDEX_NONRESIDENT.md).

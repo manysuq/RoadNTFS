@@ -28,7 +28,7 @@ fn alloc_geometry(v: &Volume) -> Res<u64> {
     Ok(total)
 }
 
-fn volume_bitmap(v: &Volume, ctx: *mut c_void, scratch: &mut [u8]) -> Res<BitmapMap> {
+pub(super) fn volume_bitmap(v: &Volume, ctx: *mut c_void, scratch: &mut [u8]) -> Res<BitmapMap> {
     let total = alloc_geometry(v)?;
     let record = v.record(ctx, 6, scratch)?;
     if u64_at(record, 32)? != 0 {
@@ -140,6 +140,13 @@ fn allocation_placement(
         }
     }
     Ok(p)
+}
+
+// Only expose the checked native bitmap location to the allocated-I30
+// deletion path, rather than duplicating geometry or journal overlap checks.
+pub(super) fn index_release_bit(v:&Volume,j:&journal::Desc,b:&BitmapMap,parent:u64,number:u64,disk:u64)->Res<BitmapBlock>{
+    if disk%CLUSTER!=0{return Err(EUCLEAN);}
+    Ok(allocation_placement(v,j,b,parent,number,disk/CLUSTER)?.bitmap)
 }
 
 fn select_lcn(v: &Volume, ctx: *mut c_void, b: &BitmapMap, scratch: &mut [u8]) -> Res<u64> {
