@@ -106,3 +106,80 @@ in `results/small-batch-local-binaries.sha256`. These are **only** for the
 explicit disposable guest tests, not loading on the user host. See
 `results/small-batch-model-tests.txt`, `results/small-batch-phase-checks.txt`,
 `results/small-write-baseline.csv`/`.txt`.
+
+## Final measured comparison (negative elapsed-latency result)
+
+Full matrix: six randomized rounds, all six workloads and three variants
+per round (**108/108 independently verified samples**), one identical
+source image for each workload cloned fresh per sample. Exact prior
+module hash `d51e42a...` vs current opt-in batch build (hash recorded in
+result log) vs actual stock **kernel ntfs3**, not ntfs-3g/FUSE. Arch
+7.3.8-arch1-1 QEMU default TCG, 2 vCPU/768 MiB pinned to 8–9, raw drive
+`cache=none`, 512-byte sectors. Identical warmed original bytes and
+statfs, `O_DSYNC` FD and prior syncfs; time only the actual single
+pwrite/append/ftruncate, `fsync(fd)`, `syncfs(fd)` in the guest. Source
+SHA unchanged. Every sample independently verified actual initialized
+size == logical size, same physical allocation amount across all three
+writers, correct physical/raw data and allocation owners/bitmaps; all
+Rust variants have exactly the same final physical LCN map. Native may
+choose different LCNs for new allocation, and has different journal/cache
+semantics. No sample removed or selected by timing.
+
+Six-run medians and ranges (ms):
+
+| Workload | Prior serial | Opt-in batch | Native ntfs3 | Batch relative to prior |
+|---|---:|---:|---:|---:|
+| Append 1 | 36.357 (35.532–36.729) | 37.250 (36.879–37.621) | 7.654 (7.568–7.715) | 2.46% slower, 0/6 faster |
+| pwrite 1→2 | 40.419 (39.732–40.904) | 40.724 (40.359–41.985) | 9.307 (9.131–9.651) | 0.75% slower, 0/6 faster |
+| Append 2 | 38.727 (38.209–39.975) | 38.759 (38.344–39.761) | 7.510 (7.377–7.868) | 0.08% slower, 3/6 faster |
+| pwrite 2→3 | 42.434 (42.007–43.166) | 43.095 (42.742–43.645) | 9.731 (9.369–9.815) | 1.56% slower, 1/6 faster |
+| Tail truncate 4→2 | 42.904 (42.451–43.277) | 42.419 (41.422–43.057) | 5.529 (5.408–5.712) | 1.13% faster, 5/6 faster |
+| Existing-map overwrite (unchanged control) | 20.684 (19.769–22.190) | 20.189 (19.684–21.072) | 6.178 (6.144–6.328) | 2.40% faster despite no code-path change, 4/6 |
+
+Median completed guest virtual-device write I/Os / 512-byte sectors /
+flush I/Os (and median accumulated block-layer flush milliseconds for
+both Rust modes):
+
+| Workload | Prior | Batch | Native | Request reduction | Rust flush ms |
+|---|---:|---:|---:|---:|---:|
+| Append 1 | 25/128/9 | 19/128/9 | 9/48/3 | 24.0% | 16→16 |
+| pwrite 1→2 | 32/176/10 | 22/176/10 | 11/64/3 | 31.25% | 18→18 |
+| Append 2 | 28/152/9 | 20/152/9 | 9/48/3 | 28.57% | 16→16 |
+| pwrite 2→3 | 35/200/10 | 22/200/10 | 11/72/3 | 37.14% | 18→18 |
+| Tail truncate 4→2 | 36/208/10 | 21/208/10 | 7/40/2 | 41.67% | 18→18 |
+| Overwrite control | 9/32/5 | 9/32/5 | 6/24/3 | 0% | 8→8 |
+
+**Conclusion:** fewer submitted device write requests are real and
+repeatable; elapsed speed improvement is not. Most small-map cases are
+slightly slower in this guest, even though sectors and barriers are
+identical. Tail truncate improves 1.13% median, smaller than the apparent
+difference on the unchanged overwrite control, so it is not evidence of
+strong general acceleration. Native ntfs3 remains decisively faster
+(about 3.27–7.67× versus this batch prototype); the prototype's full old/new
+pictures and many required ordered durability barriers dominate. In
+particular accumulated device flush time stays ~16–18 ms on the affected
+small-map operations. We do **not** make this modifier the default due
+to the negative elapsed result; it remains an independently verified
+explicit experiment. Device counters are virtual block-layer events, not
+parser call counts or NAND writes; accumulated request times may overlap
+and are not additive wall-clock phases.
+
+Separate prior/serial/batch/native **24/24 sample** smoke on the same
+seed per case confirmed exactly equal default-serial and prior block
+counts and matched Rust maps. A single serial append1 sample had a
+352.84 ms TCG/host scheduling outlier; it is retained in the smoke CSV.
+The 24-sample smoke is not included in the subsequently planned six-round
+matrix; the latter was not filtered. The earlier 12-sample baseline was
+also kept separately and is not mixed into final statistics.
+
+Reproduce using `RNTFS_CPUSET=8-9 python3 -u scripts/small-write-bench.py
+--rounds 6 --baseline-sha <actual prior module hash>` with the exact prior
+module saved in local `tmp/small-batch-baseline.ko`, and an unused CSV
+output name. Full samples in `results/small-write-compare.csv` and
+`.txt`; separate four-variant smoke `results/small-write-compare-smoke.*`.
+
+Fresh final legacy **large** ordered batch smoke re-run on this exact
+module after the matched benchmark: all eight earlier bulk/promotion/
+large-map lifecycle actual workloads pass native/raw proof, exit zero.
+No regression found in the pre-existing larger operation support. See
+`results/small-batch-legacy-large-smoke.txt`.

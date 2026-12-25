@@ -1,0 +1,13 @@
+Independent success proof: exactly two chosen free bitmap bits set; each new 1-cluster mapping has one owner and complete initialized/zero slack bytes.
+Independent success exact two-cluster allocation: LCNs 292 294 mapping [(0, 292, 1), (1, 294, 1)] single new bitmap bit, every physical/logical/slack byte, FN/I30 correct.
+Independent bulk success 2 to 8 pwrite old physical prefix [292, 294] added contiguous suffix [295, 296, 297, 298, 299, 300] native bits/zero stale bytes and exact FN/I30.
+Independent bulk success 1 to 12 pwrite old physical prefix [292] added contiguous suffix [294, 295, 296, 297, 298, 299, 300, 301, 302, 303, 304] native bits/zero stale bytes and exact FN/I30.
+Independent direct/extend success 0 to 12 pwrite old physical prefix [] added contiguous suffix [292, 293, 294, 295, 296, 297, 298, 299, 300, 301, 302, 303] native bits/zero stale bytes and exact FN/I30.
+Independent direct/extend success 8 to 12 pwrite old physical prefix [292, 294, 295, 296, 297, 298, 299, 300] added contiguous suffix [301, 302, 303, 304] native bits/zero stale bytes and exact FN/I30.
+Independent direct/extend success 0 to 12 newfile old physical prefix [] added contiguous suffix [292, 293, 294, 295, 296, 297, 298, 299, 300, 301, 302, 303] native bits/zero stale bytes and exact FN/I30.
+Independent large same 12 old physical map [292, 294, 295, 296, 297, 298, 299, 300, 301, 302, 303, 304] retained [292, 294, 295, 296, 297, 298, 299, 300, 301, 302, 303, 304] released [] exact native bits/data/FN/I30.
+Independent large append 12 old physical map [292, 294, 295, 296, 297, 298, 299, 300, 301, 302, 303, 304] retained [292, 294, 295, 296, 297, 298, 299, 300, 301, 302, 303, 304] released [] exact native bits/data/FN/I30.
+Independent large tail 12 old physical map [292, 294, 295, 296, 297, 298, 299, 300, 301, 302, 303, 304] retained [292, 294, 295, 296, 297, 298] released [299, 300, 301, 302, 303, 304] exact native bits/data/FN/I30.
+Independent large zero-trunc 12 old physical map [292, 294, 295, 296, 297, 298, 299, 300, 301, 302, 303, 304] retained [] released [292, 294, 295, 296, 297, 298, 299, 300, 301, 302, 303, 304] exact native bits/data/FN/I30.
+BATCH_SMOKE=PASS
+BATCH_PHASE_SUITE=PASS
