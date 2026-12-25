@@ -45,6 +45,8 @@ pub(crate) const KIND_INDEX_PROMOTE: u32 = 17;
 pub(crate) const KIND_INDEX_SPLIT: u32 = 18;
 pub(crate) const KIND_LINK_ADD: u32 = 33;
 pub(crate) const KIND_LINK_REMOVE: u32 = 34;
+pub(crate) const KIND_CROSS_LINK_ADD: u32 = 39;
+pub(crate) const KIND_CROSS_LINK_REMOVE: u32 = 40;
 const ENTRY_AT: usize = 128;
 const ENTRY_SIZE: usize = 16;
 const CRC_AT: usize = BLOCK - 4;
@@ -276,7 +278,7 @@ impl Header {
                 {
                     return Err(EUCLEAN);
                 }
-            } else if matches!(self.kind, KIND_RESIZE | KIND_RENAME | KIND_ALLOCATE | KIND_GROW_ONE | KIND_INDEX_RESIZE | KIND_INDEX_RENAME | KIND_LINK_ADD | KIND_LINK_REMOVE) {
+            } else if matches!(self.kind, KIND_RESIZE | KIND_RENAME | KIND_ALLOCATE | KIND_GROW_ONE | KIND_INDEX_RESIZE | KIND_INDEX_RENAME | KIND_LINK_ADD | KIND_LINK_REMOVE | KIND_CROSS_LINK_ADD | KIND_CROSS_LINK_REMOVE) {
                 let allocation = self.kind == KIND_ALLOCATE;
                 let grow = self.kind == KIND_GROW_ONE;
                 if self.count
@@ -628,7 +630,7 @@ impl Journal {
                 | KIND_INDEX_RESIZE
                 | KIND_INDEX_CREATE
                 | KIND_INDEX_UNLINK
-                | KIND_INDEX_PROMOTE | KIND_INDEX_SPLIT | KIND_LINK_ADD | KIND_LINK_REMOVE
+                | KIND_INDEX_PROMOTE | KIND_INDEX_SPLIT | KIND_LINK_ADD | KIND_LINK_REMOVE | KIND_CROSS_LINK_ADD | KIND_CROSS_LINK_REMOVE
         ) || scratch.len() != BLOCK
             || index >= self.header.count
         {
@@ -674,7 +676,7 @@ impl Journal {
                     | KIND_INDEX_RESIZE
                     | KIND_INDEX_CREATE
                     | KIND_INDEX_UNLINK
-                    | KIND_INDEX_PROMOTE | KIND_INDEX_SPLIT | KIND_LINK_ADD | KIND_LINK_REMOVE
+                    | KIND_INDEX_PROMOTE | KIND_INDEX_SPLIT | KIND_LINK_ADD | KIND_LINK_REMOVE | KIND_CROSS_LINK_ADD | KIND_CROSS_LINK_REMOVE
             ) {
                 self.read_new(io, i, scratch)?;
             }
@@ -708,7 +710,7 @@ impl Journal {
                     | KIND_FREE_ONE
                     | KIND_INDEX_CREATE
                     | KIND_INDEX_UNLINK
-                    | KIND_INDEX_PROMOTE | KIND_INDEX_SPLIT | KIND_LINK_ADD | KIND_LINK_REMOVE
+                    | KIND_INDEX_PROMOTE | KIND_INDEX_SPLIT | KIND_LINK_ADD | KIND_LINK_REMOVE | KIND_CROSS_LINK_ADD | KIND_CROSS_LINK_REMOVE
                     | KIND_INDEX_RESIZE
                     | KIND_INDEX_RENAME
             ) {
@@ -1109,7 +1111,7 @@ impl Journal {
         let count = match kind {
             KIND_CREATE | KIND_UNLINK | KIND_MKDIR | KIND_RMDIR | KIND_MOVE | KIND_INDEX_CREATE | KIND_INDEX_UNLINK | KIND_INDEX_PROMOTE => 4,
             KIND_INDEX_SPLIT => 5,
-            KIND_RESIZE | KIND_RENAME | KIND_INDEX_RESIZE | KIND_INDEX_RENAME | KIND_LINK_ADD | KIND_LINK_REMOVE => 3,
+            KIND_RESIZE | KIND_RENAME | KIND_INDEX_RESIZE | KIND_INDEX_RENAME | KIND_LINK_ADD | KIND_LINK_REMOVE | KIND_CROSS_LINK_ADD | KIND_CROSS_LINK_REMOVE => 3,
             KIND_ALLOCATE => 5,
             KIND_GROW_ONE => 4,
             KIND_FREE_ONE => 5,
@@ -2004,6 +2006,8 @@ mod tests {
             (KIND_RENAME, 3usize),
             (KIND_LINK_ADD, 3usize),
             (KIND_LINK_REMOVE, 3usize),
+            (KIND_CROSS_LINK_ADD, 3usize),
+            (KIND_CROSS_LINK_REMOVE, 3usize),
             (KIND_UNLINK, 4usize),
             (KIND_MKDIR, 4usize),
             (KIND_RMDIR, 4usize),

@@ -1969,7 +1969,7 @@ static int rntfs_hardlink_edit(struct inode *parent, struct dentry *source,
     u64 time100ns;
     int rc;
     if(!mnt->journal||sb_rdonly(sb)||!inode||!S_ISREG(inode->i_mode)||
-       inode->i_ino<24||parent->i_ino<16||d_inode(source->d_parent)!=parent||
+       inode->i_ino<24||parent->i_ino<16||(unlink&&d_inode(source->d_parent)!=parent)||
        (!unlink&&(!dest||d_inode(dest))))return -EOPNOTSUPP;
     name=unlink?&source->d_name:&dest->d_name;
     rc=rntfs_time100ns(&time100ns);if(rc)return rc;

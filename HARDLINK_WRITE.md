@@ -41,3 +41,27 @@ removal, ctime and dirty block reconstruction; actual rollback interruption
 and torn/impossible history. Two CRC-consistent dishonest creation-time
 edits refused before replay SHA-identically. All original fixtures
 unchanged; no host loads or real devices.
+
+
+## Cross-parent bounded resident hardlinks (kinds 39/40)
+
+The same two-link restricted regular-file operation now supports distinct
+resident-leaf parent directories. The affected parent and target FILE
+record are in separate journal target blocks; the other parent must be
+physically distinct from every target, journal anchor and root. Its
+current exact FILE_NAME key, parent reference/sequence and sorted leaf
+route are independently verified during the forward edit and recovery.
+The new hardlink records the correct new parent, and removal selects
+by both parent and case-insensitive name. Same basename in two directories
+is allowed; only a maximum of two links, resident plain files, non-root
+resident leaves and sufficient record space. No new support for
+nonresident hardlinks or deletion of a last still-open link.
+
+Actual QEMU: same-number aliases in two native-prepared directories,
+open descriptor, both directions, unlink and remaining file data,
+native ntfs3 remount, 9 real write ordinals each ADD/REMOVE including
+interrupted undo/torn/impossible-byte tests with exact independent
+FILE/INDX proof. Checksum-consistent dishonest creation-time edits in
+both operation types refused unchanged. Separate PREPARED fixture
+changes only a timestamp in the untouched source parent's validly
+sealed I30 key; recovery refuses, entire image SHA unchanged.

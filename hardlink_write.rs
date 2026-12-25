@@ -7,10 +7,10 @@ const BLOCKS:usize=3;
 const BYTES:usize=BLOCKS*4096;
 #[derive(Clone,Copy)]
 struct Key {
-    attr_at:usize, attr_len:usize,
+    attr_at:usize, attr_len:usize, parent:u64, pseq:u16,
     raw:[u8;MAX_FN], len:usize, name:[u8;MAX_NAME], name_len:usize,
 }
-const EMPTY:Key=Key{attr_at:0,attr_len:0,raw:[0;MAX_FN],len:0,name:[0;MAX_NAME],name_len:0};
+const EMPTY:Key=Key{attr_at:0,attr_len:0,parent:0,pseq:0,raw:[0;MAX_FN],len:0,name:[0;MAX_NAME],name_len:0};
 impl Key{
     fn value(&self)->Res<&[u8]>{self.raw.get(..self.len).ok_or(EIO)}
     fn name(&self)->Res<&[u8]>{self.name.get(..self.name_len).ok_or(EIO)}
@@ -19,9 +19,9 @@ impl Key{
 struct Id { keys:[Key;2], count:usize, si_at:usize,time:[u64;4], data_len:u64,next:u16 }
 impl Id{fn all(&self)->Res<&[Key]>{self.keys.get(..self.count).ok_or(EIO)}}
 #[inline(never)]
-fn identity(record:&[u8],seq:u16,parent:u64,pseq:u16,count:usize)->Res<Id>{
+fn identity(record:&[u8],seq:u16,count:usize)->Res<Id>{
     if !matches!(count,1|2)||u16_at(record,18)? as usize!=count||record_nlink(record)? as usize!=count||
-        u16_at(record,22)?!=1||u16_at(record,16)?!=seq||seq==0||u64_at(record,32)?!=0||pseq==0{
+        u16_at(record,22)?!=1||u16_at(record,16)?!=seq||seq==0||u64_at(record,32)?!=0{
         return Err(EOPNOTSUPP);
     }
     let (_,size)=resident_value(record,seq)?;
@@ -45,12 +45,13 @@ fn identity(record:&[u8],seq:u16,parent:u64,pseq:u16,count:usize)->Res<Id>{
             FILE_NAME=>{
                 if a.raw.get(22)!=Some(&1){return Err(EUCLEAN);}
                 let value=a.value()?;let n=*value.get(64).ok_or(EIO)? as usize;
-                if u64_at(value,0)?!=parent|((pseq as u64)<<48)||n==0||n>MAX_NAME||
+                let reference=u64_at(value,0)?;let parent=reference&REF_MASK;let pseq=(reference>>48) as u16;
+                if parent<16||pseq==0||n==0||n>MAX_NAME||
                     value.len()!=66usize.checked_add(n*2).ok_or(OVERFLOW)?||
                     !matches!(*value.get(65).ok_or(EIO)?,0|1)||u32_at(value,56)?&0x10000000!=0{return Err(EOPNOTSUPP);}
                 let out=keys.get_mut(k).ok_or(EOPNOTSUPP)?;
                 out.attr_at=(a.raw.as_ptr() as usize).checked_sub(record.as_ptr() as usize).ok_or(EIO)?;
-                out.attr_len=a.raw.len();out.len=value.len();put(&mut out.raw,0,value)?;
+                out.attr_len=a.raw.len();out.parent=parent;out.pseq=pseq;out.len=value.len();put(&mut out.raw,0,value)?;
                 out.name_len=n;
                 for (d,w) in out.name.iter_mut().zip(bytes(value,66,n*2)?.chunks_exact(2)){
                     let x=u16_at(w,0)?;if x>127{return Err(EOPNOTSUPP);}*d=x as u8;
@@ -110,7 +111,7 @@ fn leaf_validate(v:&Volume,record:&[u8],table:&[u8],spec:Spec<'_>,id:&Id)->Res<L
             if r!=reference{return Err(EUCLEAN);}
             let mut found=false;
             for (i,k) in id.all()?.iter().enumerate(){
-                if k.value()?==key{
+                if k.parent==spec.parent&&k.pseq==spec.parent_seq&&k.value()?==key{
                     let p=positions.get_mut(i).ok_or(EIO)?;
                     if found||p.1!=0{return Err(EUCLEAN);}
                     *p=(pos,len);found=true;
@@ -120,7 +121,11 @@ fn leaf_validate(v:&Volume,record:&[u8],table:&[u8],spec:Spec<'_>,id:&Id)->Res<L
         }
         pos=pos.checked_add(len).ok_or(OVERFLOW)?;
     }
-    if positions.get(..id.count).ok_or(EIO)?.iter().any(|p|p.1==0){return Err(EUCLEAN);}
+    for (i,k) in id.all()?.iter().enumerate(){
+        if k.parent==spec.parent{
+            if k.pseq!=spec.parent_seq||positions.get(i).ok_or(EIO)?.1==0{return Err(EUCLEAN);}
+        }else if positions.get(i).ok_or(EIO)?.1!=0{return Err(EUCLEAN);}
+    }
     Ok(Leaf{attr_at,attr_len,value_at,value_len,used,positions})
 }
 fn remove_leaf(record:&mut [u8],leaf:Leaf,which:usize,scratch:&mut [u8])->Res<()>{
@@ -133,14 +138,14 @@ fn remove_leaf(record:&mut [u8],leaf:Leaf,which:usize,scratch:&mut [u8])->Res<()
     p32(out,20,use_)?;p32(out,24,use_)?;
     replace_resident(record,leaf.attr_at,leaf.attr_len,out)
 }
-fn selected(table:&[u8],id:&Id,name:&[u8])->Res<usize>{
-    valid_name(name)?;
+fn selected(table:&[u8],id:&Id,spec:Spec<'_>)->Res<usize>{
+    let name=spec.name;valid_name(name)?;
     let mut raw=[0u8;2*MAX_NAME];
     for (dst,c) in raw.chunks_exact_mut(2).zip(name.iter()){p16(dst,0,*c as u16)?;}
     let n=name.len().checked_mul(2).ok_or(OVERFLOW)?;
     let mut found=None;
     for (i,key) in id.all()?.iter().enumerate(){
-        if cmp_raw(table,bytes(&raw,0,n)?,key.value()?.get(66..).ok_or(EIO)?)?==core::cmp::Ordering::Equal{
+        if key.parent==spec.parent&&key.pseq==spec.parent_seq&&cmp_raw(table,bytes(&raw,0,n)?,key.value()?.get(66..).ok_or(EIO)?)?==core::cmp::Ordering::Equal{
             if found.is_some(){return Err(EUCLEAN);}found=Some(i);
         }
     }
@@ -172,16 +177,39 @@ fn drop_key(rec:&mut [u8],id:&Id,which:usize,time:u64)->Res<()>{
     p32(rec,24,new_used as u32)?;p16(rec,18,1)?;
     p64(rec,id.si_at.checked_add(16).ok_or(OVERFLOW)?,time)
 }
+// A cross-parent operation modifies only the target FILE and affected
+// parent's leaf. The other existing parent is read-only and must have
+// a distinct MFT block from every journal target (so even a torn replay
+// cannot change the bytes we're using as an independent route witness).
+fn prove_other(v:&Volume,ctx:*mut c_void,desc:&journal::Desc,table:&[u8],p:ResizePlacement,
+    id:&Id,spec:Spec<'_>,other:&Key,scratch:&mut [u8])->Res<()>{
+    let loc=mft_block(v,other.parent)?;
+    let anchor=mft_block(v,desc.number)?;let root=mft_block(v,5)?;
+    if p.plan().contains(&loc.disk)||loc.disk==anchor.disk||loc.disk==root.disk{return Err(EOPNOTSUPP);}
+    let record=v.record(ctx,other.parent,scratch)?;
+    let other_spec=Spec{parent:other.parent,parent_seq:other.pseq,..spec};
+    leaf_validate(v,record,table,other_spec,id)?;
+    Ok(())
+}
 #[inline(never)]
-fn mutate(v:&Volume,table:&[u8],p:ResizePlacement,spec:Spec<'_>,unlink:bool,blocks:&mut [u8],scratch:&mut [u8])->Res<()>{
+fn mutate(v:&Volume,ctx:*mut c_void,desc:&journal::Desc,table:&[u8],p:ResizePlacement,
+    spec:Spec<'_>,unlink:bool,blocks:&mut [u8],scratch:&mut [u8])->Res<bool>{
     if blocks.len()!=BYTES||scratch.len()!=MAX_RECORD||spec.time>i64::MAX as u64||spec.number<24{return Err(EINVAL);}
     let (d,rest)=blocks.split_at_mut(4096);let (t,b)=rest.split_at_mut(4096);
     let rec=block_record(v,p.target,t)?;fixup(rec)?;
     let parent=block_record(v,p.parent,b)?;fixup(parent)?;
-    let id=identity(rec,spec.seq,spec.parent,spec.parent_seq,if unlink{2}else{1})?;
+    let id=identity(rec,spec.seq,if unlink{2}else{1})?;
     let leaf=leaf_validate(v,parent,table,spec,&id)?;
+    let cross=id.all()?.iter().any(|k|k.parent!=spec.parent);
+    // For ADD the single original key may live in another parent. For
+    // REMOVE the other surviving link must be independently routable.
+    for k in id.all()?{
+        if k.parent!=spec.parent {
+            prove_other(v,ctx,desc,table,p,&id,spec,k,scratch)?;
+        }
+    }
     if unlink{
-        let which=selected(table,&id,spec.name)?;
+        let which=selected(table,&id,spec)?;
         remove_leaf(parent,leaf,which,scratch)?;
         drop_key(rec,&id,which,spec.time)?;
     }else{
@@ -190,6 +218,7 @@ fn mutate(v:&Volume,table:&[u8],p:ResizePlacement,spec:Spec<'_>,unlink:bool,bloc
         let mut key=[0u8;MAX_FN];
         let n=66usize.checked_add(spec.name.len().checked_mul(2).ok_or(OVERFLOW)?).ok_or(OVERFLOW)?;
         put(&mut key,0,bytes(old.value()?,0,66)?)?;
+        p64(&mut key,0,spec.parent|((spec.parent_seq as u64)<<48))?;
         p64(&mut key,8,*id.time.first().ok_or(EIO)?)?;
         p64(&mut key,16,*id.time.get(1).ok_or(EIO)?)?;
         p64(&mut key,24,spec.time)?;
@@ -201,12 +230,14 @@ fn mutate(v:&Volume,table:&[u8],p:ResizePlacement,spec:Spec<'_>,unlink:bool,bloc
         append_leaf_entry(v,parent,spec.parent,spec.parent_seq,table,spec.number,spec.seq,key,scratch)?;
         add_key(rec,&id,key,spec.time)?;
     }
-    seal_usa(parent)?;seal_usa(rec)?;set_dirty_record(v,p.dirty,d)
+    seal_usa(parent)?;seal_usa(rec)?;set_dirty_record(v,p.dirty,d)?;
+    Ok(cross)
 }
+
 #[cfg(not(test))]
 #[inline(never)]
-pub(crate) fn recover(v:&Volume,table:&[u8],j:&journal::Journal,io:&mut KernelJournalIo,
-    work:&mut [u8],scratch:&mut [u8],current:&mut [u8],unlink:bool)->Res<[u64;BLOCKS]>{
+pub(crate) fn recover(v:&Volume,ctx:*mut c_void,table:&[u8],j:&journal::Journal,io:&mut KernelJournalIo,
+    work:&mut [u8],scratch:&mut [u8],current:&mut [u8],unlink:bool,cross:bool)->Res<[u64;BLOCKS]>{
     use journal::Io;
     let h=j.header;
     let p=resize_placement(v,&j.desc,h.offset,h.target_number)?;
@@ -224,8 +255,8 @@ pub(crate) fn recover(v:&Volume,table:&[u8],j:&journal::Journal,io:&mut KernelJo
     scratch.copy_from_slice(bytes(old,4096,4096)?);current.copy_from_slice(bytes(new,4096,4096)?);
     let a=block_record(v,p.target,scratch)?;fixup(a)?;
     let b=block_record(v,p.target,current)?;fixup(b)?;
-    let before=identity(a,h.target_sequence,h.offset,h.length as u16,if unlink{2}else{1})?;
-    let after=identity(b,h.target_sequence,h.offset,h.length as u16,if unlink{1}else{2})?;
+    let before=identity(a,h.target_sequence,if unlink{2}else{1})?;
+    let after=identity(b,h.target_sequence,if unlink{1}else{2})?;
     let (two,one)=if unlink{(&before,&after)}else{(&after,&before)};
     let one=one.keys.first().ok_or(EIO)?;
     let mut changed=None;let mut kept=false;
@@ -236,9 +267,10 @@ pub(crate) fn recover(v:&Volume,table:&[u8],j:&journal::Journal,io:&mut KernelJo
     if !kept{return Err(EUCLEAN);}
     let changed=changed.ok_or(EUCLEAN)?;
     let time=*after.time.get(2).ok_or(EIO)?;
-    mutate(v,table,p,Spec{parent:h.offset,parent_seq:h.length as u16,number:h.target_number,
+    if changed.parent!=h.offset||changed.pseq!=h.length as u16{return Err(EUCLEAN);}
+    let actual=mutate(v,ctx,&j.desc,table,p,Spec{parent:h.offset,parent_seq:h.length as u16,number:h.target_number,
         seq:h.target_sequence,name:changed.name()?,time},unlink,old,scratch)?;
-    if old!=new{return Err(EUCLEAN);}
+    if actual!=cross||old!=new{return Err(EUCLEAN);}
     Ok(plan)
 }
 #[cfg(not(test))]
@@ -259,10 +291,10 @@ pub(crate) unsafe extern "C" fn rntfs_hardlink_change(ctx:*mut c_void,state:*con
         let work=unsafe{slice::from_raw_parts_mut(workspace,journal::metadata_workspace_bytes(BLOCKS)?)};
         let p=resize_placement(v,&j.desc,parent,number)?;let plan=p.plan();
         for (off,b) in plan.iter().zip(blocks.chunks_exact_mut(4096)){disk_read(ctx,v.geometry.volume_bytes,*off,b)?;}
-        mutate(v,t,p,Spec{parent,parent_seq:pseq,number,seq,name,time},unlink!=0,blocks,work.get_mut(..MAX_RECORD).ok_or(EIO)?)?;
+        let cross=mutate(v,ctx,&j.desc,t,p,Spec{parent,parent_seq:pseq,number,seq,name,time},unlink!=0,blocks,work.get_mut(..MAX_RECORD).ok_or(EIO)?)?;
         let mut io=KernelJournalIo{ctx,limit:v.geometry.volume_bytes};
         unsafe{attempted.write(1);}
-        j.transact_namespace(&mut io,if unlink!=0{journal::KIND_LINK_REMOVE}else{journal::KIND_LINK_ADD},
+        j.transact_namespace(&mut io,match (cross,unlink!=0){(false,false)=>journal::KIND_LINK_ADD,(false,true)=>journal::KIND_LINK_REMOVE,(true,false)=>journal::KIND_CROSS_LINK_ADD,(true,true)=>journal::KIND_CROSS_LINK_REMOVE},
             number,seq,parent,pseq,0,0,0,&plan,blocks,work)
     };
     match run(){Ok(())=>0,Err(e)=>e}

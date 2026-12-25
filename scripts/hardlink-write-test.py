@@ -6,14 +6,15 @@ def load(name):
     sp=importlib.util.spec_from_file_location(name,pathlib.Path(__file__).with_name(name+'.py'))
     m=importlib.util.module_from_spec(sp);sp.loader.exec_module(m);return m
 a=load('allocation-test');jt,rt,ct=a.jt,a.rt,a.ct;ms=load('metadata-fault-sweep');B=a.B
+CROSS=False
 def guest(mode,img,cfg=None,cut=False,allow_complete=False):
-    d=img.parent;arc=vm.initramfs("linkw-"+mode,d);log=d/(mode+".log")
+    d=img.parent;arc=vm.initramfs(("linkwc-" if CROSS else "linkw-")+mode,d);log=d/(mode+".log")
     vm.qemu(arc,[img],log,writable=True,fault_config=cfg,cut_marker="JOURNAL_POWER_CUT_READY" if cut else None,
             completed_marker="METADATA_FAULT_SWEEP_COMPLETE" if allow_complete else None)
     out=log.read_text();actual="JOURNAL_POWER_CUT_READY" in out
     if cut and not (allow_complete and "METADATA_FAULT_SWEEP_COMPLETE" in out):assert actual
     else:assert "LINKW_GUEST=PASS" in out
-    vm.persist(log,'linkw-'+mode);return actual
+    vm.persist(log,('linkwc-' if CROSS else 'linkw-')+mode);return actual
 def key_attrs(rec):
     out={}
     for pos,k,attr,name in a.attrs(rec):
@@ -56,7 +57,7 @@ def parent_patch(rec,key,ref,remove):
     return rt.seal(rec)
 def oracle(clean,img,base,remove,slot=None):
     state,kind,num,seq,par,pseq,entries,old,new=ct.header(img,base,slot)
-    assert kind==(34 if remove else 33) and len(entries)==3 and num==rt.inode(clean,a.TARGET)
+    assert kind==((40 if remove else 39) if CROSS else (34 if remove else 33)) and len(entries)==3 and num==rt.inode(clean,a.TARGET)
     at,rs=rt.record_loc(clean,num);dirty,_=rt.record_loc(clean,3);parent,_=rt.record_loc(clean,par)
     plan=[dirty//B*B,at//B*B,parent//B*B];assert [e[0] for e in entries]==plan
     oldrec=rt.decoded(old[1],at%B,rs);newrec=rt.decoded(new[1],at%B,rs)
@@ -69,6 +70,7 @@ def oracle(clean,img,base,remove,slot=None):
     assert oldtimes[:2]==newtimes[:2] and oldtimes[3]==newtimes[3] and 0<newtimes[2]<2**63
     if not remove:
         expected=bytearray(ka["alloc.txt"][2][:66])+bytearray("alias.txt".encode("utf-16le"))
+        struct.pack_into('<Q',expected,0,par|(pseq<<48))
         struct.pack_into('<QQQQ',expected,8,*newtimes)
         _,size=rt.attr_value(oldrec,0x80)
         struct.pack_into('<QQ',expected,40,size,size);expected[64]=len("alias.txt");expected[65]=1
@@ -97,7 +99,7 @@ def forged_recovery(root,seed,base,remove):
     d,img=jt.new_guest_dir(root,"forged-"+label,seed)
     guest(label+"-fail",img,ct.ordinal_conf(d/"fault.conf",7),cut=True)
     _,img=jt.new_guest_dir(root,"forged-"+label+"-edit",img)
-    state,kind,num,seq,par,pseq,entries,old,new=ct.header(img,base);assert state==1 and kind==(34 if remove else 33)
+    state,kind,num,seq,par,pseq,entries,old,new=ct.header(img,base);assert state==1 and kind==((40 if remove else 39) if CROSS else (34 if remove else 33))
     target,rs=rt.record_loc(seed,num);at,loc=rt.attr_value(rt.decoded(new[1],target%B,rs),0x10)
     bad=bytearray(new[1]);raw_at=target%B+at;assert raw_at%512<504
     bad[raw_at]^=0x40 # dishonest creation tick, outside allowed SI ctime
@@ -114,20 +116,68 @@ def forged_recovery(root,seed,base,remove):
     ct.header(img,base)
     before=vm.sha(img);guest("recovery-fail",img,cut=True);assert vm.sha(img)==before
     print(label,"CRC-consistent dishonest creation-time edit refused, whole image unchanged.",flush=True)
+def other_parent_refused(root,seed,base):
+    # The source parent's existing FILE_NAME index key is not a journal
+    # target in a cross-directory ADD. Change only a timestamp byte in
+    # that validly sealed resident I30 entry after a durable PREPARED cut.
+    d,img=jt.new_guest_dir(root,"other-parent-cut",seed)
+    guest("add-fail",img,ct.ordinal_conf(d/"fault.conf",7),cut=True)
+    _,img=jt.new_guest_dir(root,"other-parent-mutated",img)
+    state,kind,num,seq,par,pseq,entries,old,new=ct.header(img,base)
+    assert state==1 and kind==39
+    other=rt.inode(seed,"sandbox");at,rs=rt.record_loc(seed,other)
+    assert at//B*B not in [e[0] for e in entries]
+    with vm.regular(img).open("r+b") as f:
+        f.seek(at);record=rt.decoded(f.read(rs),0,rs)
+        pos,attr=a.get_attr(record,0x90,"$I30")
+        length,vo=struct.unpack_from("<IH",attr,16)
+        start=pos+vo+16
+        first,used=struct.unpack_from("<II",record,start)
+        entry=start+first;found=False
+        while entry<start+used:
+            ref,size,keylen,flags=struct.unpack_from("<QHHH",record,entry)
+            assert size>=16
+            if flags==2:break
+            keyat=entry+16
+            if ref&((1<<48)-1)==num:
+                assert not found and ref>>48==seq and keylen>=68
+                record[keyat+8]^=0x40;found=True
+            entry+=size
+        assert found
+        f.seek(at);f.write(rt.seal(record));f.flush();os.fsync(f.fileno())
+    # Log itself is unchanged, and the altered parent is valid at USA/
+    # attribute level. Independent route/identity validation must refuse
+    # BEFORE any recovery write.
+    ct.header(img,base)
+    before=vm.sha(img);guest("recovery-fail",img,cut=True);assert vm.sha(img)==before
+    print("Cross-link recovery with corrupt untouched parent key refused, complete image unchanged.",flush=True)
+def prepare_cross(root):
+    d=root/'native-prep';d.mkdir();seed=d/'volume.img';vm.format_image(seed,64*1024**2)
+    log=d/'prep.log';vm.qemu(vm.initramfs('alloc-prep-cross',d),[seed],log,writable=True);assert 'ALLOC_PREP=PASS' in log.read_text()
+    before=vm.sha(seed);runs=jt.mapping(seed,jt.JNAME);assert len(runs)==1 and runs[0][2]==jt.JLEN;base=runs[0][1]
+    _,clean=jt.new_guest_dir(root,'init',seed);a.guest('init',clean)
+    vol=a.RawVolume(clean);p=rt.inode(clean,"sandbox");q=rt.inode(clean,"linkdst");t=rt.inode(clean,a.TARGET)
+    assert len({vol.location(p)//B,vol.location(q)//B,vol.location(t)//B})==3
+    assert vm.sha(seed)==before and jt.latest(clean,base)[1]==0
+    return clean,base
 def main():
-    p=argparse.ArgumentParser();p.add_argument('--smoke-only',action='store_true');p.add_argument('--keep',action='store_true');args=p.parse_args()
+    global CROSS
+    p=argparse.ArgumentParser();p.add_argument('--smoke-only',action='store_true');p.add_argument('--keep',action='store_true');p.add_argument('--cross',action='store_true');p.add_argument('--other-only',action='store_true');args=p.parse_args();CROSS=args.cross
     if os.geteuid()==0:raise RuntimeError('Never host root')
     os.chdir(vm.ROOT);vm.TMP.mkdir(exist_ok=True);vm.IMAGES.mkdir(exist_ok=True);os.environ.setdefault("RNTFS_CPUSET","4-5");vm.run("make","-j2")
     root=pathlib.Path(tempfile.mkdtemp(prefix="linkw-",dir=vm.TMP));success=False
     try:
-        seed,base=a.prepare(root);before=vm.sha(seed)
+        seed,base=prepare_cross(root) if CROSS else a.prepare(root);before=vm.sha(seed)
         _,smoke=jt.new_guest_dir(root,"smoke",seed);guest("smoke",smoke)
         _,two=jt.new_guest_dir(root,"two",seed);guest("add-init",two)
         assert vm.sha(seed)==before
-        if not args.smoke_only:
+        if args.other_only:
+            assert CROSS;other_parent_refused(root,seed,base)
+        elif not args.smoke_only:
             ms.sweep(root,seed,base,"link-add",guest,"add-fail","one","two","recovery-fail",lambda img,slot=None:oracle(seed,img,base,False,slot))
             ms.sweep(root,two,base,"link-remove",guest,"remove-fail","two","one","recovery-fail",lambda img,slot=None:oracle(two,img,base,True,slot))
             forged_recovery(root,seed,base,False);forged_recovery(root,two,base,True)
+            if CROSS:other_parent_refused(root,seed,base)
         print("HARDLINK_WRITE_SUITE=PASS: all original synthetic images unchanged",flush=True);success=True
     finally:
         if success and not args.keep:shutil.rmtree(root)
