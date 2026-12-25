@@ -6141,7 +6141,7 @@ pub unsafe extern "C" fn rntfs_file_read(
     if buf.is_null()
         || scratch.is_null()
         || ctx.is_null()
-        || count > 4096
+        || count > MAX_BULK_IO
         || scratch_len != MAX_RECORD
     {
         return EINVAL;
@@ -6806,10 +6806,11 @@ mod tests {
     fn table_for(v: &Volume, ctx: *mut c_void, scratch: &mut [u8]) -> Vec<u8> {
         let seq = info(v.record(ctx, 10, scratch).unwrap()).unwrap().sequence;
         let mut table = vec![0; UPCASE_BYTES];
-        assert_eq!(
-            read_file(v, ctx, 10, seq, 0, &mut table, scratch).unwrap(),
-            UPCASE_BYTES
-        );
+        assert_eq!(unsafe { rntfs_file_read(ctx, (v as *const Volume).cast(), 10,
+            seq, 0, table.as_mut_ptr(), table.len(), scratch.as_mut_ptr(), scratch.len()) },
+            UPCASE_BYTES as i32);
+        assert_eq!(unsafe { rntfs_file_read(ctx, (v as *const Volume).cast(), 10,
+            seq, 0, table.as_mut_ptr(), MAX_BULK_IO + 1, scratch.as_mut_ptr(), scratch.len()) }, EINVAL);
         table
     }
 

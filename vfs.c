@@ -3916,12 +3916,24 @@ static int rntfs_fill_super(struct super_block *sb, struct fs_context *fc)
 		rc = -EIO;
 		goto fail;
 	}
-	for (off = 0; off < UPCASE_BYTES; off += RNTFS_SCRATCH) {
-		rc = rntfs_file_read(sb, state, 10, case_info.sequence, off, table + off,
-				     RNTFS_SCRATCH, scratch, RNTFS_SCRATCH);
-		if (rc != RNTFS_SCRATCH) {
+	if (sb_rdonly(sb)) {
+		/* The immutable table is already precisely sized and validated
+		 * before publication. Read it through one verified mapping
+		 * instead of reparsing the same MFT record 32 times. */
+		rc = rntfs_file_read(sb, state, 10, case_info.sequence, 0, table,
+				     UPCASE_BYTES, scratch, RNTFS_SCRATCH);
+		if (rc != UPCASE_BYTES) {
 			rc = rc < 0 ? rc : -EIO;
 			goto fail;
+		}
+	} else {
+		for (off = 0; off < UPCASE_BYTES; off += RNTFS_SCRATCH) {
+			rc = rntfs_file_read(sb, state, 10, case_info.sequence, off,
+					     table + off, RNTFS_SCRATCH, scratch, RNTFS_SCRATCH);
+			if (rc != RNTFS_SCRATCH) {
+				rc = rc < 0 ? rc : -EIO;
+				goto fail;
+			}
 		}
 	}
 	rc = rntfs_validate_upcase(table, UPCASE_BYTES);
