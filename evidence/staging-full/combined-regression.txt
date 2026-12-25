@@ -1,0 +1,69 @@
+Combined base 53e9294; integrated staging source (vfs.c Git blob): 9524f23c42431b0c462725b87584da34eed2b9d7
+test result: ok. 91 passed; 0 failed; 2 ignored; 0 measured; 0 filtered out; finished in 9.65s
+RNTFS_GUEST_RESULT=PASS
+DEFERRED_SUITE=PASS: all original fixtures unchanged.
+BUFFERED_SUITE=PASS: all original fixtures unchanged.
+DEFERMETA_SUITE=PASS: all original fixtures unchanged.
+Shared superblock raw/RO/RW mode checks: byte-identical image, clean unload.
+Independent staged data then new metadata kind 7 exact raw + native RO: alloc
+Shared superblock journal/deferred/init mismatch checks: byte-identical image, clean unload.
+No-op truncate and early permission/mode/unlink refusals: exact raw identity; pending data not drained.
+Actual staged-target EIO before same-inode grow: only pending data PREPARED, no metadata change, exact old recovery/native bytes.
+Independent staged data then new metadata kind 12 exact raw + native RO: grow
+Independent staged data then new metadata kind 13 exact raw + native RO: free
+Independent staged data then new metadata kind 11 exact raw + native RO: move
+Independent same staged nonresident inode MOVE: preserved exact DATA/run/security, source/dest I30/FN, dirty.
+Independent staged data then new metadata kind 11 exact raw + native RO: move-data
+Independent staged data then new metadata kind 10 exact raw + native RO: index-create
+Independent staged data then new metadata kind 14 exact raw + native RO: index-resize
+Independent staged data then new metadata kind 15 exact raw + native RO: index-rename
+Independent staged data then new metadata kind 16 exact raw + native RO: index-unlink
+STAGINGNEW_SUITE=PASS: all original fixtures unchanged.
+SW independently verified slots=64 case=mode: byte-identical whole image
+SW independently verified slots=64 case=before: byte-identical whole image
+SW independently verified slots=64 case=overflow: bounded target mixture + native RO
+SW independently verified slots=64 case=overflow-multi: bounded target mixture + native RO
+SW independently verified slots=64 case=fsync: exact whole image + native RO
+SW independently verified slots=64 case=rmw-fail: exact whole image + native RO
+SW independently verified slots=64 case=write-fail: bounded target mixture + native RO
+SW independently verified slots=64 case=flush-fail: bounded target mixture + native RO
+SW independently verified slots=64 case=other: exact whole image + native RO
+SW independently verified slots=128 case=mode: byte-identical whole image
+SW independently verified slots=128 case=before: byte-identical whole image
+SW independently verified slots=128 case=overflow: bounded target mixture + native RO
+SW independently verified slots=128 case=overflow-multi: bounded target mixture + native RO
+SW independently verified slots=128 case=fsync: exact whole image + native RO
+SW independently verified slots=128 case=rmw-fail: exact whole image + native RO
+SW independently verified slots=128 case=write-fail: bounded target mixture + native RO
+SW independently verified slots=128 case=flush-fail: bounded target mixture + native RO
+SW independently verified slots=128 case=other: exact whole image + native RO
+SW independently verified slots=64 case=sparse-before: exact raw + ntfscat, holes untouched
+SW independently verified slots=64 case=sparse-fsync: exact raw + ntfscat, holes untouched
+SW independently verified slots=128 case=sparse-before: exact raw + ntfscat, holes untouched
+SW independently verified slots=128 case=sparse-fsync: exact raw + ntfscat, holes untouched
+SW independently verified slots=64 case=fragment: 2 native-created physical runs, exact raw + ntfscat
+SW independently verified slots=128 case=fragment: 2 native-created physical runs, exact raw + ntfscat
+SW_SUITE=PASS: all original synthetic fixtures unchanged.
+STAGINGPLUS independent staged data then kind 19 two: exact normalized whole raw + native RO
+STAGINGPLUS independent staged data then kind 20 mapped: exact normalized whole raw + native RO
+STAGINGPLUS independent staged data then kind 21 many: exact normalized whole raw + native RO
+STAGINGPLUS independent staged data then kind 29 free-many: exact normalized whole raw + native RO
+STAGINGPLUS independent staged data then kind 30 tail: exact normalized whole raw + native RO
+STAGINGPLUS independent staged data then kind 35 unlink: exact normalized whole raw + native RO
+STAGINGPLUS closed nonresident unlink blocked by actual staged-target EIO: only data PREPARED, exact old bitmap/name/MFT/data restored and native RO
+STAGINGPLUS independent staged data then kind 26 times: exact normalized whole raw + native RO
+STAGINGPLUS independent staged data then kind 33 link-add: exact normalized whole raw + native RO
+STAGINGPLUS independent staged data then kind 34 link-remove: exact normalized whole raw + native RO
+STAGINGPLUS independent staged data then kind 39 cross-add: exact normalized whole raw + native RO
+STAGINGPLUS independent staged data then kind 40 cross-remove: exact normalized whole raw + native RO
+STAGINGPLUS independent staged data then kind 22 index-mkdir: exact normalized whole raw + native RO
+STAGINGPLUS independent staged data then kind 24 index-dir-rename: exact normalized whole raw + native RO
+STAGINGPLUS independent staged data then kind 23 index-rmdir: exact normalized whole raw + native RO
+STAGINGPLUS independent staged data then kind 25 index-crossleaf: exact normalized whole raw + native RO
+STAGINGPLUS structural kind 17 promote: exact data+first committed structure; next actual write EIO ordinal 21; no published name; native RO
+STAGINGPLUS structural kind 18 split: exact data+first committed structure; next actual write EIO ordinal 24; no published name; native RO
+STAGINGPLUS independent staged data then kind 27 separator-resize: exact normalized whole raw + native RO
+STAGINGPLUS independent staged data then kind 28 separator-rename: exact normalized whole raw + native RO
+STAGINGPLUS structural kind 31 root-promote: exact data+first committed structure; next actual write EIO ordinal 21; no published name; native RO
+STAGINGPLUS structural kind 32 deep-split: exact data+first committed structure; next actual write EIO ordinal 27; no published name; native RO
+STAGINGPLUS_SUITE=PASS: all original fixtures unchanged.
