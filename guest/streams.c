@@ -47,8 +47,10 @@ int main(void){
 #else
  check(!mount("/dev/vda","/mnt","rustntfs",MS_RDONLY,NULL),"plain stream mount");
  base("/mnt/note.bin");base("/mnt/data.bin");base("/mnt/longname.bin");base("/mnt/plain.txt");base("/mnt/literal:colon.txt");base("/mnt/listed.bin");
- errno=0;check(listxattr("/mnt/listed.bin",listing,sizeof(listing))<0&&errno==EOPNOTSUPP,"listed stream list explicit unsupported");
- errno=0;check(getxattr("/mnt/listed.bin",PREFIX "73747265616d2d30",NULL,0)<0&&errno==EOPNOTSUPP,"listed stream get explicit unsupported");
+ const char *listed_names[]={"stream-0","stream-1","stream-2","stream-3","stream-4","stream-5","stream-6","stream-7","stream-8","stream-9"};
+ list_exact("/mnt/listed.bin",listed_names,10);
+ for(unsigned k=0;k<10;k++){read_stream("/mnt/listed.bin",listed_names[k],200);for(size_t i=0;i<200;i++)if(value[i]!=k)check(0,"listed stream byte mismatch");}
+ check(1,"all 10 native listed stream values exact");
  const char *notes[]={"Meta","Beta","Привет.标签","empty"};list_exact("/mnt/note.bin",notes,4);
  read_stream("/mnt/note.bin","Meta",5);check(!memcmp(value,"hello",5),"resident Meta bytes");
  read_stream("/mnt/note.bin","Beta",4);check(!memcmp(value,"beta",4),"resident Beta bytes");

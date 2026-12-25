@@ -95,6 +95,7 @@ extern int rntfs_requires_ro(const void *);
 extern int rntfs_info(void *, const void *, u64, u8 *, size_t, struct rntfs_info *);
 extern int rntfs_readlink(void *, const void *, u64, u16, u8 *, u8 *);
 extern size_t rntfs_stream_workspace_size(int);
+extern size_t rntfs_stream_scratch_size(void);
 extern int rntfs_stream_list(void *, const void *, u64, u16, u8 *, u8 *, size_t);
 extern int rntfs_stream_get(void *, const void *, u64, u16, const u8 *, size_t, u8 *, u8 *, size_t, void *, size_t);
 extern size_t rntfs_index_workspace_size(void);
@@ -1822,7 +1823,9 @@ static ssize_t rntfs_list_streams(struct dentry *dentry, char *out, size_t size)
         return -EOPNOTSUPP;
     if (size > XATTR_LIST_MAX)
         return -E2BIG;
-    record = kmalloc(RNTFS_SCRATCH, GFP_NOFS);
+    if (rntfs_stream_scratch_size() != 2 * RNTFS_SCRATCH)
+        return -EIO;
+    record = kmalloc(2 * RNTFS_SCRATCH, GFP_NOFS);
     if (!record)
         return -ENOMEM;
     rc = rntfs_stream_list(sb, mnt->parser, inode->i_ino, inode->i_generation,
@@ -1844,7 +1847,9 @@ static int rntfs_get_stream(const struct xattr_handler *handler,
         return -EOPNOTSUPP;
     if (size > XATTR_SIZE_MAX || !name_len || name_len > XATTR_NAME_MAX)
         return -EINVAL;
-    record = kmalloc(RNTFS_SCRATCH, GFP_NOFS);
+    if (rntfs_stream_scratch_size() != 2 * RNTFS_SCRATCH)
+        return -EIO;
+    record = kmalloc(2 * RNTFS_SCRATCH, GFP_NOFS);
     if (!record)
         return -ENOMEM;
     do {
