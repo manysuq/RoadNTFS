@@ -77,6 +77,7 @@ extern size_t rntfs_state_size(void);
 extern int rntfs_open(void *, void *, u64, u8 *, size_t);
 extern int rntfs_open_recovery(void *, void *, u64, u8 *, size_t);
 extern u64 rntfs_record_count(const void *);
+extern int rntfs_mft_listed(const void *);
 extern int rntfs_info(void *, const void *, u64, u8 *, size_t, struct rntfs_info *);
 extern size_t rntfs_index_workspace_size(void);
 extern size_t rntfs_dir_cache_entry_size(void);
@@ -1321,6 +1322,12 @@ static int rntfs_fill_super(struct super_block *sb, struct fs_context *fc)
 		rc = rntfs_open(sb, state, bdev_nr_bytes(sb->s_bdev), scratch, RNTFS_SCRATCH);
 	if (rc)
 		goto fail;
+	/* MFT extent bootstrap is strictly read-only; metadata writers
+	 * and experimental journal/recovery must never use it. */
+	if (!sb_rdonly(sb) && rntfs_mft_listed(state)) {
+		rc = -EOPNOTSUPP;
+		goto fail;
+	}
 	rc = rntfs_info(sb, state, 5, scratch, RNTFS_SCRATCH, &root_info);
 	if (rc)
 		goto fail;

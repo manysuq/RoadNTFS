@@ -929,6 +929,7 @@ mod tests {
                 covered: 0,
             },
             records: 128,
+            mft_listed: false,
         }
     }
     fn table() -> Vec<u8> {
