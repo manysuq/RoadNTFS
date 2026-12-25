@@ -18,6 +18,7 @@
 #include <linux/sched/signal.h>
 #include <linux/resource.h>
 #include <linux/timekeeping.h>
+#include <linux/rcupdate.h>
 
 #define RNTFS_NAME "rustntfs"
 #define RNTFS_MAGIC 0x52544e46
@@ -448,22 +449,35 @@ static int rntfs_read_folio(struct file *file, struct folio *folio)
 #define RNTFS_READ_BATCH (512 * 1024)
 #define RNTFS_READ_VECS (RNTFS_READ_BATCH / PAGE_SIZE)
 static_assert(RNTFS_READ_VECS >= 1);
-static void rntfs_finish_read(struct bio *bio, struct folio **folios, unsigned int n)
+/*
+ * Each bvec covers complete locked folios, never sub-folio writes. A
+ * merged bvec can contain several folios; folio_iter visits all of them.
+ * Page-cache teardown waits for locked folios; the completion doesn't
+ * retain Rust/superblock/inode state. RCU drains the post-unlock tail
+ * before module text is released at exit.
+ */
+static void rntfs_read_end_io(struct bio *bio)
 {
-	int rc = submit_bio_wait(bio);
-	unsigned int i;
+	struct folio_iter fi;
+	bool success = !bio->bi_status;
+
+	rcu_read_lock();
+	bio_for_each_folio_all(fi, bio)
+		folio_end_read(fi.folio, success);
 	bio_put(bio);
-	for (i = 0; i < n; i++) {
-		if (!rc)
-			folio_mark_uptodate(folios[i]);
-		folio_unlock(folios[i]);
-	}
+	rcu_read_unlock();
+}
+
+static void rntfs_finish_read(struct bio *bio)
+{
+	bio->bi_end_io = rntfs_read_end_io;
+	submit_bio(bio);
 }
 
 static void rntfs_readahead(struct readahead_control *rac)
 {
 	struct super_block *sb = rac->mapping->host->i_sb;
-	struct folio *folio, *pending[RNTFS_READ_VECS];
+	struct folio *folio;
 	struct bio *bio = NULL;
 	u8 *scratch = NULL;
 	size_t bytes = 0;
@@ -476,19 +490,19 @@ static void rntfs_readahead(struct readahead_control *rac)
 			!check_add_overflow(phys, (u64)len, &end);
 		if (bio && (!direct || phys != prev_end || n == RNTFS_READ_VECS ||
 			    len > RNTFS_READ_BATCH - bytes)) {
-			rntfs_finish_read(bio, pending, n);
+			rntfs_finish_read(bio);
 			bio = NULL;
 			n = 0;
 			bytes = 0;
 		}
 		if (direct) {
 			if (!bio) {
-				bio = bio_alloc(sb->s_bdev, RNTFS_READ_VECS, REQ_OP_READ, GFP_NOFS);
+				bio = bio_alloc(sb->s_bdev, RNTFS_READ_VECS, REQ_OP_READ | REQ_RAHEAD, GFP_NOFS);
 				if (bio)
 					bio->bi_iter.bi_sector = phys >> 9;
 			}
 			if (bio && bio_add_folio(bio, folio, len, 0)) {
-				pending[n++] = folio;
+				n++;
 				prev_end = end;
 				bytes += len;
 				continue;
@@ -497,7 +511,7 @@ static void rntfs_readahead(struct readahead_control *rac)
 			 * already queued folios, then fill this folio separately. */
 			if (bio) {
 				if (n)
-					rntfs_finish_read(bio, pending, n);
+					rntfs_finish_read(bio);
 				else
 					bio_put(bio);
 				bio = NULL;
@@ -513,7 +527,7 @@ static void rntfs_readahead(struct readahead_control *rac)
 			folio_unlock(folio);
 	}
 	if (bio)
-		rntfs_finish_read(bio, pending, n);
+		rntfs_finish_read(bio);
 	kfree(scratch);
 }
 
@@ -1176,7 +1190,14 @@ static struct file_system_type rntfs_type = {
 };
 
 static int __init rntfs_init(void) { return register_filesystem(&rntfs_type); }
-static void __exit rntfs_exit(void) { unregister_filesystem(&rntfs_type); }
+static void __exit rntfs_exit(void)
+{
+	unregister_filesystem(&rntfs_type);
+	/* All mounts gone: their page-cache teardown awaited every folio.
+	 * Drain a completion that unlocked its final folio but hasn't yet
+	 * returned from the end-io callback. */
+	synchronize_rcu();
+}
 module_init(rntfs_init);
 module_exit(rntfs_exit);
 MODULE_LICENSE("GPL");
