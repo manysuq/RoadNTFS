@@ -19,6 +19,7 @@
 #include <linux/resource.h>
 #include <linux/timekeeping.h>
 #include <linux/rcupdate.h>
+#include <linux/unaligned.h>
 
 #define RNTFS_NAME "rustntfs"
 #define RNTFS_MAGIC 0x52544e46
@@ -224,9 +225,26 @@ static int rntfs_d_hash(const struct dentry *parent, struct qstr *name)
 {
 	const struct rntfs_sb *info = parent->d_sb->s_fs_info;
 	u16 folded[255];
-	int n = rntfs_fold_name(info->upcase, name->name, name->len, folded);
+	unsigned int i;
+	int n;
+
+	/* All ASCII bytes are one UTF-16 word. Use the validated volume
+	 * table and identical word representation as the Rust slow path. */
+	if (name->len <= ARRAY_SIZE(folded)) {
+		for (i = 0; i < name->len; i++) {
+			u8 ch = name->name[i];
+			if (ch >= 128)
+				goto utf16;
+			folded[i] = get_unaligned_le16(info->upcase + 2 * ch);
+		}
+		n = name->len;
+		goto hash;
+	}
+utf16:
+	n = rntfs_fold_name(info->upcase, name->name, name->len, folded);
 	if (n < 0)
 		return n;
+hash:
 	name->hash = full_name_hash(parent, (const char *)folded, n * sizeof(u16));
 	return 0;
 }
@@ -234,6 +252,24 @@ static int rntfs_d_compare(const struct dentry *parent, unsigned int len,
 			   const char *name, const struct qstr *target)
 {
 	const struct rntfs_sb *info = parent->d_sb->s_fs_info;
+	unsigned int i;
+
+	/* Equal byte lengths permit the ASCII comparison. Non-ASCII names
+	 * may have different UTF-8 byte lengths but the same folded words;
+	 * always fall back rather than rejecting those based on byte length. */
+	if (len == target->len) {
+		for (i = 0; i < len; i++) {
+			u8 a = name[i], b = target->name[i];
+			if (a >= 128 || b >= 128)
+				goto utf16;
+			if (a != b &&
+			    get_unaligned_le16(info->upcase + 2 * a) !=
+			    get_unaligned_le16(info->upcase + 2 * b))
+				return 1;
+		}
+		return 0;
+	}
+utf16:
 	return rntfs_name_equal(info->upcase, (const u8 *)name, len,
 				 target->name, target->len) == 1 ? 0 : 1;
 }
