@@ -1188,6 +1188,8 @@ impl Journal {
         group_fragmented: bool,
         group_old_data: bool,
     ) -> Res<()> {
+        #[cfg(not(test))]
+        let begin = unsafe { crate::rntfs_proof_clock() };
         if self.header.pending() {
             return Err(EUCLEAN);
         }
@@ -1226,6 +1228,8 @@ impl Journal {
             item.new_checksum = crc32c(new);
         }
         h.validate(&self.desc)?;
+        #[cfg(not(test))]
+        let capture_start = unsafe { crate::rntfs_proof_clock() };
         if group_old_data && plan.len() > 1 {
             io.read_blocks(plan, old_data)?;
         } else {
@@ -1251,12 +1255,18 @@ impl Journal {
         {
             item.checksum = crc32c(old);
         }
+        #[cfg(not(test))]
+        let log_start = unsafe { crate::rntfs_proof_clock() };
         // All old blocks are captured before publishing PREPARED. The log
         // area is a previously validated physically contiguous allocation.
         self.desc.block(h.count.checked_add(1).ok_or(OVERFLOW)?)?;
         io.write_run(self.desc.block(2)?, old_data)?;
         io.flush()?;
+        #[cfg(not(test))]
+        let prepare_start = unsafe { crate::rntfs_proof_clock() };
         self.publish(io, h, scratch)?;
+        #[cfg(not(test))]
+        let target_start = unsafe { crate::rntfs_proof_clock() };
         // Every target is distinct, full aligned and already covered by
         // the durable undo image. No dependency exists among target blocks.
         // Keep the original run path, including the contiguous control.
@@ -1281,7 +1291,21 @@ impl Journal {
             }
         }
         io.flush()?;
-        self.clear(io, scratch)
+        #[cfg(not(test))]
+        let clean_start = unsafe { crate::rntfs_proof_clock() };
+        self.clear(io, scratch)?;
+        #[cfg(not(test))]
+        unsafe {
+            let end = crate::rntfs_proof_clock();
+            let count = plan.len() as u64;
+            crate::rntfs_proof_report(10, capture_start - begin, count);
+            crate::rntfs_proof_report(11, log_start - capture_start, count);
+            crate::rntfs_proof_report(12, prepare_start - log_start, count);
+            crate::rntfs_proof_report(13, target_start - prepare_start, count);
+            crate::rntfs_proof_report(14, clean_start - target_start, count);
+            crate::rntfs_proof_report(15, end - clean_start, count);
+        }
+        Ok(())
     }
 
     /// Metadata variant: first target is a new NTFS dirty flag block; second

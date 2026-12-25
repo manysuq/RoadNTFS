@@ -40,6 +40,10 @@ type Res<T> = Result<T, i32>;
 
 extern "C" {
     // C owns the superblock/reader context; this callback copies kernel bytes only.
+    #[cfg(not(test))]
+    fn rntfs_proof_clock() -> u64;
+    #[cfg(not(test))]
+    fn rntfs_proof_report(stage: u32, ns: u64, count: u64);
     fn rntfs_read_disk(ctx: *mut c_void, offset: u64, buf: *mut u8, len: usize) -> i32;
     fn rntfs_read_disk_bulk(ctx: *mut c_void, offset: u64, buf: *mut u8, len: usize) -> i32;
     #[cfg(not(test))]
@@ -3356,6 +3360,8 @@ fn verify_write_mapping<T: AsRef<[Run]>>(
     record: &mut [u8],
     bitmap_buf: &mut [u8],
 ) -> Res<()> {
+    #[cfg(not(test))]
+    let begin = unsafe { rntfs_proof_clock() };
     check_plain_map(v, number, f)?;
     let own = v.record(ctx, number, record)?;
     if info(own)?.sequence != seq || info(own)?.directory != 0 {
@@ -3393,6 +3399,8 @@ fn verify_write_mapping<T: AsRef<[Run]>>(
     // Physical runs of all other attributes (named or unnamed) must not
     // overlap any target run. ntfs metadata streams are included.
     let target = f.runs.all()?;
+    #[cfg(not(test))]
+    let scan_start = unsafe { rntfs_proof_clock() };
     let mut matched = false;
     for n in 0..v.records {
         let entry = match v.raw_record(ctx, n, record) {
@@ -3443,6 +3451,10 @@ fn verify_write_mapping<T: AsRef<[Run]>>(
     if !matched {
         return Err(EUCLEAN);
     }
+    #[cfg(not(test))]
+    let bitmap_start = unsafe { rntfs_proof_clock() };
+    #[cfg(not(test))]
+    let mut bitmap_calls: u64 = 0;
     // NTFS $Bitmap (MFT record 6) must mark every target cluster allocated.
     let bitmap_seq = info(v.record(ctx, 6, record)?)?.sequence;
     for r in target {
@@ -3464,6 +3476,8 @@ fn verify_write_mapping<T: AsRef<[Run]>>(
                 return Err(EIO);
             }
             let buf = bitmap_buf.get_mut(..len).ok_or(EIO)?;
+            #[cfg(not(test))]
+            { bitmap_calls += 1; }
             if read_file(v, ctx, 6, bitmap_seq, start_byte, buf, record)? != len {
                 return Err(EUCLEAN);
             }
@@ -3484,6 +3498,13 @@ fn verify_write_mapping<T: AsRef<[Run]>>(
                 current = current.checked_add(1).ok_or(OVERFLOW)?;
             }
         }
+    }
+    #[cfg(not(test))]
+    unsafe {
+        let end = rntfs_proof_clock();
+        rntfs_proof_report(1, scan_start - begin, target.len() as u64);
+        rntfs_proof_report(2, bitmap_start - scan_start, v.records);
+        rntfs_proof_report(3, end - bitmap_start, bitmap_calls);
     }
     Ok(())
 }

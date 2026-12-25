@@ -1,0 +1,110 @@
+Prior module SHA f7b6ad6776f1d78a6ad1479c192f044bbd23cfddbeb9345d8cd3642b7acc0a84 current 37dcc8fa0dba05d251be84413f2d08251e5475d9b33cde14a00cf9865fc84ba7 kernel 7.3.8-arch1-1 bd29bdc2a71924ae76a60fc7fc5eb1794fb224e6dd8c70bc0b0811c351a79f7c
+[    1.779913][    T1] RNTFS_PROOF stage=1 ns=406651 count=1
+[    1.779955][    T1] RNTFS_PROOF stage=2 ns=30296429 count=1152
+[    1.779972][    T1] RNTFS_PROOF stage=3 ns=380688 count=1
+[    1.794843][    T1] RNTFS_PROOF stage=1 ns=12734 count=1
+[    1.794862][    T1] RNTFS_PROOF stage=2 ns=914272 count=1152
+[    1.794867][    T1] RNTFS_PROOF stage=3 ns=11550 count=1
+Exact seed 1 0266be035e9f815cead860e7d69d0558d2df3f90c936d66e1b5e598cd62e1168 LCNs [8769, 8770, 8771, 8772, 8773, 8774, 8775, 8776, 8777, 8778, 8779, 8780, 8781, 8782, 8783, 8784, 8785, 8786, 8787, 8788, 8789, 8790, 8791, 8792, 8793, 8794, 8795, 8796, 8797, 8798, 8799, 8800]
+[    1.932369][    T1] RNTFS_PROOF stage=1 ns=370164 count=1
+[    1.932409][    T1] RNTFS_PROOF stage=2 ns=31768931 count=1152
+[    1.932424][    T1] RNTFS_PROOF stage=3 ns=488077 count=1
+[    1.948223][    T1] RNTFS_PROOF stage=1 ns=17920 count=1
+[    1.948238][    T1] RNTFS_PROOF stage=2 ns=899093 count=1152
+[    1.948242][    T1] RNTFS_PROOF stage=3 ns=11001 count=1
+Exact seed 4 13607ca7cb94c9f099bdfdd15072419befbc0071bb6d0f2006c177d93a92a47f LCNs [292, 293, 294, 295, 296, 297, 298, 299, 319, 320, 321, 322, 323, 324, 325, 326, 301, 302, 303, 304, 305, 306, 307, 308, 310, 311, 312, 313, 314, 315, 316, 317]
+[    1.813164][    T1] RNTFS_PROOF stage=1 ns=420685 count=1
+[    1.813203][    T1] RNTFS_PROOF stage=2 ns=30711975 count=1152
+[    1.813218][    T1] RNTFS_PROOF stage=3 ns=455113 count=1
+[    1.828010][    T1] RNTFS_PROOF stage=1 ns=17140 count=1
+[    1.828024][    T1] RNTFS_PROOF stage=2 ns=923930 count=1152
+[    1.828029][    T1] RNTFS_PROOF stage=3 ns=9138 count=1
+Exact seed 16 9ed6ee3f88b88e0866cd1e2e5230eb05b0ba3b15bc50902eea210891e8881351 LCNs [292, 293, 337, 338, 295, 296, 334, 335, 298, 299, 331, 332, 301, 302, 328, 329, 304, 305, 325, 326, 307, 308, 322, 323, 310, 311, 319, 320, 313, 314, 316, 317]
+[    1.815111][    T1] RNTFS_PROOF stage=1 ns=370258 count=1
+[    1.815158][    T1] RNTFS_PROOF stage=2 ns=34154065 count=1152
+[    1.815175][    T1] RNTFS_PROOF stage=3 ns=487086 count=1
+[    1.830691][    T1] RNTFS_PROOF stage=1 ns=20414 count=1
+[    1.830709][    T1] RNTFS_PROOF stage=2 ns=906372 count=1152
+[    1.830714][    T1] RNTFS_PROOF stage=3 ns=12666 count=1
+Exact seed 32 589056774458ac016a1e57f6ed55231fce724b07bac9a2433ca62bc171b1a261 LCNs [292, 354, 294, 352, 296, 350, 298, 348, 300, 346, 302, 344, 304, 342, 306, 340, 308, 338, 310, 336, 312, 334, 314, 332, 316, 330, 318, 328, 320, 326, 322, 324]
+[    1.789807][    T1] RNTFS_PROOF stage=1 ns=366469 count=1
+[    1.789891][    T1] RNTFS_PROOF stage=2 ns=30932356 count=1152
+[    1.789915][    T1] RNTFS_PROOF stage=3 ns=392336 count=1
+PASS: warm data and prior sync
+[    1.813077][    T1] RNTFS_PROOF stage=1 ns=322104 count=4
+[    1.813105][    T1] RNTFS_PROOF stage=2 ns=1257463 count=1152
+[    1.813120][    T1] RNTFS_PROOF stage=3 ns=196831 count=4
+INDEPENDENT_FRAGMENT_VERIFIED 4 readgroup exact full initialized same-size data, unchanged map and volume bitmap
+BENCH 1 4 readgroup {'FIRST_TOTAL_NS': 26877773, 'FIRST_PWRITE_NS': 23175665, 'FIRST_FSYNC_NS': 341546, 'FIRST_SYNCFS_NS': 3360562, 'FIRST_READ_IOS': 32, 'FIRST_WRITE_IOS': 12, 'FIRST_WRITE_SECTORS': 528, 'FIRST_FLUSH_IOS': 5, 'FIRST_READ_IO_MS': 14, 'FIRST_WRITE_IO_MS': 13, 'FIRST_FLUSH_IO_MS': 9, 'WARM_TOTAL_NS': 11257162, 'WARM_PWRITE_NS': 10814786, 'WARM_FSYNC_NS': 79670, 'WARM_SYNCFS_NS': 362706, 'WARM_READ_IOS': 0, 'WARM_WRITE_IOS': 12, 'WARM_WRITE_SECTORS': 528, 'WARM_FLUSH_IOS': 5, 'WARM_READ_IO_MS': 0, 'WARM_WRITE_IO_MS': 9, 'WARM_FLUSH_IO_MS': 7}
+[    1.856260][    T1] RNTFS_PROOF stage=1 ns=353959 count=1
+[    1.856301][    T1] RNTFS_PROOF stage=2 ns=32046794 count=1152
+[    1.856316][    T1] RNTFS_PROOF stage=3 ns=516306 count=1
+PASS: warm data and prior sync
+[    1.879825][    T1] RNTFS_PROOF stage=1 ns=317284 count=16
+[    1.879884][    T1] RNTFS_PROOF stage=2 ns=1238105 count=1152
+[    1.879900][    T1] RNTFS_PROOF stage=3 ns=252913 count=16
+INDEPENDENT_FRAGMENT_VERIFIED 16 readgroup exact full initialized same-size data, unchanged map and volume bitmap
+BENCH 1 16 readgroup {'FIRST_TOTAL_NS': 27600002, 'FIRST_PWRITE_NS': 23806317, 'FIRST_FSYNC_NS': 346647, 'FIRST_SYNCFS_NS': 3447038, 'FIRST_READ_IOS': 32, 'FIRST_WRITE_IOS': 24, 'FIRST_WRITE_SECTORS': 528, 'FIRST_FLUSH_IOS': 5, 'FIRST_READ_IO_MS': 18, 'FIRST_WRITE_IO_MS': 21, 'FIRST_FLUSH_IO_MS': 9, 'WARM_TOTAL_NS': 11243233, 'WARM_PWRITE_NS': 10771834, 'WARM_FSYNC_NS': 92784, 'WARM_SYNCFS_NS': 378615, 'WARM_READ_IOS': 0, 'WARM_WRITE_IOS': 24, 'WARM_WRITE_SECTORS': 528, 'WARM_FLUSH_IOS': 5, 'WARM_READ_IO_MS': 0, 'WARM_WRITE_IO_MS': 13, 'WARM_FLUSH_IO_MS': 8}
+[    1.846936][    T1] RNTFS_PROOF stage=1 ns=419972 count=1
+[    1.846976][    T1] RNTFS_PROOF stage=2 ns=35277281 count=1152
+[    1.846993][    T1] RNTFS_PROOF stage=3 ns=417947 count=1
+PASS: warm data and prior sync
+[    1.870837][    T1] RNTFS_PROOF stage=1 ns=285521 count=1
+[    1.870862][    T1] RNTFS_PROOF stage=2 ns=1199640 count=1152
+[    1.870876][    T1] RNTFS_PROOF stage=3 ns=188658 count=1
+INDEPENDENT_FRAGMENT_VERIFIED 1 readgroup exact full initialized same-size data, unchanged map and volume bitmap
+BENCH 1 1 readgroup {'FIRST_TOTAL_NS': 26582276, 'FIRST_PWRITE_NS': 22671631, 'FIRST_FSYNC_NS': 378455, 'FIRST_SYNCFS_NS': 3532190, 'FIRST_READ_IOS': 32, 'FIRST_WRITE_IOS': 9, 'FIRST_WRITE_SECTORS': 528, 'FIRST_FLUSH_IOS': 5, 'FIRST_READ_IO_MS': 12, 'FIRST_WRITE_IO_MS': 11, 'FIRST_FLUSH_IO_MS': 9, 'WARM_TOTAL_NS': 10981190, 'WARM_PWRITE_NS': 10534571, 'WARM_FSYNC_NS': 84256, 'WARM_SYNCFS_NS': 362363, 'WARM_READ_IOS': 0, 'WARM_WRITE_IOS': 9, 'WARM_WRITE_SECTORS': 528, 'WARM_FLUSH_IOS': 5, 'WARM_READ_IO_MS': 0, 'WARM_WRITE_IO_MS': 9, 'WARM_FLUSH_IO_MS': 7}
+[    1.877543][    T1] RNTFS_PROOF stage=1 ns=366248 count=1
+[    1.877582][    T1] RNTFS_PROOF stage=2 ns=30828101 count=1152
+[    1.877597][    T1] RNTFS_PROOF stage=3 ns=404448 count=1
+PASS: warm data and prior sync
+[    1.901885][    T1] RNTFS_PROOF stage=1 ns=305481 count=32
+[    1.901908][    T1] RNTFS_PROOF stage=2 ns=1172805 count=1152
+[    1.901923][    T1] RNTFS_PROOF stage=3 ns=311283 count=32
+INDEPENDENT_FRAGMENT_VERIFIED 32 readgroup exact full initialized same-size data, unchanged map and volume bitmap
+BENCH 1 32 readgroup {'FIRST_TOTAL_NS': 29117468, 'FIRST_PWRITE_NS': 25305826, 'FIRST_FSYNC_NS': 327648, 'FIRST_SYNCFS_NS': 3483994, 'FIRST_READ_IOS': 32, 'FIRST_WRITE_IOS': 40, 'FIRST_WRITE_SECTORS': 528, 'FIRST_FLUSH_IOS': 5, 'FIRST_READ_IO_MS': 19, 'FIRST_WRITE_IO_MS': 37, 'FIRST_FLUSH_IO_MS': 9, 'WARM_TOTAL_NS': 12387672, 'WARM_PWRITE_NS': 11691555, 'WARM_FSYNC_NS': 80926, 'WARM_SYNCFS_NS': 615191, 'WARM_READ_IOS': 0, 'WARM_WRITE_IOS': 40, 'WARM_WRITE_SECTORS': 528, 'WARM_FLUSH_IOS': 5, 'WARM_READ_IO_MS': 0, 'WARM_WRITE_IO_MS': 22, 'WARM_FLUSH_IO_MS': 8}
+[    1.858672][    T1] RNTFS_PROOF stage=1 ns=351426 count=1
+[    1.858706][    T1] RNTFS_PROOF stage=2 ns=29836032 count=1152
+[    1.858720][    T1] RNTFS_PROOF stage=3 ns=392426 count=1
+PASS: warm data and prior sync
+[    1.880591][    T1] RNTFS_PROOF stage=1 ns=291496 count=1
+[    1.880618][    T1] RNTFS_PROOF stage=2 ns=1171358 count=1152
+[    1.880632][    T1] RNTFS_PROOF stage=3 ns=186511 count=1
+INDEPENDENT_FRAGMENT_VERIFIED 1 readgroup exact full initialized same-size data, unchanged map and volume bitmap
+BENCH 2 1 readgroup {'FIRST_TOTAL_NS': 25348822, 'FIRST_PWRITE_NS': 21859124, 'FIRST_FSYNC_NS': 335551, 'FIRST_SYNCFS_NS': 3154147, 'FIRST_READ_IOS': 32, 'FIRST_WRITE_IOS': 9, 'FIRST_WRITE_SECTORS': 528, 'FIRST_FLUSH_IOS': 5, 'FIRST_READ_IO_MS': 12, 'FIRST_WRITE_IO_MS': 11, 'FIRST_FLUSH_IO_MS': 9, 'WARM_TOTAL_NS': 10965494, 'WARM_PWRITE_NS': 10483656, 'WARM_FSYNC_NS': 139683, 'WARM_SYNCFS_NS': 342155, 'WARM_READ_IOS': 0, 'WARM_WRITE_IOS': 9, 'WARM_WRITE_SECTORS': 528, 'WARM_FLUSH_IOS': 5, 'WARM_READ_IO_MS': 0, 'WARM_WRITE_IO_MS': 9, 'WARM_FLUSH_IO_MS': 7}
+[    1.806735][    T1] RNTFS_PROOF stage=1 ns=413059 count=1
+[    1.806776][    T1] RNTFS_PROOF stage=2 ns=34205651 count=1152
+[    1.806791][    T1] RNTFS_PROOF stage=3 ns=392029 count=1
+PASS: warm data and prior sync
+[    1.829900][    T1] RNTFS_PROOF stage=1 ns=311719 count=4
+[    1.829929][    T1] RNTFS_PROOF stage=2 ns=1265991 count=1152
+[    1.829945][    T1] RNTFS_PROOF stage=3 ns=197923 count=4
+INDEPENDENT_FRAGMENT_VERIFIED 4 readgroup exact full initialized same-size data, unchanged map and volume bitmap
+BENCH 2 4 readgroup {'FIRST_TOTAL_NS': 27806247, 'FIRST_PWRITE_NS': 24206054, 'FIRST_FSYNC_NS': 321977, 'FIRST_SYNCFS_NS': 3278216, 'FIRST_READ_IOS': 32, 'FIRST_WRITE_IOS': 12, 'FIRST_WRITE_SECTORS': 528, 'FIRST_FLUSH_IOS': 5, 'FIRST_READ_IO_MS': 8, 'FIRST_WRITE_IO_MS': 13, 'FIRST_FLUSH_IO_MS': 9, 'WARM_TOTAL_NS': 11791710, 'WARM_PWRITE_NS': 11318715, 'WARM_FSYNC_NS': 90306, 'WARM_SYNCFS_NS': 382689, 'WARM_READ_IOS': 0, 'WARM_WRITE_IOS': 12, 'WARM_WRITE_SECTORS': 528, 'WARM_FLUSH_IOS': 5, 'WARM_READ_IO_MS': 0, 'WARM_WRITE_IO_MS': 10, 'WARM_FLUSH_IO_MS': 8}
+[    1.891521][    T1] RNTFS_PROOF stage=1 ns=366137 count=1
+[    1.891564][    T1] RNTFS_PROOF stage=2 ns=31469885 count=1152
+[    1.891580][    T1] RNTFS_PROOF stage=3 ns=411163 count=1
+PASS: warm data and prior sync
+[    1.915757][    T1] RNTFS_PROOF stage=1 ns=315125 count=16
+[    1.915788][    T1] RNTFS_PROOF stage=2 ns=1259751 count=1152
+[    1.915806][    T1] RNTFS_PROOF stage=3 ns=258078 count=16
+INDEPENDENT_FRAGMENT_VERIFIED 16 readgroup exact full initialized same-size data, unchanged map and volume bitmap
+BENCH 2 16 readgroup {'FIRST_TOTAL_NS': 28387278, 'FIRST_PWRITE_NS': 23936323, 'FIRST_FSYNC_NS': 1129395, 'FIRST_SYNCFS_NS': 3321560, 'FIRST_READ_IOS': 32, 'FIRST_WRITE_IOS': 24, 'FIRST_WRITE_SECTORS': 528, 'FIRST_FLUSH_IOS': 5, 'FIRST_READ_IO_MS': 21, 'FIRST_WRITE_IO_MS': 20, 'FIRST_FLUSH_IO_MS': 9, 'WARM_TOTAL_NS': 12406408, 'WARM_PWRITE_NS': 11862906, 'WARM_FSYNC_NS': 86086, 'WARM_SYNCFS_NS': 457416, 'WARM_READ_IOS': 0, 'WARM_WRITE_IOS': 24, 'WARM_WRITE_SECTORS': 528, 'WARM_FLUSH_IOS': 5, 'WARM_READ_IO_MS': 0, 'WARM_WRITE_IO_MS': 15, 'WARM_FLUSH_IO_MS': 8}
+[    1.815670][    T1] RNTFS_PROOF stage=1 ns=361616 count=1
+[    1.815710][    T1] RNTFS_PROOF stage=2 ns=31718985 count=1152
+[    1.815726][    T1] RNTFS_PROOF stage=3 ns=406756 count=1
+PASS: warm data and prior sync
+[    1.839746][    T1] RNTFS_PROOF stage=1 ns=303151 count=32
+[    1.839768][    T1] RNTFS_PROOF stage=2 ns=1150168 count=1152
+[    1.839782][    T1] RNTFS_PROOF stage=3 ns=288335 count=32
+INDEPENDENT_FRAGMENT_VERIFIED 32 readgroup exact full initialized same-size data, unchanged map and volume bitmap
+BENCH 2 32 readgroup {'FIRST_TOTAL_NS': 29044403, 'FIRST_PWRITE_NS': 25149971, 'FIRST_FSYNC_NS': 313363, 'FIRST_SYNCFS_NS': 3581069, 'FIRST_READ_IOS': 32, 'FIRST_WRITE_IOS': 40, 'FIRST_WRITE_SECTORS': 528, 'FIRST_FLUSH_IOS': 5, 'FIRST_READ_IO_MS': 20, 'FIRST_WRITE_IO_MS': 36, 'FIRST_FLUSH_IO_MS': 9, 'WARM_TOTAL_NS': 11435408, 'WARM_PWRITE_NS': 10958578, 'WARM_FSYNC_NS': 81238, 'WARM_SYNCFS_NS': 395592, 'WARM_READ_IOS': 0, 'WARM_WRITE_IOS': 40, 'WARM_WRITE_SECTORS': 528, 'WARM_FLUSH_IOS': 5, 'WARM_READ_IO_MS': 0, 'WARM_WRITE_IO_MS': 17, 'WARM_FLUSH_IO_MS': 7}
+SUMMARY 1 readgroup FIRST n 2 median_ms 25.965549 range_ms 25.348822 26.582276 median_pwrite_ms 22.2653775 median_reads 32.0 median_writes 9.0 median_sectors 528.0 median_flush 5.0 median_write_io_ms 11.0 median_flush_io_ms 9.0
+SUMMARY 1 readgroup WARM n 2 median_ms 10.973341999999999 range_ms 10.965494 10.98119 median_pwrite_ms 10.5091135 median_reads 0.0 median_writes 9.0 median_sectors 528.0 median_flush 5.0 median_write_io_ms 9.0 median_flush_io_ms 7.0
+SUMMARY 4 readgroup FIRST n 2 median_ms 27.342010000000002 range_ms 26.877773 27.806247 median_pwrite_ms 23.690859500000002 median_reads 32.0 median_writes 12.0 median_sectors 528.0 median_flush 5.0 median_write_io_ms 13.0 median_flush_io_ms 9.0
+SUMMARY 4 readgroup WARM n 2 median_ms 11.524436 range_ms 11.257162 11.79171 median_pwrite_ms 11.0667505 median_reads 0.0 median_writes 12.0 median_sectors 528.0 median_flush 5.0 median_write_io_ms 9.5 median_flush_io_ms 7.5
+SUMMARY 16 readgroup FIRST n 2 median_ms 27.99364 range_ms 27.600002 28.387278 median_pwrite_ms 23.87132 median_reads 32.0 median_writes 24.0 median_sectors 528.0 median_flush 5.0 median_write_io_ms 20.5 median_flush_io_ms 9.0
+SUMMARY 16 readgroup WARM n 2 median_ms 11.824820500000001 range_ms 11.243233 12.406408 median_pwrite_ms 11.31737 median_reads 0.0 median_writes 24.0 median_sectors 528.0 median_flush 5.0 median_write_io_ms 14.0 median_flush_io_ms 8.0
+SUMMARY 32 readgroup FIRST n 2 median_ms 29.0809355 range_ms 29.044403 29.117468 median_pwrite_ms 25.227898500000002 median_reads 32.0 median_writes 40.0 median_sectors 528.0 median_flush 5.0 median_write_io_ms 36.5 median_flush_io_ms 9.0
+SUMMARY 32 readgroup WARM n 2 median_ms 11.91154 range_ms 11.435408 12.387672 median_pwrite_ms 11.325066499999998 median_reads 0.0 median_writes 40.0 median_sectors 528.0 median_flush 5.0 median_write_io_ms 19.5 median_flush_io_ms 7.5
+FRAGMENT_WRITE_BENCH_SUITE=PASS /workspace/roadntfs-home/projects/rust-ntfs-kernel-writeproof-profile/tmp/writeproof-stage-profile.csv

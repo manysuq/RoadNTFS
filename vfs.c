@@ -235,6 +235,17 @@ extern int rntfs_name_equal(const u8 *, const u8 *, size_t, const u8 *, size_t);
 int rntfs_read_disk(void *ctx, u64 off, u8 *dst, size_t count);
 int rntfs_read_disk_window(void *, u64, u8 *, size_t, size_t);
 int rntfs_read_disk_blocks(void *, const u64 *, size_t, u8 *);
+u64 rntfs_proof_clock(void);
+void rntfs_proof_report(u32, u64, u64);
+u64 rntfs_proof_clock(void)
+{
+    return ktime_get_ns();
+}
+void rntfs_proof_report(u32 stage, u64 ns, u64 count)
+{
+    pr_info("RNTFS_PROOF stage=%u ns=%llu count=%llu\n", stage, ns, count);
+}
+
 
 /* Called only by the synchronous parser in process context. No user pointer
  * crosses this interface. The block buffer always stays referenced during copy. */

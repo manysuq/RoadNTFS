@@ -36,6 +36,14 @@ static void __attribute__((unused)) native(const unsigned char*want){module("/nt
 static unsigned long long __attribute__((unused)) now(void){struct timespec t;if(clock_gettime(CLOCK_MONOTONIC,&t))stop(0);return (unsigned long long)t.tv_sec*1000000000ULL+t.tv_nsec;}
 struct io_stats{unsigned long long r,w,sectors,flush,read_ms,write_ms,flush_ms;};
 static struct io_stats __attribute__((unused)) iostats(void){FILE*f=fopen("/proc/diskstats","r");char line[512],name[32];struct io_stats out={0};unsigned maj,min;unsigned long long v[17];if(!f)stop(0);while(fgets(line,sizeof(line),f)){int n=sscanf(line,"%u %u %31s %llu %llu %llu %llu %llu %llu %llu %llu %llu %llu %llu %llu %llu %llu %llu %llu %llu",&maj,&min,name,&v[0],&v[1],&v[2],&v[3],&v[4],&v[5],&v[6],&v[7],&v[8],&v[9],&v[10],&v[11],&v[12],&v[13],&v[14],&v[15],&v[16]);if(n==20&&!strcmp(name,"vda")){out=(struct io_stats){.r=v[0],.w=v[4],.sectors=v[6],.flush=v[15],.read_ms=v[3],.write_ms=v[7],.flush_ms=v[16]};fclose(f);return out;}}fclose(f);stop(0);return out;}
+/* Keep diagnostic ring-buffer lines off the timed stdout stream. The
+ * original guest console loglevel already suppresses INFO. Drain exactly
+ * after each timed call; diagnostics only, not a candidate runtime. */
+static void __attribute__((unused)) proof_drain(int kfd,const char*phase){
+ char line[4096];ssize_t n;printf("RNTFS_PROOF_WINDOW=%s\n",phase);
+ while((n=read(kfd,line,sizeof(line)-1))>0){line[n]=0;char *p=strstr(line,"RNTFS_PROOF stage=");if(p)printf("%s",p);}
+ ck(n<0&&(errno==EAGAIN||errno==EWOULDBLOCK),"diagnostic guest ring drained");
+}
 static void __attribute__((unused)) timed(int fd,const char*phase,const unsigned char*payload){
  struct io_stats io0=iostats();unsigned long long start=now();int rc=pwrite(fd,payload,SIZE,0)==SIZE?0:-1;unsigned long long op=now();if(!rc)rc=fsync(fd);unsigned long long fs=now();if(!rc)rc=syncfs(fd);unsigned long long end=now();struct io_stats io1=iostats();
  ck(!rc,"successful full-size pwrite plus fsync/syncfs");ck(io1.r>=io0.r&&io1.w>=io0.w&&io1.sectors>=io0.sectors&&io1.flush>=io0.flush&&io1.read_ms>=io0.read_ms&&io1.write_ms>=io0.write_ms&&io1.flush_ms>=io0.flush_ms,"monotonic block stats");
@@ -56,7 +64,9 @@ int main(void){setvbuf(stdout,NULL,_IONBF,0);setvbuf(stderr,NULL,_IONBF,0);if(ge
  /* First write includes the implementation's normal ownership validation.
   * Second write is the same-sized actual request on the same
   * open FD, which is closed afterward; no bypass of its cache, lock or journal verification. */
- timed(fd,"FIRST",first);timed(fd,"WARM",second);close(fd);ck(!umount("/mnt"),"clean writer unmount");
+ int kfd=open("/dev/kmsg",O_RDONLY|O_NONBLOCK);ck(kfd>=0,"open diagnostic guest ring");proof_drain(kfd,"MOUNT");
+ timed(fd,"FIRST",first);proof_drain(kfd,"FIRST");
+ timed(fd,"WARM",second);proof_drain(kfd,"WARM");close(kfd);close(fd);ck(!umount("/mnt"),"clean writer unmount");
 #ifdef FRAG_NATIVE
  ck(!syscall(SYS_delete_module,"ntfs3",0),"unload native writer");
 #else
