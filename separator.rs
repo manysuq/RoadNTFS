@@ -37,6 +37,7 @@ fn route_separator(
             reference: number | ((seq as u64) << 48),
             key: e.key()?,
             new_name,
+            allocated:false,
         },
         old,
         scratch,

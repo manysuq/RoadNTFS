@@ -207,6 +207,7 @@ pub(crate) fn recover(
             reference,
             key: bytes(&key, 0, k)?,
             new_name: None,
+            allocated:false,
         },
         overlay,
         scratch,
