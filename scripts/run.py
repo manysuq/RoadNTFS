@@ -394,7 +394,7 @@ def initramfs(kind, guest, old_module=None):
         get_native(root/"ntfs3.ko")
     if kind in ("readprofile","prepare-prefixmix","prefixedge-prep"):
         get_native(root/"ntfs3.ko")
-    if kind in ("scatterwidebench","scattersortbench","readcompactbench","prefixbench","prefixblockbench"):
+    if kind in ("scatterwidebench","scattersortbench","readcompactbench","prefixbench","prefixblockbench","mftprefetchbench"):
         baseline=regular(guest/"baseline-rust_ntfs.ko")
         if not baseline.resolve().is_relative_to(ROOT):raise RuntimeError("baseline module must be a private experimental copy")
         shutil.copyfile(baseline,root/"rust_ntfs_baseline.ko")

@@ -1,0 +1,5 @@
+thread 'tests::bounded_directory_snapshot_matches_tree_and_revalidates_live_record' (649339) panicked at parser.rs:6195:9:
+assertion failed: window >= len && window <= 32 * 1024
+thread 'tests::bounded_directory_snapshot_matches_tree_and_revalidates_live_record' (649339) panicked at library/core/src/panicking.rs:225:5:
+  17:     0x55fd12a81c07 - parser[627da28716db2c29]::tests::bounded_directory_snapshot_matches_tree_and_revalidates_live_record
+  18:     0x55fd12a6c2a3 - parser[627da28716db2c29]::tests::bounded_directory_snapshot_matches_tree_and_revalidates_live_record::{closure#0}

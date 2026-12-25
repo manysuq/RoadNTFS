@@ -1,0 +1,26 @@
+test result: ok. 108 passed; 0 failed; 2 ignored; 0 measured; 0 filtered out; finished in 11.44s
+RNTFS_GUEST_RESULT=PASS
+All attached read-only images unchanged.
+PASS: unmount and drain read-ahead
+PASS: module unload
+PASS: unmount and drain read-ahead
+PASS: module unload
+PASS: unmount and drain read-ahead
+PASS: module unload
+PASS: unmount and drain read-ahead
+PASS: module unload
+PASS: unmount and drain read-ahead
+PASS: module unload
+PASS: unmount and drain read-ahead
+PASS: module unload
+READSTRESS_GUEST=PASS
+PASS: unmount and drain read-ahead
+PASS: module unload
+READSTRESS_GUEST=PASS
+PASS: unmount and drain read-ahead
+PASS: module unload
+READSTRESS_GUEST=PASS
+PASS: unmount and drain read-ahead
+PASS: module unload
+READSTRESS_GUEST=PASS
+READSTRESS_SUITE=PASS: all original/read-only clones unchanged.

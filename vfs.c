@@ -132,6 +132,10 @@ struct rntfs_sb {
     struct rntfs_pending pending;
 	atomic_long_t dir_cache_bytes;
 	atomic_long_t large_index_bytes;
+	/* Advisory readonly MFT prefetch history. Races only alter window size;
+	 * every chosen range is independently bounded by Rust and checked here. */
+	u64 mft_window_last;
+	u8 mft_window_streak;
 };
 struct rntfs_context {
 	bool filled_super; /* this fs_context initialized a new superblock */
@@ -306,17 +310,40 @@ int rntfs_read_disk(void *ctx, u64 off, u8 *dst, size_t count)
 int rntfs_read_disk_window(void *ctx, u64 off, u8 *dst, size_t count, size_t window)
 {
 	struct super_block *sb = ctx;
-	u64 end;
+	struct rntfs_sb *mnt = sb->s_fs_info;
+	u64 end, prev;
+	u8 streak;
 	sector_t block, last;
 	size_t inner;
 	struct buffer_head *bh;
 	struct blk_plug plug;
 	int rc;
 
-	if (!count || window < count || window > 32 * 1024 ||
+	if (!count || count > RNTFS_SCRATCH || window < count || window > 128 * 1024 ||
 	    check_add_overflow(off, (u64)window, &end) ||
 	    end > bdev_nr_bytes(sb->s_bdev))
 		return -EIO;
+	/* Keep the prior 32KiB for random access. Widen only after two
+	 * nearby forward requests; also observe cache hits so sequential
+	 * stat/read traffic establishes its history before the next miss.
+	 * The lockless hint is intentionally approximate under concurrency. */
+	if (mnt && sb_rdonly(sb)) {
+		prev = READ_ONCE(mnt->mft_window_last);
+		streak = READ_ONCE(mnt->mft_window_streak);
+		if (prev && off > prev && off - prev <= 4 * (u64)count)
+			streak = min_t(unsigned int, (unsigned int)streak + 1, 2);
+		else if (off != prev)
+			streak = 0;
+		WRITE_ONCE(mnt->mft_window_last, off);
+		WRITE_ONCE(mnt->mft_window_streak, streak);
+	} else {
+		streak = 0;
+	}
+	if (streak < 2) {
+		window = min_t(size_t, window, 32 * 1024);
+		/* The originally checked end was at least this large. */
+		end = off + window;
+	}
 	inner = off & (sb->s_blocksize - 1);
 	if (count > sb->s_blocksize - inner)
 		return rntfs_read_disk(ctx, off, dst, count);

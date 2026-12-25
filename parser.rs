@@ -19,6 +19,7 @@ const OVERFLOW: i32 = -75;
 const EUCLEAN: i32 = -117;
 const MAX_RECORD: usize = 4096;
 const MAX_BULK_IO: usize = 128 * 1024;
+const MFT_PREFETCH_MAX: usize = 128 * 1024;
 const MAX_RUNS: usize = 32;
 // The writer retains its original fixed retirement bitmap and bounded
 // full-MFT ownership scan. RO lookup addresses checked records directly,
@@ -1157,9 +1158,11 @@ impl Volume {
                         .disk
                         .checked_add(at.checked_sub(run.logical).ok_or(EIO)?)
                         .ok_or(OVERFLOW)?;
-                    // Bounded speculation of adjacent initialized MFT records,
-                    // strictly inside the same validated physical run.
-                    let window = (run_end.min(mft_end).checked_sub(at).ok_or(EIO)?).min(32 * 1024);
+                    // The C readonly cache may expand its original 32KiB
+                    // window for a sustained forward access pattern. Offer
+                    // at most 128KiB strictly inside this validated physical
+                    // run and initialized MFT. No speculative bytes are parsed.
+                    let window = (run_end.min(mft_end).checked_sub(at).ok_or(EIO)?).min(MFT_PREFETCH_MAX as u64);
                     if window >= rec.len() as u64
                         && disk.checked_add(window).ok_or(OVERFLOW)? <= self.geometry.volume_bytes
                     {
@@ -6190,7 +6193,12 @@ mod tests {
         len: usize,
         window: usize,
     ) -> i32 {
-        assert!(window >= len && window <= 32 * 1024);
+        assert!(window >= len && window <= MFT_PREFETCH_MAX);
+        // Unlike the production I/O callback, the in-memory fixture need
+        // only read the requested record, but verify the entire proposed
+        // speculative window also remains inside this owned synthetic image.
+        let image = unsafe { ctx.cast::<Vec<u8>>().as_ref() }.unwrap();
+        assert!(off.checked_add(window as u64).is_some_and(|end| end <= image.len() as u64));
         unsafe { rntfs_read_disk(ctx, off, out, len) }
     }
 
