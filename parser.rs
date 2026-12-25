@@ -1177,7 +1177,7 @@ const INDEX_BLOCK_MAX: usize = 4096;
 const INDEX_VISITED: usize = 1024; // up to 8192 allocated index blocks
 const INDEX_TREE_WORK: usize = INDEX_DEPTH * INDEX_BLOCK_MAX + 2 * INDEX_VISITED;
 const INDEX_WORK: usize = INDEX_TREE_WORK + MAX_RECORD;
-const JOURNAL_WORK: usize = 2 * namespace::allocation::mapped::MAX_MAPPED_BLOCKS * 4096;
+const JOURNAL_WORK: usize = 2 * namespace::allocation::grow_many::MAX_MANY_BYTES;
 const _: () = assert!(JOURNAL_WORK >= INDEX_WORK && JOURNAL_WORK <= 65536);
 
 struct IndexTree<'a> {
@@ -3259,6 +3259,9 @@ pub unsafe extern "C" fn rntfs_journal_attach(
                 j.recover(&mut io, &plan, b)?;
             } else if j.header.kind == journal::KIND_MAPPED_RESIZE {
                 let (plan,count) = namespace::allocation::mapped::recover_mapped(v, ctx, &j, &mut io, w, d, a)?;
+                j.recover(&mut io, plan.get(..count).ok_or(EIO)?, b)?;
+            } else if j.header.kind == journal::KIND_GROW_MANY {
+                let (plan,count) = namespace::allocation::grow_many::recover_many(v, ctx, &j, &mut io, w, d, a)?;
                 j.recover(&mut io, plan.get(..count).ok_or(EIO)?, b)?;
             } else {
                 check_volume_info(v.record(ctx, 3, d)?)?;

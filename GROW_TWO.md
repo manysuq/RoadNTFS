@@ -1,5 +1,7 @@
 # Experimental growth from one allocated cluster to two
 
+Historical stage document: follow [GROW_MANY.md](GROW_MANY.md) for subsequent bounded growth.
+
 Local Rust kernel prototype after [FREE_ONE.md](FREE_ONE.md), read-only
 default. Explicit experimental_journal and a specially prepared private
 image required for mutation. No native $LogFile support, no production or

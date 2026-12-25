@@ -1,5 +1,7 @@
 # Experimental positive-size resize retaining 2–4 allocated clusters
 
+Historical stage document: follow [GROW_MANY.md](GROW_MANY.md) for subsequent bounded growth.
+
 Local isolated Rust NTFS kernel experiment after [GROW_TWO.md](GROW_TWO.md).
 Read-only default. Explicit experimental_journal and dedicated disposable
 prepared image required for mutation. Not native $LogFile or production

@@ -25,6 +25,7 @@ pub(crate) const KIND_FREE_ONE: u32 = 13;
 // 14..18 belong to namespace/index operations.
 pub(crate) const KIND_GROW_TWO: u32 = 19;
 pub(crate) const KIND_MAPPED_RESIZE: u32 = 20;
+pub(crate) const KIND_GROW_MANY: u32 = 21;
 const ENTRY_AT: usize = 128;
 const ENTRY_SIZE: usize = 16;
 const CRC_AT: usize = BLOCK - 4;
@@ -187,7 +188,12 @@ impl Header {
             let end = self.offset.checked_add(self.length).ok_or(OVERFLOW)?;
             if !matches!(
                 self.kind,
-                KIND_RESIZE | KIND_ALLOCATE | KIND_GROW_ONE | KIND_GROW_TWO | KIND_MAPPED_RESIZE
+                KIND_RESIZE
+                    | KIND_ALLOCATE
+                    | KIND_GROW_ONE
+                    | KIND_GROW_TWO
+                    | KIND_MAPPED_RESIZE
+                    | KIND_GROW_MANY
             ) && (self.argument != 0 || self.write_offset != 0 || self.write_length != 0)
             {
                 return Err(EUCLEAN);
@@ -229,6 +235,25 @@ impl Header {
                     || self.offset == self.target_number
                     || self.offset == d.number
                     || self.length > u16::MAX as u64
+                {
+                    return Err(EUCLEAN);
+                }
+            } else if self.kind == KIND_GROW_MANY {
+                // N=2..3 old clusters, one new cluster, bitmap, target,
+                // parent, dirty. At most 8 blocks; two pictures <=64KiB.
+                if !(7..=8).contains(&self.count)
+                    || self.offset < 16
+                    || self.offset == self.target_number
+                    || self.offset == d.number
+                    || self.length > u16::MAX as u64
+                    || self.argument <= (self.count - 5) as u64 * BLOCK as u64
+                    || self.argument > (self.count - 4) as u64 * BLOCK as u64
+                    || self
+                        .write_offset
+                        .checked_add(self.write_length as u64)
+                        .ok_or(OVERFLOW)?
+                        > self.argument
+                    || (self.write_length == 0 && self.write_offset != 0)
                 {
                     return Err(EUCLEAN);
                 }
@@ -554,6 +579,7 @@ impl Journal {
                 | KIND_FREE_ONE
                 | KIND_GROW_TWO
                 | KIND_MAPPED_RESIZE
+                | KIND_GROW_MANY
         ) || scratch.len() != BLOCK
             || index >= self.header.count
         {
@@ -592,6 +618,7 @@ impl Journal {
                     | KIND_FREE_ONE
                     | KIND_GROW_TWO
                     | KIND_MAPPED_RESIZE
+                    | KIND_GROW_MANY
             ) {
                 self.read_new(io, i, scratch)?;
             }
@@ -620,6 +647,7 @@ impl Journal {
                     | KIND_FREE_ONE
                     | KIND_GROW_TWO
                     | KIND_MAPPED_RESIZE
+                    | KIND_GROW_MANY
             ) {
                 return Err(EUCLEAN);
             }
@@ -649,6 +677,28 @@ impl Journal {
                     io.flush()?;
                 }
             }
+        } else if h.kind == KIND_GROW_MANY {
+            // Remove newly allocated mapping and duplicated parent size,
+            // then release its native bitmap bit, then restore every old
+            // data block including the prior bytes of the free cluster.
+            let metadata = h.count.checked_sub(2).ok_or(EUCLEAN)?;
+            for i in metadata..h.count {
+                let item = items.get(i).ok_or(EIO)?;
+                self.read_old(io, i, scratch)?;
+                io.write(item.target, scratch)?;
+            }
+            io.flush()?;
+            let bitmap = metadata.checked_sub(1).ok_or(EUCLEAN)?;
+            let item = items.get(bitmap).ok_or(EIO)?;
+            self.read_old(io, bitmap, scratch)?;
+            io.write(item.target, scratch)?;
+            io.flush()?;
+            for i in 1..bitmap {
+                let item = items.get(i).ok_or(EIO)?;
+                self.read_old(io, i, scratch)?;
+                io.write(item.target, scratch)?;
+            }
+            io.flush()?;
         } else if h.kind == KIND_MAPPED_RESIZE {
             // Restore old size/duplicated index then old initialized bytes
             // of all retained clusters, with allocation bitmap untouched.
@@ -1077,6 +1127,36 @@ impl Journal {
         )
     }
 
+    pub(crate) fn transact_many(
+        &mut self,
+        io: &mut impl Io,
+        number: u64,
+        seq: u16,
+        parent: u64,
+        parent_seq: u16,
+        new_size: u64,
+        write_offset: u64,
+        write_length: u32,
+        plan: &[u64],
+        new_data: &[u8],
+        scratch: &mut [u8],
+    ) -> Res<()> {
+        self.transact_namespace(
+            io,
+            KIND_GROW_MANY,
+            number,
+            seq,
+            parent,
+            parent_seq,
+            new_size,
+            write_offset,
+            write_length,
+            plan,
+            new_data,
+            scratch,
+        )
+    }
+
     fn transact_namespace(
         &mut self,
         io: &mut impl Io,
@@ -1100,6 +1180,7 @@ impl Journal {
             KIND_FREE_ONE => 5,
             KIND_GROW_TWO => 6,
             KIND_MAPPED_RESIZE if (5..=7).contains(&plan.len()) => plan.len(),
+            KIND_GROW_MANY if (7..=8).contains(&plan.len()) => plan.len(),
             _ => return Err(EINVAL),
         };
         if self.header.pending() {
@@ -1185,6 +1266,7 @@ impl Journal {
                 || (kind == KIND_FREE_ONE && i == 2)
                 || (kind == KIND_GROW_TWO && (i == 2 || i == 3))
                 || (kind == KIND_MAPPED_RESIZE && i == count - 3)
+                || (kind == KIND_GROW_MANY && (i == count - 4 || i == count - 3))
             {
                 io.flush()?;
             }
@@ -2326,6 +2408,168 @@ mod tests {
                                 &new[i * BLOCK..(i + 1) * BLOCK],
                                 "n={n} size not restored {cut:?} {step}"
                             );
+                        }
+                    }
+                    let mut j = Journal::open(&mut io, desc(), false, &mut scratch).unwrap();
+                    if j.header.pending() {
+                        j.recover(&mut io, &plan, &mut scratch).unwrap();
+                    }
+                    assert!(!j.header.pending());
+                    for (i, p) in plan.iter().enumerate() {
+                        let v = *p as usize;
+                        assert_eq!(&io.durable[v..v + BLOCK], &old[i * BLOCK..(i + 1) * BLOCK]);
+                    }
+                }
+            }
+        }
+    }
+
+    fn many_model(n: usize) -> (Sim, Vec<u64>, Vec<u8>, Vec<u8>) {
+        let candidates = [
+            64 * 1024u64,
+            128 * 1024,
+            176 * 1024,
+            192 * 1024,
+            224 * 1024,
+            240 * 1024,
+            272 * 1024,
+            288 * 1024,
+        ];
+        let count = n + 5;
+        let plan = candidates[..count].to_vec();
+        let io = seed();
+        let mut old = vec![0u8; count * BLOCK];
+        let mut new = vec![0u8; count * BLOCK];
+        for (i, p) in plan.iter().enumerate() {
+            let v = *p as usize;
+            old[i * BLOCK..(i + 1) * BLOCK].copy_from_slice(&io.durable[v..v + BLOCK]);
+            new[i * BLOCK..(i + 1) * BLOCK].fill(0xa0 + i as u8);
+        }
+        (io, plan, old, new)
+    }
+
+    #[test]
+    fn many_two_to_three_and_three_to_four_all_cut_points() {
+        for n in 2..=3 {
+            for cut in [Cut::Before, Cut::After, Cut::Torn] {
+                for step in 1..=42 {
+                    let (mut io, plan, old, new) = many_model(n);
+                    let count = plan.len();
+                    let mut scratch = [0; BLOCK];
+                    let mut j = Journal::open(&mut io, desc(), false, &mut scratch).unwrap();
+                    io.step = 0;
+                    io.fail = Some((step, cut));
+                    let off = n as u64 * BLOCK as u64;
+                    let result = j.transact_many(
+                        &mut io,
+                        63,
+                        7,
+                        70,
+                        2,
+                        off + 15,
+                        off,
+                        15,
+                        &plan,
+                        &new,
+                        &mut scratch,
+                    );
+                    io.crash();
+                    let read = |p: u64| &io.durable[p as usize..p as usize + BLOCK];
+                    if read(plan[n + 2]) != &old[(n + 2) * BLOCK..(n + 3) * BLOCK]
+                        || read(plan[n + 3]) != &old[(n + 3) * BLOCK..(n + 4) * BLOCK]
+                        || read(plan[n + 4]) != &old[(n + 4) * BLOCK..(n + 5) * BLOCK]
+                    {
+                        for i in 1..=n + 1 {
+                            assert_eq!(
+                                read(plan[i]),
+                                &new[i * BLOCK..(i + 1) * BLOCK],
+                                "n={n} data before reservation {cut:?} {step}"
+                            );
+                        }
+                    }
+                    if read(plan[n + 3]) != &old[(n + 3) * BLOCK..(n + 4) * BLOCK]
+                        || read(plan[n + 4]) != &old[(n + 4) * BLOCK..(n + 5) * BLOCK]
+                    {
+                        assert_eq!(
+                            read(plan[n + 2]),
+                            &new[(n + 2) * BLOCK..(n + 3) * BLOCK],
+                            "n={n} reservation before mapping {cut:?} {step}"
+                        );
+                    }
+                    let mut j = Journal::open(&mut io, desc(), false, &mut scratch).unwrap();
+                    let committed = j.header.committed();
+                    if j.header.pending() {
+                        j.recover(&mut io, &plan, &mut scratch).unwrap();
+                    }
+                    let mut got = vec![0u8; count * BLOCK];
+                    for (i, p) in plan.iter().enumerate() {
+                        let v = *p as usize;
+                        got[i * BLOCK..(i + 1) * BLOCK].copy_from_slice(&io.durable[v..v + BLOCK]);
+                    }
+                    assert_eq!(&got[..BLOCK], &old[..BLOCK]);
+                    assert!(
+                        got[BLOCK..] == old[BLOCK..] || got[BLOCK..] == new[BLOCK..],
+                        "n={n} {cut:?} {step}"
+                    );
+                    if committed || result.is_ok() {
+                        assert_eq!(got[BLOCK..], new[BLOCK..]);
+                    }
+                    assert!(!j.header.pending());
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn many_repeated_undo_never_free_still_mapped_new_cluster() {
+        for n in 2..=3 {
+            let (mut io, plan, old, new) = many_model(n);
+            let mut scratch = [0; BLOCK];
+            let mut j = Journal::open(&mut io, desc(), false, &mut scratch).unwrap();
+            // Count*2 payload writes + flush, PREPARED+flush, dirty+flush,
+            // N+1 data + flush, bitmap+flush, target+parent+flush, COMMITTED.
+            io.step = 0;
+            io.fail = Some((2 * plan.len() + n + 13, Cut::Before));
+            let off = n as u64 * BLOCK as u64;
+            assert!(j
+                .transact_many(
+                    &mut io,
+                    63,
+                    7,
+                    70,
+                    2,
+                    off + 15,
+                    off,
+                    15,
+                    &plan,
+                    &new,
+                    &mut scratch
+                )
+                .is_err());
+            io.crash();
+            let pending = io.durable.clone();
+            for cut in [Cut::Before, Cut::After, Cut::Torn] {
+                for step in 1..=18 {
+                    let mut io = Sim::new();
+                    io.live.clone_from(&pending);
+                    io.durable.clone_from(&pending);
+                    let mut j = Journal::open(&mut io, desc(), false, &mut scratch).unwrap();
+                    assert!(j.header.pending() && !j.header.committed());
+                    io.step = 0;
+                    io.fail = Some((step, cut));
+                    let _ = j.recover(&mut io, &plan, &mut scratch);
+                    io.crash();
+                    let read = |p: u64| &io.durable[p as usize..p as usize + BLOCK];
+                    if read(plan[n + 3]) != &old[(n + 3) * BLOCK..(n + 4) * BLOCK]
+                        || read(plan[n + 4]) != &old[(n + 4) * BLOCK..(n + 5) * BLOCK]
+                    {
+                        assert_eq!(
+                            read(plan[n + 2]),
+                            &new[(n + 2) * BLOCK..(n + 3) * BLOCK],
+                            "n={n} do not free still mapped {cut:?} {step}"
+                        );
+                        for i in 1..=n + 1 {
+                            assert_eq!(read(plan[i]), &new[i * BLOCK..(i + 1) * BLOCK]);
                         }
                     }
                     let mut j = Journal::open(&mut io, desc(), false, &mut scratch).unwrap();

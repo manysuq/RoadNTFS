@@ -391,3 +391,5 @@ Truncate-to-zero / one-cluster deallocation: [FREE_ONE.md](FREE_ONE.md).
 Adjacent and signed noncontiguous one-to-two-cluster growth: [GROW_TWO.md](GROW_TWO.md).
 
 Positive resize and append retaining 2–4 allocated clusters: [MAPPED_RESIZE.md](MAPPED_RESIZE.md).
+
+Bounded three/four-cluster growth (up to 16 KiB): [GROW_MANY.md](GROW_MANY.md).

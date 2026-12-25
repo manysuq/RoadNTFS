@@ -158,6 +158,10 @@ def initramfs(kind, guest):
         source="mapped"
         mode=kind.removeprefix("mapped-").replace("-","_").upper()
         extra.append("-DMAPPED_"+mode+"=1")
+    if kind.startswith("many-"):
+        source="many"
+        mode=kind.removeprefix("many-").replace("-","_").upper()
+        extra.append("-DMANY_"+mode+"=1")
     if kind in ("readstress","readfault","readfault-once","mftfault"):
         source="readstress"
         if kind in ("readfault","readfault-once"):extra=["-DRNTFS_READ_FAULT=1"]
@@ -184,7 +188,7 @@ def initramfs(kind, guest):
                     if lib.is_file():
                         shutil.copyfile(lib,out)
                         out.chmod(0o755)
-    if kind in ("prepare","bench","rw","journal-init","journal-recover","resident-init","resident-recover-old","resident-recover-new","ns-prep","alloc-prep","create-init","create-recover-old","create-recover-new","resize-init","resize-recover-old","resize-recover-new","allocate-init","allocate-success","allocate-recover-old","allocate-recover-new","grow-success","grow-recover-old","grow-recover-new","grow-recover-shrunk","free-single","free-reallocate","free-success","free-witness","free-recover-old","free-recover-empty","two-success","two-adjacent","two-back","two-recover-old","two-recover-new","two-back-recover-old","two-back-recover-new","two-adj-recover-old","two-adj-recover-new","mapped-prep3","mapped-prep4","mapped-two","mapped-three","mapped-four","mapped-recover-old","mapped-recover-new","mapped-recover-shrunk","mapped-three-recover-old","mapped-three-recover-new","mapped-four-recover-old","mapped-four-recover-new","compression","attrlist","attrlist-prepare","i30bitmap","mftlist"):
+    if kind in ("prepare","bench","rw","journal-init","journal-recover","resident-init","resident-recover-old","resident-recover-new","ns-prep","alloc-prep","create-init","create-recover-old","create-recover-new","resize-init","resize-recover-old","resize-recover-new","allocate-init","allocate-success","allocate-recover-old","allocate-recover-new","grow-success","grow-recover-old","grow-recover-new","grow-recover-shrunk","free-single","free-reallocate","free-success","free-witness","free-recover-old","free-recover-empty","two-success","two-adjacent","two-back","two-recover-old","two-recover-new","two-back-recover-old","two-back-recover-new","two-adj-recover-old","two-adj-recover-new","mapped-prep3","mapped-prep4","mapped-two","mapped-three","mapped-four","mapped-recover-old","mapped-recover-new","mapped-recover-shrunk","mapped-three-recover-old","mapped-three-recover-new","mapped-four-recover-old","mapped-four-recover-new","many-adjacent","many-forward","many-back","many-recover-old","many-recover-new","many-back-recover-old","many-back-recover-new","compression","attrlist","attrlist-prepare","i30bitmap","mftlist"):
         get_native(root/"ntfs3.ko")
     # Python only orchestrates cpio; no host filesystem mounts or device nodes.
     listing=b"".join(os.fsencode(str(p.relative_to(root)))+b"\0"
@@ -238,12 +242,17 @@ def qemu(archive, paths, log, writable=False, fault_config=None, cut_marker=None
               "mapped-recover-new.cpio.gz":1,"mapped-recover-shrunk.cpio.gz":1,
               "mapped-three-recover-old.cpio.gz":1,"mapped-three-recover-new.cpio.gz":1,
               "mapped-four-recover-old.cpio.gz":1,"mapped-four-recover-new.cpio.gz":1,
-              "mapped-refuse.cpio.gz":1,"mapped-recovery-refuse.cpio.gz":1}
+              "mapped-refuse.cpio.gz":1,"mapped-recovery-refuse.cpio.gz":1,
+              "many-prep-forward.cpio.gz":1,"many-prep-back.cpio.gz":1,"many-adjacent.cpio.gz":1,
+              "many-forward.cpio.gz":1,"many-back.cpio.gz":1,"many-fail.cpio.gz":1,"many-back-fail.cpio.gz":1,
+              "many-recovery-fail.cpio.gz":1,"many-recover-old.cpio.gz":1,"many-recover-new.cpio.gz":1,
+              "many-back-recover-old.cpio.gz":1,"many-back-recover-new.cpio.gz":1,
+              "many-refuse.cpio.gz":1,"many-recovery-refuse.cpio.gz":1}
     if writable and (expected.get(archive.name)!=len(paths) or
                      any(p.resolve().parent!=archive.resolve().parent for p in paths)):
         raise RuntimeError("Unsafe writable guest request")
     if fault_config is not None:
-        write_fault=writable and archive.name in ("free-witness.cpio.gz","fault.cpio.gz","faultpart.cpio.gz","journal-fail.cpio.gz","journal-recovery-fail.cpio.gz","resident-fail.cpio.gz","resident-recovery-fail.cpio.gz","create-fail.cpio.gz","create-recovery-fail.cpio.gz","resize-fail.cpio.gz","resize-recovery-fail.cpio.gz","allocate-fail.cpio.gz","allocate-recovery-fail.cpio.gz","grow-fail.cpio.gz","grow-shrink-fail.cpio.gz","grow-recovery-fail.cpio.gz","free-fail.cpio.gz","free-recovery-fail.cpio.gz","two-fail.cpio.gz","two-recovery-fail.cpio.gz","two-back-fail.cpio.gz","two-adj-fail.cpio.gz","mapped-fail.cpio.gz","mapped-shrink-fail.cpio.gz","mapped-three-fail.cpio.gz","mapped-four-fail.cpio.gz","mapped-recovery-fail.cpio.gz")
+        write_fault=writable and archive.name in ("free-witness.cpio.gz","fault.cpio.gz","faultpart.cpio.gz","journal-fail.cpio.gz","journal-recovery-fail.cpio.gz","resident-fail.cpio.gz","resident-recovery-fail.cpio.gz","create-fail.cpio.gz","create-recovery-fail.cpio.gz","resize-fail.cpio.gz","resize-recovery-fail.cpio.gz","allocate-fail.cpio.gz","allocate-recovery-fail.cpio.gz","grow-fail.cpio.gz","grow-shrink-fail.cpio.gz","grow-recovery-fail.cpio.gz","free-fail.cpio.gz","free-recovery-fail.cpio.gz","two-fail.cpio.gz","two-recovery-fail.cpio.gz","two-back-fail.cpio.gz","two-adj-fail.cpio.gz","mapped-fail.cpio.gz","mapped-shrink-fail.cpio.gz","mapped-three-fail.cpio.gz","mapped-four-fail.cpio.gz","mapped-recovery-fail.cpio.gz","many-fail.cpio.gz","many-back-fail.cpio.gz","many-recovery-fail.cpio.gz")
         read_fault=not writable and archive.name in ("readfault.cpio.gz","readfault-once.cpio.gz","mftfault.cpio.gz")
         if not (write_fault or read_fault) or fault_config.resolve().parent!=archive.resolve().parent:
             raise RuntimeError("Fault-injection guard")
@@ -261,7 +270,7 @@ def qemu(archive, paths, log, writable=False, fault_config=None, cut_marker=None
         source=f"blkdebug:{fault_config}:{p}" if fault_config is not None else str(p)
         args+=["-drive",f"if=none,id=d{i},file={source},format=raw,cache=none,readonly={'off' if writable else 'on'}",
                "-device",f"virtio-blk-pci,drive=d{i}"]
-    if cut_marker is not None and archive.name not in ("journal-fail.cpio.gz","journal-recovery-fail.cpio.gz","resident-fail.cpio.gz","resident-recovery-fail.cpio.gz","create-fail.cpio.gz","create-recovery-fail.cpio.gz","resize-fail.cpio.gz","resize-recovery-fail.cpio.gz","allocate-fail.cpio.gz","allocate-recovery-fail.cpio.gz","grow-fail.cpio.gz","grow-shrink-fail.cpio.gz","grow-recovery-fail.cpio.gz","free-fail.cpio.gz","free-recovery-fail.cpio.gz","two-fail.cpio.gz","two-recovery-fail.cpio.gz","two-back-fail.cpio.gz","two-adj-fail.cpio.gz","mapped-fail.cpio.gz","mapped-shrink-fail.cpio.gz","mapped-three-fail.cpio.gz","mapped-four-fail.cpio.gz","mapped-recovery-fail.cpio.gz"):
+    if cut_marker is not None and archive.name not in ("journal-fail.cpio.gz","journal-recovery-fail.cpio.gz","resident-fail.cpio.gz","resident-recovery-fail.cpio.gz","create-fail.cpio.gz","create-recovery-fail.cpio.gz","resize-fail.cpio.gz","resize-recovery-fail.cpio.gz","allocate-fail.cpio.gz","allocate-recovery-fail.cpio.gz","grow-fail.cpio.gz","grow-shrink-fail.cpio.gz","grow-recovery-fail.cpio.gz","free-fail.cpio.gz","free-recovery-fail.cpio.gz","two-fail.cpio.gz","two-recovery-fail.cpio.gz","two-back-fail.cpio.gz","two-adj-fail.cpio.gz","mapped-fail.cpio.gz","mapped-shrink-fail.cpio.gz","mapped-three-fail.cpio.gz","mapped-four-fail.cpio.gz","mapped-recovery-fail.cpio.gz","many-fail.cpio.gz","many-back-fail.cpio.gz","many-recovery-fail.cpio.gz"):
         raise RuntimeError("Power-cut guard")
     with log.open("xb") as f:
         if cut_marker is None:

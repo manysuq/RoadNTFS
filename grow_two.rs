@@ -64,7 +64,7 @@ fn placement(
     Ok(out)
 }
 
-fn candidate(
+pub(super) fn candidate(
     v: &Volume,
     ctx: *mut c_void,
     b: &BitmapMap,
@@ -85,7 +85,7 @@ fn candidate(
     lcn.checked_mul(CLUSTER).ok_or(OVERFLOW)
 }
 
-fn emit_pair(out: &mut [u8], at: usize, clusters: u8, delta: i64) -> Res<usize> {
+pub(super) fn emit_pair(out: &mut [u8], at: usize, clusters: u8, delta: i64) -> Res<usize> {
     if clusters == 0 || delta == 0 {
         return Err(EUCLEAN);
     }

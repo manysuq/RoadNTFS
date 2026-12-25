@@ -128,6 +128,8 @@ extern int rntfs_two_refresh(void *, const void *, void *, u64, u16, u64, u64, u
 extern int rntfs_mapped_prepare(void *, const void *, const void *, u64, u16, size_t, u64, u64, size_t, const u8 *, u64, u8 *, u8 *, u64 *, u16 *, u64 *);
 extern int rntfs_mapped_commit(void *, const void *, void *, u64, u16, u64, u16, size_t, u64, u64, size_t, const u8 *, const u64 *, u8 *);
 extern int rntfs_mapped_refresh(void *, const void *, void *, u64, u16, size_t, u64, const u64 *, u8 *, u8 *);
+extern int rntfs_many_prepare(void *, const void *, const void *, u64, u16, size_t, u64, u64, size_t, const u8 *, u64, u8 *, u8 *, u64 *, u16 *, u64 *);
+extern int rntfs_many_commit(void *, const void *, void *, u64, u16, u64, u16, size_t, u64, u64, size_t, const u8 *, const u64 *, u8 *);
 
 
 int rntfs_write_disk_raw(void *, u64, const u8 *, size_t);
@@ -891,6 +893,7 @@ int rntfs_flush_disk(void *ctx)
 #define RNTFS_MAX_MAPPED_SIZE 16384
 #define RNTFS_MAX_MAPPED_CLUSTERS 4
 #define RNTFS_MAX_MAPPED_BLOCKS 7
+#define RNTFS_MAX_MANY_BLOCKS 8
 
 static int rntfs_time100ns(u64 *out)
 {
@@ -1151,6 +1154,69 @@ out:
 	return rc;
 }
 
+/* Grow 2->3 or 3->4 allocated clusters, at most one new bitmap bit. */
+static int rntfs_grow_many_locked(struct inode *inode, u64 new_size, u64 off,
+				const u8 *input, size_t count)
+{
+	struct super_block *sb = inode->i_sb;
+	struct rntfs_sb *mnt = sb->s_fs_info;
+	struct rntfs_file_data *data = inode->i_private;
+	struct address_space *mapping = inode->i_mapping;
+	u64 parent, plan[RNTFS_MAX_MANY_BLOCKS], time100ns, old_size = i_size_read(inode);
+	u16 parent_seq;
+	size_t n = inode->i_blocks / (RNTFS_SCRATCH / 512);
+	u8 *blocks = NULL, *scratch = NULL, *inline_buf = NULL;
+	int rc;
+	if (!mnt->journal || !data || data->resident || data->compression_unit ||
+	    n < 2 || n >= RNTFS_MAX_MAPPED_CLUSTERS ||
+	    inode->i_blocks != n * (RNTFS_SCRATCH / 512) ||
+	    !old_size || old_size > n * RNTFS_SCRATCH ||
+	    new_size <= n * RNTFS_SCRATCH || new_size > (n + 1) * RNTFS_SCRATCH ||
+	    off > new_size || count > new_size - off)
+		return -EOPNOTSUPP;
+	if (new_size == old_size && !count)
+		return 0;
+	rc = rntfs_time100ns(&time100ns);
+	if (rc)
+		return rc;
+	blocks = kvmalloc((n + 5) * RNTFS_SCRATCH, GFP_NOFS);
+	scratch = kmalloc(RNTFS_SCRATCH, GFP_NOFS);
+	inline_buf = kmalloc(RNTFS_SCRATCH, GFP_NOFS);
+	if (!blocks || !scratch || !inline_buf) { rc = -ENOMEM; goto out; }
+	rc = rntfs_many_prepare(sb, mnt->parser, mnt->journal, inode->i_ino,
+				inode->i_generation, n, new_size, off, count, input,
+				time100ns, blocks, scratch, &parent, &parent_seq, plan);
+	if (rc)
+		goto out;
+	filemap_invalidate_lock(mapping);
+	rc = filemap_write_and_wait(mapping);
+	if (!rc)
+		rc = invalidate_inode_pages2(mapping);
+	if (rc)
+		goto cache_unlock;
+	rc = rntfs_many_commit(sb, mnt->parser, mnt->journal, inode->i_ino,
+			       inode->i_generation, parent, parent_seq, n, new_size, off,
+			       count, blocks, plan, scratch);
+	if (!rc)
+		rc = rntfs_mapped_refresh(sb, mnt->parser, data->parser, inode->i_ino,
+					 inode->i_generation, n + 1, new_size, plan + 1, scratch, inline_buf);
+	if (rc) {
+		WRITE_ONCE(mnt->write_failed, true);
+		mapping_set_error(mapping, rc);
+		goto cache_unlock;
+	}
+	data->write_verified = false;
+	i_size_write(inode, new_size);
+	inode->i_blocks = (n + 1) * RNTFS_SCRATCH / 512;
+cache_unlock:
+	filemap_invalidate_unlock(mapping);
+out:
+	kvfree(blocks);
+	kfree(scratch);
+	kfree(inline_buf);
+	return rc;
+}
+
 /* Truncate-to-zero only for the proven existing one cluster. All buffers
  * including new empty resident cache are allocated before journal commit. */
 static int rntfs_free_one_locked(struct inode *inode)
@@ -1223,8 +1289,12 @@ static int rntfs_resize_locked(struct inode *inode, u64 new_size, u64 off,
 	u8 *blocks = NULL, *scratch = NULL;
 	int rc;
 	if (data && !data->resident) {
-		if (inode->i_blocks > RNTFS_SCRATCH / 512)
+		if (inode->i_blocks > RNTFS_SCRATCH / 512) {
+			if (inode->i_blocks <= RNTFS_MAX_MAPPED_SIZE / 512 &&
+			    new_size > (u64)inode->i_blocks * 512)
+				return rntfs_grow_many_locked(inode, new_size, off, input, count);
 			return rntfs_resize_mapped_locked(inode, new_size, off, input, count);
+		}
 		if (!new_size && !off && !count)
 			return rntfs_free_one_locked(inode);
 		if (new_size > RNTFS_MAX_ALLOCATION_SIZE)

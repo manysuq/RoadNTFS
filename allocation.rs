@@ -219,6 +219,17 @@ impl<'a> AuditOverlay<'a> {
             bitmap: None,
         }
     }
+    fn many(p: AllocationPlacement, blocks: &'a [u8], old_n: usize) -> Self {
+        Self {
+            blocks,
+            mft: [
+                (p.dirty.disk, 0),
+                (p.target.disk, old_n + 3),
+                (p.parent.disk, old_n + 4),
+            ],
+            bitmap: Some((p.bitmap.disk, old_n + 2)),
+        }
+    }
 }
 // During recovery use logged OLD MFT block images for the three affected
 // blocks: the live target may already contain the new run, or a torn record.
@@ -1042,3 +1053,6 @@ pub(crate) mod grow_two;
 
 #[path = "mapped.rs"]
 pub(crate) mod mapped;
+
+#[path = "grow_many.rs"]
+pub(crate) mod grow_many;
