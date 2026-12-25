@@ -2226,6 +2226,8 @@ fn listed_file_size(
         if count > 128 {
             return Err(EOPNOTSUPP);
         }
+        // An extension-only reparse point must never be treated as ordinary sparse DATA.
+        if e.kind == REPARSE_POINT { return Err(EOPNOTSUPP); }
         if e.kind != DATA || e.named || e.vcn != 0 {
             continue;
         }
@@ -2909,7 +2911,10 @@ impl<T: AsRef<[Run]> + AsMut<[Run]>> FileMapping<T> {
         let list=match attr_list(record){
             Ok(x)=>x,
             Err(EOPNOTSUPP)=>{
-                let f=wof::mapping(v,seq,record,resident,storage,capacity_error)?;
+                let f=if let Some(list)=wof::list_attr(record)?{
+                    let n=load_attr_list(v,ctx,list,resident)?;
+                    wof::mapping_listed(v,ctx,number,seq,scratch,resident,n,storage,capacity_error)?
+                }else{wof::mapping(v,seq,record,resident,storage,capacity_error)?};
                 wof::validate_table(v,ctx,&f,Some(resident),scratch)?;
                 return Ok(f);
             },
@@ -3040,6 +3045,7 @@ impl<T: AsRef<[Run]> + AsMut<[Run]>> FileMapping<T> {
                 return Err(EIO);
             }
             last_kind = e.kind;
+            if e.kind == REPARSE_POINT { return Err(EOPNOTSUPP); }
             if e.kind != DATA || e.named {
                 continue;
             }

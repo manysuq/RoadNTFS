@@ -66,3 +66,7 @@ wof-large-test:
 .PHONY: wof-lzx-test
 wof-lzx-test:
 	python3 scripts/wof-lzx-test.py --wimlib "$(WIMLIB)"
+
+.PHONY: wof-listed-test
+wof-listed-test:
+	python3 scripts/wof-listed-test.py

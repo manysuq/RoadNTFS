@@ -15,7 +15,7 @@ The unnamed DATA stream must be entirely sparse, with zero physical compressed
 allocation and valid logical/initialized/allocated bounds. The single named
 `WofCompressedData` stream is the actual backing data, either resident or
 plain nonresident, with exact initialized/logical size, allocation coverage,
-checked nonoverlapping physical runs. No ATTR_LIST WOF representation yet.
+checked nonoverlapping physical runs. A bounded ATTR_LIST subset is described below.
 Actual SI reparse flag/tag and base FILE identity/name are validated; native
 FILE_NAME/I30 duplicate flags may be stale (observed on the libntfs-created
 stock-readable fixture), but an explicitly stored different reparse tag is
@@ -124,3 +124,34 @@ raw chunks remain readable. Original image hashes unchanged. Two focused
 host tests cover raw alignment/padding truncation, invalid repeat offsets,
 canonical table over/under-subscription, empty tree refusal and 10,000
 random malformed buffers.
+
+## Listed WOF data extents
+
+Supported base-record identity subset: actual SI, all FILE_NAME links,
+resident WOF reparse point and unnamed sparse DATA VCN0 remain in the base
+FILE. The ATTR_LIST itself may be resident or ordinary nonresident (bounded
+to a record-sized list). The named WofCompressedData stream may be resident
+or nonresident in a DATA-only extension record, split across multiple
+nonresident extent records; the sparse unnamed DATA may also be split
+into extension extents. Every referenced record has exact base reference
+and sequence; every actual non-list attribute in each traversed record
+must have its exact unique list entry. List rows are individually resolved
+by ID/name/VCN, nested lists, hidden attributes, unrelated named streams,
+extension identity metadata and extension reparse points are explicitly
+refused in this subset. Packed mapping uses the existing checked dynamic
+run storage and requires exact VCN continuity, allocation and initialized
+size; unnamed extents must be entirely sparse and cover the base allocated
+size exactly. Full WOF offset-table validation remains before inode
+publication. Ordinary listed-file readers explicitly refuse an
+extension-only reparse entry rather than serving ordinary sparse zeros.
+No writer behavior is added.
+
+`make wof-listed-test`: stock ntfsfix -n and named packed-stream ntfscat
+verify 5 synthetic listed images. Stock native ntfs3 and Rust QEMU check
+all five full-file mmap and read results, resident/nonresident list,
+resident/nonresident backing moved wholly to extension, split packed
+backing and split unnamed sparse data. Eleven malformed/unsupported
+fixtures reject inode publication (bad sequence, name, VCN, omitted
+base/extension, physical overlap, bad parent, duplicate row, hidden
+extension identity, non-sparse unnamed continuation, extension-only
+reparse). Original image hashes unchanged.

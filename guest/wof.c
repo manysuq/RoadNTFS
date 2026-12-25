@@ -24,7 +24,9 @@ static void check_file(size_t unit,int mode){size_t len=(mode==2||mode==3||mode=
  for(size_t k=0;k<37;k++){size_t off=(k*1777+91)%(len-31);ck(pread(fd,b,31,off)==31,"random WOF pread");for(size_t i=0;i<31;i++)if(b[i]!=expected(off+i,unit,mode))stop(0);}
  ck(pread(fd,b,sizeof(b),len-17)==17&&pread(fd,b,sizeof(b),len)==0,"WOF partial EOF exact");for(size_t i=0;i<17;i++)if(b[i]!=expected(len-17+i,unit,mode))stop(0);close(fd);}
 static void __attribute__((unused)) check_all(const char *driver){
- #ifdef WOF_LZX
+ #ifdef WOF_LISTED
+ const size_t units[]={8192,8192,4096,8192,8192};const int modes[]={1,1,2,1,1};const int count=5;
+ #elif defined(WOF_LZX)
  const size_t units[]={32768,32768,32768,32768,32768};const int modes[]={4,2,4,5,6};const int count=5;
  #elif defined(WOF_ALL)
  const size_t units[]={4096,8192,16384,4096,4096,8192};const int modes[]={1,1,1,2,3,1};const int count=6;
@@ -41,7 +43,7 @@ static void __attribute__((unused)) check_large(const char *driver){
 int main(void){if(getpid()!=1)return 125;setvbuf(stdout,NULL,_IONBF,0);setvbuf(stderr,NULL,_IONBF,0);mkdir("/dev",0755);mkdir("/mnt",0755);ck(!mount("devtmpfs","/dev","devtmpfs",0,NULL)||errno==EBUSY,"devtmpfs");
 #if defined(WOF_LARGE)
  module("/ntfs3.ko");check_large("ntfs3");ck(!syscall(SYS_delete_module,"ntfs3",0),"unload stock");module("/rust_ntfs.ko");check_large("rustntfs");stop(1);
-#elif defined(WOF_BAD_META)
+#elif defined(WOF_BAD_META) || defined(WOF_LISTED_BAD)
  module("/rust_ntfs.ko");for(char c='a';c<='p';c++){char dev[]="/dev/vda";dev[7]=c;if(access(dev,F_OK))break;ck(!mount(dev,"/mnt","rustntfs",MS_RDONLY,NULL),"malformed WOF image RO mount");errno=0;int fd=open("/mnt/wof.bin",O_RDONLY);ck(fd<0&&(errno==EIO||errno==EOPNOTSUPP||errno==EINVAL),"invalid WOF metadata refuses inode");ck(!umount("/mnt"),"malformed unmount");}stop(1);
 #elif defined(WOF_LZX_BAD)
  module("/rust_ntfs.ko");for(char c='a';c<='d';c++){char dev[]="/dev/vda";dev[7]=c;if(access(dev,F_OK))break;ck(!mount(dev,"/mnt","rustntfs",MS_RDONLY,NULL),"malformed LZX mount");int fd=open("/mnt/wof.bin",O_RDONLY);ck(fd>=0,"validated LZX map");unsigned char b[128];errno=0;ck(pread(fd,b,sizeof(b),0)<0&&errno==EIO,"invalid LZX chunk read EIO");ck(pread(fd,b,sizeof(b),32768)==sizeof(b),"raw LZX chunk readable");for(size_t i=0;i<sizeof(b);i++)if(b[i]!=(i*37+19)%251)stop(0);errno=0;ck(pread(fd,b,sizeof(b),0)<0&&errno==EIO,"no stale decoded LZX bytes");close(fd);ck(!umount("/mnt"),"malformed LZX unmount");}stop(1);

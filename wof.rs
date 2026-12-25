@@ -1,10 +1,17 @@
 // SPDX-License-Identifier: GPL-2.0-only
 //! Read-only WOF file-provider system-compressed regular files. Only the
 //! file's own validated WofCompressedData stream is read. WIM providers,
-//! path/device reparse points, lists and unsupported codecs are refused.
+//! path/device reparse points and unsupported codecs are refused.
 //! Format refs: MS FILE_PROVIDER_EXTERNAL_INFO_V0/V1; Eric Biggers' GPL
 //! ntfs-3g-system-compression (chunk offset table layout).
 use super::*;
+#[path = "wof_listed.rs"]
+mod listed;
+use listed::base as listed_base;
+pub(crate) fn list_attr(record: &[u8]) -> Res<Option<Attr<'_>>> {
+    Ok(listed_base(record)?.map(|b| b.list))
+}
+pub(crate) use listed::mapping as mapping_listed;
 const TAG: u32 = 0x80000017;
 const STREAM: &[u8] = b"W\0o\0f\0C\0o\0m\0p\0r\0e\0s\0s\0e\0d\0D\0a\0t\0a\0";
 const MAX_CHUNKS: u64 = 1 << 20; // bounded inode-open table validation
@@ -15,7 +22,7 @@ struct Parts<'a> {
     unnamed: Attr<'a>,
     stream: Attr<'a>,
 }
-fn parts(record: &[u8]) -> Res<Option<Parts<'_>>> {
+fn codec(record: &[u8]) -> Res<Option<u64>> {
     let mut point = None;
     visit(record, |a| {
         if a.kind == REPARSE_POINT {
@@ -57,6 +64,12 @@ fn parts(record: &[u8]) -> Res<Option<Parts<'_>>> {
     if u16_at(record, 22)? & 2 != 0 || u64_at(record, 32)? != 0 {
         return Err(EOPNOTSUPP);
     }
+    Ok(Some(unit))
+}
+fn parts(record: &[u8]) -> Res<Option<Parts<'_>>> {
+    let Some(unit) = codec(record)? else {
+        return Ok(None);
+    };
     let (mut unnamed, mut stream, mut standard) = (None, None, None);
     visit(record, |a| {
         if a.kind == ATTR_LIST {
@@ -133,12 +146,16 @@ fn parts(record: &[u8]) -> Res<Option<Parts<'_>>> {
 }
 #[inline(never)]
 pub(crate) fn file_info(record: &[u8]) -> Res<Option<FileInfo>> {
-    let Some(p) = parts(record)? else {
+    let logical = if let Some(base) = listed_base(record)? {
+        base.logical
+    } else if let Some(p) = parts(record)? {
+        p.logical
+    } else {
         return Ok(None);
     };
     let times = standard_times(record)?;
     Ok(Some(FileInfo {
-        size: p.logical,
+        size: logical,
         sequence: u16_at(record, 16)?,
         directory: 0,
         reserved: [0, times.valid, 0],
