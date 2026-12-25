@@ -262,7 +262,7 @@ def qemu(archive, paths, log, writable=False, fault_config=None, cut_marker=None
     if cpus:
         args=["taskset","-c",cpus]+args
     if logical_sector not in (512,1024,2048,4096):raise RuntimeError("Bad logical sector")
-    if logical_sector!=512 and archive.name not in ("sector.cpio.gz","sector-rw-refuse.cpio.gz"):raise RuntimeError("Nonstandard sector only in explicit sector suite")
+    if logical_sector!=512 and archive.name not in ("sector.cpio.gz","sector-rw-refuse.cpio.gz","statfs-geometry.cpio.gz"):raise RuntimeError("Nonstandard sector only in explicit sector suite")
     for i,p in enumerate(paths):
         assert "," not in str(p)
         source=f"blkdebug:{fault_config}:{p}" if fault_config is not None else str(p)
