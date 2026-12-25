@@ -137,3 +137,14 @@ legacy real resize and create suites, allocation smoke, nine interrupted
 allocation stages (prepared/dirty/data/bitmap/target/parent/commit/
 dirty-clear/clean-header), interrupted rollback, and six corruption
 refusals PASS. Raw test evidence `results/allocation-*.txt`.
+
+## Post-growth metadata ownership hardening
+
+The shared candidate/bitmap proof now also checks each touched physical
+MFT block (dirty, target, parent) is covered exactly once by the checked
+record-0 unnamed DATA run and never by any other active data or metadata
+attribute. Applies to preparation, commit and OLD-overlay replay for kinds
+7 / 12 / subsequent operations. Twelve actual QEMU malformed fixtures
+(three corrupt MFT aliases per kind in preflight and pending recovery)
+were rejected byte-identically. Full allocation regression, grow smoke
+and parser/model suite passed. See [results/mft-ownership-checks.txt](results/mft-ownership-checks.txt).

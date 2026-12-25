@@ -312,6 +312,17 @@ fn audit_run(
         bytes: CLUSTER,
         disk: p.bitmap.disk,
     };
+    // Every MFT block changed by the operation must itself be exclusively
+    // owned by record 0's exact unnamed DATA mapping. A valid volume bit
+    // alone does not disprove another active file/metadata run crosslink.
+    // Recovery proves this using the same OLD overlay as candidate ownership.
+    let mft_targets = [p.dirty.disk, p.target.disk, p.parent.disk].map(|disk| Run {
+        logical: 0,
+        bytes: CLUSTER,
+        disk,
+    });
+    let mut found_mft_blocks = [false; 3];
+    let mut found_mft_data = false;
     let mut bits = [0u8; 1];
     let mut bit_at = u64::MAX;
     let mut found_bitmap = false;
@@ -370,6 +381,13 @@ fn audit_run(
                 }
                 found_bitmap = true;
             }
+            let mft_owner = n == 0 && a.kind == DATA && !a.named;
+            if mft_owner {
+                if found_mft_data || a.flags != 0 || runs != v.mft {
+                    return Err(EUCLEAN);
+                }
+                found_mft_data = true;
+            }
             let data_owner = expected_owner == Some(n) && a.kind == DATA && !a.named;
             if data_owner {
                 if found_data_owner
@@ -386,11 +404,28 @@ fn audit_run(
                 if (!data_owner && overlap(*r, target)?) || (!owner && overlap(*r, bitmap)?) {
                     return Err(EUCLEAN);
                 }
+                for (mft, found) in mft_targets.iter().zip(found_mft_blocks.iter_mut()) {
+                    if overlap(*r, *mft)? {
+                        if !mft_owner
+                            || *found
+                            || r.disk > mft.disk
+                            || r.disk.checked_add(r.bytes).ok_or(OVERFLOW)?
+                                < mft.disk.checked_add(mft.bytes).ok_or(OVERFLOW)?
+                        {
+                            return Err(EUCLEAN);
+                        }
+                        *found = true;
+                    }
+                }
             }
             Ok(())
         })?;
     }
-    if !found_bitmap || found_data_owner != expected_owner.is_some() {
+    if !found_bitmap
+        || !found_mft_data
+        || !found_mft_blocks.iter().all(|x| *x)
+        || found_data_owner != expected_owner.is_some()
+    {
         return Err(EUCLEAN);
     }
     Ok(())
