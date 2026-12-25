@@ -31,7 +31,7 @@ def guest(mode,img,cfg=None):
         log=d/(mode+"-retry.log")
         print("Stock scheduler exception BEFORE guest PID1 or module load; image unchanged; retrying same VM fixture once.",flush=True)
         vm.qemu(arc,[img],log,writable=True,fault_config=cfg,cut_marker="JOURNAL_POWER_CUT_READY" if cfg else None)
-    if cfg:assert "JOURNAL_POWER_CUT_READY" in log.read_text()
+    if cfg:assert vm.marker_seen(log.read_bytes(),"JOURNAL_POWER_CUT_READY")
     else:assert "AUDIT_GUEST=PASS" in log.read_text()
     vm.persist(log,'audit-'+mode)
 

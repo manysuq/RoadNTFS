@@ -250,6 +250,17 @@ def initramfs(kind, guest):
             raise RuntimeError("initramfs packing failed")
     return archive
 
+def marker_seen(data,marker):
+    """Serial printk can interleave with a userspace marker mid-line.
+    Preserve the raw console log; strip only complete timestamped kernel
+    message records for the two controlled fault-test markers."""
+    if isinstance(data,str):data=data.encode()
+    if isinstance(marker,str):marker=marker.encode()
+    if marker in data:return True
+    if marker not in (b"JOURNAL_POWER_CUT_READY",b"METADATA_FAULT_SWEEP_COMPLETE"):return False
+    clean=re.sub(rb"\[[ \t]*[0-9]+\.[0-9]+\]\[[ \t]*[CT][0-9]+\][ \t]*[^\r\n]*\r?\n",b"",data)
+    return marker in clean
+
 def qemu(archive, paths, log, writable=False, fault_config=None, cut_marker=None, logical_sector=512, completed_marker=None):
     for p in paths:
         regular(p)
@@ -322,7 +333,7 @@ def qemu(archive, paths, log, writable=False, fault_config=None, cut_marker=None
             deadline=time.monotonic()+240
             try:
                 while proc.poll() is None and time.monotonic()<deadline:
-                    if cut_marker.encode() in log.read_bytes():
+                    if marker_seen(log.read_bytes(),cut_marker):
                         # Only kill our disposable QEMU process. No guest sync.
                         proc.kill()
                         proc.wait(timeout=15)
@@ -330,7 +341,7 @@ def qemu(archive, paths, log, writable=False, fault_config=None, cut_marker=None
                         break
                     time.sleep(.02)
                 else:
-                    if not (completed_marker and proc.poll()==0 and completed_marker.encode() in log.read_bytes()):
+                    if not (completed_marker and proc.poll()==0 and marker_seen(log.read_bytes(),completed_marker)):
                         print(log.read_text(errors="replace")[-8000:])
                         raise RuntimeError("Power-cut guest exited or timed out before marker")
                     print("Fault ordinal exceeded operation writes; guest verified completion.")

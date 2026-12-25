@@ -12,8 +12,8 @@ B=4096;RS=1024;JLEN=jt.JLEN
 def guest(mode,disk,cfg=None,cut=False):
  d=disk.parent;arc=vm.initramfs('mft-init-'+mode,d);log=d/(mode+'.log')
  vm.qemu(arc,[disk],log,writable=True,fault_config=cfg,cut_marker='JOURNAL_POWER_CUT_READY' if cut else None,completed_marker='METADATA_FAULT_SWEEP_COMPLETE' if cut else None)
- t=log.read_text();actual='JOURNAL_POWER_CUT_READY' in t
- if not actual:assert 'MFT_INIT_GUEST=PASS' in t and (not cut or 'METADATA_FAULT_SWEEP_COMPLETE' in t)
+ t=log.read_text();actual=vm.marker_seen(t,'JOURNAL_POWER_CUT_READY')
+ if not actual:assert 'MFT_INIT_GUEST=PASS' in t and (not cut or vm.marker_seen(t,'METADATA_FAULT_SWEEP_COMPLETE'))
  vm.persist(log,'mft-init-'+mode);return actual,t
 
 def clone(root,name,p):
