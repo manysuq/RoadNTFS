@@ -1,0 +1,31 @@
+Actual native remount of directory, 100 entries, 4 allocated leaves including nonterminal split.
+Independent relocated INDX fixture forces negative LCN delta: 420 -> 292
+Negative signed runlist delta actual split + native remount verified.
+Exact raw split rollback/finalization after write ordinal 1
+Exact raw split rollback/finalization after write ordinal 2
+Exact raw split rollback/finalization after write ordinal 3
+Exact raw split rollback/finalization after write ordinal 4
+Exact raw split rollback/finalization after write ordinal 5
+Exact raw split rollback/finalization after write ordinal 6
+Exact raw split rollback/finalization after write ordinal 7
+Exact raw split rollback/finalization after write ordinal 8
+Exact raw split rollback/finalization after write ordinal 9
+Exact raw split rollback/finalization after write ordinal 10
+Exact raw split rollback/finalization after write ordinal 11
+Exact raw split rollback/finalization after write ordinal 12
+Exact raw split rollback/finalization after write ordinal 13
+Exact raw split rollback/finalization after write ordinal 14
+Exact raw split rollback/finalization after write ordinal 15
+Exact raw split rollback/finalization after write ordinal 16
+Exact reverse rollback of mixed-sector FILE, old/new INDX and bitmap.
+Exact raw split rollback/finalization after write ordinal 17
+Exact raw split rollback/finalization after write ordinal 18
+Exact raw split rollback/finalization after write ordinal 19
+free-candidate-alias refused; whole image and journal unchanged.
+existing-leaf-alias refused; whole image and journal unchanged.
+INDEX_SPLIT_SUITE=PASS
+test result: ok. 41 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.09s
+RNTFS_GUEST_RESULT=PASS
+All attached read-only images unchanged.
+
+Undefined panic symbols: none

@@ -3,6 +3,8 @@
 //! allocated, pre-initialized 4KiB INDX leaf. No splits, root-directory
 //! mutation, index trimming, or further index allocation by this operation.
 use super::*;
+#[path = "split.rs"]
+pub(crate) mod split;
 
 // Same conservative bounded one-cluster allocation geometry/free-LCN
 // selection used by the independent resident->nonresident DATA prototype
