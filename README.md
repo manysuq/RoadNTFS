@@ -387,3 +387,5 @@ Separate branch allocation experiment: [ALLOCATION.md](ALLOCATION.md).
 Existing one-cluster positive resize and append: [GROW_ONE.md](GROW_ONE.md).
 
 Truncate-to-zero / one-cluster deallocation: [FREE_ONE.md](FREE_ONE.md).
+
+Adjacent and signed noncontiguous one-to-two-cluster growth: [GROW_TWO.md](GROW_TWO.md).

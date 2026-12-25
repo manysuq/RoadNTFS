@@ -201,6 +201,13 @@ impl<'a> AuditOverlay<'a> {
             bitmap: Some((p.bitmap.disk, 3)),
         }
     }
+    fn two(p: AllocationPlacement, blocks: &'a [u8]) -> Self {
+        Self {
+            blocks,
+            mft: [(p.dirty.disk, 0), (p.target.disk, 4), (p.parent.disk, 5)],
+            bitmap: Some((p.bitmap.disk, 3)),
+        }
+    }
 }
 // During recovery use logged OLD MFT block images for the three affected
 // blocks: the live target may already contain the new run, or a torn record.
@@ -296,8 +303,48 @@ fn audit_run(
     old: Option<AuditOverlay<'_>>,
     scratch: &mut [u8],
 ) -> Res<()> {
-    if volume_bit(v, ctx, b, p.data / CLUSTER, old)? != expected_owner.is_some() {
+    audit_claims(
+        v,
+        ctx,
+        b,
+        p,
+        &[DataClaim {
+            disk: p.data,
+            owner: expected_owner,
+        }],
+        old,
+        scratch,
+    )
+}
+
+#[derive(Clone, Copy)]
+struct DataClaim {
+    disk: u64,
+    owner: Option<u64>,
+}
+
+// Check the old run and the new free candidate in one complete MFT scan.
+// Each existing claim is still exactly one plain 4 KiB run; no relaxation
+// for fragmented multi-run old files or unsupported attribute lists.
+fn audit_claims(
+    v: &Volume,
+    ctx: *mut c_void,
+    b: &BitmapMap,
+    p: AllocationPlacement,
+    claims: &[DataClaim],
+    old: Option<AuditOverlay<'_>>,
+    scratch: &mut [u8],
+) -> Res<()> {
+    if claims.is_empty() || claims.len() > 2 || !claims.iter().any(|c| c.disk == p.data) {
         return Err(EUCLEAN);
+    }
+    for (i, c) in claims.iter().enumerate() {
+        if c.disk % CLUSTER != 0
+            || claims.get(..i).ok_or(EIO)?.iter().any(|x| x.disk == c.disk)
+            || volume_bit(v, ctx, b, c.disk / CLUSTER, old)? != c.owner.is_some()
+        {
+            return Err(EUCLEAN);
+        }
     }
     for disk in [p.dirty.disk, p.target.disk, p.parent.disk, p.bitmap.disk] {
         if !volume_bit(v, ctx, b, disk / CLUSTER, old)? {
@@ -309,11 +356,6 @@ fn audit_run(
     if mft_bits.initialized < required || mft_bits.size < required {
         return Err(EUCLEAN);
     }
-    let target = Run {
-        logical: 0,
-        bytes: CLUSTER,
-        disk: p.data,
-    };
     let bitmap = Run {
         logical: 0,
         bytes: CLUSTER,
@@ -333,7 +375,7 @@ fn audit_run(
     let mut bits = [0u8; 1];
     let mut bit_at = u64::MAX;
     let mut found_bitmap = false;
-    let mut found_data_owner = false;
+    let mut found_data_owner = [false; 2];
     for n in 0..v.records {
         if n / 8 != bit_at {
             bit_at = n / 8;
@@ -395,20 +437,33 @@ fn audit_run(
                 }
                 found_mft_data = true;
             }
-            let data_owner = expected_owner == Some(n) && a.kind == DATA && !a.named;
-            if data_owner {
-                if found_data_owner
-                    || a.flags != 0
-                    || count != 1
-                    || runs.count != 1
-                    || runs.values.first().ok_or(EIO)? != &target
-                {
-                    return Err(EUCLEAN);
+            for (claim, found) in claims.iter().zip(found_data_owner.iter_mut()) {
+                let target = Run {
+                    logical: 0,
+                    bytes: CLUSTER,
+                    disk: claim.disk,
+                };
+                let data_owner = claim.owner == Some(n) && a.kind == DATA && !a.named;
+                if data_owner {
+                    if *found
+                        || a.flags != 0
+                        || count != 1
+                        || runs.count != 1
+                        || runs.values.first().ok_or(EIO)? != &target
+                    {
+                        return Err(EUCLEAN);
+                    }
+                    *found = true;
+                } else {
+                    for r in runs.values.get(..runs.count).ok_or(EIO)? {
+                        if overlap(*r, target)? {
+                            return Err(EUCLEAN);
+                        }
+                    }
                 }
-                found_data_owner = true;
             }
             for r in runs.values.get(..runs.count).ok_or(EIO)? {
-                if (!data_owner && overlap(*r, target)?) || (!owner && overlap(*r, bitmap)?) {
+                if !owner && overlap(*r, bitmap)? {
                     return Err(EUCLEAN);
                 }
                 for (mft, found) in mft_targets.iter().zip(found_mft_blocks.iter_mut()) {
@@ -431,7 +486,10 @@ fn audit_run(
     if !found_bitmap
         || !found_mft_data
         || !found_mft_blocks.iter().all(|x| *x)
-        || found_data_owner != expected_owner.is_some()
+        || claims
+            .iter()
+            .zip(found_data_owner.iter())
+            .any(|(c, found)| c.owner.is_some() != *found)
     {
         return Err(EUCLEAN);
     }
@@ -950,3 +1008,6 @@ pub(crate) unsafe extern "C" fn rntfs_alloc_refresh(
 
 #[path = "free_one.rs"]
 pub(crate) mod free_one;
+
+#[path = "grow_two.rs"]
+pub(crate) mod grow_two;
