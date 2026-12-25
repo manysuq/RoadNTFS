@@ -1113,6 +1113,94 @@ const _: () = assert!(size_of::<FileInfo>() == 16);
 #[cfg(test)]
 const _: () = assert!(size_of::<DirectoryEntry>() == 280);
 
+/// Native Microsoft relative symlink tag, deliberately readlink-only.
+/// Both names must describe the same relative path; no drives, namespaces,
+/// controls, parent traversal, device objects or arbitrary reparse tags.
+fn relative_link(value: &[u8], out: &mut [u8]) -> Res<usize> {
+    if u32_at(value, 0)? != 0xa000000c {
+        return Err(EOPNOTSUPP);
+    }
+    let payload = u16_at(value, 4)? as usize;
+    if payload.checked_add(8).ok_or(OVERFLOW)? != value.len() || u16_at(value, 6)? != 0 {
+        return Err(EIO);
+    }
+    if u32_at(value, 16)? != 1 {
+        return Err(EOPNOTSUPP);
+    }
+    let path = value.get(20..).ok_or(EIO)?;
+    let off = u16_at(value, 8)? as usize;
+    let len = u16_at(value, 10)? as usize;
+    let poff = u16_at(value, 12)? as usize;
+    let plen = u16_at(value, 14)? as usize;
+    if len == 0 || (off | len | poff | plen) & 1 != 0 {
+        return Err(EIO);
+    }
+    let substitute = bytes(path, off, len)?;
+    let print = bytes(path, poff, plen)?;
+    if substitute != print {
+        return Err(EOPNOTSUPP);
+    }
+    let mut at = 0usize;
+    for ch in char::decode_utf16(
+        substitute
+            .chunks_exact(2)
+            .map(|p| u16::from_le_bytes([p[0], p[1]])),
+    ) {
+        let ch = ch.map_err(|_| EIO)?;
+        if ch.is_control() || matches!(ch, ':' | '?' | '*' | '<' | '>' | '|' | '"') {
+            return Err(EOPNOTSUPP);
+        }
+        let ch = if ch == '\\' { '/' } else { ch };
+        let mut encoded = [0; 4];
+        let text = ch.encode_utf8(&mut encoded).as_bytes();
+        let end = at.checked_add(text.len()).ok_or(OVERFLOW)?;
+        out.get_mut(at..end)
+            .ok_or(EOPNOTSUPP)?
+            .copy_from_slice(text);
+        at = end;
+    }
+    let text = out.get(..at).ok_or(EIO)?;
+    for part in text.split(|&x| x == b'/') {
+        if part.is_empty() || part == b"." || part == b".." {
+            return Err(EOPNOTSUPP);
+        }
+    }
+    Ok(at)
+}
+fn reparse_target(record: &[u8], out: &mut [u8]) -> Res<Option<usize>> {
+    let mut point = None;
+    let mut listed = false;
+    let mut standard = false;
+    let mut standards = 0usize;
+    let mut bad_data = false;
+    visit(record, |a| {
+        if a.kind == REPARSE_POINT {
+            if point.is_some() || a.named || !a.resident || a.flags != 0 {
+                return Err(EOPNOTSUPP);
+            }
+            point = Some(a.value()?);
+        } else if a.kind == ATTR_LIST {
+            listed = true;
+        } else if a.kind == 0x10 && a.resident && !a.named && a.flags == 0 {
+            standards = standards.checked_add(1).ok_or(OVERFLOW)?;
+            standard = u32_at(a.value()?, 32)? & 0x400 != 0;
+        } else if a.kind == DATA
+            && !a.named
+            && (!a.resident || a.flags != 0 || !a.value()?.is_empty())
+        {
+            bad_data = true;
+        }
+        Ok(())
+    })?;
+    let Some(value) = point else {
+        return if standard { Err(EIO) } else { Ok(None) };
+    };
+    if listed || bad_data || !standard || standards != 1 || u16_at(record, 22)? & 2 != 0 {
+        return Err(EOPNOTSUPP);
+    }
+    relative_link(value, out).map(Some)
+}
+
 fn info(record: &[u8]) -> Res<FileInfo> {
     let directory = ((u16_at(record, 22)? & 2) != 0) as u8;
     let attr = data_attr(record)?;
@@ -1486,7 +1574,7 @@ impl IndexWalk<'_> {
         &mut self,
         vcn: u64,
         work: &mut [u8],
-        visitor: &mut impl FnMut(u64, &[u8], bool) -> Res<bool>,
+        visitor: &mut impl FnMut(u64, &[u8], u32) -> Res<bool>,
     ) -> Res<bool> {
         let (runs, initialized) = self.tree.allocation.as_ref().ok_or(EIO)?;
         let offset = vcn.checked_mul(self.tree.vcn_unit).ok_or(OVERFLOW)?;
@@ -1527,7 +1615,7 @@ impl IndexWalk<'_> {
         node: &[u8],
         header: usize,
         work: &mut [u8],
-        visitor: &mut impl FnMut(u64, &[u8], bool) -> Res<bool>,
+        visitor: &mut impl FnMut(u64, &[u8], u32) -> Res<bool>,
     ) -> Res<bool> {
         let h = node.get(header..).ok_or(EIO)?;
         let first = u32_at(h, 0)? as usize;
@@ -1613,8 +1701,8 @@ impl IndexWalk<'_> {
                 // target MFT read during readdir. Lookup subsequently checks
                 // sequence, type and the corresponding live FILE_NAME.
                 if namespace != 2 && ordering == core::cmp::Ordering::Equal {
-                    let is_dir = u32_at(key, 56)? & 0x10000000 != 0;
-                    if !visitor(reference, name, is_dir)? {
+                    let attributes = u32_at(key, 56)?;
+                    if !visitor(reference, name, attributes)? {
                         return Ok(false);
                     }
                 }
@@ -1642,7 +1730,7 @@ fn walk_index_filtered(
     record_scratch: &mut [u8],
     work: &mut [u8],
     search: Option<(&[u8], &[u16])>,
-    mut visitor: impl FnMut(u64, &[u8], bool) -> Res<bool>,
+    mut visitor: impl FnMut(u64, &[u8], u32) -> Res<bool>,
 ) -> Res<bool> {
     let record = v.record(ctx, parent, record_scratch)?;
     if u16_at(record, 22)? & 2 == 0 || u16_at(record, 16)? != seq {
@@ -1695,7 +1783,7 @@ fn walk_index(
     seq: u16,
     record_scratch: &mut [u8],
     work: &mut [u8],
-    visitor: impl FnMut(u64, &[u8], bool) -> Res<bool>,
+    visitor: impl FnMut(u64, &[u8], u32) -> Res<bool>,
 ) -> Res<bool> {
     walk_index_filtered(v, ctx, parent, seq, record_scratch, work, None, visitor)
 }
@@ -1719,6 +1807,25 @@ fn record_has_name(record: &[u8], parent: u64, parent_seq: u16, name: &[u8]) -> 
     Ok(found)
 }
 
+fn record_has_link_name(record: &[u8], parent: u64, seq: u16, name: &[u8]) -> Res<bool> {
+    let mut found = false;
+    visit(record, |a| {
+        if a.kind != FILE_NAME {
+            return Ok(());
+        }
+        let value = a.value()?;
+        let n = *value.get(64).ok_or(EIO)? as usize;
+        if u64_at(value, 0)? == (parent | ((seq as u64) << 48)) && bytes(value, 66, n * 2)? == name
+        {
+            if u32_at(value, 56)? & 0x400 == 0 || u32_at(value, 60)? != 0xa000000c {
+                return Err(EIO);
+            }
+            found = true;
+        }
+        Ok(())
+    })?;
+    Ok(found)
+}
 fn listed_record_has_name(
     v: &Volume,
     ctx: *mut c_void,
@@ -1793,7 +1900,8 @@ fn index_lookup(
         dir_record,
         work,
         Some((table, wanted_folded)),
-        |reference, name, is_dir| {
+        |reference, name, attributes| {
+            let is_dir = attributes & 0x10000000 != 0;
             let mut utf8 = [0u8; 255];
             let n = utf16_name(name, &mut utf8)?;
             if !names_equal(table, utf8.get(..n).ok_or(EIO)?, wanted)? {
@@ -1806,7 +1914,18 @@ fn index_lookup(
             if file_seq != (reference >> 48) as u16 || dir != is_dir {
                 return Err(EIO);
             }
-            let metadata = if attr_list(record)?.is_some() {
+            let metadata = if attributes & 0x400 != 0 {
+                let size = reparse_target(record, list_scratch)?.ok_or(EIO)?;
+                if !record_has_link_name(record, parent, seq, name)? {
+                    return Err(EIO);
+                }
+                FileInfo {
+                    size: size as u64,
+                    sequence: file_seq,
+                    directory: 0,
+                    reserved: [1, 0, 0, 0, 0],
+                }
+            } else if attr_list(record)?.is_some() {
                 if !listed_record_has_name(
                     v,
                     ctx,
@@ -1885,7 +2004,7 @@ pub unsafe extern "C" fn rntfs_index_iterate(
         seq,
         dir_record,
         work,
-        |reference, name, directory| {
+        |reference, name, attributes| {
             let mut utf8 = [0u8; 255];
             let n = utf16_name(name, &mut utf8)?;
             if skip != 0 {
@@ -1893,7 +2012,17 @@ pub unsafe extern "C" fn rntfs_index_iterate(
                 return Ok(true);
             }
             let emitted = unsafe {
-                rntfs_emit_index(cb, reference & REF_MASK, utf8.as_ptr(), n, directory as u8)
+                rntfs_emit_index(
+                    cb,
+                    reference & REF_MASK,
+                    utf8.as_ptr(),
+                    n,
+                    if attributes & 0x400 != 0 {
+                        2
+                    } else {
+                        (attributes & 0x10000000 != 0) as u8
+                    },
+                )
             };
             if emitted < 0 {
                 Err(emitted)
@@ -2043,7 +2172,7 @@ fn collect_dir_cache(
             entry.reference = reference;
             entry.raw_len = u16::try_from(name.len()).map_err(|_| OVERFLOW)?;
             entry.utf8_len = u16::try_from(utf8_len).map_err(|_| OVERFLOW)?;
-            entry.directory = directory as u8;
+            entry.directory = if directory & 0x400 != 0 { 2 } else { (directory & 0x10000000 != 0) as u8 };
             previous_len = folded;
             count = count.checked_add(1).ok_or(OVERFLOW)?;
             Ok(true)
@@ -2093,6 +2222,7 @@ fn cached_dir_lookup(
         }
         let number = e.reference & REF_MASK;
         let record = v.record_prefetch(ctx, number, file_record)?;
+        if e.directory == 2 { return Err(EOPNOTSUPP); }
         let metadata = info(record)?;
         if metadata.sequence != (e.reference >> 48) as u16
             || metadata.directory != e.directory
@@ -4131,6 +4261,34 @@ pub unsafe extern "C" fn rntfs_info(
 }
 
 #[no_mangle]
+pub unsafe extern "C" fn rntfs_readlink(
+    ctx: *mut c_void,
+    state: *const c_void,
+    num: u64,
+    seq: u16,
+    scratch: *mut u8,
+    out: *mut u8,
+) -> i32 {
+    if ctx.is_null() || scratch.is_null() || out.is_null() {
+        return EINVAL;
+    }
+    let Some(v) = (unsafe { state.cast::<Volume>().as_ref() }) else {
+        return EINVAL;
+    };
+    let scratch = unsafe { slice::from_raw_parts_mut(scratch, MAX_RECORD) };
+    let out = unsafe { slice::from_raw_parts_mut(out, MAX_RECORD) };
+    match v.record(ctx, num, scratch).and_then(|record| {
+        if u16_at(record, 16)? != seq {
+            return Err(EIO);
+        }
+        reparse_target(record, out)?.ok_or(EIO)
+    }) {
+        Ok(n) => n as i32,
+        Err(e) => e,
+    }
+}
+
+#[no_mangle]
 pub unsafe extern "C" fn rntfs_file_read(
     ctx: *mut c_void,
     state: *const c_void,
@@ -4223,6 +4381,59 @@ mod tests {
         _directory: u8,
     ) -> i32 {
         1
+    }
+
+    #[test]
+    fn relative_reparse_checked_paths_and_fuzz() {
+        fn point(path: &str) -> Vec<u8> {
+            let utf: Vec<u8> = path.encode_utf16().flat_map(u16::to_le_bytes).collect();
+            let n = utf.len() as u16;
+            let mut value = vec![0u8; 20];
+            value[0..4].copy_from_slice(&0xa000000cu32.to_le_bytes());
+            value[4..6].copy_from_slice(&(12 + n * 2).to_le_bytes());
+            value[10..12].copy_from_slice(&n.to_le_bytes());
+            value[12..14].copy_from_slice(&n.to_le_bytes());
+            value[14..16].copy_from_slice(&n.to_le_bytes());
+            value[16] = 1;
+            value.extend_from_slice(&utf);
+            value.extend_from_slice(&utf);
+            value
+        }
+        let mut out = [0; MAX_RECORD];
+        let value = point("foo\\Привет.txt");
+        let n = relative_link(&value, &mut out).unwrap();
+        assert_eq!(&out[..n], "foo/Привет.txt".as_bytes());
+        for path in [
+            "",
+            "/etc/passwd",
+            "C:\\path",
+            "foo/../x",
+            "./x",
+            "foo//x",
+            "foo\\",
+            "foo\0x",
+            "foo?x",
+        ] {
+            assert!(relative_link(&point(path), &mut out).is_err());
+        }
+        for cut in 0..value.len() {
+            assert!(relative_link(&value[..cut], &mut out).is_err());
+        }
+        assert!(relative_link(&value, &mut out[..2]).is_err());
+        let mut state = 0x1337u32;
+        for _ in 0..4096 {
+            let mut bad = value.clone();
+            state = state.wrapping_mul(1664525).wrapping_add(1013904223);
+            let at = (state as usize) % bad.len();
+            bad[at] ^= (state >> 16) as u8;
+            if let Ok(n) = relative_link(&bad, &mut out) {
+                let target = std::str::from_utf8(&out[..n]).unwrap();
+                assert!(!target.contains(':') && !target.contains('\\'));
+                assert!(target
+                    .split('/')
+                    .all(|c| !c.is_empty() && c != "." && c != ".."));
+            }
+        }
     }
 
     fn geometry() -> Geometry {
@@ -4518,7 +4729,7 @@ mod tests {
             &mut scratch,
             &mut work,
             |reference, name, dir| {
-                assert!(!dir);
+                assert_eq!(dir & 0x10000000, 0);
                 let mut utf8 = [0u8; 255];
                 let n = utf16_name(name, &mut utf8)?;
                 entries.push((
