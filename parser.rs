@@ -4,6 +4,7 @@
 #![allow(missing_docs)]
 
 use core::{ffi::c_void, mem::size_of, slice};
+mod journal;
 
 const EIO: i32 = -5;
 const ENOENT: i32 = -2;
@@ -32,6 +33,10 @@ extern "C" {
     // C owns the superblock/reader context; this callback copies kernel bytes only.
     fn rntfs_read_disk(ctx: *mut c_void, offset: u64, buf: *mut u8, len: usize) -> i32;
     fn rntfs_read_disk_bulk(ctx: *mut c_void, offset: u64, buf: *mut u8, len: usize) -> i32;
+    #[cfg(not(test))]
+    fn rntfs_write_disk_raw(ctx: *mut c_void, offset: u64, buf: *const u8, len: usize) -> i32;
+    #[cfg(not(test))]
+    fn rntfs_flush_disk(ctx: *mut c_void) -> i32;
     fn rntfs_readahead_disk(ctx: *mut c_void, offset: u64, len: usize);
     fn rntfs_emit_index(
         ctx: *mut c_void,
@@ -67,6 +72,7 @@ struct Geometry {
     cluster: u64,
     record_size: usize,
     mft_offset: u64,
+    serial: u64,
 }
 impl Geometry {
     fn parse(boot: &[u8], disk_size: u64) -> Res<Self> {
@@ -106,6 +112,7 @@ impl Geometry {
             cluster,
             record_size: size as usize,
             mft_offset,
+            serial: u64_at(boot, 72)?,
         })
     }
 }
@@ -1655,6 +1662,256 @@ pub unsafe extern "C" fn rntfs_map_direct_read(
     }
 }
 
+// Optional, explicitly non-native undo journal. Discovery and recovery are
+// possible without touching any NTFS metadata because this first phase
+// journals ordinary data only. The reserved journal is an ordinary,
+// preallocated, contiguous file on specially prepared disposable volumes.
+const JOURNAL_NAME: &[u8] = b".rustntfs-journal";
+
+#[cfg(not(test))]
+struct KernelJournalIo {
+    ctx: *mut c_void,
+    limit: u64,
+}
+#[cfg(not(test))]
+impl journal::Io for KernelJournalIo {
+    fn read(&mut self, off: u64, buf: &mut [u8]) -> Res<()> {
+        disk_read(self.ctx, self.limit, off, buf)
+    }
+    fn write(&mut self, off: u64, buf: &[u8]) -> Res<()> {
+        if buf.len() != journal::BLOCK
+            || off.checked_add(buf.len() as u64).ok_or(OVERFLOW)? > self.limit
+        {
+            return Err(EIO);
+        }
+        // SAFETY: checked full kernel-owned block; C enforces readonly and
+        // physical bounds again, waits for synchronous buffer-head I/O.
+        let rc = unsafe { rntfs_write_disk_raw(self.ctx, off, buf.as_ptr(), buf.len()) };
+        if rc == 0 {
+            Ok(())
+        } else {
+            Err(if rc < 0 { rc } else { EIO })
+        }
+    }
+    fn flush(&mut self) -> Res<()> {
+        let rc = unsafe { rntfs_flush_disk(self.ctx) };
+        if rc == 0 {
+            Ok(())
+        } else {
+            Err(if rc < 0 { rc } else { EIO })
+        }
+    }
+}
+
+fn journal_find(
+    v: &Volume,
+    ctx: *mut c_void,
+    table: &[u8],
+    dir: &mut [u8],
+    file: &mut [u8],
+    work: &mut [u8],
+) -> Res<Option<(u64, FileInfo)>> {
+    let seq = info(v.record(ctx, 5, dir)?)?.sequence;
+    index_lookup(v, ctx, 5, seq, table, JOURNAL_NAME, dir, file, work)
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn rntfs_journal_reserved(
+    ctx: *mut c_void,
+    state: *const c_void,
+    table: *const u8,
+    dir: *mut u8,
+    file: *mut u8,
+    work: *mut u8,
+) -> i32 {
+    if ctx.is_null() || table.is_null() || dir.is_null() || file.is_null() || work.is_null() {
+        return EINVAL;
+    }
+    let Some(v) = (unsafe { state.cast::<Volume>().as_ref() }) else {
+        return EINVAL;
+    };
+    let t = unsafe { slice::from_raw_parts(table, UPCASE_BYTES) };
+    let d = unsafe { slice::from_raw_parts_mut(dir, MAX_RECORD) };
+    let f = unsafe { slice::from_raw_parts_mut(file, MAX_RECORD) };
+    let w = unsafe { slice::from_raw_parts_mut(work, INDEX_WORK) };
+    match journal_find(v, ctx, t, d, f, w) {
+        Ok(Some(_)) => 1,
+        Ok(None) => 0,
+        Err(e) => e,
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn rntfs_journal_state_size() -> usize {
+    size_of::<journal::Journal>()
+}
+
+#[cfg(not(test))]
+#[no_mangle]
+pub unsafe extern "C" fn rntfs_journal_attach(
+    ctx: *mut c_void,
+    state: *const c_void,
+    table: *const u8,
+    dir: *mut u8,
+    file: *mut u8,
+    work: *mut u8,
+    aux: *mut u8,
+    block: *mut u8,
+    storage: *mut c_void,
+    initialize: u8,
+    number: *mut u64,
+) -> i32 {
+    if ctx.is_null()
+        || table.is_null()
+        || dir.is_null()
+        || file.is_null()
+        || work.is_null()
+        || aux.is_null()
+        || block.is_null()
+        || storage.is_null()
+        || number.is_null()
+        || initialize > 1
+    {
+        return EINVAL;
+    }
+    let Some(v) = (unsafe { state.cast::<Volume>().as_ref() }) else {
+        return EINVAL;
+    };
+    // SAFETY: separate C-owned scratch allocations and immutable mount
+    // table/volume, each valid for the duration of this synchronous call.
+    let t = unsafe { slice::from_raw_parts(table, UPCASE_BYTES) };
+    let d = unsafe { slice::from_raw_parts_mut(dir, MAX_RECORD) };
+    let f = unsafe { slice::from_raw_parts_mut(file, MAX_RECORD) };
+    let w = unsafe { slice::from_raw_parts_mut(work, INDEX_WORK) };
+    let a = unsafe { slice::from_raw_parts_mut(aux, MAX_RECORD) };
+    let b = unsafe { slice::from_raw_parts_mut(block, journal::BLOCK) };
+    let mut attach = || -> Res<journal::Journal> {
+        let (n, i) = journal_find(v, ctx, t, d, f, w)?.ok_or(ENOENT)?;
+        if i.directory != 0 {
+            return Err(EUCLEAN);
+        }
+        let map = FileMapping::new(v, ctx, n, i.sequence, f, a)?;
+        if map.size != journal::JOURNAL_BYTES
+            || map.initialized != map.size
+            || map.resident_len.is_some()
+            || map.runs.count != 1
+        {
+            return Err(EOPNOTSUPP);
+        }
+        let r = *map.runs.values.first().ok_or(EIO)?;
+        if r.logical != 0 || r.disk == SPARSE || r.bytes != journal::JOURNAL_BYTES {
+            return Err(EOPNOTSUPP);
+        }
+        verify_write_mapping(v, ctx, n, i.sequence, &map, d, a)?;
+        let desc = journal::Desc {
+            base: r.disk,
+            bytes: map.size,
+            volume_bytes: v.geometry.volume_bytes,
+            serial: v.geometry.serial,
+            number: n,
+            sequence: i.sequence,
+            reserved: [0; 6],
+        };
+        let mut io = KernelJournalIo {
+            ctx,
+            limit: desc.volume_bytes,
+        };
+        let mut j = journal::Journal::open(&mut io, desc, initialize != 0, b)?;
+        if j.header.pending() {
+            // Reject forged/stale physical plans even if their CRC is valid.
+            // Revalidate the live data stream and allocation ownership.
+            let h = j.header;
+            let target = FileMapping::new(v, ctx, h.target_number, h.target_sequence, f, a)?;
+            verify_write_mapping(v, ctx, h.target_number, h.target_sequence, &target, d, a)?;
+            let mut plan = [0u64; journal::MAX_BLOCKS];
+            let p = plan.get_mut(..h.count).ok_or(EIO)?;
+            plan_overwrite(
+                v,
+                h.target_number,
+                &target,
+                h.offset,
+                usize::try_from(h.length).map_err(|_| OVERFLOW)?,
+                p,
+            )?;
+            j.recover(&mut io, p, b)?;
+        }
+        Ok(j)
+    };
+    match attach() {
+        Ok(j) => {
+            unsafe {
+                number.write(j.desc.number);
+                storage.cast::<journal::Journal>().write(j);
+            }
+            0
+        }
+        Err(e) => e,
+    }
+}
+
+#[cfg(not(test))]
+#[no_mangle]
+pub unsafe extern "C" fn rntfs_journal_transact(
+    ctx: *mut c_void,
+    state: *const c_void,
+    file_state: *const c_void,
+    storage: *mut c_void,
+    number: u64,
+    seq: u16,
+    off: u64,
+    len: usize,
+    caller_plan: *const u64,
+    slots: usize,
+    new_data: *const u8,
+    scratch: *mut u8,
+) -> i32 {
+    if ctx.is_null()
+        || caller_plan.is_null()
+        || storage.is_null()
+        || new_data.is_null()
+        || scratch.is_null()
+        || slots == 0
+        || slots > journal::MAX_BLOCKS
+    {
+        return EINVAL;
+    }
+    let Some(v) = (unsafe { state.cast::<Volume>().as_ref() }) else {
+        return EINVAL;
+    };
+    let Some(f) = (unsafe { file_state.cast::<FileMapping>().as_ref() }) else {
+        return EINVAL;
+    };
+    let Some(j) = (unsafe { storage.cast::<journal::Journal>().as_mut() }) else {
+        return EINVAL;
+    };
+    // SAFETY: caller holds inode and mount transaction locks; plan, new
+    // full blocks and exclusive scratch are separately allocated.
+    let caller = unsafe { slice::from_raw_parts(caller_plan, slots) };
+    let mut plan = [0u64; journal::MAX_BLOCKS];
+    let Some(p) = plan.get_mut(..slots) else {
+        return EINVAL;
+    };
+    if let Err(e) = plan_overwrite(v, number, f, off, len, p) {
+        return e;
+    }
+    if p != caller {
+        return EUCLEAN;
+    }
+    let Some(bytes) = slots.checked_mul(journal::BLOCK) else {
+        return OVERFLOW;
+    };
+    let new = unsafe { slice::from_raw_parts(new_data, bytes) };
+    let b = unsafe { slice::from_raw_parts_mut(scratch, journal::BLOCK) };
+    let mut io = KernelJournalIo {
+        ctx,
+        limit: v.geometry.volume_bytes,
+    };
+    match j.transact(&mut io, number, seq, off, len as u64, p, new, b) {
+        Ok(()) => 0,
+        Err(e) => e,
+    }
+}
+
 #[no_mangle]
 pub extern "C" fn rntfs_file_state_size() -> usize {
     size_of::<FileMapping>()
@@ -1986,6 +2243,7 @@ mod tests {
             cluster: 4096,
             record_size: 1024,
             mft_offset: 4096,
+            serial: 1,
         }
     }
     fn boot() -> [u8; 512] {
@@ -2003,6 +2261,7 @@ mod tests {
     fn geometry_bounds_and_malformed_sectors() {
         let b = boot();
         let g = Geometry::parse(&b, 8192 * 512).unwrap();
+        assert_eq!(g.serial, 0);
         assert_eq!(
             (g.cluster, g.record_size, g.mft_offset),
             (4096, 1024, 16384)

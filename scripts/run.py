@@ -13,6 +13,7 @@ import statistics
 import struct
 import subprocess as sp
 import tempfile
+import time
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 IMAGES = ROOT / "images"
@@ -123,8 +124,11 @@ def get_native(dst):
 def initramfs(kind, guest):
     root=guest/"root"
     root.mkdir()
-    source="fault" if kind=="faultpart" else kind
+    source="fault" if kind=="faultpart" else ("journal" if kind.startswith("journal-") else kind)
     extra=["-DRNTFS_FAULT_PARTIAL=1"] if kind=="faultpart" else []
+    if kind.startswith("journal-"):
+        mode=kind.removeprefix("journal-").replace("-","_").upper()
+        extra.append("-DJOURNAL_"+mode+"=1")
     run("cc","-Wall","-Wextra","-O2","-static","-pthread",*extra,ROOT/"guest"/(source+".c"),"-o",root/"init")
     if kind!="prepare":
         shutil.copyfile(ROOT/"rust_ntfs.ko",root/"rust_ntfs.ko")
@@ -145,7 +149,7 @@ def initramfs(kind, guest):
                     if lib.is_file():
                         shutil.copyfile(lib,out)
                         out.chmod(0o755)
-    if kind in ("prepare","bench","rw"):
+    if kind in ("prepare","bench","rw","journal-init","journal-recover"):
         get_native(root/"ntfs3.ko")
     # Python only orchestrates cpio; no host filesystem mounts or device nodes.
     listing=b"".join(os.fsencode(str(p.relative_to(root)))+b"\0"
@@ -160,18 +164,20 @@ def initramfs(kind, guest):
             raise RuntimeError("initramfs packing failed")
     return archive
 
-def qemu(archive, paths, log, writable=False, fault_config=None):
+def qemu(archive, paths, log, writable=False, fault_config=None, cut_marker=None):
     for p in paths:
         regular(p)
         if not p.resolve().is_relative_to(ROOT):
             raise RuntimeError("Image must be inside this experimental checkout")
     # RW is confined to fresh regular clones in the same private temporary
     # directory as the purpose-built guest archive. Never take a device path.
-    expected={"prepare.cpio.gz":1,"rw.cpio.gz":4,"fault.cpio.gz":1,"faultpart.cpio.gz":1}
+    expected={"prepare.cpio.gz":1,"rw.cpio.gz":4,"fault.cpio.gz":1,"faultpart.cpio.gz":1,
+              "journal-init.cpio.gz":1,"journal-fail.cpio.gz":1,
+              "journal-recovery-fail.cpio.gz":1,"journal-recover.cpio.gz":1}
     if writable and (expected.get(archive.name)!=len(paths) or
                      any(p.resolve().parent!=archive.resolve().parent for p in paths)):
         raise RuntimeError("Unsafe writable guest request")
-    if fault_config is not None and (archive.name not in ("fault.cpio.gz","faultpart.cpio.gz") or not writable
+    if fault_config is not None and (archive.name not in ("fault.cpio.gz","faultpart.cpio.gz","journal-fail.cpio.gz","journal-recovery-fail.cpio.gz") or not writable
                                     or fault_config.resolve().parent!=archive.resolve().parent):
         raise RuntimeError("Fault-injection guard")
     if fault_config is not None:
@@ -188,8 +194,29 @@ def qemu(archive, paths, log, writable=False, fault_config=None):
         source=f"blkdebug:{fault_config}:{p}" if fault_config is not None else str(p)
         args+=["-drive",f"if=none,id=d{i},file={source},format=raw,cache=none,readonly={'off' if writable else 'on'}",
                "-device",f"virtio-blk-pci,drive=d{i}"]
+    if cut_marker is not None and archive.name not in ("journal-fail.cpio.gz","journal-recovery-fail.cpio.gz"):
+        raise RuntimeError("Power-cut guard")
     with log.open("xb") as f:
-        run(*args,stdout=f,stderr=sp.STDOUT,timeout=240)
+        if cut_marker is None:
+            run(*args,stdout=f,stderr=sp.STDOUT,timeout=240)
+        else:
+            proc=sp.Popen(args,stdout=f,stderr=sp.STDOUT)
+            deadline=time.monotonic()+240
+            try:
+                while proc.poll() is None and time.monotonic()<deadline:
+                    if cut_marker.encode() in log.read_bytes():
+                        # Only kill our disposable QEMU process. No guest sync.
+                        proc.kill()
+                        proc.wait(timeout=15)
+                        print("Abrupt QEMU power-cut after marker:",cut_marker)
+                        break
+                    time.sleep(.02)
+                else:
+                    raise RuntimeError("Power-cut guest exited or timed out before marker")
+            finally:
+                if proc.poll() is None:
+                    proc.kill()
+                    proc.wait()
     output=log.read_text(errors="replace")
     print(output)
     if re.search(r"BUG:|WARNING: CPU:|Kernel panic|Oops:", output):

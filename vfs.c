@@ -33,9 +33,15 @@ struct rntfs_sb {
 	u8 *upcase;
 	bool experimental_overwrite;
 	bool write_failed;
+	void *journal;
+	u64 journal_number;
 	struct mutex write_lock;
 };
-struct rntfs_context { bool experimental_overwrite; };
+struct rntfs_context {
+	bool experimental_overwrite;
+	bool experimental_journal;
+	bool initialize_journal;
+};
 
 struct rntfs_info {
 	u64 size;
@@ -60,6 +66,12 @@ extern int rntfs_cache_file(void *, const void *, u64, u16, u8 *, void *, u8 *);
 extern int rntfs_verify_overwrite(void *, const void *, const void *, u64, u16, u8 *, u8 *);
 extern int rntfs_map_direct_read(const void *, const void *, u64, size_t, u64 *);
 extern int rntfs_plan_overwrite(const void *, const void *, u64, u64, size_t, u64 *, size_t);
+extern size_t rntfs_journal_state_size(void);
+extern int rntfs_journal_reserved(void *, const void *, const u8 *, u8 *, u8 *, u8 *);
+extern int rntfs_journal_attach(void *, const void *, const u8 *, u8 *, u8 *, u8 *, u8 *, u8 *, void *, u8, u64 *);
+extern int rntfs_journal_transact(void *, const void *, const void *, void *, u64, u16, u64, size_t, const u64 *, size_t, const u8 *, u8 *);
+int rntfs_write_disk_raw(void *, u64, const u8 *, size_t);
+int rntfs_flush_disk(void *);
 extern int rntfs_cached_read(void *, const void *, const void *, const u8 *, u64, u8 *, size_t);
 extern void rntfs_cached_prefetch(void *, const void *, u64, size_t);
 void rntfs_readahead_disk(void *, u64, size_t);
@@ -263,7 +275,7 @@ static struct dentry *rntfs_lookup(struct inode *parent, struct dentry *dentry,
 	rc = rntfs_index_lookup(sb, mount->parser, parent->i_ino, parent->i_generation,
 				mount->upcase, dentry->d_name.name, dentry->d_name.len,
 				dir_record, file_record, workspace, &selected, &selected_info);
-	if (rc == 1)
+	if (rc == 1 && mount->journal_number != selected)
 		inode = rntfs_iget(sb, selected, &selected_info);
 out:
 	kvfree(workspace);
@@ -278,9 +290,15 @@ out:
 
 /* Rust walks the checked B-tree, calling this with one validated UTF-8 name
  * at a time. A full getdents buffer is normal and retains its exact cookie. */
+struct rntfs_emit_context { struct dir_context *ctx; u64 hidden; };
 int rntfs_emit_index(void *context, u64 record, const u8 *name, size_t len, u8 directory)
 {
-	struct dir_context *ctx = context;
+	struct rntfs_emit_context *emit = context;
+	struct dir_context *ctx = emit->ctx;
+	if (record == emit->hidden) {
+		ctx->pos++;
+		return 1;
+	}
 	if (len > 255 || !len)
 		return -EIO;
 	if (!dir_emit(ctx, name, len, record, directory ? DT_DIR : DT_REG))
@@ -296,6 +314,7 @@ static int rntfs_iterate(struct file *file, struct dir_context *ctx)
 	const struct rntfs_sb *mount = sb->s_fs_info;
 	u8 *dir_record, *workspace;
 	size_t work_size = rntfs_index_workspace_size();
+	struct rntfs_emit_context emit = { ctx, mount->journal_number };
 	int rc = -ENOMEM;
 	if (!dir_emit_dots(file, ctx))
 		return 0;
@@ -305,7 +324,7 @@ static int rntfs_iterate(struct file *file, struct dir_context *ctx)
 	workspace = kvmalloc(work_size, GFP_NOFS);
 	if (dir_record && workspace)
 		rc = rntfs_index_iterate(sb, mount->parser, parent->i_ino, parent->i_generation,
-					 ctx->pos - 2, dir_record, workspace, ctx);
+					 ctx->pos - 2, dir_record, workspace, &emit);
 	kfree(dir_record);
 	kvfree(workspace);
 	return rc;
@@ -522,6 +541,23 @@ static int rntfs_write_block(struct super_block *sb, u64 off, size_t inner,
 	return rc;
 }
 
+int rntfs_write_disk_raw(void *ctx, u64 off, const u8 *src, size_t len)
+{
+	struct super_block *sb = ctx;
+	const struct rntfs_sb *mnt = sb->s_fs_info;
+	if (!mnt || !mnt->experimental_overwrite || len != RNTFS_SCRATCH)
+		return -EROFS;
+	return rntfs_write_block(sb, off, 0, src, len);
+}
+
+int rntfs_flush_disk(void *ctx)
+{
+	struct super_block *sb = ctx;
+	if (sb_rdonly(sb))
+		return -EROFS;
+	return blkdev_issue_flush(sb->s_bdev);
+}
+
 static ssize_t rntfs_write_iter(struct kiocb *iocb, struct iov_iter *from)
 {
 	struct file *file = iocb->ki_filp;
@@ -532,7 +568,7 @@ static ssize_t rntfs_write_iter(struct kiocb *iocb, struct iov_iter *from)
 	struct address_space *mapping = inode->i_mapping;
 	size_t count = iov_iter_count(from), done = 0;
 	u64 plan[RNTFS_BATCH / RNTFS_SCRATCH];
-	u8 *input = NULL, *scratch = NULL, *bitmap = NULL;
+	u8 *input = NULL, *scratch = NULL, *bitmap = NULL, *new_blocks = NULL;
 	loff_t pos = iocb->ki_pos;
 	u64 end, aligned_pos, aligned_end;
 	size_t plan_len;
@@ -540,7 +576,7 @@ static ssize_t rntfs_write_iter(struct kiocb *iocb, struct iov_iter *from)
 	ssize_t rc;
 	bool consumed = false;
 
-	if (!mnt->experimental_overwrite || sb_rdonly(sb))
+	if (!mnt->experimental_overwrite || sb_rdonly(sb) || inode->i_ino == mnt->journal_number)
 		return -EROFS;
 	if (!count)
 		return 0;
@@ -601,6 +637,25 @@ static ssize_t rntfs_write_iter(struct kiocb *iocb, struct iov_iter *from)
 			goto unlock;
 		data->write_verified = true;
 	}
+	if (mnt->journal) {
+		size_t i;
+		if (!scratch)
+			scratch = kmalloc(RNTFS_SCRATCH, GFP_NOFS);
+		new_blocks = kvmalloc(plan_len, GFP_NOFS);
+		if (!scratch || !new_blocks) {
+			rc = -ENOMEM;
+			goto unlock;
+		}
+		/* Preserve unmodified bytes from each verified block. The mount
+		 * writer mutex keeps the old contents stable until PREPARED. */
+		for (i = 0; i < plan_len / RNTFS_SCRATCH; i++) {
+			rc = rntfs_read_disk(sb, plan[i], new_blocks + i * RNTFS_SCRATCH,
+					     RNTFS_SCRATCH);
+			if (rc)
+				goto unlock;
+		}
+		memcpy(new_blocks + (pos - aligned_pos), input, count);
+	}
 	/* No dirty file folios are generated by this implementation.
 	 * Evict affected clean folios / unmap read mappings before block writes;
 	 * faults/readahead for missing pages wait on invalidate_lock.
@@ -613,6 +668,20 @@ static ssize_t rntfs_write_iter(struct kiocb *iocb, struct iov_iter *from)
 		rc = invalidate_inode_pages2_range(mapping, first, last);
 	if (rc)
 		goto cache_unlock;
+	if (mnt->journal) {
+		rc = rntfs_journal_transact(sb, mnt->parser, data->parser, mnt->journal,
+					inode->i_ino, inode->i_generation, pos, count, plan,
+					plan_len / RNTFS_SCRATCH, new_blocks, scratch);
+		if (rc) {
+			WRITE_ONCE(mnt->write_failed, true);
+			mapping_set_error(mapping, rc);
+		} else {
+			done = count;
+			iocb->ki_pos = pos + count;
+			rc = count;
+		}
+		goto cache_unlock;
+	}
 	while (done < count) {
 		u64 rel = (u64)pos + done - aligned_pos;
 		size_t inner = rel % RNTFS_SCRATCH;
@@ -651,6 +720,7 @@ free:
 	kfree(scratch);
 	kfree(bitmap);
 	kvfree(input);
+	kvfree(new_blocks);
 	return rc;
 }
 
@@ -712,13 +782,46 @@ static int rntfs_open_file(struct inode *inode, struct file *file)
 	return 0;
 }
 
+static ssize_t rntfs_read_iter(struct kiocb *iocb, struct iov_iter *to)
+{
+	struct rntfs_sb *mnt = file_inode(iocb->ki_filp)->i_sb->s_fs_info;
+	ssize_t rc;
+	if (!mnt->journal)
+		return generic_file_read_iter(iocb, to);
+	/* Initial journal mode has no mmap or splice. Serial read/write
+	 * visibility, including refusal after an unresolved journal failure. */
+	if (iocb->ki_flags & IOCB_NOWAIT)
+		return -EOPNOTSUPP;
+	mutex_lock(&mnt->write_lock);
+	rc = mnt->write_failed ? -EIO : generic_file_read_iter(iocb, to);
+	mutex_unlock(&mnt->write_lock);
+	return rc;
+}
+
+static ssize_t rntfs_splice_read(struct file *file, loff_t *ppos,
+				struct pipe_inode_info *pipe, size_t len, unsigned int flags)
+{
+	const struct rntfs_sb *mnt = file_inode(file)->i_sb->s_fs_info;
+	if (mnt->journal)
+		return -EOPNOTSUPP;
+	return filemap_splice_read(file, ppos, pipe, len, flags);
+}
+
+static int rntfs_mmap_prepare(struct vm_area_desc *desc)
+{
+	const struct rntfs_sb *mnt = file_inode(desc->file)->i_sb->s_fs_info;
+	if (mnt->journal)
+		return -EOPNOTSUPP;
+	return generic_file_readonly_mmap_prepare(desc);
+}
+
 static const struct file_operations rntfs_file_fops = {
 	.owner = THIS_MODULE,
 	.open = rntfs_open_file,
 	.llseek = generic_file_llseek,
-	.read_iter = generic_file_read_iter,
-	.splice_read = filemap_splice_read,
-	.mmap_prepare = generic_file_readonly_mmap_prepare,
+	.read_iter = rntfs_read_iter,
+	.splice_read = rntfs_splice_read,
+	.mmap_prepare = rntfs_mmap_prepare,
 	.write_iter = rntfs_write_iter,
 	.fsync = rntfs_fsync,
 	/* No creation, truncation, or metadata mutation. */
@@ -729,6 +832,7 @@ static void rntfs_put_super(struct super_block *sb)
 	struct rntfs_sb *mount = sb->s_fs_info;
 	if (mount) {
 		kvfree(mount->upcase);
+		kfree(mount->journal);
 		kfree(mount->parser);
 		kfree(mount);
 	}
@@ -746,6 +850,48 @@ static const struct super_operations rntfs_super_ops = {
 	.put_super = rntfs_put_super,
 	.statfs = simple_statfs,
 };
+
+static int rntfs_setup_journal(struct super_block *sb, struct rntfs_sb *mnt,
+			       const struct rntfs_context *opt)
+{
+	u8 *dir = NULL, *file = NULL, *work = NULL, *aux = NULL, *block = NULL;
+	size_t work_size = rntfs_index_workspace_size(), state_size = rntfs_journal_state_size();
+	int rc = -ENOMEM;
+	if (!mnt->experimental_overwrite && opt->experimental_journal)
+		return -EROFS;
+	if (!work_size || work_size > 65536 || !state_size || state_size > 4096)
+		return -EINVAL;
+	dir = kmalloc(RNTFS_SCRATCH, GFP_NOFS);
+	file = kmalloc(RNTFS_SCRATCH, GFP_NOFS);
+	work = kvmalloc(work_size, GFP_NOFS);
+	if (!dir || !file || !work)
+		goto out;
+	if (!opt->experimental_journal) {
+		/* Prevent bypassing custom recovery through either older mount path. */
+		rc = rntfs_journal_reserved(sb, mnt->parser, mnt->upcase, dir, file, work);
+		if (rc > 0)
+			rc = -EOPNOTSUPP;
+		goto out;
+	}
+	aux = kmalloc(RNTFS_SCRATCH, GFP_NOFS);
+	block = kmalloc(RNTFS_SCRATCH, GFP_NOFS);
+	mnt->journal = kzalloc(state_size, GFP_NOFS);
+	if (!aux || !block || !mnt->journal)
+		goto out;
+	rc = rntfs_journal_attach(sb, mnt->parser, mnt->upcase, dir, file, work,
+				  aux, block, mnt->journal, opt->initialize_journal, &mnt->journal_number);
+out:
+	if (rc) {
+		kfree(mnt->journal);
+		mnt->journal = NULL;
+	}
+	kfree(dir);
+	kfree(file);
+	kvfree(work);
+	kfree(aux);
+	kfree(block);
+	return rc;
+}
 
 static int rntfs_fill_super(struct super_block *sb, struct fs_context *fc)
 {
@@ -808,6 +954,9 @@ static int rntfs_fill_super(struct super_block *sb, struct fs_context *fc)
 	sb->s_maxbytes = MAX_LFS_FILESIZE;
 	sb->s_op = &rntfs_super_ops;
 	sb->s_fs_info = mount;
+	rc = rntfs_setup_journal(sb, mount, fc->fs_private);
+	if (rc)
+		goto fail;
 	set_default_d_op(sb, &rntfs_dops);
 	root = rntfs_iget(sb, 5, &root_info);
 	if (IS_ERR(root)) {
@@ -821,6 +970,7 @@ static int rntfs_fill_super(struct super_block *sb, struct fs_context *fc)
 	}
 	kfree(scratch);
 	pr_info("rustntfs: mounted %s, %llu MFT records\n",
+		mount->journal ? "EXPERIMENTAL undo-journal overwrite" :
 		mount->experimental_overwrite ? "EXPERIMENTAL overwrite-only" : "read-only",
 		(unsigned long long)rntfs_record_count(state));
 	return 0;
@@ -830,6 +980,8 @@ fail:
 	kfree(scratch);
 	kfree(state);
 	kvfree(table);
+	if (mount)
+		kfree(mount->journal);
 	kfree(mount);
 	return rc;
 }
@@ -854,11 +1006,18 @@ static int rntfs_reconfigure(struct fs_context *fc)
 
 static int rntfs_parse_param(struct fs_context *fc, struct fs_parameter *p)
 {
-	if (strcmp(p->key, "experimental_overwrite"))
+	struct rntfs_context *opt = fc->fs_private;
+	if (strcmp(p->key, "experimental_overwrite") &&
+	    strcmp(p->key, "experimental_journal") &&
+	    strcmp(p->key, "experimental_journal_init"))
 		return -ENOPARAM;
 	if (p->type != fs_value_is_flag)
 		return -EINVAL;
-	((struct rntfs_context *)fc->fs_private)->experimental_overwrite = true;
+	opt->experimental_overwrite = true;
+	if (strcmp(p->key, "experimental_overwrite"))
+		opt->experimental_journal = true;
+	if (!strcmp(p->key, "experimental_journal_init"))
+		opt->initialize_journal = true;
 	return 0;
 }
 

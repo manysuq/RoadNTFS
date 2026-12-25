@@ -1,0 +1,143 @@
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: ordinary overwrite cannot bypass reserved journal
+PASS: ordinary RO cannot bypass reserved journal
+PASS: zero header requires explicit init
+PASS: mount explicit journal
+PASS: journal lookup hidden
+PASS: open root directory
+PASS: journal readdir hidden
+PASS: journal readdir hidden
+PASS: journal readdir hidden
+PASS: journal readdir hidden
+PASS: journal readdir hidden
+PASS: open existing data
+PASS: journal phase mmap refused
+PASS: undo-logged partial data transaction committed
+PASS: fsync committed
+PASS: open verification file
+PASS: entire ordinary payload correct
+PASS: size preserved
+PASS: unmount committed journal
+PASS: mount explicit journal
+PASS: open verification file
+PASS: entire ordinary payload correct
+PASS: size preserved
+PASS: clean reopen
+PASS: unload rust
+PASS: /ntfs3.ko
+PASS: independent NTFS3 reopen
+PASS: open verification file
+PASS: entire ordinary payload correct
+PASS: size preserved
+PASS: native unmount
+PASS: native unload
+JOURNAL_GUEST=PASS
+Independent header parse: volume.img (4, 0, 1)
+Committed logged transaction has exact raw payload, no metadata mutations.
+Abrupt QEMU power-cut after marker: JOURNAL_POWER_CUT_READY
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: mount explicit journal
+PASS: open verification file
+PASS: entire ordinary payload correct
+PASS: size preserved
+PASS: open transaction target
+PASS: failed tra[    1.672760][    C0] I/O error, dev vda, sector 37368 op 0x1:(WRITE) flags 0x800800 phys_seg 1 prio class 2
+nsaction reports[    1.672852][    C0] Buffer I/O error on dev vda, logical block 4671, lost sync page write
+PASS: journal failure latch
+PASS: further writes refused
+PASS: reads refused until recovery
+Independent header parse: volume.img (4, 0, 1)
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: mount explicit journal
+PASS: open verification file
+PASS: entire ordinary payload correct
+PASS: size preserved
+PASS: journal rollback/clean mount unmount
+PASS: unload rust
+PASS: /ntfs3.ko
+PASS: stock NTFS3 after recovery
+PASS: open verification file
+PASS: entire ordinary payload correct
+PASS: size preserved
+PASS: stock unmount
+PASS: native unload
+JOURNAL_GUEST=PASS
+Independent header parse: volume.img (4, 0, 1)
+Exact whole-volume rollback after prepare interruption.
+Abrupt QEMU power-cut after marker: JOURNAL_POWER_CUT_READY
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: mount explicit journal
+PASS: open verification file
+PASS: entire ordinary payload correct
+PASS: size preserved
+PASS: open transaction target
+[    1.604714][    C1] I/O error, dev vda, sector 36880 op 0x1:(WRITE) flags 0x800800 phys_seg 1 prio class 2
+[    1.604821][    C1] Buffer I/O error on dev vda, logical block 4610, lost sync page write
+PASS: failed transaction reports EIO not short committed prefix
+PASS: journal failure latch
+PASS: further writes refused
+PASS: reads refused until recovery
+Independent header parse: volume.img (5, 1, 0)
+Abrupt QEMU power-cut after marker: JOURNAL_POWER_CUT_READY
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+[    1.598526][    C1] I/O error, dev vda, sector 36872 op 0x1:(WRITE) flags 0x800800 phys_seg 1 prio class 2
+[    1.598633][    C1] Buffer I/O error on dev vda, logical block 4609, lost sync page write
+PASS: injected rollback I/O failure refuses mount
+Independent header parse: volume.img (5, 1, 0)
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: mount explicit journal
+PASS: open verification file
+PASS: entire ordinary payload correct
+PASS: size preserved
+PASS: journal rollback/clean mount unmount
+PASS: unload rust
+PASS: /ntfs3.ko
+PASS: stock NTFS3 after recovery
+PASS: open verification file
+PASS: entire ordinary payload correct
+PASS: size preserved
+PASS: stock unmount
+PASS: native unload
+JOURNAL_GUEST=PASS
+Independent header parse: volume.img (6, 0, 1)
+Exact whole-volume rollback after target interruption.
+Abrupt QEMU power-cut after marker: JOURNAL_POWER_CUT_READY
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: mount explicit journal
+PASS: open verification file
+PASS: entire ordinary payload correct
+PASS: size preserved
+PASS: open transaction target
+PASS: failed transaction reports EIO not short committed prefix
+[    1.634987][    C0] I/O error, dev vda, sector 37376 op 0x1:(WRITE) flags 0x800800 phys_seg 1 prio class 2
+[    1.635085][    C0] Buffer I/O error on dev vda, logical block 4672, lost sync page write
+PASS: journal failure latch
+PASS: further writes refused
+PASS: reads refused until recovery
+Independent header parse: volume.img (5, 1, 0)
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: mount explicit journal
+PASS: open verification file
+PASS: entire ordinary payload correct
+PASS: size preserved
+PASS: journal rollback/clean mount unmount
+PASS: unload rust
+PASS: /ntfs3.ko
+PASS: stock NTFS3 after recovery
+PASS: open verification file
+PASS: entire ordinary payload correct
+PASS: size preserved
+PASS: stock unmount
+PASS: native unload
+JOURNAL_GUEST=PASS
+Independent header parse: volume.img (6, 0, 1)
+Exact whole-volume rollback after commit interruption.
+JOURNAL_SUITE=PASS: all original fixtures unchanged.

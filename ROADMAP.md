@@ -12,16 +12,21 @@
   real VM rw-test, stock remount, full raw proof across complex/sparse/tail
   volumes plus fault injection. Hole allocation/growth safely refused.
 
+- Custom data-only undo journal: 15/15 unit tests, real commit and
+  repeated QEMU abrupt-cut recovery/fault injections, exact whole-volume
+  verification and independent stock ntfs3 remount. Normal RO/RW regression
+  green. Not native NTFS $LogFile.
+
 Next work, in order:
 1. Broader RO compatibility, especially native LZNT1 compressed data and
    attribute lists, test independently with stock ntfs3 and real fixtures.
-2. Metadata mutation only with a separately explicit experimental journal
-   designed and tested first. No native $LogFile compatibility claim;
-   standard driver cannot recover a pending custom journal. In-volume
-   preallocated journal, validated ownership and identity, durable undo
-   records independent of target blocks, checksummed dual headers,
-   independently tested interruption points and fail-closed recovery.
-   Do not mutate NTFS metadata before crash/recovery proof.
+2. Upgrade the proven data undo log to metadata transaction state machine:
+   PREPARED -> NTFS dirty flag durable -> mutation durable -> COMMITTED ->
+   clear dirty flag durable -> CLEAN. Recovery of PREPARED rolls back target
+   blocks before clearing the dirty flag; COMMITTED only finalizes dirty flag.
+   Validate old/current resident MFT and dirty-marker records with USA and
+   exact permitted byte-difference proof; test cuts before any allocation or
+   directory operations. Native $LogFile compatibility remains unproven.
 3. After the transaction engine is proven, add resident overwrite, then
    bounded resident create/unlink/rename/truncate via exact NTFS MFT and
    resident I30 mutations. Verify with stock ntfs3, ntfscat and independent

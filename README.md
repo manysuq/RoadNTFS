@@ -42,6 +42,7 @@ make -j2
 RNTFS_CPUSET=0-3 make test
 RNTFS_CPUSET=0-3 make bench
 RNTFS_CPUSET=0-3 make rw-test
+RNTFS_CPUSET=0-3 make journal-test
 ```
 
 Omit `RNTFS_CPUSET` if pinning is not wanted. Prerequisites: matching
@@ -79,7 +80,7 @@ Fresh source-only reproduction, 2026-12-25:
 
 - Real external rust_ntfs.ko linked via Kbuild and loaded in an isolated
   Linux VM. No kernel panic/warning during successful guest runs.
-- Ten Rust parser tests passed with overflow checks enabled, including
+- Fifteen Rust parser and undo-journal tests passed with overflow checks enabled, including
   thousands of deterministic malformed metadata/index inputs, true
   sparse holes, fragments, checked USA fixup, all 180 indexed names
   and their uppercase spellings, nested Unicode, corrupted INDX,
@@ -210,6 +211,46 @@ filesystem-wide performance rankings. The Rust prototype
 does not update metadata, and does not provide equivalent full NTFS write
 semantics. No claim of general performance superiority. See
 `results/overwrite-v2-bench.csv`; earlier result retained in overwrite-bench.csv.
+
+## Experimental undo-journal mode (ordinary file data only)
+
+For a **specially prepared disposable image** with the reserved ordinary
+file `.rustntfs-journal` (exactly 256 KiB, one contiguous initialized
+allocated run; ownership and NTFS allocation bitmap verified), the
+explicit `experimental_journal_init` option may initialize zero headers
+once. Subsequent mounts use `experimental_journal`. The journal file is
+hidden from this mode, ordinary RO/overwrite modes refuse the reserved
+name, and mmap/splice are disabled in this first journal phase.
+
+This is a non-native experimental **undo log, not NTFS $LogFile**.
+Each transaction prewrites old blocks and flushes, publishes an
+alternating CRC32C-checked PREPARED generation header and flushes,
+writes new payload blocks and flushes, then publishes a CLEAN
+generation header and flushes. Recovery validates the volume serial,
+journal location, target MFT sequence, independent live allocation
+mapping and all old payload CRCs before restoring any old block.
+Rollback is idempotent while PREPARED remains durable.
+Failed transaction returns EIO with a mount-wide failure latch; no
+subsequent read/write through journal mode until recovery. Successful data
+transactions do not modify any NTFS metadata.
+Do not mount an interrupted custom journal volume with stock ntfs3,
+ntfs-3g or Windows before explicit recovery.
+
+`make journal-test` used actual QEMU file-backed block devices and the
+stock ntfscp-created journal file. Successful commit/read/reopen/native
+read matched expected raw image bytes outside the reserved journal.
+Three separate real QEMU blkdebug failures (PREPARED header, third
+target block, CLEAN commit header) and a rollback I/O failure interrupted
+the guest. The wrapper killed only its own QEMU process after the
+pending failure marker, without guest sync/umount, then booted a
+separate recovery guest. All recoveries succeeded; independent parser
+checked header states, every byte outside the journal region matched the
+expected clean image, and stock ntfs3 remount read exact original data.
+Original seed image hashes unchanged. Pure-Rust tests additionally
+exercise 36 transaction cut/tear scenarios and 18 interrupted recovery
+scenarios, tampered payload and invalid target/identity refusals.
+Actual physical power loss and native NTFS journal compatibility are
+not claimed. See `results/journal-suite-checks.txt`.
 
 The next stage is supporting creation/resize/metadata only after proving
 allocation/bitmap and MFT/index updates, NTFS durability ordering,

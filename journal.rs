@@ -1,0 +1,701 @@
+// SPDX-License-Identifier: GPL-2.0-only
+//! Experimental undo log for preallocated ordinary-data overwrites.
+//! NOT the native NTFS $LogFile format. All participants must use explicit
+//! rustntfs recovery until the journal is clean. No namespace/metadata txns yet.
+use super::{bytes, u16_at, u32_at, u64_at, Res, EINVAL, EIO, EUCLEAN, OVERFLOW};
+use core::mem::size_of;
+
+pub(crate) const BLOCK: usize = 4096;
+pub(crate) const MAX_BLOCKS: usize = 32;
+pub(crate) const JOURNAL_BYTES: u64 = 256 * 1024;
+const MAGIC: &[u8; 8] = b"RNTFSU01";
+const VERSION: u32 = 1;
+const CLEAN: u32 = 0;
+const PREPARED: u32 = 1;
+const ENTRY_AT: usize = 128;
+const ENTRY_SIZE: usize = 16;
+const CRC_AT: usize = BLOCK - 4;
+
+#[repr(C)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) struct Desc {
+    pub base: u64,
+    pub bytes: u64,
+    pub volume_bytes: u64,
+    pub serial: u64,
+    pub number: u64,
+    pub sequence: u16,
+    pub reserved: [u8; 6],
+}
+const _: () = assert!(size_of::<Desc>() == 48);
+
+impl Desc {
+    fn check(&self) -> Res<()> {
+        if self.bytes != JOURNAL_BYTES
+            || self.base % BLOCK as u64 != 0
+            || self.base < 16 * 1024
+            || self.number < 16
+            || self.sequence == 0
+            || self.base.checked_add(self.bytes).ok_or(OVERFLOW)? > self.volume_bytes
+            || self.reserved != [0; 6]
+        {
+            return Err(EINVAL);
+        }
+        Ok(())
+    }
+    fn block(&self, n: usize) -> Res<u64> {
+        let rel = (n as u64).checked_mul(BLOCK as u64).ok_or(OVERFLOW)?;
+        if rel.checked_add(BLOCK as u64).ok_or(OVERFLOW)? > self.bytes {
+            return Err(EIO);
+        }
+        self.base.checked_add(rel).ok_or(OVERFLOW)
+    }
+    fn check_target(&self, target: u64) -> Res<()> {
+        let end = target.checked_add(BLOCK as u64).ok_or(OVERFLOW)?;
+        let journal_end = self.base.checked_add(self.bytes).ok_or(OVERFLOW)?;
+        if target % BLOCK as u64 != 0
+            || target < 16 * 1024
+            || end > self.volume_bytes
+            || (target < journal_end && self.base < end)
+        {
+            return Err(EUCLEAN);
+        }
+        Ok(())
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) struct Item {
+    pub target: u64,
+    pub checksum: u32,
+}
+const EMPTY_ITEM: Item = Item {
+    target: 0,
+    checksum: 0,
+};
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) struct Header {
+    pub generation: u64,
+    pub state: u32,
+    pub target_number: u64,
+    pub target_sequence: u16,
+    pub offset: u64,
+    pub length: u64,
+    pub count: usize,
+    pub items: [Item; MAX_BLOCKS],
+}
+
+fn put(out: &mut [u8], at: usize, data: &[u8]) -> Res<()> {
+    out.get_mut(at..at.checked_add(data.len()).ok_or(OVERFLOW)?)
+        .ok_or(EIO)?
+        .copy_from_slice(data);
+    Ok(())
+}
+fn p16(out: &mut [u8], at: usize, n: u16) -> Res<()> {
+    put(out, at, &n.to_le_bytes())
+}
+fn p32(out: &mut [u8], at: usize, n: u32) -> Res<()> {
+    put(out, at, &n.to_le_bytes())
+}
+fn p64(out: &mut [u8], at: usize, n: u64) -> Res<()> {
+    put(out, at, &n.to_le_bytes())
+}
+
+pub(crate) fn crc32c(data: &[u8]) -> u32 {
+    let mut crc = !0u32;
+    for b in data {
+        crc ^= *b as u32;
+        for _ in 0..8 {
+            let mask = 0u32.wrapping_sub(crc & 1);
+            crc = (crc >> 1) ^ (0x82f63b78 & mask);
+        }
+    }
+    !crc
+}
+
+impl Header {
+    fn clean(generation: u64) -> Self {
+        Self {
+            generation,
+            state: CLEAN,
+            target_number: 0,
+            target_sequence: 0,
+            offset: 0,
+            length: 0,
+            count: 0,
+            items: [EMPTY_ITEM; MAX_BLOCKS],
+        }
+    }
+    pub(crate) fn pending(&self) -> bool {
+        self.state == PREPARED
+    }
+    fn validate(&self, d: &Desc) -> Res<()> {
+        d.check()?;
+        if self.generation == 0 || self.count > MAX_BLOCKS {
+            return Err(EUCLEAN);
+        }
+        if self.state == CLEAN {
+            if self.target_number != 0
+                || self.target_sequence != 0
+                || self.offset != 0
+                || self.length != 0
+                || self.count != 0
+            {
+                return Err(EUCLEAN);
+            }
+        } else if self.state == PREPARED {
+            if self.target_number < 16
+                || self.target_number == d.number
+                || self.target_sequence == 0
+                || self.length == 0
+                || self.count == 0
+                || self.length > MAX_BLOCKS as u64 * BLOCK as u64
+            {
+                return Err(EUCLEAN);
+            }
+            let end = self.offset.checked_add(self.length).ok_or(OVERFLOW)?;
+            let start = self.offset & !(BLOCK as u64 - 1);
+            let aligned = end.checked_add(BLOCK as u64 - 1).ok_or(OVERFLOW)? & !(BLOCK as u64 - 1);
+            if aligned.checked_sub(start).ok_or(EUCLEAN)? / BLOCK as u64 != self.count as u64 {
+                return Err(EUCLEAN);
+            }
+            let entries = self.items.get(..self.count).ok_or(EIO)?;
+            for (i, e) in entries.iter().enumerate() {
+                d.check_target(e.target)?;
+                if entries
+                    .get(..i)
+                    .ok_or(EIO)?
+                    .iter()
+                    .any(|x| x.target == e.target)
+                {
+                    return Err(EUCLEAN);
+                }
+            }
+        } else {
+            return Err(EUCLEAN);
+        }
+        if self
+            .items
+            .get(self.count..)
+            .ok_or(EIO)?
+            .iter()
+            .any(|x| *x != EMPTY_ITEM)
+        {
+            return Err(EUCLEAN);
+        }
+        Ok(())
+    }
+    fn encode(&self, d: &Desc, out: &mut [u8]) -> Res<()> {
+        if out.len() != BLOCK {
+            return Err(EINVAL);
+        }
+        self.validate(d)?;
+        out.fill(0);
+        put(out, 0, MAGIC)?;
+        p32(out, 8, VERSION)?;
+        p32(out, 12, self.state)?;
+        p64(out, 16, self.generation)?;
+        p64(out, 24, d.serial)?;
+        p64(out, 32, d.volume_bytes)?;
+        p64(out, 40, d.base)?;
+        p64(out, 48, d.bytes)?;
+        p64(out, 56, d.number)?;
+        p16(out, 64, d.sequence)?;
+        p32(out, 68, self.count as u32)?;
+        p64(out, 72, self.target_number)?;
+        p16(out, 80, self.target_sequence)?;
+        p64(out, 88, self.offset)?;
+        p64(out, 96, self.length)?;
+        for (i, e) in self.items.iter().enumerate() {
+            let at = ENTRY_AT
+                .checked_add(i.checked_mul(ENTRY_SIZE).ok_or(OVERFLOW)?)
+                .ok_or(OVERFLOW)?;
+            p64(out, at, e.target)?;
+            p32(out, at.checked_add(8).ok_or(OVERFLOW)?, e.checksum)?;
+        }
+        let crc = crc32c(out.get(..CRC_AT).ok_or(EIO)?);
+        p32(out, CRC_AT, crc)
+    }
+    fn parse(d: &Desc, b: &[u8]) -> Res<Self> {
+        if b.len() != BLOCK
+            || bytes(b, 0, 8)? != MAGIC
+            || u32_at(b, 8)? != VERSION
+            || u32_at(b, CRC_AT)? != crc32c(b.get(..CRC_AT).ok_or(EIO)?)
+            || u64_at(b, 24)? != d.serial
+            || u64_at(b, 32)? != d.volume_bytes
+            || u64_at(b, 40)? != d.base
+            || u64_at(b, 48)? != d.bytes
+            || u64_at(b, 56)? != d.number
+            || u16_at(b, 64)? != d.sequence
+        {
+            return Err(EUCLEAN);
+        }
+        if bytes(b, 66, 2)? != [0; 2] || bytes(b, 82, 6)? != [0; 6] || bytes(b, 104, 24)? != [0; 24]
+        {
+            return Err(EUCLEAN);
+        }
+        let mut h = Self {
+            generation: u64_at(b, 16)?,
+            state: u32_at(b, 12)?,
+            target_number: u64_at(b, 72)?,
+            target_sequence: u16_at(b, 80)?,
+            offset: u64_at(b, 88)?,
+            length: u64_at(b, 96)?,
+            count: u32_at(b, 68)? as usize,
+            items: [EMPTY_ITEM; MAX_BLOCKS],
+        };
+        for (i, e) in h.items.iter_mut().enumerate() {
+            let at = ENTRY_AT
+                .checked_add(i.checked_mul(ENTRY_SIZE).ok_or(OVERFLOW)?)
+                .ok_or(OVERFLOW)?;
+            e.target = u64_at(b, at)?;
+            e.checksum = u32_at(b, at.checked_add(8).ok_or(OVERFLOW)?)?;
+            if u32_at(b, at.checked_add(12).ok_or(OVERFLOW)?)? != 0 {
+                return Err(EUCLEAN);
+            }
+        }
+        let rest = ENTRY_AT + ENTRY_SIZE * MAX_BLOCKS;
+        if b.get(rest..CRC_AT).ok_or(EIO)?.iter().any(|x| *x != 0) {
+            return Err(EUCLEAN);
+        }
+        h.validate(d)?;
+        Ok(h)
+    }
+}
+
+pub(crate) trait Io {
+    fn read(&mut self, off: u64, buf: &mut [u8]) -> Res<()>;
+    fn write(&mut self, off: u64, buf: &[u8]) -> Res<()>;
+    fn flush(&mut self) -> Res<()>;
+}
+
+pub(crate) struct Journal {
+    pub desc: Desc,
+    pub header: Header,
+    slot: usize,
+}
+impl Journal {
+    /// Select highest valid header. Initialization is explicit and allowed
+    /// solely if both header blocks are entirely zero. Payload is written
+    /// and flushed before PREPARED is published, and target blocks are never
+    /// touched unless PREPARED itself has completed its flush.
+    pub(crate) fn open(io: &mut impl Io, desc: Desc, init: bool, scratch: &mut [u8]) -> Res<Self> {
+        desc.check()?;
+        if scratch.len() != BLOCK {
+            return Err(EINVAL);
+        }
+        io.read(desc.block(0)?, scratch)?;
+        let zero0 = scratch.iter().all(|x| *x == 0);
+        let h0 = Header::parse(&desc, scratch).ok();
+        io.read(desc.block(1)?, scratch)?;
+        let zero1 = scratch.iter().all(|x| *x == 0);
+        let h1 = Header::parse(&desc, scratch).ok();
+        let (header, slot) = match (h0, h1) {
+            (Some(a), Some(b)) => {
+                // Alternating slots have adjacent generations. Equal or
+                // disconnected generations indicate invalid journal history.
+                if a.generation.checked_add(1) == Some(b.generation) {
+                    (b, 1)
+                } else if b.generation.checked_add(1) == Some(a.generation) {
+                    (a, 0)
+                } else {
+                    return Err(EUCLEAN);
+                }
+            }
+            (Some(a), None) => (a, 0),
+            (None, Some(b)) => (b, 1),
+            (None, None) => {
+                if !zero0 || !zero1 || !init {
+                    return Err(EUCLEAN);
+                }
+                let a = Header::clean(1);
+                a.encode(&desc, scratch)?;
+                io.write(desc.block(0)?, scratch)?;
+                io.flush()?;
+                let b = Header::clean(2);
+                b.encode(&desc, scratch)?;
+                io.write(desc.block(1)?, scratch)?;
+                io.flush()?;
+                (b, 1)
+            }
+        };
+        Ok(Self { desc, header, slot })
+    }
+
+    fn publish(&mut self, io: &mut impl Io, h: Header, scratch: &mut [u8]) -> Res<()> {
+        if h.generation != self.header.generation.checked_add(1).ok_or(OVERFLOW)? {
+            return Err(EUCLEAN);
+        }
+        let next = 1usize.checked_sub(self.slot).ok_or(EUCLEAN)?;
+        h.encode(&self.desc, scratch)?;
+        io.write(self.desc.block(next)?, scratch)?;
+        io.flush()?;
+        self.header = h;
+        self.slot = next;
+        Ok(())
+    }
+    fn clear(&mut self, io: &mut impl Io, scratch: &mut [u8]) -> Res<()> {
+        let generation = self.header.generation.checked_add(1).ok_or(OVERFLOW)?;
+        self.publish(io, Header::clean(generation), scratch)
+    }
+    pub(crate) fn compare_plan(&self, plan: &[u64]) -> Res<()> {
+        if !self.header.pending() || plan.len() != self.header.count {
+            return Err(EUCLEAN);
+        }
+        let items = self.header.items.get(..self.header.count).ok_or(EIO)?;
+        if !items.iter().zip(plan).all(|(item, p)| item.target == *p) {
+            return Err(EUCLEAN);
+        }
+        Ok(())
+    }
+    /// Caller has proved that the pending target is an ordinary data stream
+    /// on the same volume and computed the same physical plan. Validate ALL
+    /// payload checksums before restoring even a single block; recovery is
+    /// idempotent while PREPARED remains the latest durable header.
+    pub(crate) fn recover(
+        &mut self,
+        io: &mut impl Io,
+        plan: &[u64],
+        scratch: &mut [u8],
+    ) -> Res<()> {
+        self.compare_plan(plan)?;
+        let items = self.header.items.get(..self.header.count).ok_or(EIO)?;
+        for (i, item) in items.iter().enumerate() {
+            io.read(self.desc.block(i.checked_add(2).ok_or(OVERFLOW)?)?, scratch)?;
+            if crc32c(scratch) != item.checksum {
+                return Err(EUCLEAN);
+            }
+        }
+        for (i, item) in items.iter().enumerate() {
+            io.read(self.desc.block(i.checked_add(2).ok_or(OVERFLOW)?)?, scratch)?;
+            if crc32c(scratch) != item.checksum {
+                return Err(EUCLEAN);
+            }
+            io.write(item.target, scratch)?;
+        }
+        io.flush()?;
+        self.clear(io, scratch)
+    }
+
+    /// Synchronous undo transaction. The new data consists of full aligned
+    /// buffers, with partial-byte RMW already performed by the caller.
+    /// On any failure stop; do not overwrite the pending log. Reopen/recover
+    /// on a subsequent mount. The caller latches all writes off.
+    pub(crate) fn transact(
+        &mut self,
+        io: &mut impl Io,
+        number: u64,
+        seq: u16,
+        offset: u64,
+        length: u64,
+        plan: &[u64],
+        new_data: &[u8],
+        scratch: &mut [u8],
+    ) -> Res<()> {
+        if self.header.pending() {
+            return Err(EUCLEAN);
+        }
+        if scratch.len() != BLOCK
+            || plan.is_empty()
+            || plan.len() > MAX_BLOCKS
+            || new_data.len() != plan.len().checked_mul(BLOCK).ok_or(OVERFLOW)?
+        {
+            return Err(EINVAL);
+        }
+        let generation = self.header.generation.checked_add(1).ok_or(OVERFLOW)?;
+        // Reserve both generation increments before issuing any I/O.
+        generation.checked_add(1).ok_or(OVERFLOW)?;
+        let mut h = Header {
+            generation,
+            state: PREPARED,
+            target_number: number,
+            target_sequence: seq,
+            offset,
+            length,
+            count: plan.len(),
+            items: [EMPTY_ITEM; MAX_BLOCKS],
+        };
+        for (item, target) in h.items.iter_mut().zip(plan) {
+            item.target = *target;
+        }
+        h.validate(&self.desc)?;
+        for (i, item) in h
+            .items
+            .get_mut(..h.count)
+            .ok_or(EIO)?
+            .iter_mut()
+            .enumerate()
+        {
+            io.read(item.target, scratch)?;
+            item.checksum = crc32c(scratch);
+            io.write(self.desc.block(i.checked_add(2).ok_or(OVERFLOW)?)?, scratch)?;
+        }
+        io.flush()?;
+        self.publish(io, h, scratch)?;
+        for (item, buf) in h
+            .items
+            .get(..h.count)
+            .ok_or(EIO)?
+            .iter()
+            .zip(new_data.chunks_exact(BLOCK))
+        {
+            io.write(item.target, buf)?;
+        }
+        io.flush()?;
+        self.clear(io, scratch)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::{vec, vec::Vec};
+    #[derive(Clone, Copy, Debug)]
+    enum Cut {
+        Before,
+        After,
+        Torn,
+    }
+    struct Sim {
+        live: Vec<u8>,
+        durable: Vec<u8>,
+        step: usize,
+        fail: Option<(usize, Cut)>,
+    }
+    impl Sim {
+        fn new() -> Self {
+            let mem = vec![0; 1024 * 1024];
+            Self {
+                live: mem.clone(),
+                durable: mem,
+                step: 0,
+                fail: None,
+            }
+        }
+        fn cut(&mut self) -> Option<Cut> {
+            self.step += 1;
+            match self.fail {
+                Some((n, c)) if n == self.step => Some(c),
+                _ => None,
+            }
+        }
+        fn crash(&mut self) {
+            self.live.clone_from(&self.durable);
+            self.step = 0;
+            self.fail = None;
+        }
+    }
+    impl Io for Sim {
+        fn read(&mut self, off: u64, buf: &mut [u8]) -> Res<()> {
+            let i = off as usize;
+            buf.copy_from_slice(&self.live[i..i + buf.len()]);
+            Ok(())
+        }
+        fn write(&mut self, off: u64, buf: &[u8]) -> Res<()> {
+            let i = off as usize;
+            match self.cut() {
+                Some(Cut::Before) => Err(EIO),
+                Some(Cut::After) => {
+                    self.live[i..i + buf.len()].copy_from_slice(buf);
+                    self.durable[i..i + buf.len()].copy_from_slice(buf);
+                    Err(EIO)
+                }
+                Some(Cut::Torn) => {
+                    let n = buf.len() / 2;
+                    self.live[i..i + n].copy_from_slice(&buf[..n]);
+                    self.durable[i..i + n].copy_from_slice(&buf[..n]);
+                    Err(EIO)
+                }
+                None => {
+                    self.live[i..i + buf.len()].copy_from_slice(buf);
+                    Ok(())
+                }
+            }
+        }
+        fn flush(&mut self) -> Res<()> {
+            match self.cut() {
+                Some(Cut::Before) => Err(EIO),
+                Some(Cut::After) | Some(Cut::Torn) => {
+                    self.durable.clone_from(&self.live);
+                    Err(EIO)
+                }
+                None => {
+                    self.durable.clone_from(&self.live);
+                    Ok(())
+                }
+            }
+        }
+    }
+    fn desc() -> Desc {
+        Desc {
+            base: 512 * 1024,
+            bytes: JOURNAL_BYTES,
+            volume_bytes: 1024 * 1024,
+            serial: 0x1234abcd,
+            number: 88,
+            sequence: 1,
+            reserved: [0; 6],
+        }
+    }
+    const TARGET: [u64; 2] = [64 * 1024, 128 * 1024];
+    fn seed() -> Sim {
+        let mut io = Sim::new();
+        io.live[TARGET[0] as usize..TARGET[0] as usize + BLOCK].fill(0x36);
+        io.live[TARGET[1] as usize..TARGET[1] as usize + BLOCK].fill(0x87);
+        io.durable.clone_from(&io.live);
+        let mut scratch = [0; BLOCK];
+        Journal::open(&mut io, desc(), true, &mut scratch).unwrap();
+        io.crash();
+        io
+    }
+    fn pair(io: &Sim) -> (Vec<u8>, Vec<u8>) {
+        (
+            io.durable[TARGET[0] as usize..TARGET[0] as usize + BLOCK].to_vec(),
+            io.durable[TARGET[1] as usize..TARGET[1] as usize + BLOCK].to_vec(),
+        )
+    }
+    #[test]
+    fn checksum_and_identity() {
+        assert_eq!(crc32c(b"123456789"), 0xe3069283);
+        let mut io = seed();
+        let mut buf = [0; BLOCK];
+        let mut d = desc();
+        d.serial ^= 1;
+        assert!(Journal::open(&mut io, d, false, &mut buf).is_err());
+    }
+    #[test]
+    fn every_write_flush_cut_undo_is_atomic() {
+        for cut in [Cut::Before, Cut::After, Cut::Torn] {
+            for step in 1..=12 {
+                let mut io = seed();
+                let old = pair(&io);
+                let mut scratch = [0; BLOCK];
+                let mut j = Journal::open(&mut io, desc(), false, &mut scratch).unwrap();
+                let new = vec![0x4a; BLOCK * 2];
+                io.fail = Some((step, cut));
+                io.step = 0;
+                let result = j.transact(&mut io, 17, 1, 0, 8192, &TARGET, &new, &mut scratch);
+                io.crash();
+                let mut j = Journal::open(&mut io, desc(), false, &mut scratch).unwrap();
+                if j.header.pending() {
+                    j.recover(&mut io, &TARGET, &mut scratch).unwrap();
+                }
+                let got = pair(&io);
+                let committed = (vec![0x4a; BLOCK], vec![0x4a; BLOCK]);
+                assert!(got == old || got == committed, "cut {cut:?}, step {step}");
+                if result.is_ok() {
+                    assert_eq!(got, committed);
+                }
+                assert!(!j.header.pending());
+            }
+        }
+    }
+    #[test]
+    fn repeated_cuts_during_undo_are_idempotent() {
+        for cut in [Cut::Before, Cut::After, Cut::Torn] {
+            for step in 1..=6 {
+                let mut io = seed();
+                let old = pair(&io);
+                let mut scratch = [0; BLOCK];
+                let mut j = Journal::open(&mut io, desc(), false, &mut scratch).unwrap();
+                // Error after the first target write persisted.
+                io.fail = Some((6, Cut::After));
+                io.step = 0;
+                assert!(j
+                    .transact(
+                        &mut io,
+                        17,
+                        1,
+                        0,
+                        8192,
+                        &TARGET,
+                        &vec![0xee; BLOCK * 2],
+                        &mut scratch
+                    )
+                    .is_err());
+                io.crash();
+                let mut j = Journal::open(&mut io, desc(), false, &mut scratch).unwrap();
+                assert!(j.header.pending());
+                io.step = 0;
+                io.fail = Some((step, cut));
+                let _ = j.recover(&mut io, &TARGET, &mut scratch);
+                io.crash();
+                let mut j = Journal::open(&mut io, desc(), false, &mut scratch).unwrap();
+                if j.header.pending() {
+                    j.recover(&mut io, &TARGET, &mut scratch).unwrap();
+                }
+                assert_eq!(pair(&io), old);
+            }
+        }
+    }
+    #[test]
+    fn tampered_payload_or_plan_refused_before_any_restore() {
+        let mut io = seed();
+        let mut scratch = [0; BLOCK];
+        let mut j = Journal::open(&mut io, desc(), false, &mut scratch).unwrap();
+        io.fail = Some((6, Cut::After));
+        io.step = 0;
+        assert!(j
+            .transact(
+                &mut io,
+                17,
+                1,
+                0,
+                8192,
+                &TARGET,
+                &vec![0xee; BLOCK * 2],
+                &mut scratch
+            )
+            .is_err());
+        io.crash();
+        let before = pair(&io);
+        let mut j = Journal::open(&mut io, desc(), false, &mut scratch).unwrap();
+        assert_eq!(
+            j.recover(&mut io, &[TARGET[0], TARGET[0]], &mut scratch),
+            Err(EUCLEAN)
+        );
+        let p = desc().block(3).unwrap() as usize;
+        io.live[p] ^= 1;
+        io.durable[p] ^= 1;
+        assert_eq!(j.recover(&mut io, &TARGET, &mut scratch), Err(EUCLEAN));
+        assert_eq!(pair(&io), before);
+    }
+    #[test]
+    fn journal_only_initializes_zero_headers_and_refuses_bad_targets() {
+        let mut io = Sim::new();
+        let d = desc();
+        let mut scratch = [0; BLOCK];
+        assert!(Journal::open(&mut io, d, false, &mut scratch).is_err());
+        io.live[d.base as usize] = 1;
+        assert!(Journal::open(&mut io, d, true, &mut scratch).is_err());
+        let mut io = seed();
+        let before = io.durable.clone();
+        let mut j = Journal::open(&mut io, d, false, &mut scratch).unwrap();
+        assert!(j
+            .transact(
+                &mut io,
+                17,
+                1,
+                0,
+                8192,
+                &[TARGET[0], TARGET[0]],
+                &vec![1; BLOCK * 2],
+                &mut scratch
+            )
+            .is_err());
+        assert!(j
+            .transact(
+                &mut io,
+                17,
+                1,
+                0,
+                8192,
+                &[TARGET[0], d.base],
+                &vec![1; BLOCK * 2],
+                &mut scratch
+            )
+            .is_err());
+        assert_eq!(io.durable, before);
+    }
+}
