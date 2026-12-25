@@ -115,6 +115,7 @@ extern int rntfs_resident_prepare(void *, const void *, const void *, u64, u16, 
 extern int rntfs_resident_commit(void *, const void *, void *, u64, u16, u64, size_t, const u8 *, const u64 *, u8 *);
 extern int rntfs_create_prepare(void *, const void *, const void *, const u8 *, u64, u16, const u8 *, size_t, u64, const u8 *, u8 *, u8 *, u64 *, u16 *, u64 *);
 extern size_t rntfs_index_create_workspace_size(void);
+extern int rntfs_index_resize(void *, const void *, void *, const u8 *, u64, u16, u64, u64, size_t, const u8 *, u64, u8 *, u8 *, u8 *, u8 *);
 extern int rntfs_index_create(void *, const void *, void *, const u8 *, u64, u16, const u8 *, size_t, u64, const u8 *, u8 *, u8 *, u8 *, u64 *, u16 *, u8 *);
 extern int rntfs_create_commit(void *, const void *, void *, u64, u16, u64, u16, const u8 *, const u64 *, u8 *);
 extern int rntfs_resize_prepare(void *, const void *, const void *, u64, u16, u64, u64, size_t, const u8 *, u64, u8 *, u8 *, u64 *, u16 *, u64 *);
@@ -974,7 +975,8 @@ static int rntfs_resize_locked(struct inode *inode, u64 new_size, u64 off,
 	struct address_space *mapping = inode->i_mapping;
 	u64 old_size = i_size_read(inode), parent, plan[3], time100ns;
 	u16 parent_seq;
-	u8 *blocks = NULL, *scratch = NULL;
+	u8 *blocks = NULL, *scratch = NULL, *index_work = NULL, attempted = 0;
+    bool indexed = false;
 	int rc;
 	if (!mnt->journal || !data || !data->resident || new_size > RNTFS_MAX_RESIDENT_SIZE ||
 	    old_size > RNTFS_SCRATCH || off > new_size || count > new_size - off)
@@ -990,22 +992,34 @@ static int rntfs_resize_locked(struct inode *inode, u64 new_size, u64 off,
 	rc = rntfs_resize_prepare(sb, mnt->parser, mnt->journal, inode->i_ino,
 				    inode->i_generation, new_size, off, count, input,
 				    time100ns, blocks, scratch, &parent, &parent_seq, plan);
-	if (rc)
-		goto out;
+	if (rc == -EOPNOTSUPP || rc == -ENOSPC) {
+        size_t workspace = rntfs_index_create_workspace_size();
+        if (!workspace || workspace>16384) { rc=-EIO; goto out; }
+        index_work=kvmalloc(workspace,GFP_NOFS);
+        if (!index_work) { rc=-ENOMEM; goto out; }
+        indexed=true;
+    } else if (rc) goto out;
 	filemap_invalidate_lock(mapping);
 	rc = filemap_write_and_wait(mapping);
 	if (!rc)
 		rc = invalidate_inode_pages2(mapping);
 	if (rc)
 		goto cache_unlock;
-	rc = rntfs_resize_commit(sb, mnt->parser, mnt->journal, inode->i_ino,
+	if (indexed)
+        rc=rntfs_index_resize(sb,mnt->parser,mnt->journal,mnt->upcase,
+            inode->i_ino,inode->i_generation,new_size,off,count,input,time100ns,
+            blocks,scratch,index_work,&attempted);
+    else
+        rc = rntfs_resize_commit(sb, mnt->parser, mnt->journal, inode->i_ino,
 				   inode->i_generation, parent, parent_seq, new_size, off,
 				   count, blocks, plan, scratch);
 	if (rc) {
-		mnt->write_failed = true;
-		mapping_set_error(mapping, rc);
-		goto cache_unlock;
-	}
+        if (!indexed || attempted) {
+            mnt->write_failed=true;
+            mapping_set_error(mapping,rc);
+        }
+        goto cache_unlock;
+    }
 	/* Publish cache only after the disk transaction has committed. */
 	rc = rntfs_resident_resize_cache(data->parser, new_size);
 	if (rc) {
@@ -1025,6 +1039,7 @@ cache_unlock:
 	filemap_invalidate_unlock(mapping);
 out:
 	kvfree(blocks);
+    kvfree(index_work);
 	kfree(scratch);
 	return rc;
 }

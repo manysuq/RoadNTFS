@@ -20,6 +20,7 @@ pub(crate) const KIND_RESIZE: u32 = 4;
 pub(crate) const KIND_RENAME: u32 = 5;
 pub(crate) const KIND_UNLINK: u32 = 6;
 pub(crate) const KIND_INDEX_CREATE: u32 = 10;
+pub(crate) const KIND_INDEX_RESIZE: u32 = 14;
 const ENTRY_AT: usize = 128;
 const ENTRY_SIZE: usize = 16;
 const CRC_AT: usize = BLOCK - 4;
@@ -194,7 +195,7 @@ impl Header {
                 return Err(EUCLEAN);
             }
             let end = self.offset.checked_add(self.length).ok_or(OVERFLOW)?;
-            if self.kind != KIND_RESIZE
+            if !matches!(self.kind, KIND_RESIZE | KIND_INDEX_RESIZE)
                 && (self.argument != 0 || self.write_offset != 0 || self.write_length != 0)
             {
                 return Err(EUCLEAN);
@@ -228,7 +229,7 @@ impl Header {
                 {
                     return Err(EUCLEAN);
                 }
-            } else if matches!(self.kind, KIND_RESIZE | KIND_RENAME) {
+            } else if matches!(self.kind, KIND_RESIZE | KIND_RENAME | KIND_INDEX_RESIZE) {
                 if self.count != 3
                     || self.offset < 16
                     || self.offset == self.target_number
@@ -504,7 +505,12 @@ impl Journal {
     pub(crate) fn read_new(&self, io: &mut impl Io, index: usize, scratch: &mut [u8]) -> Res<()> {
         if !matches!(
             self.header.kind,
-            KIND_CREATE | KIND_RESIZE | KIND_RENAME | KIND_UNLINK | KIND_INDEX_CREATE
+            KIND_CREATE
+                | KIND_RESIZE
+                | KIND_RENAME
+                | KIND_INDEX_RESIZE
+                | KIND_UNLINK
+                | KIND_INDEX_CREATE
         ) || scratch.len() != BLOCK
             || index >= self.header.count
         {
@@ -536,7 +542,12 @@ impl Journal {
             self.read_old(io, i, scratch)?;
             if matches!(
                 h.kind,
-                KIND_CREATE | KIND_RESIZE | KIND_RENAME | KIND_UNLINK | KIND_INDEX_CREATE
+                KIND_CREATE
+                    | KIND_RESIZE
+                    | KIND_RENAME
+                    | KIND_INDEX_RESIZE
+                    | KIND_UNLINK
+                    | KIND_INDEX_CREATE
             ) {
                 self.read_new(io, i, scratch)?;
             }
@@ -550,6 +561,7 @@ impl Journal {
                     | KIND_RENAME
                     | KIND_UNLINK
                     | KIND_INDEX_CREATE
+                    | KIND_INDEX_RESIZE
             ) {
                 return Err(EUCLEAN);
             }
@@ -850,7 +862,7 @@ impl Journal {
     ) -> Res<()> {
         let count = match kind {
             KIND_CREATE | KIND_UNLINK | KIND_INDEX_CREATE => 4,
-            KIND_RESIZE | KIND_RENAME => 3,
+            KIND_RESIZE | KIND_RENAME | KIND_INDEX_RESIZE => 3,
             _ => return Err(EINVAL),
         };
         if self.header.pending() {
@@ -1506,6 +1518,57 @@ mod tests {
                     }
                     assert!(!j.header.pending());
                 }
+            }
+        }
+    }
+    #[test]
+    fn index_resize_cut_points() {
+        let plan = [64 * 1024u64, 128 * 1024, 192 * 1024];
+        for cut in [Cut::Before, Cut::After, Cut::Torn] {
+            for step in 1..=24 {
+                let mut io = seed();
+                let mut old = vec![0; 3 * BLOCK];
+                let mut new = old.clone();
+                for (i, p) in plan.iter().enumerate() {
+                    let v = *p as usize;
+                    old[i * BLOCK..(i + 1) * BLOCK].copy_from_slice(&io.durable[v..v + BLOCK]);
+                    new[i * BLOCK..(i + 1) * BLOCK].fill(0xc0 + i as u8);
+                }
+                let mut scratch = [0; BLOCK];
+                let mut j = Journal::open(&mut io, desc(), false, &mut scratch).unwrap();
+                io.step = 0;
+                io.fail = Some((step, cut));
+                let result = j.transact_namespace(
+                    &mut io,
+                    KIND_INDEX_RESIZE,
+                    63,
+                    7,
+                    70,
+                    2,
+                    20,
+                    12,
+                    8,
+                    &plan,
+                    &new,
+                    &mut scratch,
+                );
+                io.crash();
+                let mut j = Journal::open(&mut io, desc(), false, &mut scratch).unwrap();
+                let committed = j.header.committed();
+                if j.header.pending() {
+                    j.recover(&mut io, &plan, &mut scratch).unwrap();
+                }
+                let mut got = vec![0; 3 * BLOCK];
+                for (i, p) in plan.iter().enumerate() {
+                    let v = *p as usize;
+                    got[i * BLOCK..(i + 1) * BLOCK].copy_from_slice(&io.durable[v..v + BLOCK]);
+                }
+                assert_eq!(&got[..BLOCK], &old[..BLOCK]);
+                assert!(got[BLOCK..] == old[BLOCK..] || got[BLOCK..] == new[BLOCK..]);
+                if committed || result.is_ok() {
+                    assert_eq!(got[BLOCK..], new[BLOCK..]);
+                }
+                assert!(!j.header.pending());
             }
         }
     }
