@@ -9,13 +9,16 @@ const ROOT: u64 = u64::MAX;
 
 #[derive(Clone, Copy)]
 struct Overlay<'a> {
-    plan: [u64; CREATE_BLOCKS],
+    plan: &'a [u64],
     old: &'a [u8],
 }
 impl<'a> Overlay<'a> {
     fn block(&self, disk: u64) -> Res<Option<&'a [u8]>> {
-        for (i, p) in self.plan.iter().enumerate() {
-            if *p == disk {
+        if self.plan.len() > CREATE_BLOCKS {
+            return Err(EINVAL);
+        }
+        for i in 0..self.plan.len() {
+            if *self.plan.get(i).ok_or(EIO)? == disk {
                 return Ok(Some(bytes(
                     self.old,
                     i.checked_mul(BLOCK).ok_or(OVERFLOW)?,
@@ -467,6 +470,11 @@ struct Route {
     vcn: u64,
     security: u32,
 }
+#[derive(Clone, Copy)]
+enum Search<'a> {
+    Insert { fit: bool },
+    Existing { reference: u64, key: &'a [u8] },
+}
 
 // Entire index is visited in strict collation order, including internal keys
 // and DOS aliases. Routing is simultaneously followed through exactly one
@@ -481,6 +489,7 @@ fn route(
     parent: u64,
     pseq: u16,
     name: &[u8],
+    search: Search<'_>,
     old: Option<Overlay<'_>>,
     parent_buf: &mut [u8],
     slot: &mut [u8],
@@ -519,6 +528,7 @@ fn route(
     let mut prev_len = 0usize;
     let mut leaf_depth = None;
     let mut selected = None;
+    let mut matched = false;
     loop {
         let frame = *stack.get(depth).ok_or(EOPNOTSUPP)?;
         let is_root = frame.id == ROOT;
@@ -558,7 +568,9 @@ fn route(
                         return Err(EUCLEAN);
                     }
                     let need = align8(16usize.checked_add(n).ok_or(OVERFLOW)?)?;
-                    if used.checked_add(need).ok_or(OVERFLOW)? > allocated {
+                    if matches!(search, Search::Insert { fit: true })
+                        && used.checked_add(need).ok_or(OVERFLOW)? > allocated
+                    {
                         return Err(ENOSPC);
                     }
                     selected = Some(Route {
@@ -579,7 +591,12 @@ fn route(
                 cmp_raw(table, e.name, wanted)?
             };
             if cmp == core::cmp::Ordering::Equal {
-                return Err(EEXIST);
+                // An existing internal separator is not a leaf mutation.
+                return Err(if matches!(search, Search::Insert { .. }) {
+                    EEXIST
+                } else {
+                    EOPNOTSUPP
+                });
             }
             let child = e.child.ok_or(EUCLEAN)?;
             let _ = leaf_physical(v, &tree, child)?;
@@ -616,7 +633,20 @@ fn route(
             return Err(EOPNOTSUPP);
         }
         if cmp_raw(table, e.name, wanted)? == core::cmp::Ordering::Equal {
-            return Err(EEXIST);
+            match search {
+                Search::Insert { .. } => return Err(EEXIST),
+                Search::Existing { reference, key } => {
+                    if internal
+                        || !frame.routed
+                        || matched
+                        || e.reference != reference
+                        || e.key != key
+                    {
+                        return Err(EUCLEAN);
+                    }
+                    matched = true;
+                }
+            }
         }
         put(previous, 0, e.name)?;
         prev_len = e.name.len();
@@ -638,6 +668,9 @@ fn route(
         if off < blocks && blocks - off < 8 && b >> ((blocks - off) as u32) != 0 {
             return Err(EUCLEAN);
         }
+    }
+    if matches!(search, Search::Existing { .. }) && !matched {
+        return Err(EUCLEAN);
     }
     selected.ok_or(EUCLEAN)
 }
@@ -731,35 +764,47 @@ fn insert_indx(
     seal_indx(node)
 }
 
-fn index_plan(v: &Volume, j: &journal::Desc, p: Placement, disk: u64) -> Res<[u64; 4]> {
+fn validate_leaf_disk(v: &Volume, j: &journal::Desc, exclude: &[u64], disk: u64) -> Res<()> {
     let end = disk.checked_add(BLOCK as u64).ok_or(OVERFLOW)?;
     if disk < 16 * 1024
         || disk % BLOCK as u64 != 0
         || end > v.geometry.volume_bytes.saturating_sub(v.geometry.cluster)
         || (disk < j.base.checked_add(j.bytes).ok_or(OVERFLOW)? && j.base < end)
-        || p.plan().contains(&disk)
+        || exclude.contains(&disk)
         || disk == mft_block(v, j.number)?.disk
         || disk == mft_block(v, 5)?.disk
     {
         return Err(EUCLEAN);
     }
+    Ok(())
+}
+fn index_plan(v: &Volume, j: &journal::Desc, p: Placement, disk: u64) -> Res<[u64; 4]> {
+    validate_leaf_disk(v, j, &p.plan(), disk)?;
     Ok([p.dirty.disk, p.target.disk, p.bitmap.disk, disk])
 }
+fn index_resize_plan(
+    v: &Volume,
+    j: &journal::Desc,
+    p: ResizePlacement,
+    disk: u64,
+) -> Res<[u64; 3]> {
+    validate_leaf_disk(v, j, &p.plan(), disk)?;
+    Ok([p.dirty.disk, p.target.disk, disk])
+}
 
-fn mft_bit(
+fn mft_bitmap_byte(
     v: &Volume,
     ctx: *mut c_void,
     bm: &BitmapMap,
-    n: u64,
+    byte: u64,
     old: Option<Overlay<'_>>,
-) -> Res<bool> {
-    let byte = n / 8;
+) -> Res<u8> {
     if byte >= bm.initialized || byte >= bm.size {
         return Err(EUCLEAN);
     }
     let mut b = [0u8; 1];
     if let Some(o) = old {
-        let loc = bitmap_block(v, bm, n)?;
+        let loc = bitmap_block(v, bm, byte.checked_mul(8).ok_or(OVERFLOW)?)?;
         if let Some(block) = o.block(loc.disk)? {
             b[0] = *block.get(loc.inner).ok_or(EIO)?;
         } else {
@@ -768,7 +813,7 @@ fn mft_bit(
     } else {
         bm.runs.read(ctx, v.geometry, byte, &mut b)?;
     }
-    Ok(b[0] & (1u8 << (n % 8)) != 0)
+    Ok(b[0])
 }
 
 // Read and compare every initialized record's in-use flag with the MFT
@@ -782,13 +827,28 @@ fn prove_ownership(
     ctx: *mut c_void,
     bm: &BitmapMap,
     parent: u64,
-    plan: &[u64; 4],
+    plan: &[u64],
+    leaf_idx: usize,
+    bitmap_idx: Option<usize>,
     record: &mut [u8],
     old: Option<Overlay<'_>>,
 ) -> Res<()> {
+    if !(3..=4).contains(&plan.len())
+        || leaf_idx >= plan.len()
+        || leaf_idx == 0
+        || bitmap_idx.is_some_and(|i| i == 0 || i == leaf_idx || i >= plan.len())
+    {
+        return Err(EINVAL);
+    }
     let mut owners = [0u8; 4];
+    let mut cached = u64::MAX;
+    let mut bits = 0u8;
     for n in 0..v.records {
-        let active = mft_bit(v, ctx, bm, n, old)?;
+        if cached != n / 8 {
+            cached = n / 8;
+            bits = mft_bitmap_byte(v, ctx, bm, cached, old)?;
+        }
+        let active = bits & (1u8 << (n % 8)) != 0;
         let rec = match old_record(v, ctx, n, record, old) {
             Ok(r) if active => r,
             Ok(_) => return Err(EUCLEAN),
@@ -836,11 +896,12 @@ fn prove_ownership(
                     if run.disk >= de || *disk >= re {
                         continue;
                     }
-                    let expected = match i {
-                        0 | 1 => mft,
-                        2 => bitmap,
-                        3 => index,
-                        _ => false,
+                    let expected = if i == leaf_idx {
+                        index
+                    } else if Some(i) == bitmap_idx {
+                        bitmap
+                    } else {
+                        mft
                     };
                     if !expected || a.flags != 0 || *disk < run.disk || de > re {
                         return Err(EUCLEAN);
@@ -865,7 +926,7 @@ fn prove_ownership(
             Ok(())
         })?;
     }
-    if owners != [1; 4] {
+    if owners.get(..plan.len()).ok_or(EIO)?.iter().any(|b| *b != 1) {
         return Err(EUCLEAN);
     }
     // $Bitmap record 6 is outside any mutable MFT block in this design.
@@ -981,7 +1042,7 @@ pub(crate) fn recover(
         name: bytes(&name, 0, len)?,
         time,
     };
-    let overlay = Some(Overlay { plan, old });
+    let overlay = Some(Overlay { plan: &plan, old });
     let (slot, rest) = extra.split_at_mut(BLOCK);
     let (audit, mask) = rest.split_at_mut(BLOCK);
     let r = route(
@@ -991,6 +1052,7 @@ pub(crate) fn recover(
         spec.parent,
         spec.parent_seq,
         spec.name,
+        Search::Insert { fit: true },
         overlay,
         scratch,
         slot,
@@ -1000,7 +1062,17 @@ pub(crate) fn recover(
     if r.disk != disk {
         return Err(EUCLEAN);
     }
-    prove_ownership(v, ctx, &bm, spec.parent, &plan, scratch, overlay)?;
+    prove_ownership(
+        v,
+        ctx,
+        &bm,
+        spec.parent,
+        &plan,
+        3,
+        Some(2),
+        scratch,
+        overlay,
+    )?;
     mutate(v, table, p, spec, r, old)?;
     if old != new {
         return Err(EUCLEAN);
@@ -1070,15 +1142,31 @@ pub(crate) unsafe extern "C" fn rntfs_index_create(
     let (slot, rest) = w.split_at_mut(BLOCK);
     let (audit, mask) = rest.split_at_mut(BLOCK);
     let mut exec = || -> Res<(u64, u16)> {
-        let r = route(v, ctx, t, parent, pseq, n, None, s, slot, audit, mask)?;
+        let r = route(
+            v,
+            ctx,
+            t,
+            parent,
+            pseq,
+            n,
+            Search::Insert { fit: true },
+            None,
+            s,
+            slot,
+            audit,
+            mask,
+        )?;
         let bm = mft_bitmap(v, ctx, s)?;
         let (num, seq, p) = select_free(v, ctx, &j.desc, &bm, parent, retired, s)?;
         let plan = index_plan(v, &j.desc, p, r.disk)?;
         for (disk, dst) in plan.iter().zip(b.chunks_exact_mut(BLOCK)) {
             disk_read(ctx, v.geometry.volume_bytes, *disk, dst)?;
         }
-        let overlay = Some(Overlay { plan, old: b });
-        prove_ownership(v, ctx, &bm, parent, &plan, s, overlay)?;
+        let overlay = Some(Overlay {
+            plan: &plan,
+            old: b,
+        });
+        prove_ownership(v, ctx, &bm, parent, &plan, 3, Some(2), s, overlay)?;
         mutate(
             v,
             t,
@@ -1125,6 +1213,375 @@ pub(crate) unsafe extern "C" fn rntfs_index_create(
             }
             0
         }
+        Err(e) => e,
+    }
+}
+
+#[derive(Clone, Copy)]
+struct Existing {
+    parent: u64,
+    pseq: u16,
+    key: [u8; MAX_FN],
+    key_len: usize,
+    name: [u8; MAX_NAME],
+    name_len: usize,
+}
+impl Existing {
+    fn name(&self) -> Res<&[u8]> {
+        bytes(&self.name, 0, self.name_len)
+    }
+    fn key(&self) -> Res<&[u8]> {
+        bytes(&self.key, 0, self.key_len)
+    }
+}
+fn existing(
+    v: &Volume,
+    ctx: *mut c_void,
+    number: u64,
+    seq: u16,
+    scratch: &mut [u8],
+    old: Option<Overlay<'_>>,
+) -> Res<Existing> {
+    let rec = old_record(v, ctx, number, scratch, old)?;
+    let id = identity(rec, seq)?;
+    let mut key = [0; MAX_FN];
+    let mut name = [0; MAX_NAME];
+    let k = bytes(rec, id.key_at, id.key_len)?;
+    put(&mut key, 0, k)?;
+    let n = *k.get(64).ok_or(EIO)? as usize;
+    for (dst, word) in name.iter_mut().zip(k.get(66..).ok_or(EIO)?.chunks_exact(2)) {
+        *dst = u8::try_from(u16_at(word, 0)?).map_err(|_| EUCLEAN)?;
+    }
+    valid_name(bytes(&name, 0, n)?)?;
+    Ok(Existing {
+        parent: id.parent,
+        pseq: id.parent_seq,
+        key,
+        key_len: id.key_len,
+        name,
+        name_len: n,
+    })
+}
+
+fn replace_indx_key(
+    v: &Volume,
+    spec: ResizeSpec<'_>,
+    r: Route,
+    node: &mut [u8],
+    old: &[u8],
+    new: &[u8],
+) -> Res<()> {
+    if old.len() != new.len() {
+        return Err(EINVAL);
+    }
+    fixup_indx(node)?;
+    if u64_at(node, 16)? != r.vcn {
+        return Err(EUCLEAN);
+    }
+    let (mut at, used, _, internal) = node_header(node, false)?;
+    if internal {
+        return Err(EUCLEAN);
+    }
+    let h = node.get_mut(24..).ok_or(EIO)?;
+    let mut found = None;
+    loop {
+        let e = entry(h, at, used, false, spec.parent, spec.parent_seq, v.records)?;
+        if e.terminal {
+            break;
+        }
+        if e.reference == spec.number | ((spec.seq as u64) << 48) {
+            if found.is_some() || e.key != old {
+                return Err(EUCLEAN);
+            }
+            found = Some(at.checked_add(16).ok_or(OVERFLOW)?);
+        }
+        at = at.checked_add(e.len).ok_or(OVERFLOW)?;
+    }
+    put(h, found.ok_or(EUCLEAN)?, new)?;
+    seal_indx(node)
+}
+
+fn mutate_resize_leaf(
+    v: &Volume,
+    p: ResizePlacement,
+    spec: ResizeSpec<'_>,
+    r: Route,
+    blocks: &mut [u8],
+    scratch: &mut [u8],
+) -> Res<()> {
+    if blocks.len() != RESIZE_BYTES
+        || scratch.len() != MAX_RECORD
+        || spec.new_size > MAX_RESIDENT_SIZE
+    {
+        return Err(EOPNOTSUPP);
+    }
+    let (dirty, rest) = blocks.split_at_mut(BLOCK);
+    let (target, leaf) = rest.split_at_mut(BLOCK);
+    let record = block_record(v, p.target, target)?;
+    fixup(record)?;
+    let id = identity(record, spec.seq)?;
+    if id.parent != spec.parent || id.parent_seq != spec.parent_seq {
+        return Err(EUCLEAN);
+    }
+    let (old_at, old_size) = resident_value(record, spec.seq)?;
+    let end = spec
+        .off
+        .checked_add(spec.input.len() as u64)
+        .ok_or(OVERFLOW)?;
+    if spec.input.is_empty() {
+        if spec.off != 0 {
+            return Err(EINVAL);
+        }
+    } else if end > spec.new_size || spec.new_size != (old_size as u64).max(end) {
+        return Err(EOPNOTSUPP);
+    }
+    let size = usize::try_from(spec.new_size).map_err(|_| OVERFLOW)?;
+    let payload = scratch.get_mut(..size).ok_or(EIO)?;
+    payload.fill(0);
+    put(payload, 0, bytes(record, old_at, old_size.min(size))?)?;
+    put(
+        payload,
+        usize::try_from(spec.off).map_err(|_| OVERFLOW)?,
+        spec.input,
+    )?;
+    let mut old_key = [0; MAX_FN];
+    let mut new_key = [0; MAX_FN];
+    let key = bytes(record, id.key_at, id.key_len)?;
+    put(&mut old_key, 0, key)?;
+    put(&mut new_key, 0, key)?;
+    p64(&mut new_key, 16, spec.time)?;
+    p64(&mut new_key, 24, spec.time)?;
+    p64(&mut new_key, 40, spec.new_size)?;
+    p64(&mut new_key, 48, spec.new_size)?;
+    let new_key = bytes(&new_key, 0, id.key_len)?;
+    put(record, id.key_at, new_key)?;
+    p64(record, id.si_at.checked_add(8).ok_or(OVERFLOW)?, spec.time)?;
+    p64(record, id.si_at.checked_add(16).ok_or(OVERFLOW)?, spec.time)?;
+    let a = data_attr(record)?.ok_or(EIO)?;
+    let at = (a.raw.as_ptr() as usize)
+        .checked_sub(record.as_ptr() as usize)
+        .ok_or(EIO)?;
+    let len = a.raw.len();
+    replace_resident(record, at, len, payload)?;
+    seal_usa(record)?;
+    replace_indx_key(v, spec, r, leaf, bytes(&old_key, 0, id.key_len)?, new_key)?;
+    set_dirty_record(v, p.dirty, dirty)
+}
+
+#[cfg(not(test))]
+pub(crate) fn recover_resize(
+    v: &Volume,
+    ctx: *mut c_void,
+    table: &[u8],
+    j: &journal::Journal,
+    io: &mut KernelJournalIo,
+    work: &mut [u8],
+    scratch: &mut [u8],
+    current: &mut [u8],
+) -> Res<[u64; 3]> {
+    let h = &j.header;
+    let p = resize_placement(v, &j.desc, h.offset, h.target_number)?;
+    let disk = h.items.get(2).ok_or(EIO)?.target;
+    let plan = index_resize_plan(v, &j.desc, p, disk)?;
+    let area = work.get_mut(..2 * RESIZE_BYTES + WORK).ok_or(EINVAL)?;
+    let (payloads, extra) = area.split_at_mut(2 * RESIZE_BYTES);
+    load_namespace_recovery(j, io, &plan, payloads, current)?;
+    let (old, new) = payloads.split_at_mut(RESIZE_BYTES);
+    let overlay = Some(Overlay { plan: &plan, old });
+    let e = existing(v, ctx, h.target_number, h.target_sequence, scratch, overlay)?;
+    if e.parent != h.offset || e.pseq as u64 != h.length {
+        return Err(EUCLEAN);
+    }
+    let (slot, rest) = extra.split_at_mut(BLOCK);
+    let (audit, mask) = rest.split_at_mut(BLOCK);
+    let r = route(
+        v,
+        ctx,
+        table,
+        e.parent,
+        e.pseq,
+        e.name()?,
+        Search::Existing {
+            reference: h.target_number | ((h.target_sequence as u64) << 48),
+            key: e.key()?,
+        },
+        overlay,
+        scratch,
+        slot,
+        audit,
+        mask,
+    )?;
+    if r.disk != disk {
+        return Err(EUCLEAN);
+    }
+    let bm = mft_bitmap(v, ctx, scratch)?;
+    prove_ownership(v, ctx, &bm, e.parent, &plan, 2, None, scratch, overlay)?;
+    if scratch.len() != BLOCK || current.len() != BLOCK {
+        return Err(EINVAL);
+    }
+    scratch.copy_from_slice(bytes(new, BLOCK, BLOCK)?);
+    let rec = block_record(v, p.target, scratch)?;
+    fixup(rec)?;
+    let id = identity(rec, h.target_sequence)?;
+    if id.parent != e.parent || id.parent_seq != e.pseq {
+        return Err(EUCLEAN);
+    }
+    let time = u64_at(rec, id.si_at.checked_add(8).ok_or(OVERFLOW)?)?;
+    let (at, size) = resident_value(rec, h.target_sequence)?;
+    if size as u64 != h.argument {
+        return Err(EUCLEAN);
+    }
+    let off = usize::try_from(h.write_offset).map_err(|_| OVERFLOW)?;
+    let n = h.write_length as usize;
+    if off.checked_add(n).ok_or(OVERFLOW)? > size {
+        return Err(EUCLEAN);
+    }
+    let input = current.get_mut(..n).ok_or(EIO)?;
+    input.copy_from_slice(bytes(rec, at.checked_add(off).ok_or(OVERFLOW)?, n)?);
+    mutate_resize_leaf(
+        v,
+        p,
+        ResizeSpec {
+            number: h.target_number,
+            seq: h.target_sequence,
+            parent: e.parent,
+            parent_seq: e.pseq,
+            new_size: h.argument,
+            off: h.write_offset,
+            input,
+            time,
+        },
+        r,
+        old,
+        scratch,
+    )?;
+    if old != new {
+        return Err(EUCLEAN);
+    }
+    Ok(plan)
+}
+
+#[cfg(not(test))]
+#[no_mangle]
+pub(crate) unsafe extern "C" fn rntfs_index_resize(
+    ctx: *mut c_void,
+    state: *const c_void,
+    storage: *mut c_void,
+    table: *const u8,
+    number: u64,
+    seq: u16,
+    new_size: u64,
+    off: u64,
+    len: usize,
+    input: *const u8,
+    time: u64,
+    blocks: *mut u8,
+    scratch: *mut u8,
+    work: *mut u8,
+    attempted: *mut u8,
+) -> i32 {
+    if ctx.is_null()
+        || table.is_null()
+        || blocks.is_null()
+        || scratch.is_null()
+        || work.is_null()
+        || attempted.is_null()
+        || len > MAX_RESIDENT_SIZE as usize
+        || (len != 0 && input.is_null())
+    {
+        return EINVAL;
+    }
+    let Some(v) = (unsafe { state.cast::<Volume>().as_ref() }) else {
+        return EINVAL;
+    };
+    let Some(j) = (unsafe { storage.cast::<journal::Journal>().as_mut() }) else {
+        return EINVAL;
+    };
+    if j.header.pending() {
+        return EUCLEAN;
+    }
+    let t = unsafe { slice::from_raw_parts(table, UPCASE_BYTES) };
+    let b = unsafe { slice::from_raw_parts_mut(blocks, RESIZE_BYTES) };
+    let s = unsafe { slice::from_raw_parts_mut(scratch, BLOCK) };
+    let w = unsafe { slice::from_raw_parts_mut(work, WORK) };
+    let data = if len == 0 {
+        &[]
+    } else {
+        unsafe { slice::from_raw_parts(input, len) }
+    };
+    let mut exec = || -> Res<()> {
+        let e = existing(v, ctx, number, seq, s, None)?;
+        let (slot, rest) = w.split_at_mut(BLOCK);
+        let (audit, mask) = rest.split_at_mut(BLOCK);
+        let r = route(
+            v,
+            ctx,
+            t,
+            e.parent,
+            e.pseq,
+            e.name()?,
+            Search::Existing {
+                reference: number | ((seq as u64) << 48),
+                key: e.key()?,
+            },
+            None,
+            s,
+            slot,
+            audit,
+            mask,
+        )?;
+        let p = resize_placement(v, &j.desc, e.parent, number)?;
+        let plan = index_resize_plan(v, &j.desc, p, r.disk)?;
+        for (disk, dst) in plan.iter().zip(b.chunks_exact_mut(BLOCK)) {
+            disk_read(ctx, v.geometry.volume_bytes, *disk, dst)?;
+        }
+        let bm = mft_bitmap(v, ctx, s)?;
+        let overlay = Some(Overlay {
+            plan: &plan,
+            old: b,
+        });
+        prove_ownership(v, ctx, &bm, e.parent, &plan, 2, None, s, overlay)?;
+        mutate_resize_leaf(
+            v,
+            p,
+            ResizeSpec {
+                number,
+                seq,
+                parent: e.parent,
+                parent_seq: e.pseq,
+                new_size,
+                off,
+                input: data,
+                time,
+            },
+            r,
+            b,
+            s,
+        )?;
+        let mut io = KernelJournalIo {
+            ctx,
+            limit: v.geometry.volume_bytes,
+        };
+        unsafe {
+            attempted.write(1);
+        }
+        j.transact_namespace(
+            &mut io,
+            journal::KIND_INDEX_RESIZE,
+            number,
+            seq,
+            e.parent,
+            e.pseq,
+            new_size,
+            off,
+            len as u32,
+            &plan,
+            b,
+            s,
+        )
+    };
+    match exec() {
+        Ok(()) => 0,
         Err(e) => e,
     }
 }

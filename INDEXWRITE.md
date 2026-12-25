@@ -78,3 +78,29 @@ committed or merged.
 This path deliberately does a full bounded index and ownership audit per
 mutation; no claim of faster creation than stock ntfs3. Do not use on real
 volumes, host block devices, or with native filesystem mounting concurrently.
+
+## Allocated-leaf resident size edits (kind 14)
+
+The same strict old-overlay traversal and physical ownership audit now
+support actual bounded resident extending writes and truncation in an
+existing allocated I30 leaf. The old FILE_NAME must match exactly one
+leaf's old duplicate key (not an internal separator), including sizes and
+timestamps. Writes preserve old bytes, zero-fill gaps and tails, update
+resident DATA and FILE_NAME size/time plus duplicate I30 key, then reseal
+MFT/INDX USA. Limited to 512-byte resident final size and MFT record slack;
+no cluster allocation or conversion. Journal plan is `[dirty,target MFT,
+INDX leaf]`, 3 old/new blocks, kind14 carries the same new-size/write
+range as ordinary resident resize. VFS invalidates file cache before the
+transaction and publishes size/resident bytes only after commit; the
+original mounted failure latch applies after attempted transaction only.
+
+`RNTFS_CPUSET=10-11 make index-resize-test`: real create → write grow from
+zero → pwrite past EOF and zero-gap → ftruncate shrink/grow → O_TRUNC →
+write baseline/fsync, native ntfs3 remount verifying all 80 original files.
+All 13 serial write fault ordinals, independent full raw MFT/FN/INDX
+reconstruction and replay, interrupted rollback, mixed-sector torn FILE
+and INDX, and mismatched old duplicate key refusal (complete image incl
+journal unchanged) passed. 72 additional pure journal cuts. Final guarded
+overlay iteration has no compiler panic references; targeted actual
+PREPARED/commit/CLEAN rechecks also passed. Source synthetic images unchanged.
+`results/index-resize-checks.txt` contains verified QEMU checks.

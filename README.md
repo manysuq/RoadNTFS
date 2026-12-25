@@ -60,6 +60,7 @@ RNTFS_CPUSET=0-3 make diredit-test
 RNTFS_CPUSET=0-3 make moveedit-test
 
 RNTFS_CPUSET=0-3 make index-create-test
+RNTFS_CPUSET=0-3 make index-resize-test
 RNTFS_CPUSET=0-3 make readstress
 ```
 
