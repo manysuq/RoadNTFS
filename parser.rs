@@ -6,6 +6,7 @@
 use core::{ffi::c_void, mem::size_of, slice};
 mod journal;
 mod namespace;
+mod lznt1;
 
 const EIO: i32 = -5;
 const ENOENT: i32 = -2;
@@ -405,6 +406,53 @@ impl<'a> Attr<'a> {
         }
         Ok((runs, size, initialized))
     }
+    fn compressed(self, g: Geometry) -> Res<(Runs, u64, u64, u64)> {
+        if self.kind != DATA
+            || self.named
+            || self.resident
+            || self.flags != 1
+            || u64_at(self.raw, 16)? != 0
+            || u16_at(self.raw, 34)? != 4
+            || g.cluster > 4096
+        {
+            return Err(EOPNOTSUPP);
+        }
+        let start = u16_at(self.raw, 32)? as usize;
+        if start < 72 {
+            return Err(EIO);
+        }
+        let runs = Runs::decode(self.raw.get(start..).ok_or(EIO)?, g, true)?;
+        let unit = g.cluster.checked_mul(16).ok_or(OVERFLOW)?;
+        let size = u64_at(self.raw, 48)?;
+        let initialized = u64_at(self.raw, 56)?;
+        if initialized > size
+            || size > i64::MAX as u64
+            || size > runs.covered
+            || runs.covered.checked_rem(unit).ok_or(EIO)? != 0
+            || runs.covered != u64_at(self.raw, 40)?
+            || u64_at(self.raw, 24)?.checked_add(1).ok_or(OVERFLOW)?
+                != runs.covered.checked_div(g.cluster).ok_or(EIO)?
+        {
+            return Err(EIO);
+        }
+        let mut allocated = 0u64;
+        let mut sparse = false;
+        for r in runs.values.get(..runs.count).ok_or(EIO)? {
+            if r.disk == SPARSE {
+                sparse = true;
+            } else {
+                if sparse && r.logical.checked_rem(unit).ok_or(EIO)? != 0 {
+                    return Err(EIO);
+                }
+                sparse = false;
+                allocated = allocated.checked_add(r.bytes).ok_or(OVERFLOW)?;
+            }
+        }
+        if allocated != u64_at(self.raw, 64)? {
+            return Err(EIO);
+        }
+        Ok((runs, size, initialized, unit))
+    }
 }
 
 /// Visit checked attribute records, continuing until the explicit terminator.
@@ -675,7 +723,7 @@ fn info(record: &[u8]) -> Res<FileInfo> {
     let size = if directory != 0 {
         0
     } else if let Some(a) = attr {
-        if a.flags & 0x4001 != 0 {
+        if a.flags & !0x8001 != 0 {
             return Err(EOPNOTSUPP);
         }
         if a.resident {
@@ -1559,6 +1607,7 @@ struct FileMapping {
     initialized: u64,
     resident_len: Option<usize>,
     runs: Runs,
+    compression_unit: u64,
 }
 impl FileMapping {
     fn new(
@@ -1595,15 +1644,22 @@ impl FileMapping {
                     initialized: bytes.len() as u64,
                     resident_len: Some(bytes.len()),
                     runs: empty,
+                    compression_unit: 0,
                 })
             }
             Some(a) => {
-                let (runs, size, initialized) = a.nonresident(v.geometry, true)?;
+                let (runs, size, initialized, compression_unit) = if a.flags & 1 != 0 {
+                    a.compressed(v.geometry)?
+                } else {
+                    let (r, s, i) = a.nonresident(v.geometry, true)?;
+                    (r, s, i, 0)
+                };
                 Ok(Self {
                     size,
                     initialized,
                     resident_len: None,
                     runs,
+                    compression_unit,
                 })
             }
             None => Ok(Self {
@@ -1611,6 +1667,7 @@ impl FileMapping {
                 initialized: 0,
                 resident_len: Some(0),
                 runs: empty,
+                compression_unit: 0,
             }),
         }
     }
@@ -1635,6 +1692,9 @@ impl FileMapping {
         resident: Option<&[u8]>,
         bulk: bool,
     ) -> Res<usize> {
+        if self.compression_unit != 0 {
+            return Err(EOPNOTSUPP);
+        }
         let n = self.size.saturating_sub(off).min(out.len() as u64) as usize;
         if n == 0 {
             return Ok(0);
@@ -1656,8 +1716,71 @@ impl FileMapping {
         Ok(n)
     }
 
+    fn compressed_read(
+        &self,
+        v: &Volume,
+        ctx: *mut c_void,
+        off: u64,
+        out: &mut [u8],
+        scratch: &mut [u8],
+        unit_buf: &mut [u8],
+        cached: &mut u64,
+    ) -> Res<usize> {
+        let unit = self.compression_unit;
+        if unit == 0
+            || unit > 65536
+            || scratch.len() != unit as usize
+            || unit_buf.len() != unit as usize
+        {
+            return Err(EINVAL);
+        }
+        let n = self.size.saturating_sub(off).min(out.len() as u64) as usize;
+        let active = self.initialized.saturating_sub(off).min(n as u64) as usize;
+        let output = out.get_mut(..n).ok_or(EIO)?;
+        let (mut output, tail) = output.split_at_mut(active);
+        tail.fill(0);
+        let mut at = off;
+        while !output.is_empty() {
+            let base = at & !(unit.checked_sub(1).ok_or(EIO)?);
+            if *cached != base {
+                *cached = u64::MAX;
+                let end = base.checked_add(unit).ok_or(OVERFLOW)?;
+                let mut allocated = 0u64;
+                for r in self.runs.values.get(..self.runs.count).ok_or(EIO)? {
+                    let start = base.max(r.logical);
+                    let stop = end.min(r.logical.checked_add(r.bytes).ok_or(OVERFLOW)?);
+                    if start < stop && r.disk != SPARSE {
+                        allocated = allocated
+                            .checked_add(stop.checked_sub(start).ok_or(EIO)?)
+                            .ok_or(OVERFLOW)?;
+                    }
+                }
+                if allocated == 0 {
+                    unit_buf.fill(0);
+                } else if allocated == unit {
+                    self.runs.read(ctx, v.geometry, base, unit_buf)?;
+                } else {
+                    let compressed = scratch.get_mut(..allocated as usize).ok_or(EIO)?;
+                    self.runs.read(ctx, v.geometry, base, compressed)?;
+                    let required = self.initialized.saturating_sub(base).min(unit) as usize;
+                    lznt1::decode(compressed, unit_buf, required)?;
+                }
+                *cached = base;
+            }
+            let relative = at.checked_sub(base).ok_or(EIO)? as usize;
+            let take = (unit as usize)
+                .checked_sub(relative)
+                .ok_or(EIO)?
+                .min(output.len());
+            let (part, rest) = output.split_at_mut(take);
+            part.copy_from_slice(bytes(unit_buf, relative, take)?);
+            output = rest;
+            at = at.checked_add(take as u64).ok_or(OVERFLOW)?;
+        }
+        Ok(n)
+    }
     fn prefetch(&self, ctx: *mut c_void, off: u64, len: usize) -> Res<()> {
-        if self.resident_len.is_some() || off >= self.initialized {
+        if self.compression_unit != 0 || self.resident_len.is_some() || off >= self.initialized {
             return Ok(());
         }
         let end = off
@@ -1701,6 +1824,7 @@ fn overlap(a: Run, b: Run) -> Res<bool> {
 
 fn check_plain_map(v: &Volume, number: u64, f: &FileMapping) -> Res<()> {
     if number < 16
+        || f.compression_unit != 0
         || f.resident_len.is_some()
         || f.size == 0
         || f.size > MAX_WRITE_FILE
@@ -1996,7 +2120,12 @@ pub unsafe extern "C" fn rntfs_plan_overwrite(
 // within one allocated run. Sparse/resident/EOF/cross-run cases retain the
 // existing checked copy-and-zero implementation.
 fn map_direct_read(v: &Volume, f: &FileMapping, off: u64, len: usize) -> Res<Option<u64>> {
-    if len == 0 || len > MAX_BULK_IO || off % 512 != 0 || len % 512 != 0 || f.resident_len.is_some()
+    if f.compression_unit != 0
+        || len == 0
+        || len > MAX_BULK_IO
+        || off % 512 != 0
+        || len % 512 != 0
+        || f.resident_len.is_some()
     {
         return Ok(None);
     }
@@ -2838,6 +2967,51 @@ pub unsafe extern "C" fn rntfs_cached_read(
     }
 }
 
+#[no_mangle]
+pub unsafe extern "C" fn rntfs_compression_unit(file_state: *const c_void) -> usize {
+    unsafe { file_state.cast::<FileMapping>().as_ref() }.map_or(0, |f| f.compression_unit as usize)
+}
+#[no_mangle]
+pub unsafe extern "C" fn rntfs_read_compressed(
+    ctx: *mut c_void,
+    state: *const c_void,
+    file_state: *const c_void,
+    off: u64,
+    out: *mut u8,
+    len: usize,
+    scratch: *mut u8,
+    unit_buf: *mut u8,
+    unit: usize,
+    cached: *mut u64,
+) -> i32 {
+    if ctx.is_null()
+        || out.is_null()
+        || scratch.is_null()
+        || unit_buf.is_null()
+        || cached.is_null()
+        || len > MAX_BULK_IO
+        || unit > 65536
+    {
+        return EINVAL;
+    }
+    let Some(v) = (unsafe { state.cast::<Volume>().as_ref() }) else {
+        return EINVAL;
+    };
+    let Some(f) = (unsafe { file_state.cast::<FileMapping>().as_ref() }) else {
+        return EINVAL;
+    };
+    if unit as u64 != f.compression_unit || unit == 0 {
+        return EINVAL;
+    }
+    let out = unsafe { slice::from_raw_parts_mut(out, len) };
+    let scratch = unsafe { slice::from_raw_parts_mut(scratch, unit) };
+    let unit_buf = unsafe { slice::from_raw_parts_mut(unit_buf, unit) };
+    let cache = unsafe { &mut *cached };
+    match f.compressed_read(v, ctx, off, out, scratch, unit_buf, cache) {
+        Ok(n) => n as i32,
+        Err(e) => e,
+    }
+}
 #[no_mangle]
 pub unsafe extern "C" fn rntfs_cached_prefetch(
     ctx: *mut c_void,
