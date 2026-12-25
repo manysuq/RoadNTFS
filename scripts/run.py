@@ -121,7 +121,7 @@ def get_native(dst):
             return
     raise RuntimeError("Need stock ntfs3 module for this kernel")
 
-def initramfs(kind, guest):
+def initramfs(kind, guest, old_module=None):
     root=guest/"root"
     root.mkdir()
     source="hardlinks-prepare" if kind=="hardlinks-link" else "statfs" if kind in ("statfs-rw","statfs-geometry") else "streams" if kind=="streams-rw" else "large-runs" if kind=="large-runs-rw" else "dirlist" if kind=="dirlist-rw-refuse" else ("sector" if kind=="sector-rw-refuse" else ("mftlist" if kind=="mftlist-rw-refuse" else ("fault" if kind=="faultpart" else ("journal" if kind.startswith("journal-") else ("resident" if kind.startswith("resident-") else ("create" if kind.startswith("create-") else ("resize" if kind.startswith("resize-") else kind)))))))
@@ -151,6 +151,12 @@ def initramfs(kind, guest):
     if kind.startswith("timesw-"):
         source="timesw"
         extra.append("-DTIMESW_"+kind.removeprefix("timesw-").replace("-","_").upper()+"=1")
+    if kind=="readspan-compare":
+        source="large-runs-bench"
+        extra.append("-DRNTFS_READSPAN_COMPARE=1")
+    if kind in ("readspan-fault","readspan-once"):
+        source="readspan-fault"
+        if kind=="readspan-once":extra.append("-DRNTFS_MULTI_ONCE=1")
     if kind.startswith("audit-"):
         source="audit"
         extra.append("-DAUDIT_"+kind.removeprefix("audit-").replace("-","_").upper()+"=1")
@@ -208,6 +214,14 @@ def initramfs(kind, guest):
     run("cc","-Wall","-Wextra","-O2","-static","-pthread",*extra,ROOT/"guest"/(source+".c"),"-o",root/"init")
     if kind not in ("prepare","attrlist-prepare","prepare-dirperf"):
         shutil.copyfile(ROOT/"rust_ntfs.ko",root/"rust_ntfs.ko")
+    if old_module is not None:
+        old_module=regular(old_module)
+        if kind!="readspan-compare" or old_module.resolve().parent!=TMP.resolve() or old_module.name!="readspan-old.ko":
+            raise RuntimeError("Prior module only for explicit synthetic comparison")
+        shutil.copyfile(old_module,root/"rust_ntfs_old.ko")
+    elif kind=="readspan-compare":
+        raise RuntimeError("Exact prior build required")
+
     if kind in ("init","bench","rw"):
         for cmd in ("ls","cat","sha256sum"):
             src=pathlib.Path(shutil.which(cmd))
@@ -225,7 +239,7 @@ def initramfs(kind, guest):
                     if lib.is_file():
                         shutil.copyfile(lib,out)
                         out.chmod(0o755)
-    if kind in ("prepare","bench","rw","journalbench","journalfrag","journal-init","journal-recover","resident-init","resident-fail","resident-recover-old","resident-recover-new","ns-prep","alloc-prep","allocate-init","allocate-success","allocate-recover-old","allocate-recover-new","metaprep","metabench","create-init","create-fail","create-recover-old","create-recover-new","resize-init","resize-fail","resize-recover-old","resize-recover-new","nameedit-init","nameedit-rename-fail","nameedit-unlink-fail","nameedit-recover-old","nameedit-rename-new","nameedit-unlink-new","moveedit-init","moveedit-fail","moveedit-recover-old","moveedit-recover-new","diredit-init","diredit-mkdir-fail","diredit-rmdir-fail","diredit-recover-old","diredit-mkdir-new","diredit-rmdir-new","compression","attrlist","attrlist-prepare","i30bitmap","mftlist","sector","dirlist","link-prepare","link","prepare-dirperf","dirperf","large-runs-prepare","large-runs","large-runs-bench","streams","grow-success","grow-recover-old","grow-recover-new","grow-recover-shrunk","free-single","free-reallocate","free-success","free-witness","free-recover-old","free-recover-empty","blocks-review","streams-listed","statfs","statfs-rw","statfs-geometry","timestamps", "hardlinks-prepare","hardlinks-link","hardlinks","index-create-prep","index-create-success","index-create-old","index-create-new","index-resize-init","index-resize-old","index-resize-new","index-name-init","index-name-old","index-name-rename-new","index-name-unlink-new","index-deep-prep","index-deep-success","index-deep-old","index-deep-new","dos-lookup","index-promote-prep","index-promote-success","index-promote-old","index-promote-new","index-split-prep","index-split-success","index-split-old","index-split-new","timesw-init","timesw-recover-new","timesw-recover-old","timesw-fail","timesw-smoke","index-dir-mkdir-only","index-dir-success","index-dir-empty","index-dir-present","index-dir-renamed","index-dir-grow","index-crossleaf-success","index-crossleaf-old","index-crossleaf-new"):
+    if kind in ("readspan-compare","prepare","bench","rw","journalbench","journalfrag","journal-init","journal-recover","resident-init","resident-fail","resident-recover-old","resident-recover-new","ns-prep","alloc-prep","allocate-init","allocate-success","allocate-recover-old","allocate-recover-new","metaprep","metabench","create-init","create-fail","create-recover-old","create-recover-new","resize-init","resize-fail","resize-recover-old","resize-recover-new","nameedit-init","nameedit-rename-fail","nameedit-unlink-fail","nameedit-recover-old","nameedit-rename-new","nameedit-unlink-new","moveedit-init","moveedit-fail","moveedit-recover-old","moveedit-recover-new","diredit-init","diredit-mkdir-fail","diredit-rmdir-fail","diredit-recover-old","diredit-mkdir-new","diredit-rmdir-new","compression","attrlist","attrlist-prepare","i30bitmap","mftlist","sector","dirlist","link-prepare","link","prepare-dirperf","dirperf","large-runs-prepare","large-runs","large-runs-bench","streams","grow-success","grow-recover-old","grow-recover-new","grow-recover-shrunk","free-single","free-reallocate","free-success","free-witness","free-recover-old","free-recover-empty","blocks-review","streams-listed","statfs","statfs-rw","statfs-geometry","timestamps", "hardlinks-prepare","hardlinks-link","hardlinks","index-create-prep","index-create-success","index-create-old","index-create-new","index-resize-init","index-resize-old","index-resize-new","index-name-init","index-name-old","index-name-rename-new","index-name-unlink-new","index-deep-prep","index-deep-success","index-deep-old","index-deep-new","dos-lookup","index-promote-prep","index-promote-success","index-promote-old","index-promote-new","index-split-prep","index-split-success","index-split-old","index-split-new","timesw-init","timesw-recover-new","timesw-recover-old","timesw-fail","timesw-smoke","index-dir-mkdir-only","index-dir-success","index-dir-empty","index-dir-present","index-dir-renamed","index-dir-grow","index-crossleaf-success","index-crossleaf-old","index-crossleaf-new"):
         get_native(root/"ntfs3.ko")
     # Python only orchestrates cpio; no host filesystem mounts or device nodes.
     listing=b"".join(os.fsencode(str(p.relative_to(root)))+b"\0"
@@ -279,7 +293,7 @@ def qemu(archive, paths, log, writable=False, fault_config=None, cut_marker=None
         raise RuntimeError("Unsafe writable guest request")
     if fault_config is not None:
         write_fault=writable and archive.name in ("audit-cut-create.cpio.gz","fault.cpio.gz","faultpart.cpio.gz","journal-fail.cpio.gz","journal-read-fail.cpio.gz","journal-recovery-fail.cpio.gz","resident-fail.cpio.gz","resident-recovery-fail.cpio.gz","create-fail.cpio.gz","create-recovery-fail.cpio.gz","resize-fail.cpio.gz","resize-recovery-fail.cpio.gz","nameedit-rename-fail.cpio.gz","nameedit-unlink-fail.cpio.gz","nameedit-recovery-fail.cpio.gz","diredit-mkdir-fail.cpio.gz","diredit-rmdir-fail.cpio.gz","diredit-recovery-fail.cpio.gz","allocate-fail.cpio.gz","allocate-recovery-fail.cpio.gz","moveedit-fail.cpio.gz","moveedit-recovery-fail.cpio.gz","grow-fail.cpio.gz","grow-shrink-fail.cpio.gz","grow-recovery-fail.cpio.gz","free-witness.cpio.gz","free-fail.cpio.gz","free-recovery-fail.cpio.gz","index-create-fail.cpio.gz","index-create-recovery-fail.cpio.gz","index-resize-fail.cpio.gz","index-resize-recovery-fail.cpio.gz","index-name-rename-fail.cpio.gz","index-name-unlink-fail.cpio.gz","index-name-recovery-fail.cpio.gz","index-deep-fail.cpio.gz","index-promote-fail.cpio.gz","index-promote-recovery-fail.cpio.gz","index-split-fail.cpio.gz","index-split-recovery-fail.cpio.gz","timesw-fail.cpio.gz","timesw-recovery-fail.cpio.gz","index-dir-mkdir-fail.cpio.gz","index-dir-rename-fail.cpio.gz","index-dir-rmdir-fail.cpio.gz","index-dir-recovery-fail.cpio.gz","index-crossleaf-fail.cpio.gz","index-crossleaf-recovery-fail.cpio.gz")
-        read_fault=not writable and archive.name in ("readfault.cpio.gz","readfault-once.cpio.gz","mftfault.cpio.gz")
+        read_fault=not writable and archive.name in ("readspan-fault.cpio.gz","readspan-once.cpio.gz","readfault.cpio.gz","readfault-once.cpio.gz","mftfault.cpio.gz")
         if not (write_fault or read_fault) or fault_config.resolve().parent!=archive.resolve().parent:
             raise RuntimeError("Fault-injection guard")
     if fault_config is not None:

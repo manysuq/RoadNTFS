@@ -51,7 +51,7 @@ def build(seed,out,payload,mode):
     record=at.decoded(raw,loc,rs);seq=at.u16(record,16);attrs=list(at.attrs(record));template=next(a for a in attrs if at.u32(a,0)==0x80)
     file_runs=runs_text(vm.run('ntfscluster','-F','/heavy.bin',seed,capture_output=True,text=True).stdout,0x80)
     lcns=[l+i for v,l,count in file_runs for i in range(count)];assert len(lcns)==N and all(l>=0 for l in lcns)
-    sparse=mode=='sparse';split={'single':80,'listed':1500,'sparse':1600,'max':4095,'over':4200,'bad-vcn':1500,'bad-overlap':1500}[mode]
+    sparse=mode=='sparse';split={'middle':80,'single':80,'listed':1500,'sparse':1600,'max':4095,'over':4200,'bad-vcn':1500,'bad-overlap':1500}[mode]
     if sparse:
         kept=[lcns[i] for i in range(0,split,2)][::-1]
         desired=[kept[i//2] if i%2==0 else -1 for i in range(split)]+lcns[split:]
@@ -61,6 +61,7 @@ def build(seed,out,payload,mode):
         si=next(a for a in attrs if at.u32(a,0)==0x10);off=at.u16(si,20)+32;at.p32(si,off,at.u32(si,off)|0x200)
         for a in attrs:
             if at.u32(a,0)==0x30:at.p64(a,at.u16(a,20)+40,(N-split//2)*B)
+    elif mode=='middle':desired=lcns[:1024]+lcns[1024:1024+split][::-1]+lcns[1024+split:]
     else:desired=lcns[:split][::-1]+lcns[split:]
     # Reorder data into the selected physical clusters. Holes retain stale
     # backing bytes but are no longer in the data mapping or allocated bitmap.
@@ -68,7 +69,7 @@ def build(seed,out,payload,mode):
         if l>=0:raw[l*B:(l+1)*B]=payload[v*B:(v+1)*B]
     pairs=[]
     for v,l in enumerate(desired):
-        if v>=split and pairs and pairs[-1][1]+pairs[-1][2]==l:
+        if (mode=='middle' or v>=split) and pairs and pairs[-1][1]>=0 and pairs[-1][1]+pairs[-1][2]==l:
             pv,pl,n=pairs[-1];pairs[-1]=(pv,pl,n+1)
         else:pairs.append((v,l,1))
     if mode=='bad-overlap':v,l,n=pairs[-1];pairs[-1]=(v,pairs[0][1],n)
@@ -76,7 +77,7 @@ def build(seed,out,payload,mode):
     print(mode, 'mapping pairs',count, 'physical allocated',used)
     assert count>32
     other=[a for a in attrs if at.u32(a,0)!=0x80]
-    if mode=='single':
+    if mode in ('single','middle'):
         raw[loc:loc+rs]=at.install(record,other+[attr_extent(template,0,N-1,pairs,True,False,used)])
     else:
         # Base has 80 pairs, extensions up to 240. Each extent uses fresh

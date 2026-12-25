@@ -885,6 +885,99 @@ static bool rntfs_folio_phys(struct folio *folio, u64 *phys, u64 *span)
 	       end <= bdev_nr_bytes(sb->s_bdev);
 }
 
+/* A few misaligned logical run boundaries need not turn a large RO
+ * folio into several synchronous copies. Preallocate every BIO, prove
+ * every sub-range and then submit; a shared completion counter unlocks
+ * the folio exactly once (and marks it uptodate only if ALL reads succeed).
+ * Sparse, compressed, EOF/unaligned or overly fragmented cases retain
+ * the checked synchronous reader. No mutable mapping in this path.
+ */
+#define RNTFS_MULTI_SPANS 16
+struct rntfs_multi_read {
+    struct folio *folio;
+    atomic_t pending;
+    atomic_t failed;
+};
+static void rntfs_multi_done(struct rntfs_multi_read *state)
+{
+    if (atomic_dec_and_test(&state->pending)) {
+        struct folio *folio = state->folio;
+        bool success = !atomic_read(&state->failed);
+        kfree(state);
+        folio_end_read(folio, success);
+    }
+}
+static void rntfs_multi_end_io(struct bio *bio)
+{
+    struct rntfs_multi_read *state = bio->bi_private;
+    rcu_read_lock();
+    if (bio->bi_status)
+        atomic_set(&state->failed, 1);
+    bio_put(bio);
+    rntfs_multi_done(state);
+    rcu_read_unlock();
+}
+static bool rntfs_try_folio_multi(struct folio *folio, blk_opf_t opf)
+{
+    struct inode *inode = folio->mapping->host;
+    struct super_block *sb = inode->i_sb;
+    struct rntfs_sb *mnt = sb->s_fs_info;
+    struct rntfs_file_data *data = inode->i_private;
+    struct rntfs_multi_read *state;
+    struct bio *bios[RNTFS_MULTI_SPANS];
+    size_t done=0,len=folio_size(folio);
+    unsigned int n=0,i,align=bdev_logical_block_size(sb->s_bdev);
+    u64 phys,span,end,off;
+
+    if (!sb_rdonly(sb) || !data || data->resident || data->compression_unit ||
+        !align || !IS_ALIGNED(len,align) || len>64*1024)
+        return false;
+    while (done<len) {
+        size_t chunk,vecs;
+        struct bio *bio;
+        if (n==RNTFS_MULTI_SPANS || check_add_overflow((u64)folio_pos(folio),(u64)done,&off) ||
+            !IS_ALIGNED(off,align) ||
+            rntfs_map_direct_span(mnt->parser,data->parser,off,align,&phys,&span)!=1)
+            goto fail;
+        chunk=min_t(u64,span,len-done);
+        if (!chunk || !IS_ALIGNED(chunk,align) || !IS_ALIGNED(phys,align) ||
+            check_add_overflow(phys,(u64)chunk,&end) || end>bdev_nr_bytes(sb->s_bdev))
+            goto fail;
+        vecs=DIV_ROUND_UP((done%PAGE_SIZE)+chunk,PAGE_SIZE);
+        bio=bio_alloc(sb->s_bdev,vecs,opf,GFP_NOWAIT | __GFP_NOWARN);
+        if (!bio)
+            goto fail;
+        bio->bi_iter.bi_sector=phys>>9;
+        if (!bio_add_folio(bio,folio,chunk,done)) {
+            bio_put(bio);
+            goto fail;
+        }
+        bios[n++]=bio;
+        done+=chunk;
+    }
+    state=kmalloc(sizeof(*state),GFP_NOWAIT | __GFP_NOWARN);
+    if (!state)
+        goto fail;
+    state->folio=folio;
+    atomic_set(&state->failed,0);
+    // A caller-owned sentinel protects state until every BIO is submitted,
+    // including completions which run synchronously inside submit_bio.
+    atomic_set(&state->pending,n+1);
+    pr_debug("rustntfs: multi-folio submitted pos=%lld bytes=%zu spans=%u\n",
+             (long long)folio_pos(folio), len, n);
+    for (i=0;i<n;i++) {
+        bios[i]->bi_private=state;
+        bios[i]->bi_end_io=rntfs_multi_end_io;
+        submit_bio(bios[i]);
+    }
+    rntfs_multi_done(state);
+    return true;
+fail:
+    while (n)
+        bio_put(bios[--n]);
+    return false;
+}
+
 static int rntfs_read_folio(struct file *file, struct folio *folio)
 {
 	struct super_block *sb = folio->mapping->host->i_sb;
@@ -907,6 +1000,8 @@ static int rntfs_read_folio(struct file *file, struct folio *folio)
 			bio_put(bio);
 		}
 	}
+	if (rntfs_try_folio_multi(folio, REQ_OP_READ))
+		return 0;
 	scratch = kmalloc(RNTFS_SCRATCH, GFP_NOFS);
 	if (!scratch) {
 		folio_unlock(folio);
@@ -984,6 +1079,11 @@ static void rntfs_readahead(struct readahead_control *rac)
 				}
 				bio_put(bio); bio = NULL;
 			}
+		}
+		if (!direct) {
+			if (!plugging) { blk_start_plug(&plug); plugging = true; }
+			if (rntfs_try_folio_multi(folio, REQ_OP_READ | REQ_RAHEAD))
+				continue;
 		}
 		// Synchronous sparse/partial/compressed fallback must not wait
 		// behind our own queued plug. Dispatch previous async work first.
