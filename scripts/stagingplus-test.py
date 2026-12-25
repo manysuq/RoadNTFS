@@ -122,6 +122,10 @@ def main():
             a.write_patch(forward,candidate*B,bytes((i%251)+1 for i in range(B)))
             run_case(root,forward,base,"many",T,21,lambda s,i,b,h,k:many.oracle(s,i,b,h,2,slot=k),wide=True,same=True)
             _,seed3=jt.new_guest_dir(alloc,"three-clusters",forward);many.guest("forward",seed3);many.success(forward,seed3,2,"forward")
+            with tempfile.TemporaryDirectory(prefix="noop-wide-",dir=root) as p:
+                _,img=jt.new_guest_dir(pathlib.Path(p),"run",seed3);sha=vm.sha(seed3);guest("noop-wide",img)
+                assert vm.sha(img)==sha==vm.sha(seed3)
+                print("STAGINGPLUS multi-cluster no-op truncate/times and early nonresident link/size/unlink refusals: whole image byte-identical",flush=True)
             run_case(root,seed3,base,"free-many",T,29,lambda s,i,b,h,k:rel.oracle(s,i,b,h,3,"zero",slot=k),wide=True,same=True)
             run_case(root,seed3,base,"tail",T,30,lambda s,i,b,h,k:rel.oracle(s,i,b,h,3,"tail",slot=k),wide=True,same=True)
             run_case(root,seed3,base,"unlink",T,35,lambda s,i,b,h,k:un.oracle(s,i,b,h,3,slot=k),wide=True,same=True)

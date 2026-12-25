@@ -403,7 +403,7 @@ def qemu(archive, paths, log, writable=False, fault_config=None, cut_marker=None
     expected["deferredbench.cpio.gz"]=3;expected["bufferedbench.cpio.gz"]=3
     stagingnew_ops=("alloc","grow","free","move","move-data","index-create","index-resize","index-rename","index-unlink","refuse","grow-fail","recover-grow","mode-raw","mode-journal")
     for name in stagingnew_ops:expected["stagingnew-"+name+".cpio.gz"]=1
-    stagingplus_ops=("two","mapped","many","free-many","tail","unlink","unlink-fail","recover-unlink","times-prep","times","link-add","link-remove","cross-add","cross-remove","index-mkdir","index-dir-rename","index-rmdir","index-crossleaf","separator-resize","separator-rename","promote","split","root-promote","deep-split")
+    stagingplus_ops=("two","mapped","many","noop-wide","free-many","tail","unlink","unlink-fail","recover-unlink","times-prep","times","link-add","link-remove","cross-add","cross-remove","index-mkdir","index-dir-rename","index-rmdir","index-crossleaf","separator-resize","separator-rename","promote","split","root-promote","deep-split")
     for name in stagingplus_ops:expected["stagingplus-"+name+".cpio.gz"]=1
     stagingplus_faults=tuple("stagingplus-"+name+".cpio.gz" for name in ("promote","split","root-promote","deep-split","unlink-fail"))
     expected["scatterwidebench.cpio.gz"]=5;expected["scattersortbench.cpio.gz"]=7

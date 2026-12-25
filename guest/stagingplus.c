@@ -126,6 +126,12 @@ int main(void){
  int fd=stage(TARGET,1);ck(pwrite(fd,"MORE",4,7000)==4,"staged inode grows within mapped clusters");
  #elif defined(SP_MANY)
  int fd=stage(TARGET,1);ck(pwrite(fd,cross,sizeof(cross)-1,8190)==sizeof(cross)-1,"staged inode grows multi-cluster allocation");
+ #elif defined(SP_NOOP_WIDE)
+ int fd=stage(TARGET,1);ck(!ftruncate(fd,8190+sizeof(cross)-1),"equal-size multi-cluster truncate no-op");
+ struct timespec omit[2]={{0,UTIME_OMIT},{0,UTIME_OMIT}};ck(!futimens(fd,omit),"both omitted timestamp fields no-op");
+ ck(ftruncate(fd,16385)<0&&errno==EOPNOTSUPP,"out-of-bounds truncate early refusal");
+ ck(link(TARGET,"/mnt/sandbox/invalid-link.txt")<0&&errno==EOPNOTSUPP,"nonresident hardlink early refusal");
+ ck(unlink(TARGET)<0&&errno==EBUSY,"open nonresident unlink early refusal");
  #elif defined(SP_FREE_MANY)
  int fd=stage(TARGET,1);ck(!ftruncate(fd,0),"free all clusters after same-inode stage");
  #elif defined(SP_TAIL)
