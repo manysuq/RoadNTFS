@@ -422,6 +422,9 @@ fn prove_index_reference(
     old: Option<Overlay<'_>>,
 ) -> Res<()> {
     let rec = old_record(v, ctx, e.reference & REF_MASK, scratch, old)?;
+    prove_decoded_index_reference(e, rec)
+}
+fn prove_decoded_index_reference(e: Entry<'_>, rec: &[u8]) -> Res<()> {
     if u16_at(rec, 16)? != (e.reference >> 48) as u16
         || u64_at(rec, 32)? != 0
         || ((u16_at(rec, 22)? & 2) != 0) != ((u32_at(e.key, 56)? & 0x10000000) != 0)
@@ -523,9 +526,8 @@ fn route(
     let (bitmap_buf, rest) = masks.split_at_mut_checked(INDEX_VISITED).ok_or(EIO)?;
     let (visited, rest) = rest.split_at_mut_checked(INDEX_VISITED).ok_or(EIO)?;
     let (previous, rest) = rest.split_at_mut_checked(510).ok_or(EIO)?;
-    let utf8: &mut [u8; 255] = rest
-        .get_mut(..255)
-        .ok_or(EIO)?
+    let (name_scratch, reference_scratch) = rest.split_at_mut_checked(255).ok_or(EIO)?;
+    let utf8: &mut [u8; 255] = name_scratch
         .try_into()
         .map_err(|_| EIO)?;
     visited.fill(0);
@@ -540,6 +542,7 @@ fn route(
     let mut selected = None;
     let mut matched = false;
     let mut right_bound_checked = false;
+    let mut references = mft_audit::ReferenceMft::new();
     loop {
         let frame = *stack.get(depth).ok_or(EOPNOTSUPP)?;
         let is_root = frame.id == ROOT;
@@ -691,7 +694,11 @@ fn route(
         }
         put(previous, 0, e.name)?;
         prev_len = e.name.len();
-        prove_index_reference(v, ctx, e, audit, old)?;
+        let number = e.reference & REF_MASK;
+        let rec = references.record(v, ctx, number, audit, reference_scratch,
+            mft_audit::OverlayMode::EntireZero, |disk| old.map_or(Ok(None), |o| o.block(disk)),
+            |buf| old_record(v,ctx,number,buf,old))?;
+        prove_decoded_index_reference(e, rec)?;
         let f = stack.get_mut(depth).ok_or(EIO)?;
         f.at = at.checked_add(e.len).ok_or(OVERFLOW)?;
         f.after_child = false;
@@ -938,13 +945,15 @@ fn audit_ownership(
     let mut owners = [0u8; 6];
     let mut cached = u64::MAX;
     let mut bits = 0u8;
+    let mut records = mft_audit::SequentialMft::new();
     for n in 0..v.records {
         if cached != n / 8 {
             cached = n / 8;
             bits = mft_bitmap_byte(v, ctx, bm, cached, old)?;
         }
         let active = bits & (1u8 << (n % 8)) != 0;
-        let rec = match old_record(v, ctx, n, record, old) {
+        let rec = match records.next(v,ctx,n,record,mft_audit::OverlayMode::EntireZero,
+            |disk| old.map_or(Ok(None), |o| o.block(disk)), |buf| old_record(v,ctx,n,buf,old)) {
             Ok(r) if active => r,
             Ok(_) => return Err(EUCLEAN),
             Err(ENOENT) if !active => continue,

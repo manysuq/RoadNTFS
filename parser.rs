@@ -8,6 +8,7 @@ mod journal;
 mod lznt1;
 mod namespace;
 mod security;
+mod mft_audit;
 
 const EIO: i32 = -5;
 const E2BIG: i32 = -7;

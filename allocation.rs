@@ -457,6 +457,7 @@ fn audit_claims_full(
     let mut found_data_owner = false;
     let mut found_mft_bitmap_owner=false;
     let mut found_mft_bitmap_block=false;
+    let mut records=mft_audit::SequentialMft::new();
     for n in 0..v.records {
         if n / 8 != bit_at {
             bit_at = n / 8;
@@ -475,7 +476,9 @@ fn audit_claims_full(
 
         }
         let used = bits[0] & (1u8 << (n % 8)) != 0;
-        let rec = match audit_record(v, ctx, n, old, scratch) {
+        let rec = match records.next(v,ctx,n,scratch,mft_audit::OverlayMode::SignatureZero,
+            |disk| {if let Some(o)=old {for (d,i) in o.mft {if d==disk{return Ok(Some(bytes(o.blocks,i.checked_mul(4096).ok_or(OVERFLOW)?,4096)?));}}} Ok(None)},
+            |buf| audit_record(v,ctx,n,old,buf)) {
             Ok(x) => {
                 if !used {
                     return Err(EUCLEAN);

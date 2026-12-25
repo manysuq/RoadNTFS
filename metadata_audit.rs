@@ -156,9 +156,10 @@ pub(crate) fn prove(v:&Volume,ctx:*mut c_void,old:Option<Overlay<'_>>,mft_buf:&m
     mftr.each(|_,r|allocated_run(v,ctx,vb,r,old,&mut cursor,&mut remaining))?;
     for region in [mb,vb]{if let Bitmap::Disk{list,..}=region{list.each(|_,r|allocated_run(v,ctx,vb,r,old,&mut cursor,&mut remaining))?;}}
     let mut used=Cursor::new();let mut owners=0u8;
+    let mut records=mft_audit::SequentialMft::new();
     for n in 0..v.records{
         let active=used.bit(mb,v,ctx,n,old)?;
-        let rec=match old_record(v,ctx,n,scratch,old){Ok(r) if active=>r,Ok(_)=>return Err(EUCLEAN),Err(ENOENT) if !active=>continue,Err(ENOENT)=>return Err(EUCLEAN),Err(e)=>return Err(e)};
+        let rec=match records.next(v,ctx,n,scratch,mft_audit::OverlayMode::SignatureZero,|disk| old.map_or(Ok(None),|o|o.block(disk)),|buf|old_record(v,ctx,n,buf,old)){Ok(r) if active=>r,Ok(_)=>return Err(EUCLEAN),Err(ENOENT) if !active=>continue,Err(ENOENT)=>return Err(EUCLEAN),Err(e)=>return Err(e)};
         if u64_at(rec,32)?!=0{return Err(EOPNOTSUPP);}
         visit(rec,|a|{
             if a.kind==ATTR_LIST{return Err(EOPNOTSUPP);}
