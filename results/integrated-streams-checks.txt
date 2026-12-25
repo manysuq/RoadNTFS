@@ -1,0 +1,169 @@
+=== streams-integrated-ro.log ===
+test result: ok. 38 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.84s
+PASS: all disposable virtio devices present
+PASS: RW mount refused
+PASS: real read-only mount
+PASS: /usr/bin/ls
+PASS: /usr/bin/cat
+PASS: /usr/bin/sha256sum
+PASS: cross-cluster pread length
+PASS: EOF
+PASS: Unicode UpCase lookup
+PASS: write existing refused
+PASS: create refused
+PASS: RW remount refused
+PASS: clean unmount
+PASS: bad boot signature refused
+PASS: bad MFT USA refused
+PASS: bad MFT runlist refused
+PASS: dirty volume refused
+PASS: module unloaded
+RNTFS_GUEST_RESULT=PASS
+All attached read-only images unchanged.
+=== streams-integrated.log ===
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: plain stream mount
+PASS: unnamed data unchanged
+PASS: unnamed data unchanged
+PASS: unnamed data unchanged
+PASS: unnamed data unchanged
+PASS: unnamed data unchanged
+PASS: unnamed data unchanged
+PASS: listed stream list explicit unsupported
+PASS: listed stream get explicit unsupported
+PASS: listxattr length query
+PASS: listxattr short buffer ERANGE
+PASS: listxattr exact size
+PASS: list name NUL terminated
+PASS: unique stream name
+PASS: canonical exact stream name
+PASS: list name NUL terminated
+PASS: unique stream name
+PASS: canonical exact stream name
+PASS: list name NUL terminated
+PASS: unique stream name
+PASS: canonical exact stream name
+PASS: list name NUL terminated
+PASS: unique stream name
+PASS: canonical exact stream name
+PASS: exact stream list count, no ordinary/security names
+PASS: getxattr length query
+PASS: getxattr short buffer ERANGE
+PASS: getxattr full exact length
+PASS: resident Meta bytes
+PASS: getxattr length query
+PASS: getxattr short buffer ERANGE
+PASS: getxattr full exact length
+PASS: resident Beta bytes
+PASS: getxattr length query
+PASS: getxattr short buffer ERANGE
+PASS: getxattr full exact length
+PASS: Unicode exact stream bytes
+PASS: getxattr length query
+PASS: getxattr full exact length
+PASS: listxattr length query
+PASS: listxattr short buffer ERANGE
+PASS: listxattr exact size
+PASS: list name NUL terminated
+PASS: unique stream name
+PASS: canonical exact stream name
+PASS: list name NUL terminated
+PASS: unique stream name
+PASS: canonical exact stream name
+PASS: exact stream list count, no ordinary/security names
+PASS: getxattr length query
+PASS: getxattr short buffer ERANGE
+PASS: getxattr full exact length
+PASS: nonresident exact data
+PASS: oversized stream explicit E2BIG
+PASS: listxattr length query
+PASS: listxattr exact size
+PASS: exact stream list count, no ordinary/security names
+PASS: listxattr length query
+PASS: listxattr exact size
+PASS: exact stream list count, no ordinary/security names
+PASS: listxattr length query
+PASS: listxattr short buffer ERANGE
+PASS: listxattr exact size
+PASS: list name NUL terminated
+PASS: unique stream name
+PASS: canonical exact stream name
+PASS: exact stream list count, no ordinary/security names
+PASS: getxattr length query
+PASS: getxattr short buffer ERANGE
+PASS: getxattr full exact length
+PASS: max 255-byte name and 65536-byte value exact
+PASS: exact case, no alias
+PASS: noncanonical uppercase hex refused
+PASS: NUL component refused
+PASS: invalid hex refused
+PASS: invalid UTF8 refused
+PASS: no ordinary xattr alias
+PASS: no colon path alias
+PASS: setxattr prohibited
+PASS: removexattr prohibited
+PASS: plain unmount
+PASS: compressed stream mount
+PASS: unnamed data unchanged
+PASS: listxattr length query
+PASS: listxattr short buffer ERANGE
+PASS: listxattr exact size
+PASS: list name NUL terminated
+PASS: unique stream name
+PASS: canonical exact stream name
+PASS: exact stream list count, no ordinary/security names
+PASS: getxattr length query
+PASS: getxattr short buffer ERANGE
+PASS: getxattr full exact length
+PASS: compressed stream exact data
+PASS: compressed unmount
+PASS: sparse stream mount
+PASS: unnamed data unchanged
+PASS: getxattr length query
+PASS: getxattr short buffer ERANGE
+PASS: getxattr full exact length
+PASS: sparse stream exact data and stale backing hole zeroed
+PASS: sparse unmount
+PASS: malformed stream mount
+PASS: unnamed data unchanged
+PASS: bad stream list refused
+PASS: bad stream get refused
+PASS: bad unmount
+PASS: malformed stream mount
+PASS: unnamed data unchanged
+PASS: bad stream list refused
+PASS: bad stream get refused
+PASS: bad unmount
+PASS: malformed stream mount
+PASS: unnamed data unchanged
+PASS: bad stream list refused
+PASS: bad stream get refused
+PASS: bad unmount
+PASS: initialized-tail stream mount
+PASS: getxattr length query
+PASS: getxattr short buffer ERANGE
+PASS: getxattr full exact length
+PASS: named uninitialized tail zeroed
+PASS: tail unmount
+PASS: bad allocation stream mount
+PASS: unnamed data unchanged
+PASS: invalid named allocation query refused
+PASS: bad allocation unmount
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock unnamed mount
+PASS: unnamed data unchanged
+PASS: unnamed data unchanged
+PASS: unnamed data unchanged
+PASS: stock unmount
+STREAM_GUEST=PASS
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: experimental RW mount
+PASS: unnamed data unchanged
+PASS: named streams disabled on mutable mount
+PASS: list disabled on mutable mount
+PASS: no stream mutation
+PASS: unmount
+STREAM_GUEST=PASS

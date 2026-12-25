@@ -1,0 +1,1184 @@
+=== diredit-regression-create.log ===
+PASS: devtmpfs
+PASS: stock module
+PASS: stock RW seed
+PASS: empty resident I30 directory
+PASS: native temporary reserve directory
+PASS: native journal allocation
+PASS: preallocated clean journal zeros
+PASS: native highest-record sentinel
+PASS: stock allocated and freed initialized MFT entries
+PASS: stock clean unmount
+PASS: native unload
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: create empty zeta
+PASS: create sorted alpha before zeta
+PASS: open resident I30 directory
+PASS: directory index exact
+PASS: lookup created empty resident file
+PASS: empty resident file exact
+PASS: lookup created empty resident file
+PASS: empty resident file exact
+PASS: no incomplete create visible
+PASS: lookup created empty resident file
+PASS: empty resident file exact
+PASS: duplicate folded create refused
+PASS: reserved device name refused
+PASS: more restrictive unsupported mode refused
+PASS: root create refused
+PASS: clean create unmount
+PASS: explicit journal mount
+PASS: open resident I30 directory
+PASS: directory index exact
+PASS: lookup created empty resident file
+PASS: empty resident file exact
+PASS: lookup created empty resident file
+PASS: empty resident file exact
+PASS: no incomplete create visible
+PASS: clean journal reopen
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 after metadata create
+PASS: open resident I30 directory
+PASS: directory index exact
+PASS: lookup created empty resident file
+PASS: empty resident file exact
+PASS: lookup created empty resident file
+PASS: empty resident file exact
+PASS: no incomplete create visible
+PASS: native unmount
+PASS: native unload
+Independent header parse: volume.img (8, 0, 1)
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open resident I30 directory
+PASS: directory index exact
+PASS: lookup created empty resident file
+PASS: empty resident file exact
+PASS: lookup created empty resident file
+PASS: empty resident file exact
+PASS: no incomplete create visible
+PASS: injected create transaction failure returned EIO
+PASS: further create refused until recovery
+Independent header parse: volume.img (9, 1, 0)
+Independent MFT record, resident I30 order, bitmap single-bit and dirty oracle all correct.
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open resident I30 directory
+PASS: directory index exact
+PASS: lookup created empty resident file
+PASS: empty resident file exact
+PASS: lookup created empty resident file
+PASS: empty resident file exact
+PASS: no incomplete create visible
+PASS: recovered create journal clean
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 after metadata create
+PASS: open resident I30 directory
+PASS: directory index exact
+PASS: lookup created empty resident file
+PASS: empty resident file exact
+PASS: lookup created empty resident file
+PASS: empty resident file exact
+PASS: no incomplete create visible
+PASS: native unmount
+PASS: native unload
+Independent header parse: volume.img (10, 0, 1)
+Exact whole-volume bounded create rollback/finalization after bitmap interruption.
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open resident I30 directory
+PASS: directory index exact
+PASS: lookup created empty resident file
+PASS: empty resident file exact
+PASS: lookup created empty resident file
+PASS: empty resident file exact
+PASS: no incomplete create visible
+PASS: injected create transaction failure returned EIO
+PASS: further create refused until recovery
+Independent header parse: volume.img (9, 1, 0)
+Independent MFT record, resident I30 order, bitmap single-bit and dirty oracle all correct.
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open resident I30 directory
+PASS: directory index exact
+PASS: lookup created empty resident file
+PASS: empty resident file exact
+PASS: lookup created empty resident file
+PASS: empty resident file exact
+PASS: no incomplete create visible
+PASS: recovered create journal clean
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 after metadata create
+PASS: open resident I30 directory
+PASS: directory index exact
+PASS: lookup created empty resident file
+PASS: empty resident file exact
+PASS: lookup created empty resident file
+PASS: empty resident file exact
+PASS: no incomplete create visible
+PASS: native unmount
+PASS: native unload
+Independent header parse: volume.img (10, 0, 1)
+Exact whole-volume bounded create rollback/finalization after parent interruption.
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open resident I30 directory
+PASS: directory index exact
+PASS: lookup created empty resident file
+PASS: empty resident file exact
+PASS: lookup created empty resident file
+PASS: empty resident file exact
+PASS: no incomplete create visible
+PASS: injected create transaction failure returned EIO
+PASS: further create refused until recovery
+Independent header parse: volume.img (9, 1, 0)
+Independent MFT record, resident I30 order, bitmap single-bit and dirty oracle all correct.
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: injected create recovery mount refused
+Independent header parse: volume.img (9, 1, 0)
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open resident I30 directory
+PASS: directory index exact
+PASS: lookup created empty resident file
+PASS: empty resident file exact
+PASS: lookup created empty resident file
+PASS: empty resident file exact
+PASS: no incomplete create visible
+PASS: recovered create journal clean
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 after metadata create
+PASS: open resident I30 directory
+PASS: directory index exact
+PASS: lookup created empty resident file
+PASS: empty resident file exact
+PASS: lookup created empty resident file
+PASS: empty resident file exact
+PASS: no incomplete create visible
+PASS: native unmount
+PASS: native unload
+Independent header parse: volume.img (10, 0, 1)
+Exact whole-volume bounded create rollback/finalization after commit interruption.
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open resident I30 directory
+PASS: directory index exact
+PASS: lookup created empty resident file
+PASS: empty resident file exact
+PASS: lookup created empty resident file
+PASS: empty resident file exact
+PASS: no incomplete create visible
+PASS: injected create transaction failure returned EIO
+PASS: further create refused until recovery
+Independent header parse: volume.img (10, 2, 1)
+Independent MFT record, resident I30 order, bitmap single-bit and dirty oracle all correct.
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open resident I30 directory
+PASS: directory index exact
+PASS: lookup created empty resident file
+PASS: empty resident file exact
+PASS: lookup created empty resident file
+PASS: empty resident file exact
+PASS: lookup created empty resident file
+PASS: empty resident file exact
+PASS: recovered create journal clean
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 after metadata create
+PASS: open resident I30 directory
+PASS: directory index exact
+PASS: lookup created empty resident file
+PASS: empty resident file exact
+PASS: lookup created empty resident file
+PASS: empty resident file exact
+PASS: lookup created empty resident file
+PASS: empty resident file exact
+PASS: native unmount
+PASS: native unload
+Independent header parse: volume.img (11, 0, 0)
+Exact whole-volume bounded create rollback/finalization after dirty-clear interruption.
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open resident I30 directory
+PASS: directory index exact
+PASS: lookup created empty resident file
+PASS: empty resident file exact
+PASS: lookup created empty resident file
+PASS: empty resident file exact
+PASS: no incomplete create visible
+PASS: injected create transaction failure returned EIO
+PASS: further create refused until recovery
+Independent header parse: volume.img (10, 2, 1)
+Independent MFT record, resident I30 order, bitmap single-bit and dirty oracle all correct.
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open resident I30 directory
+PASS: directory index exact
+PASS: lookup created empty resident file
+PASS: empty resident file exact
+PASS: lookup created empty resident file
+PASS: empty resident file exact
+PASS: lookup created empty resident file
+PASS: empty resident file exact
+PASS: recovered create journal clean
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 after metadata create
+PASS: open resident I30 directory
+PASS: directory index exact
+PASS: lookup created empty resident file
+PASS: empty resident file exact
+PASS: lookup created empty resident file
+PASS: empty resident file exact
+PASS: lookup created empty resident file
+PASS: empty resident file exact
+PASS: native unmount
+PASS: native unload
+Independent header parse: volume.img (11, 0, 0)
+Exact whole-volume bounded create rollback/finalization after clean-header interruption.
+CREATE_SUITE=PASS: original synthetic seed unchanged.
+=== diredit-regression-nameedit.log ===
+PASS: devtmpfs
+PASS: stock module
+PASS: stock RW seed
+PASS: empty resident I30 directory
+PASS: native temporary reserve directory
+PASS: native journal allocation
+PASS: preallocated clean journal zeros
+PASS: native highest-record sentinel
+PASS: stock allocated and freed initialized MFT entries
+PASS: stock clean unmount
+PASS: native unload
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: create fixture
+PASS: write fixture
+PASS: old inode
+PASS: create fixture
+PASS: write fixture
+PASS: rename with open fd
+PASS: name absent
+PASS: open verification file
+PASS: size exact
+PASS: data exact
+PASS: renamed inode preserved
+PASS: replacement refused
+PASS: cross-directory move refused
+PASS: reserved name refused
+PASS: open unlink refused
+PASS: open inode still readable
+PASS: shorter rename
+PASS: closed unlink
+PASS: name absent
+PASS: create fixture
+PASS: write fixture
+PASS: retired MFT record not reused in same mount
+PASS: open verification file
+PASS: size exact
+PASS: data exact
+PASS: open verification file
+PASS: size exact
+PASS: data exact
+PASS: name absent
+PASS: clean namespace unmount
+PASS: explicit journal mount
+PASS: open verification file
+PASS: size exact
+PASS: data exact
+PASS: open verification file
+PASS: size exact
+PASS: data exact
+PASS: name absent
+PASS: clean reopen
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount
+PASS: open verification file
+PASS: size exact
+PASS: data exact
+PASS: open verification file
+PASS: size exact
+PASS: data exact
+PASS: name absent
+PASS: native unmount
+PASS: native unload
+Independent header parse: volume.img (29, 0, 0)
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open verification file
+PASS: size exact
+PASS: data exact
+PASS: open verification file
+PASS: size exact
+PASS: data exact
+PASS: name absent
+PASS: injected rename transaction EIO
+PASS: further opens refused after failure
+Independent header parse: volume.img (30, 1, 1)
+Independent rename MFT, exact data/FILE_NAME, sorted I30, dirty and bitmap (unlink) verified.
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open verification file
+PASS: size exact
+PASS: data exact
+PASS: open verification file
+PASS: size exact
+PASS: data exact
+PASS: name absent
+PASS: recovered namespace clean unmount
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount
+PASS: open verification file
+PASS: size exact
+PASS: data exact
+PASS: open verification file
+PASS: size exact
+PASS: data exact
+PASS: name absent
+PASS: native unmount
+PASS: native unload
+Independent header parse: volume.img (31, 0, 0)
+Exact whole-volume rename rollback/finalization after parent
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open verification file
+PASS: size exact
+PASS: data exact
+PASS: open verification file
+PASS: size exact
+PASS: data exact
+PASS: name absent
+PASS: injected rename transaction EIO
+PASS: further opens refused after failure
+Independent header parse: volume.img (30, 1, 1)
+Independent rename MFT, exact data/FILE_NAME, sorted I30, dirty and bitmap (unlink) verified.
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: interrupted namespace recovery refuses mount
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open verification file
+PASS: size exact
+PASS: data exact
+PASS: open verification file
+PASS: size exact
+PASS: data exact
+PASS: name absent
+PASS: recovered namespace clean unmount
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount
+PASS: open verification file
+PASS: size exact
+PASS: data exact
+PASS: open verification file
+PASS: size exact
+PASS: data exact
+PASS: name absent
+PASS: native unmount
+PASS: native unload
+Independent header parse: volume.img (31, 0, 0)
+Exact whole-volume rename rollback/finalization after commit
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open verification file
+PASS: size exact
+PASS: data exact
+PASS: open verification file
+PASS: size exact
+PASS: data exact
+PASS: name absent
+PASS: injected rename transaction EIO
+PASS: further opens refused after failure
+Independent header parse: volume.img (31, 2, 0)
+Independent rename MFT, exact data/FILE_NAME, sorted I30, dirty and bitmap (unlink) verified.
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open verification file
+PASS: size exact
+PASS: data exact
+PASS: name absent
+PASS: open verification file
+PASS: size exact
+PASS: data exact
+PASS: recovered namespace clean unmount
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount
+PASS: open verification file
+PASS: size exact
+PASS: data exact
+PASS: name absent
+PASS: open verification file
+PASS: size exact
+PASS: data exact
+PASS: native unmount
+PASS: native unload
+Independent header parse: volume.img (32, 0, 1)
+Exact whole-volume rename rollback/finalization after dirty-clear
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open verification file
+PASS: size exact
+PASS: data exact
+PASS: open verification file
+PASS: size exact
+PASS: data exact
+PASS: name absent
+PASS: injected rename transaction EIO
+PASS: further opens refused after failure
+Independent header parse: volume.img (31, 2, 0)
+Independent rename MFT, exact data/FILE_NAME, sorted I30, dirty and bitmap (unlink) verified.
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open verification file
+PASS: size exact
+PASS: data exact
+PASS: name absent
+PASS: open verification file
+PASS: size exact
+PASS: data exact
+PASS: recovered namespace clean unmount
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount
+PASS: open verification file
+PASS: size exact
+PASS: data exact
+PASS: name absent
+PASS: open verification file
+PASS: size exact
+PASS: data exact
+PASS: native unmount
+PASS: native unload
+Independent header parse: volume.img (32, 0, 1)
+Exact whole-volume rename rollback/finalization after clean
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open verification file
+PASS: size exact
+PASS: data exact
+PASS: open verification file
+PASS: size exact
+PASS: data exact
+PASS: name absent
+PASS: injected unlink transaction EIO
+PASS: further opens refused after failure
+Independent header parse: volume.img (30, 1, 1)
+Independent unlink MFT, exact data/FILE_NAME, sorted I30, dirty and bitmap (unlink) verified.
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open verification file
+PASS: size exact
+PASS: data exact
+PASS: open verification file
+PASS: size exact
+PASS: data exact
+PASS: name absent
+PASS: recovered namespace clean unmount
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount
+PASS: open verification file
+PASS: size exact
+PASS: data exact
+PASS: open verification file
+PASS: size exact
+PASS: data exact
+PASS: name absent
+PASS: native unmount
+PASS: native unload
+Independent header parse: volume.img (31, 0, 0)
+Exact whole-volume unlink rollback/finalization after target
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open verification file
+PASS: size exact
+PASS: data exact
+PASS: open verification file
+PASS: size exact
+PASS: data exact
+PASS: name absent
+PASS: injected unlink transaction EIO
+PASS: further opens refused after failure
+Independent header parse: volume.img (30, 1, 1)
+Independent unlink MFT, exact data/FILE_NAME, sorted I30, dirty and bitmap (unlink) verified.
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open verification file
+PASS: size exact
+PASS: data exact
+PASS: open verification file
+PASS: size exact
+PASS: data exact
+PASS: name absent
+PASS: recovered namespace clean unmount
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount
+PASS: open verification file
+PASS: size exact
+PASS: data exact
+PASS: open verification file
+PASS: size exact
+PASS: data exact
+PASS: name absent
+PASS: native unmount
+PASS: native unload
+Independent header parse: volume.img (31, 0, 0)
+Exact whole-volume unlink rollback/finalization after bitmap
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open verification file
+PASS: size exact
+PASS: data exact
+PASS: open verification file
+PASS: size exact
+PASS: data exact
+PASS: name absent
+PASS: injected unlink transaction EIO
+PASS: further opens refused after failure
+Independent header parse: volume.img (30, 1, 1)
+Independent unlink MFT, exact data/FILE_NAME, sorted I30, dirty and bitmap (unlink) verified.
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: interrupted namespace recovery refuses mount
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open verification file
+PASS: size exact
+PASS: data exact
+PASS: open verification file
+PASS: size exact
+PASS: data exact
+PASS: name absent
+PASS: recovered namespace clean unmount
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount
+PASS: open verification file
+PASS: size exact
+PASS: data exact
+PASS: open verification file
+PASS: size exact
+PASS: data exact
+PASS: name absent
+PASS: native unmount
+PASS: native unload
+Independent header parse: volume.img (31, 0, 0)
+Exact whole-volume unlink rollback/finalization after commit
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open verification file
+PASS: size exact
+PASS: data exact
+PASS: open verification file
+PASS: size exact
+PASS: data exact
+PASS: name absent
+PASS: injected unlink transaction EIO
+PASS: further opens refused after failure
+Independent header parse: volume.img (31, 2, 0)
+Independent unlink MFT, exact data/FILE_NAME, sorted I30, dirty and bitmap (unlink) verified.
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open verification file
+PASS: size exact
+PASS: data exact
+PASS: name absent
+PASS: name absent
+PASS: recovered namespace clean unmount
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount
+PASS: open verification file
+PASS: size exact
+PASS: data exact
+PASS: name absent
+PASS: name absent
+PASS: native unmount
+PASS: native unload
+Independent header parse: volume.img (32, 0, 1)
+Exact whole-volume unlink rollback/finalization after dirty-clear
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open verification file
+PASS: size exact
+PASS: data exact
+PASS: open verification file
+PASS: size exact
+PASS: data exact
+PASS: name absent
+PASS: injected unlink transaction EIO
+PASS: further opens refused after failure
+Independent header parse: volume.img (31, 2, 0)
+Independent unlink MFT, exact data/FILE_NAME, sorted I30, dirty and bitmap (unlink) verified.
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open verification file
+PASS: size exact
+PASS: data exact
+PASS: name absent
+PASS: name absent
+PASS: recovered namespace clean unmount
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount
+PASS: open verification file
+PASS: size exact
+PASS: data exact
+PASS: name absent
+PASS: name absent
+PASS: native unmount
+PASS: native unload
+Independent header parse: volume.img (32, 0, 1)
+Exact whole-volume unlink rollback/finalization after clean
+NAMEEDIT_SUITE=PASS: all original fixtures unchanged.
+=== diredit-regression-resident.log ===
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open resident verification file
+PASS: entire resident payload exact
+PASS: resident size preserved
+PASS: open resident data
+PASS: resident same-length transaction committed
+PASS: same inode cached resident bytes updated
+PASS: resident commit durable
+PASS: open resident verification file
+PASS: entire resident payload exact
+PASS: resident size preserved
+PASS: unmount resident transaction
+PASS: explicit journal mount
+PASS: open resident verification file
+PASS: entire resident payload exact
+PASS: resident size preserved
+PASS: reopen resident journal clean
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount after clean metadata
+PASS: open resident verification file
+PASS: entire resident payload exact
+PASS: resident size preserved
+PASS: native unmount
+PASS: native unload
+Independent header parse: volume.img (5, 0, 0)
+Independent metadata journal state 5 0 0 0
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open resident verification file
+PASS: entire resident payload exact
+PASS: resident size preserved
+PASS: open resident transaction
+PASS: injected metadata transaction failure returned EIO
+PASS: metadata failure latch
+PASS: later resident writes refused
+PASS: reads refused until metadata recovery
+Independent header parse: volume.img (6, 1, 1)
+Independent metadata journal state 6 1 2 1
+Independent NTFS volume clean flag confirmed.
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: ordinary RO may not bypass journal recovery
+PASS: explicit journal mount
+PASS: open resident verification file
+PASS: entire resident payload exact
+PASS: resident size preserved
+PASS: recovered clean journal unmount
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount after clean metadata
+PASS: open resident verification file
+PASS: entire resident payload exact
+PASS: resident size preserved
+PASS: native unmount
+PASS: native unload
+Independent header parse: volume.img (7, 0, 0)
+Independent metadata journal state 7 0 0 0
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open resident verification file
+PASS: entire resident payload exact
+PASS: resident size preserved
+PASS: open resident transaction
+PASS: injected metadata transaction failure returned EIO
+PASS: metadata failure latch
+PASS: later resident writes refused
+PASS: reads refused until metadata recovery
+Independent header parse: volume.img (6, 1, 1)
+Independent metadata journal state 6 1 2 1
+Independent NTFS volume dirty flag set; ntfsinfo rc= 1
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: ordinary RO may not bypass journal recovery
+PASS: explicit journal mount
+PASS: open resident verification file
+PASS: entire resident payload exact
+PASS: resident size preserved
+PASS: recovered clean journal unmount
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount after clean metadata
+PASS: open resident verification file
+PASS: entire resident payload exact
+PASS: resident size preserved
+PASS: native unmount
+PASS: native unload
+Independent header parse: volume.img (7, 0, 0)
+Independent metadata journal state 7 0 0 0
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open resident verification file
+PASS: entire resident payload exact
+PASS: resident size preserved
+PASS: open resident transaction
+PASS: injected metadata transaction failure returned EIO
+PASS: metadata failure latch
+PASS: later resident writes refused
+PASS: reads refused until metadata recovery
+Independent header parse: volume.img (6, 1, 1)
+Independent metadata journal state 6 1 2 1
+Independent NTFS volume dirty flag set; ntfsinfo rc= 1
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: injected resident rollback fault refuses mount
+Independent header parse: volume.img (6, 1, 1)
+Independent metadata journal state 6 1 2 1
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: ordinary RO may not bypass journal recovery
+PASS: explicit journal mount
+PASS: open resident verification file
+PASS: entire resident payload exact
+PASS: resident size preserved
+PASS: recovered clean journal unmount
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount after clean metadata
+PASS: open resident verification file
+PASS: entire resident payload exact
+PASS: resident size preserved
+PASS: native unmount
+PASS: native unload
+Independent header parse: volume.img (7, 0, 0)
+Independent metadata journal state 7 0 0 0
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open resident verification file
+PASS: entire resident payload exact
+PASS: resident size preserved
+PASS: open resident transaction
+PASS: injected metadata transaction failure returned EIO
+PASS: metadata failure latch
+PASS: later resident writes refused
+PASS: reads refused until metadata recovery
+Independent header parse: volume.img (7, 2, 0)
+Independent metadata journal state 7 2 2 0
+Independent NTFS volume dirty flag set; ntfsinfo rc= 1
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: ordinary RO may not bypass journal recovery
+PASS: explicit journal mount
+PASS: open resident verification file
+PASS: entire resident payload exact
+PASS: resident size preserved
+PASS: recovered clean journal unmount
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount after clean metadata
+PASS: open resident verification file
+PASS: entire resident payload exact
+PASS: resident size preserved
+PASS: native unmount
+PASS: native unload
+Independent header parse: volume.img (8, 0, 1)
+Independent metadata journal state 8 0 0 1
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open resident verification file
+PASS: entire resident payload exact
+PASS: resident size preserved
+PASS: open resident transaction
+PASS: injected metadata transaction failure returned EIO
+PASS: metadata failure latch
+PASS: later resident writes refused
+PASS: reads refused until metadata recovery
+Independent header parse: volume.img (7, 2, 0)
+Independent metadata journal state 7 2 2 0
+Independent NTFS volume clean flag confirmed.
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: ordinary RO may not bypass journal recovery
+PASS: explicit journal mount
+PASS: open resident verification file
+PASS: entire resident payload exact
+PASS: resident size preserved
+PASS: recovered clean journal unmount
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount after clean metadata
+PASS: open resident verification file
+PASS: entire resident payload exact
+PASS: resident size preserved
+PASS: native unmount
+PASS: native unload
+Independent header parse: volume.img (8, 0, 1)
+Independent metadata journal state 8 0 0 1
+RESIDENT_SUITE=PASS: original synthetic seed unchanged.
+=== diredit-regression-resize.log ===
+PASS: devtmpfs
+PASS: stock module
+PASS: stock RW seed
+PASS: empty resident I30 directory
+PASS: native temporary reserve directory
+PASS: native journal allocation
+PASS: preallocated clean journal zeros
+PASS: native highest-record sentinel
+PASS: stock allocated and freed initialized MFT entries
+PASS: stock clean unmount
+PASS: native unload
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: create empty file
+PASS: resident size exact
+PASS: resident contents exact incl zero fill
+PASS: EOF exact
+PASS: ordinary write extends empty resident file
+PASS: resident size exact
+PASS: resident contents exact incl zero fill
+PASS: EOF exact
+PASS: past EOF write creates initialized zero gap
+PASS: resident size exact
+PASS: resident contents exact incl zero fill
+PASS: EOF exact
+PASS: same-length resident overwrite
+PASS: resident size exact
+PASS: resident contents exact incl zero fill
+PASS: EOF exact
+PASS: truncate shrinks
+PASS: resident size exact
+PASS: resident contents exact incl zero fill
+PASS: EOF exact
+PASS: truncate grows with zeros
+PASS: resident size exact
+PASS: resident contents exact incl zero fill
+PASS: EOF exact
+PASS: oversize resident truncate refused
+PASS: resident size exact
+PASS: resident contents exact incl zero fill
+PASS: EOF exact
+PASS: oversize extending write refused
+PASS: resident size exact
+PASS: resident contents exact incl zero fill
+PASS: EOF exact
+PASS: O_TRUNC to zero
+PASS: resident size exact
+PASS: resident contents exact incl zero fill
+PASS: EOF exact
+PASS: ordinary write after O_TRUNC
+PASS: resident size exact
+PASS: resident contents exact incl zero fill
+PASS: EOF exact
+PASS: resident resize fsync
+PASS: open verification file
+PASS: resident size exact
+PASS: resident contents exact incl zero fill
+PASS: EOF exact
+PASS: resize clean unmount
+PASS: explicit journal mount
+PASS: open verification file
+PASS: resident size exact
+PASS: resident contents exact incl zero fill
+PASS: EOF exact
+PASS: resize clean reopen
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount
+PASS: open verification file
+PASS: resident size exact
+PASS: resident contents exact incl zero fill
+PASS: EOF exact
+PASS: native unmount
+PASS: native unload
+Independent header parse: volume.img (26, 0, 1)
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open verification file
+PASS: resident size exact
+PASS: resident contents exact incl zero fill
+PASS: EOF exact
+PASS: open resize transaction
+PASS: injected extending-write transaction EIO
+PASS: resize failure latch
+PASS: further writes refused
+PASS: reads refused until recovery
+Independent header parse: volume.img (27, 1, 0)
+Independent header parse: volume.img (27, 1, 0)
+Independent resident DATA, zero gap, FILE_NAME sizes, parent I30 duplicate key and dirty oracle all correct.
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open verification file
+PASS: resident size exact
+PASS: resident contents exact incl zero fill
+PASS: EOF exact
+PASS: resize recovery clean unmount
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount
+PASS: open verification file
+PASS: resident size exact
+PASS: resident contents exact incl zero fill
+PASS: EOF exact
+PASS: native unmount
+PASS: native unload
+Independent header parse: volume.img (28, 0, 1)
+Exact whole-volume resident resize rollback/finalization after parent interruption.
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open verification file
+PASS: resident size exact
+PASS: resident contents exact incl zero fill
+PASS: EOF exact
+PASS: open resize transaction
+PASS: injected extending-write transaction EIO
+PASS: resize failure latch
+PASS: further writes refused
+PASS: reads refused until recovery
+Independent header parse: volume.img (27, 1, 0)
+Independent header parse: volume.img (27, 1, 0)
+Independent resident DATA, zero gap, FILE_NAME sizes, parent I30 duplicate key and dirty oracle all correct.
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: injected resize rollback failure refuses mount
+Independent header parse: volume.img (27, 1, 0)
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open verification file
+PASS: resident size exact
+PASS: resident contents exact incl zero fill
+PASS: EOF exact
+PASS: resize recovery clean unmount
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount
+PASS: open verification file
+PASS: resident size exact
+PASS: resident contents exact incl zero fill
+PASS: EOF exact
+PASS: native unmount
+PASS: native unload
+Independent header parse: volume.img (28, 0, 1)
+Exact whole-volume resident resize rollback/finalization after commit interruption.
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open verification file
+PASS: resident size exact
+PASS: resident contents exact incl zero fill
+PASS: EOF exact
+PASS: open resize transaction
+PASS: injected extending-write transaction EIO
+PASS: resize failure latch
+PASS: further writes refused
+PASS: reads refused until recovery
+Independent header parse: volume.img (28, 2, 1)
+Independent header parse: volume.img (28, 2, 1)
+Independent resident DATA, zero gap, FILE_NAME sizes, parent I30 duplicate key and dirty oracle all correct.
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open verification file
+PASS: resident size exact
+PASS: resident contents exact incl zero fill
+PASS: EOF exact
+PASS: resize recovery clean unmount
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount
+PASS: open verification file
+PASS: resident size exact
+PASS: resident contents exact incl zero fill
+PASS: EOF exact
+PASS: native unmount
+PASS: native unload
+Independent header parse: volume.img (29, 0, 0)
+Exact whole-volume resident resize rollback/finalization after dirty-clear interruption.
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open verification file
+PASS: resident size exact
+PASS: resident contents exact incl zero fill
+PASS: EOF exact
+PASS: open resize transaction
+PASS: injected extending-write transaction EIO
+PASS: resize failure latch
+PASS: further writes refused
+PASS: reads refused until recovery
+Independent header parse: volume.img (28, 2, 1)
+Independent header parse: volume.img (28, 2, 1)
+Independent resident DATA, zero gap, FILE_NAME sizes, parent I30 duplicate key and dirty oracle all correct.
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open verification file
+PASS: resident size exact
+PASS: resident contents exact incl zero fill
+PASS: EOF exact
+PASS: resize recovery clean unmount
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount
+PASS: open verification file
+PASS: resident size exact
+PASS: resident contents exact incl zero fill
+PASS: EOF exact
+PASS: native unmount
+PASS: native unload
+Independent header parse: volume.img (29, 0, 0)
+Exact whole-volume resident resize rollback/finalization after clean-header interruption.
+RESIZE_SUITE=PASS: original synthetic seed unchanged.
+=== diredit-regression-ro.log ===
+test result: ok. 35 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.68s
+PASS: all disposable virtio devices present
+PASS: RW mount refused
+PASS: real read-only mount
+PASS: /usr/bin/ls
+PASS: /usr/bin/cat
+PASS: /usr/bin/sha256sum
+PASS: cross-cluster pread length
+PASS: EOF
+PASS: Unicode UpCase lookup
+PASS: write existing refused
+PASS: create refused
+PASS: RW remount refused
+PASS: clean unmount
+PASS: bad boot signature refused
+PASS: bad MFT USA refused
+PASS: bad MFT runlist refused
+PASS: dirty volume refused
+PASS: module unloaded
+RNTFS_GUEST_RESULT=PASS
+All attached read-only images unchanged.
+=== diredit-regression-rw.log ===
+PASS: RW refused without explicit option
+PASS: unallocated sparse hole refused
+PASS: cross-hole entire byte request refused
+PASS: rejected sparse writes unchanged
+PASS: sparse hole still readable
+PASS: unaligned final-block file size preserved
+PASS: final partial cross-EOF refused
+PASS: warm existing page before write
+PASS: warm private mmap
+PASS: unaligned >128KiB effective span refused
+PASS: partial cross-EOF refused
+PASS: inaccessible user buffer mapped
+PASS: copy fault refuses write
+PASS: extension refused
+PASS: cross-EOF whole request refused
+PASS: truncate/resize refused
+PASS: shrink refused
+PASS: metadata chmod refused
+PASS: open append
+PASS: append refused
+PASS: O_TRUNC refused
+PASS: shared writable mmap refused
+PASS: all refused writes preserved initial bytes
+PASS: private read mapping sees updated clean page
+PASS: mmap source copied before cache invalidation
+PASS: mmap-source data verified
+PASS: reopen overwritten file
+PASS: reopen reads exact payload
+PASS: file length preserved
+PASS: open resident file
+PASS: resident/size-changing write refused
+PASS: create refused
+PASS: create left no entry
+PASS: unlink refused
+PASS: warm existing page before write
+PASS: warm private mmap
+PASS: private read mapping sees updated clean page
+PASS: mmap source copied before cache invalidation
+PASS: mmap-source data verified
+PASS: reopen overwritten file
+PASS: reopen reads exact payload
+PASS: file length preserved
+PASS: start concurrent writer 1
+PASS: start concurrent writer 2
+PASS: 64 concurrent byte writes and immediate reads verified
+PASS: start concurrent writer 1
+PASS: start concurrent writer 2
+PASS: 64 concurrent byte writes and immediate reads verified
+PASS: independent native remount, clean unload
+PASS: devtmpfs
+PASS: load module
+PASS: experimental mount
+PASS: open existing file
+PASS: original data
+PASS: injected real device write failure propagated
+PASS: fsync failure latch
+PASS: subsequent write refused on failed mount
+PASS: read after failure
+PASS: failed immediate write not served from cache
+PASS: unmount failed device
+PASS: unload
+PASS: devtmpfs
+PASS: load module
+PASS: experimental mount
+PASS: open existing file
+PASS: original data
+PASS: mid-request failure returned durable 4KiB prefix
+PASS: fsync failure latch
+PASS: subsequent write refused on failed mount
+PASS: read after failure
+PASS: durable prefix/failed suffix exact
+PASS: unmount failed device
+PASS: unload
