@@ -387,7 +387,19 @@ static int rntfs_d_hash(const struct dentry *parent, struct qstr *name)
 	/* All ASCII bytes are one UTF-16 word. Use the validated volume
 	 * table and identical word representation as the Rust slow path. */
 	if (name->len <= ARRAY_SIZE(folded)) {
-		for (i = 0; i < name->len; i++) {
+		/* Four known-ASCII bytes per validation branch. Fold every byte
+		 * through the actual volume table (never ASCII-only case rules).
+		 * get_unaligned_le32 is bounded by the remaining name length. */
+		for (i = 0; name->len - i >= sizeof(u32); i += sizeof(u32)) {
+			u32 word = get_unaligned_le32(name->name + i);
+			if (word & 0x80808080U)
+				goto utf16;
+			folded[i] = get_unaligned_le16(info->upcase + 2 * (u8)word);
+			folded[i + 1] = get_unaligned_le16(info->upcase + 2 * (u8)(word >> 8));
+			folded[i + 2] = get_unaligned_le16(info->upcase + 2 * (u8)(word >> 16));
+			folded[i + 3] = get_unaligned_le16(info->upcase + 2 * (u8)(word >> 24));
+		}
+		for (; i < name->len; i++) {
 			u8 ch = name->name[i];
 			if (ch >= 128)
 				goto utf16;
@@ -414,7 +426,17 @@ static int rntfs_d_compare(const struct dentry *parent, unsigned int len,
 	 * may have different UTF-8 byte lengths but the same folded words;
 	 * always fall back rather than rejecting those based on byte length. */
 	if (len == target->len) {
-		for (i = 0; i < len; i++) {
+		/* Most warm path components are byte-identical ASCII. Skip
+		 * only complete equal ASCII words; a differing byte or any
+		 * high bit falls back to the original checked comparison.
+		 * Never read beyond either qstr, and never bypass UTF-8 checks. */
+		for (i = 0; len - i >= sizeof(u64); i += sizeof(u64)) {
+			u64 a = get_unaligned((const u64 *)(name + i));
+			u64 b = get_unaligned((const u64 *)(target->name + i));
+			if ((a ^ b) || (a & 0x8080808080808080ULL))
+				break;
+		}
+		for (; i < len; i++) {
 			u8 a = name[i], b = target->name[i];
 			if (a >= 128 || b >= 128)
 				goto utf16;
