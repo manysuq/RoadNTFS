@@ -67,3 +67,14 @@ STAGINGPLUS independent staged data then kind 28 separator-rename: exact normali
 STAGINGPLUS structural kind 31 root-promote: exact data+first committed structure; next actual write EIO ordinal 21; no published name; native RO
 STAGINGPLUS structural kind 32 deep-split: exact data+first committed structure; next actual write EIO ordinal 27; no published name; native RO
 STAGINGPLUS_SUITE=PASS: all original fixtures unchanged.
+
+Additional final combined regressions:
+STAGINGPLUS multi-cluster no-op truncate/times and early nonresident link/size/unlink refusals: whole image byte-identical
+STAGINGPLUS_GROUP=PASS allocation: all original fixtures unchanged.
+Original fixtures unchanged; all supported mutations verified byte-for-byte.
+JOURNAL_SUITE=PASS: all original fixtures unchanged.
+JFRAG_SUITE=PASS: every raw non-journal byte exactly expected; seed unchanged
+READSTRESS_SUITE=PASS: all original/read-only clones unchanged.
+COMPRESSION_GUEST=PASS
+BENCH_GUEST=PASS
+SWBENCH_SUITE=PASS: all exact data, raw custom volumes byte-exact and untouched original seed.
