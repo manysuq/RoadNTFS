@@ -1037,7 +1037,8 @@ mod tests {
             seal_usa(&mut r).unwrap();
             fixup(&mut r).unwrap();
         }
-        let tree = IndexTree::open(&r, v.geometry).unwrap();
+        let mut bitmap = [0u8; INDEX_VISITED];
+        let tree = IndexTree::open(&r, v.geometry, core::ptr::null_mut(), &mut bitmap).unwrap();
         let root = tree.root;
         let h = &root[16..];
         let mut at = u32_at(h, 0).unwrap() as usize;

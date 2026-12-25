@@ -80,7 +80,7 @@ extern u64 rntfs_record_count(const void *);
 extern int rntfs_info(void *, const void *, u64, u8 *, size_t, struct rntfs_info *);
 extern size_t rntfs_index_workspace_size(void);
 extern size_t rntfs_dir_cache_entry_size(void);
-extern int rntfs_dir_cache_capacity(void *, const void *, u64, u16, u8 *);
+extern int rntfs_dir_cache_capacity(void *, const void *, u64, u16, u8 *, u8 *);
 extern int rntfs_collect_dir_cache(void *, const void *, u64, u16,
 				  const u8 *, u8 *, u8 *, void *, size_t);
 extern int rntfs_cached_dir_lookup(void *, const void *, u64, u16,
@@ -440,7 +440,7 @@ static struct rntfs_dir_data *rntfs_get_dir_cache(struct inode *parent)
 	if (!scratch || !work)
 		goto out;
 	capacity = rntfs_dir_cache_capacity(sb, mnt->parser, parent->i_ino,
-					   parent->i_generation, scratch);
+					   parent->i_generation, scratch, work);
 	if (capacity <= 0 || capacity > RNTFS_DIR_CACHE_LIMIT ||
 	    check_mul_overflow(entry_size, (size_t)capacity, &bytes)) {
 		WRITE_ONCE(data->disabled, true);

@@ -1544,13 +1544,14 @@ fn dir_cache_capacity(
     parent: u64,
     seq: u16,
     scratch: &mut [u8],
+    bitmap_buf: &mut [u8],
 ) -> Res<usize> {
     let record = v.record(ctx, parent, scratch)?;
     let parent_info = info(record)?;
     if parent_info.directory == 0 || parent_info.sequence != seq {
         return Err(EIO);
     }
-    let tree = IndexTree::open(record, v.geometry)?;
+    let tree = IndexTree::open(record, v.geometry, ctx, bitmap_buf)?;
     let allocation = tree.allocation.as_ref().map_or(0, |(_, init)| *init);
     let bytes = (tree.root.len() as u64)
         .checked_add(allocation)
@@ -1677,15 +1678,17 @@ pub unsafe extern "C" fn rntfs_dir_cache_capacity(
     parent: u64,
     seq: u16,
     scratch: *mut u8,
+    bitmap: *mut u8,
 ) -> i32 {
-    if ctx.is_null() || scratch.is_null() {
+    if ctx.is_null() || scratch.is_null() || bitmap.is_null() {
         return EINVAL;
     }
     let Some(v) = (unsafe { state.cast::<Volume>().as_ref() }) else {
         return EINVAL;
     };
     let scratch = unsafe { slice::from_raw_parts_mut(scratch, MAX_RECORD) };
-    match dir_cache_capacity(v, ctx, parent, seq, scratch) {
+    let bitmap = unsafe { slice::from_raw_parts_mut(bitmap, INDEX_VISITED) };
+    match dir_cache_capacity(v, ctx, parent, seq, scratch, bitmap) {
         Ok(n) => n as i32,
         Err(e) => e,
     }
@@ -4083,7 +4086,9 @@ mod tests {
         let v = Volume::open(ctx, image.len() as u64, &mut dir).unwrap();
         let table = table_for(&v, ctx, &mut dir);
         let (wide, info_) = lookup_test(&v, ctx, 5, &table, "wide");
-        let capacity = dir_cache_capacity(&v, ctx, wide, info_.sequence, &mut dir).unwrap();
+        let mut bitmap = [0u8; INDEX_VISITED];
+        let capacity =
+            dir_cache_capacity(&v, ctx, wide, info_.sequence, &mut dir, &mut bitmap).unwrap();
         assert!((180..=DIR_CACHE_LIMIT).contains(&capacity));
         let mut cache = vec![EMPTY_CACHED_ENTRY; capacity];
         let count = collect_dir_cache(
