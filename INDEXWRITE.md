@@ -131,3 +131,9 @@ raw MFT/FN/INDX/bitmap/dirty blocks and native stock ntfs3 remount pass.
 Original synthetic images unchanged. Pure unit tests cover last-leaf-key
 refusal and sorted rename; journal simulation includes both new kinds.
 See `results/index-name-checks.txt`.
+
+`make index-deep-test` also passed a native 1200-file, 128 MiB synthetic
+volume with independently verified **at least two allocated INDX levels**.
+Actual create, native lookup of every entry, and fault recovery at
+ordinals10/14/16 survived the real 16 KiB guest kernel stack and exact raw
+image verification. See `results/index-deep-checks.txt`.
