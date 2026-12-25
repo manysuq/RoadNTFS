@@ -40,7 +40,14 @@ def main():
         assert jt.latest(rust,jbase)[1]==0
         for img in (rust,native):
             for i in range(18):
-                p=f"/meta-{i:02d}/file.bin"
+                nameedit=os.environ.get("RNTFS_META_NAMEEDIT")=="1"
+                p=f"/meta-{i:02d}/"+("renamed.bin" if nameedit else "file.bin")
+                if nameedit:
+                    original_name=f"/meta-{i:02d}/file.bin"
+                    assert vm.sp.run(["ntfscat",str(img),original_name],capture_output=True).returncode!=0
+                    if i%6>=3:
+                        assert vm.sp.run(["ntfscat",str(img),p],capture_output=True).returncode!=0
+                        continue
                 assert vm.run("ntfscat",img,p,capture_output=True).stdout==expected(i),p
         assert vm.sha(source)==seedsha
         vm.persist(log,"metabench")
