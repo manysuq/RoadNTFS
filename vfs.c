@@ -92,6 +92,7 @@ extern int rntfs_validate_upcase(const u8 *, size_t);
 extern int rntfs_fold_name(const u8 *, const u8 *, size_t, u16 *);
 extern int rntfs_name_equal(const u8 *, const u8 *, size_t, const u8 *, size_t);
 int rntfs_read_disk(void *ctx, u64 off, u8 *dst, size_t count);
+int rntfs_read_disk_window(void *, u64, u8 *, size_t, size_t);
 
 /* Called only by the synchronous parser in process context. No user pointer
  * crosses this interface. The block buffer always stays referenced during copy. */
@@ -116,6 +117,48 @@ int rntfs_read_disk(void *ctx, u64 off, u8 *dst, size_t count)
 		off += n;
 	}
 	return 0;
+}
+
+/*
+ * MFT records are often clustered physically. When the requested record's
+ * buffer is cold, queue a bounded adjacent window under a block plug, then
+ * wait only for the requested block. A hot buffer performs no speculative
+ * work. Rust proves a contiguous run and initialized-window bounds.
+ */
+int rntfs_read_disk_window(void *ctx, u64 off, u8 *dst, size_t count, size_t window)
+{
+	struct super_block *sb = ctx;
+	u64 end;
+	sector_t block, last;
+	size_t inner;
+	struct buffer_head *bh;
+	struct blk_plug plug;
+	int rc;
+
+	if (!count || window < count || window > 32 * 1024 ||
+	    check_add_overflow(off, (u64)window, &end) ||
+	    end > bdev_nr_bytes(sb->s_bdev))
+		return -EIO;
+	inner = off & (sb->s_blocksize - 1);
+	if (count > sb->s_blocksize - inner)
+		return rntfs_read_disk(ctx, off, dst, count);
+	block = off >> sb->s_blocksize_bits;
+	bh = sb_getblk(sb, block);
+	if (!bh)
+		return -EIO;
+	if (!buffer_uptodate(bh)) {
+		last = (end - 1) >> sb->s_blocksize_bits;
+		blk_start_plug(&plug);
+		for (; block <= last; block++)
+			sb_breadahead(sb, block);
+		blk_finish_plug(&plug);
+	}
+	rc = bh_read(bh, 0);
+	/* bh_read returns +1 for an already uptodate buffer. */
+	if (rc >= 0)
+		memcpy(dst, bh->b_data + inner, count);
+	brelse(bh);
+	return rc < 0 ? -EIO : 0;
 }
 
 /*
