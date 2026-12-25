@@ -1363,7 +1363,7 @@ static ssize_t rntfs_write_iter(struct kiocb *iocb, struct iov_iter *from)
 	}
     resident = mnt->journal && data->resident;
     stage = mnt->deferred_data && !resident &&
-            !(iocb->ki_flags & (IOCB_SYNC | IOCB_DSYNC));
+            !iocb_is_dsync(iocb) && !(iocb->ki_flags & IOCB_SYNC);
 	/* Validate full range and RLIMIT. Only the bounded resident journal
 	 * resize path can extend; nonresident allocation remains unsupported. */
 	if ((u64)pos + count > rlimit(RLIMIT_FSIZE)) {
@@ -2265,7 +2265,8 @@ static int rntfs_get_tree(struct fs_context *fc)
      * VFS get_tree failure path does. */
     sb = fc->root->d_sb;
     mnt = sb->s_fs_info;
-    if (mnt->deferred_data != opt->deferred_data) {
+    if (mnt->deferred_data != opt->deferred_data ||
+        (mnt->deferred_data && ((fc->sb_flags ^ sb->s_flags) & SB_SYNCHRONOUS))) {
         dput(fc->root);
         fc->root = NULL;
         deactivate_locked_super(sb);
@@ -2276,6 +2277,10 @@ static int rntfs_get_tree(struct fs_context *fc)
 
 static int rntfs_reconfigure(struct fs_context *fc)
 {
+	const struct rntfs_sb *mnt = fc->root->d_sb->s_fs_info;
+    if (mnt->deferred_data && (fc->sb_flags_mask & SB_SYNCHRONOUS) &&
+        ((fc->sb_flags ^ fc->root->d_sb->s_flags) & SB_SYNCHRONOUS))
+        return -EOPNOTSUPP;
 	/* Never switch a live filesystem between RO and experimental RW. */
 	if ((fc->sb_flags_mask & SB_RDONLY) &&
 	    ((fc->sb_flags ^ fc->root->d_sb->s_flags) & SB_RDONLY))

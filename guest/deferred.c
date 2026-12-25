@@ -101,7 +101,12 @@ int main(void){
  stress_expected(0);verify_path(A);stress_expected(1);verify_path(B);
  ck(!umount("/mnt"),"stress unmount");
 #else
- mountj(OPT);int fd=open(A,O_RDWR);ck(fd>=0,"open buffered file");
+ #ifdef DEFERRED_MOUNT_SYNC
+ ck(!mount("/dev/vda","/mnt","rustntfs",MS_SYNCHRONOUS,OPT),"synchronous mount");
+ #else
+ mountj(OPT);
+ #endif
+ int fd=open(A,O_RDWR);ck(fd>=0,"open buffered file");
  // mmap, splice, direct/NOWAIT remain unsupported in journal mode.
  void *m=mmap(NULL,BLK,PROT_READ,MAP_PRIVATE,fd,0);ck(m==MAP_FAILED,"mmap refused");
  unsigned char small[16]={0};struct iovec iov={.iov_base=small,.iov_len=sizeof(small)};
@@ -130,6 +135,12 @@ int main(void){
  cut();
  #elif defined(DEFERRED_CLOSE)
  close(fd);cut();
+ #elif defined(DEFERRED_MOUNT_SYNC)
+ cut();
+ #elif defined(DEFERRED_RWF_DSYNC)
+ unsigned char extra[1024];for(size_t j=0;j<sizeof(extra);j++)extra[j]=(j*19+3*37+73)%251;
+ struct iovec vec={.iov_base=extra,.iov_len=sizeof(extra)};
+ ck(pwritev2(fd,&vec,1,20000,RWF_DSYNC)==sizeof(extra),"RWF_DSYNC durable write");cut();
  #elif defined(DEFERRED_READ)
  expected_stage();verify(fd);cut();
  #elif defined(DEFERRED_FSYNC)

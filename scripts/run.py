@@ -225,7 +225,7 @@ def qemu(archive, paths, log, writable=False, fault_config=None, cut_marker=None
               "diredit-init.cpio.gz":1,"diredit-mkdir-fail.cpio.gz":1,"diredit-rmdir-fail.cpio.gz":1,
               "diredit-recovery-fail.cpio.gz":1,"diredit-recover-old.cpio.gz":1,
               "diredit-mkdir-new.cpio.gz":1,"diredit-rmdir-new.cpio.gz":1}
-    for name in ("init","reject","recover","stress","before","close","read","fsync","syncfs","odsync","other","unmount","fault","tail","limit","stage-read-fail"):
+    for name in ("init","reject","recover","stress","before","close","read","fsync","syncfs","odsync","other","unmount","fault","tail","limit","stage-read-fail","mount-sync","rwf-dsync"):
         expected["deferred-"+name+".cpio.gz"]=1
     expected["deferredbench.cpio.gz"]=3
     meta_ops=("create","resident","extend","truncate","rename","unlink","mkdir","rmdir")
@@ -255,7 +255,7 @@ def qemu(archive, paths, log, writable=False, fault_config=None, cut_marker=None
         source=f"blkdebug:{fault_config}:{p}" if fault_config is not None else str(p)
         args+=["-drive",f"if=none,id=d{i},file={source},format=raw,cache=none,readonly={'off' if writable else 'on'}",
                "-device",f"virtio-blk-pci,drive=d{i},logical_block_size={logical_sector},physical_block_size={logical_sector}"]
-    if cut_marker is not None and archive.name not in ("deferred-before.cpio.gz","deferred-close.cpio.gz","deferred-tail.cpio.gz","deferred-limit.cpio.gz","deferred-stage-read-fail.cpio.gz","deferred-read.cpio.gz","deferred-fsync.cpio.gz","deferred-syncfs.cpio.gz","deferred-odsync.cpio.gz","deferred-other.cpio.gz","deferred-fault.cpio.gz","journal-fail.cpio.gz","journal-read-fail.cpio.gz","journal-recovery-fail.cpio.gz","resident-fail.cpio.gz","resident-recovery-fail.cpio.gz","create-fail.cpio.gz","create-recovery-fail.cpio.gz","resize-fail.cpio.gz","resize-recovery-fail.cpio.gz","nameedit-rename-fail.cpio.gz","nameedit-unlink-fail.cpio.gz","nameedit-recovery-fail.cpio.gz","diredit-mkdir-fail.cpio.gz","diredit-rmdir-fail.cpio.gz","diredit-recovery-fail.cpio.gz")+tuple("deferredmeta-"+name+".cpio.gz" for name in meta_ops):
+    if cut_marker is not None and archive.name not in ("deferred-before.cpio.gz","deferred-close.cpio.gz","deferred-mount-sync.cpio.gz","deferred-rwf-dsync.cpio.gz","deferred-tail.cpio.gz","deferred-limit.cpio.gz","deferred-stage-read-fail.cpio.gz","deferred-read.cpio.gz","deferred-fsync.cpio.gz","deferred-syncfs.cpio.gz","deferred-odsync.cpio.gz","deferred-other.cpio.gz","deferred-fault.cpio.gz","journal-fail.cpio.gz","journal-read-fail.cpio.gz","journal-recovery-fail.cpio.gz","resident-fail.cpio.gz","resident-recovery-fail.cpio.gz","create-fail.cpio.gz","create-recovery-fail.cpio.gz","resize-fail.cpio.gz","resize-recovery-fail.cpio.gz","nameedit-rename-fail.cpio.gz","nameedit-unlink-fail.cpio.gz","nameedit-recovery-fail.cpio.gz","diredit-mkdir-fail.cpio.gz","diredit-rmdir-fail.cpio.gz","diredit-recovery-fail.cpio.gz")+tuple("deferredmeta-"+name+".cpio.gz" for name in meta_ops):
         raise RuntimeError("Power-cut guard")
     if completed_marker is not None and (not cut_marker or completed_marker!="METADATA_FAULT_SWEEP_COMPLETE"
             or archive.name not in ("resident-fail.cpio.gz","create-fail.cpio.gz","resize-fail.cpio.gz",

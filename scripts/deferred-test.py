@@ -45,7 +45,7 @@ def main():
         assert jt.normalized(clean,jbase)==baseline
         clean_sha=vm.sha(clean)
         changed=baseline.copy();staged(changed,ar)
-        for mode in ("reject","before","close","read","fsync","syncfs","odsync","other","unmount","tail","limit","stage-read-fail","stress"):
+        for mode in ("reject","before","close","read","fsync","syncfs","odsync","rwf-dsync","mount-sync","other","unmount","tail","limit","stage-read-fail","stress"):
             with tempfile.TemporaryDirectory(prefix=mode+"-",dir=root) as temp:
                 case=pathlib.Path(temp);d,disk=jt.new_guest_dir(case,"run",clean)
                 cfg=jt.conf(d/"fault.conf",(ar[0][1]+2*B)//512,"read_aio") if mode=="stage-read-fail" else None
@@ -55,9 +55,11 @@ def main():
                 if mode in ("reject","before","close"):
                     assert st==state and vm.sha(disk)==clean_sha
                     expected=baseline
-                elif mode=="odsync":
+                elif mode in ("odsync","rwf-dsync"):
                     expected=changed.copy();patch(expected,ar,3,20000,1024)
                     assert st[0] in (state[0]+2,state[0]+4)
+                elif mode=="mount-sync":
+                    assert st[0]==state[0]+6
                 elif mode=="tail":
                     expected=baseline.copy();patch(expected,ar,4,len(vm.PAYLOAD["large.bin"])-13,13)
                     patch(expected,ar,5,len(vm.PAYLOAD["large.bin"])-7,7);assert st[0]==state[0]+2
