@@ -31,8 +31,12 @@ def expected_files(seed):
     def put(buf,off,n,seed):
         buf[off:off+n]=payload(seed,n)
     put(bench,0,BLK,71)
+    bench[2*BLK+3:2*BLK+40]=payload(71,BLK)[100:137]
+    put(bench,BLK-7,21,77)
+    put(bench,3*BLK+123,37,119)
     put(bench,1024*1024,BATCH,99)
     put(bench,len(bench)-BLK,BLK,241)
+    put(bench,len(bench)-19,19,157)
     for i in range(3): put(frag,i*BATCH,BATCH,201+i*13)
     for rep in range(3):
         for i in range(32):
@@ -41,6 +45,9 @@ def expected_files(seed):
         for i in range(128):
             rng=(rng*1664525+1013904223)&0xffffffff
             put(bench,(rng%16384)*BLK,BLK,rep*43+i*7)
+    for worker in range(2):
+        for i in range(32):
+            put(bench,24*1024*1024+worker*BATCH+i*BLK+13,37,93+worker*29+i*3)
     return {"bench.bin":bench,"fragment.bin":frag}
 
 def verify(seed,rust,native):

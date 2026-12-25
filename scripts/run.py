@@ -123,7 +123,9 @@ def get_native(dst):
 def initramfs(kind, guest):
     root=guest/"root"
     root.mkdir()
-    run("cc","-Wall","-Wextra","-O2","-static",ROOT/"guest"/(kind+".c"),"-o",root/"init")
+    source="fault" if kind=="faultpart" else kind
+    extra=["-DRNTFS_FAULT_PARTIAL=1"] if kind=="faultpart" else []
+    run("cc","-Wall","-Wextra","-O2","-static","-pthread",*extra,ROOT/"guest"/(source+".c"),"-o",root/"init")
     if kind!="prepare":
         shutil.copyfile(ROOT/"rust_ntfs.ko",root/"rust_ntfs.ko")
     if kind in ("init","bench","rw"):
@@ -165,11 +167,11 @@ def qemu(archive, paths, log, writable=False, fault_config=None):
             raise RuntimeError("Image must be inside this experimental checkout")
     # RW is confined to fresh regular clones in the same private temporary
     # directory as the purpose-built guest archive. Never take a device path.
-    expected={"prepare.cpio.gz":1,"rw.cpio.gz":3,"fault.cpio.gz":1}
+    expected={"prepare.cpio.gz":1,"rw.cpio.gz":3,"fault.cpio.gz":1,"faultpart.cpio.gz":1}
     if writable and (expected.get(archive.name)!=len(paths) or
                      any(p.resolve().parent!=archive.resolve().parent for p in paths)):
         raise RuntimeError("Unsafe writable guest request")
-    if fault_config is not None and (archive.name!="fault.cpio.gz" or not writable
+    if fault_config is not None and (archive.name not in ("fault.cpio.gz","faultpart.cpio.gz") or not writable
                                     or fault_config.resolve().parent!=archive.resolve().parent):
         raise RuntimeError("Fault-injection guard")
     if fault_config is not None:
@@ -299,17 +301,34 @@ def rw_tests():
         for k,v in sorted(samples.items()):
             print("overwrite",*k,f"{statistics.median(v.values()):.3f} ms",v)
         persist(log,"rw")
-    with tempfile.TemporaryDirectory(prefix="rw-fault-",dir=TMP) as d:
-        d=pathlib.Path(d)
-        disk=clone(seed,d/"fault.img")
-        conf=d/"blkdebug.conf"
-        exclusive(conf,data=b'[inject-error]\nevent = "write_aio"\nerrno = "5"\nonce = "on"\nimmediately = "on"\n')
-        log=d/"fault.log"
-        qemu(initramfs("fault",d),[disk],log,writable=True,fault_config=conf)
-        output=log.read_text()
-        assert "FAULT_GUEST=PASS" in output and "I/O error" in output
-        assert sha(disk)==before_seed
-        persist(log,"fault")
+    # Native mapping tool locates the second 4 KiB block for deterministic
+    # mid-request fault injection. No assumption about fixed fixture LCN.
+    mapping=run("ntfscluster","-F","/bench.bin",seed,capture_output=True,text=True).stdout
+    first_run=re.search(r"^\s*0\s+(\d+)\s+(\d+)\s*$",mapping,re.M)
+    assert first_run and int(first_run.group(2))>=2
+    disk_off=int(first_run.group(1))*4096
+    for partial in (False,True):
+        kind="faultpart" if partial else "fault"
+        with tempfile.TemporaryDirectory(prefix="rw-"+kind+"-",dir=TMP) as d:
+            d=pathlib.Path(d)
+            disk=clone(seed,d/"fault.img")
+            conf=d/"blkdebug.conf"
+            config='[inject-error]\nevent = "write_aio"\nerrno = "5"\nonce = "on"\nimmediately = "on"\n'
+            if partial:
+                config+=f'sector = "{(disk_off+4096)//512}"\n'
+            exclusive(conf,data=config.encode())
+            log=d/"fault.log"
+            qemu(initramfs(kind,d),[disk],log,writable=True,fault_config=conf)
+            output=log.read_text()
+            assert "FAULT_GUEST=PASS" in output and "I/O error" in output
+            if partial:
+                expected=bytearray(seed.read_bytes())
+                expected[disk_off:disk_off+4096]=b"\xee"*4096
+                assert disk.read_bytes()==expected
+                print("Mid-request fault: only completed 4 KiB prefix changed.")
+            else:
+                assert sha(disk)==before_seed
+            persist(log,kind)
     assert sha(seed)==before_seed and sha(sparse)==before_sparse
     print("Original fixture and rejected-write clones unchanged.")
 

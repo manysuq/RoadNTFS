@@ -5,6 +5,7 @@
 #include <fcntl.h>
 #include <linux/reboot.h>
 #include <stdint.h>
+#include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -61,8 +62,12 @@ static void initial(const char *root,int is_rust){
  check(map!=MAP_FAILED&&map[17]==(17*37)%251,"warm private mmap");
  if(is_rust){
   memset(data,0xea,sizeof(data));
-  check(pwrite(fd,data,BLK,1)<0&&errno==EINVAL,"unaligned offset refused");
-  check(pwrite(fd,data,BLK-1,0)<0&&errno==EINVAL,"partial block refused");
+  check(pwrite(fd,data,BATCH,1)<0&&errno==EINVAL,"unaligned >128KiB effective span refused");
+  check(pwrite(fd,data,10,BENCHSIZE-5)<0&&errno==EOPNOTSUPP,"partial cross-EOF refused");
+  void *bad=mmap(NULL,BLK,PROT_NONE,MAP_PRIVATE|MAP_ANONYMOUS,-1,0);
+  check(bad!=MAP_FAILED,"inaccessible user buffer mapped");
+  check(pwrite(fd,bad,BLK,0)<0&&errno==EFAULT,"copy fault refuses write");
+  munmap(bad,BLK);
   check(pwrite(fd,data,BLK,BENCHSIZE)<0&&errno==EOPNOTSUPP,"extension refused");
   check(pwrite(fd,data,BATCH,BENCHSIZE-BLK)<0&&errno==EOPNOTSUPP,"cross-EOF whole request refused");
   check(ftruncate(fd,BENCHSIZE+BLK)<0,"truncate/resize refused");
@@ -78,9 +83,15 @@ static void initial(const char *root,int is_rust){
  overwrite(fd,0,BLK,71);
  fill(71,BLK);
  check(!memcmp(map,data,BLK),"private read mapping sees updated clean page");
+ unsigned char snapshot[37];memcpy(snapshot,map+100,sizeof(snapshot));
+ check(pwrite(fd,map+100,sizeof(snapshot),2*BLK+3)==sizeof(snapshot),"mmap source copied before cache invalidation");
+ check(pread(fd,checkbuf,sizeof(snapshot),2*BLK+3)==sizeof(snapshot)&&!memcmp(snapshot,checkbuf,sizeof(snapshot)),"mmap-source data verified");
  munmap(map,BLK);
+ overwrite(fd,BLK-7,21,77);
+ overwrite(fd,3*BLK+123,37,119);
  overwrite(fd,1024*1024,BATCH,99);
  overwrite(fd,BENCHSIZE-BLK,BLK,241);
+ overwrite(fd,BENCHSIZE-19,19,157);
  flush(fd);close(fd);
  fd=open(path,O_RDONLY);check(fd>=0,"reopen overwritten file");
  fill(99,BATCH);check(pread(fd,checkbuf,BATCH,1024*1024)==BATCH&&!memcmp(data,checkbuf,BATCH),"reopen reads exact payload");
@@ -96,6 +107,30 @@ static void initial(const char *root,int is_rust){
   check(fd<0,"create refused");check(access(path,F_OK)<0,"create left no entry");
   snprintf(path,sizeof(path),"%s/fragment.bin",root);check(unlink(path)<0,"unlink refused");
  }
+}
+struct worker { const char *path; unsigned id; };
+static void *concurrent_writer(void *opaque){
+ const struct worker *w=opaque;
+ int fd=open(w->path,O_RDWR|O_DSYNC);
+ if(fd<0)return (void*)1;
+ unsigned char a[37],b[37];
+ for(unsigned i=0;i<32;i++){
+  unsigned seed=93+w->id*29+i*3;
+  for(size_t j=0;j<sizeof(a);j++)a[j]=(seed+j*17+(j>>7))%251;
+  off_t pos=24*1024*1024+(off_t)w->id*BATCH+(off_t)i*BLK+13;
+  if(pwrite(fd,a,sizeof(a),pos)!=sizeof(a)||pread(fd,b,sizeof(b),pos)!=sizeof(b)||memcmp(a,b,sizeof(a))){
+   close(fd);return (void*)1;
+  }
+ }
+ if(fsync(fd)){close(fd);return (void*)1;}
+ close(fd);return NULL;
+}
+static void concurrent(const char *path){
+ struct worker a={path,0},b={path,1};
+ pthread_t t1,t2;void *r1,*r2;
+ check(!pthread_create(&t1,NULL,concurrent_writer,&a),"start concurrent writer 1");
+ check(!pthread_create(&t2,NULL,concurrent_writer,&b),"start concurrent writer 2");
+ check(!pthread_join(t1,&r1)&&!pthread_join(t2,&r2)&&!r1&&!r2,"64 concurrent byte writes and immediate reads verified");
 }
 int main(void){
  setvbuf(stdout,NULL,_IONBF,0);setvbuf(stderr,NULL,_IONBF,0);
@@ -118,6 +153,8 @@ int main(void){
   else{bench(a,"rustntfs",rep,0);bench(a,"rustntfs",rep,1);bench(b,"ntfs3",rep,0);bench(b,"ntfs3",rep,1);}
  }
  close(a);close(b);
+ concurrent("/rust/bench.bin");
+ concurrent("/native/bench.bin");
  hashes("/rust");hashes("/native");
  if(umount("/rust")||umount("/native"))die("clean RW unmount");
  if(syscall(SYS_delete_module,"rust_ntfs",0)<0)die("unload rust");

@@ -21,13 +21,22 @@ int main(void){
  int fd=open("/rust_ntfs.ko",O_RDONLY);ck(fd>=0&&!syscall(SYS_finit_module,fd,"",0),"load module");close(fd);
  ck(!mount("/dev/vda","/mnt","rustntfs",0,"experimental_overwrite"),"experimental mount");
  fd=open("/mnt/bench.bin",O_RDWR|O_DSYNC);ck(fd>=0,"open existing file");
- unsigned char old[4096],b[4096],new[4096];
+ unsigned char old[8192],b[8192],new[8192];
  ck(pread(fd,old,sizeof(old),0)==sizeof(old),"original data");
  memset(new,0xee,sizeof(new));
- ck(pwrite(fd,new,sizeof(new),0)<0&&errno==EIO,"injected real device write failure propagated");
+#ifdef RNTFS_FAULT_PARTIAL
+ ck(pwrite(fd,new,sizeof(new),0)==4096,"mid-request failure returned durable 4KiB prefix");
+#else
+ ck(pwrite(fd,new,4096,0)<0&&errno==EIO,"injected real device write failure propagated");
+#endif
  ck(fsync(fd)<0&&errno==EIO,"fsync failure latch");
- ck(pwrite(fd,new,sizeof(new),4096)<0&&errno==EIO,"subsequent write refused on failed mount");
- ck(pread(fd,b,sizeof(b),0)==sizeof(b)&&!memcmp(b,old,sizeof(b)),"failed immediate write not served from cache");
+ ck(pwrite(fd,new,4096,8192)<0&&errno==EIO,"subsequent write refused on failed mount");
+ ck(pread(fd,b,sizeof(b),0)==sizeof(b),"read after failure");
+#ifdef RNTFS_FAULT_PARTIAL
+ ck(!memcmp(b,new,4096)&&!memcmp(b+4096,old+4096,4096),"durable prefix/failed suffix exact");
+#else
+ ck(!memcmp(b,old,sizeof(b)),"failed immediate write not served from cache");
+#endif
  close(fd);ck(!umount("/mnt"),"unmount failed device");
  ck(!syscall(SYS_delete_module,"rust_ntfs",0),"unload");
  stop(1);

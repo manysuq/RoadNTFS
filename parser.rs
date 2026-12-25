@@ -1572,6 +1572,64 @@ pub unsafe extern "C" fn rntfs_plan_overwrite(
     }
 }
 
+// Direct pagecache fill is possible only for a complete initialized range
+// within one allocated run. Sparse/resident/EOF/cross-run cases retain the
+// existing checked copy-and-zero implementation.
+fn map_direct_read(v: &Volume, f: &FileMapping, off: u64, len: usize) -> Res<Option<u64>> {
+    if len == 0 || len > MAX_BULK_IO || off % 512 != 0 || len % 512 != 0 || f.resident_len.is_some()
+    {
+        return Ok(None);
+    }
+    let end = off.checked_add(len as u64).ok_or(OVERFLOW)?;
+    if end > f.initialized || end > f.size {
+        return Ok(None);
+    }
+    for r in f.runs.values.get(..f.runs.count).ok_or(EIO)? {
+        let run_end = r.logical.checked_add(r.bytes).ok_or(OVERFLOW)?;
+        if off >= r.logical && end <= run_end {
+            if r.disk == SPARSE {
+                return Ok(None);
+            }
+            let phys = r
+                .disk
+                .checked_add(off.checked_sub(r.logical).ok_or(EIO)?)
+                .ok_or(OVERFLOW)?;
+            if phys.checked_add(len as u64).ok_or(OVERFLOW)? > v.geometry.volume_bytes {
+                return Err(EIO);
+            }
+            return Ok(Some(phys));
+        }
+    }
+    Ok(None)
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn rntfs_map_direct_read(
+    state: *const c_void,
+    file_state: *const c_void,
+    off: u64,
+    len: usize,
+    physical: *mut u64,
+) -> i32 {
+    if physical.is_null() {
+        return EINVAL;
+    }
+    let Some(v) = (unsafe { state.cast::<Volume>().as_ref() }) else {
+        return EINVAL;
+    };
+    let Some(f) = (unsafe { file_state.cast::<FileMapping>().as_ref() }) else {
+        return EINVAL;
+    };
+    match map_direct_read(v, f, off, len) {
+        Ok(Some(p)) => {
+            unsafe { physical.write(p) };
+            1
+        }
+        Ok(None) => 0,
+        Err(e) => e,
+    }
+}
+
 #[no_mangle]
 pub extern "C" fn rntfs_file_state_size() -> usize {
     size_of::<FileMapping>()
@@ -2260,6 +2318,15 @@ mod tests {
         )
         .unwrap();
         assert!(f.runs.count >= 2);
+        assert_eq!(
+            map_direct_read(&v, &f, 0, 4096),
+            Ok(Some(f.runs.values[0].disk))
+        );
+        let boundary = f.runs.values[0].bytes;
+        assert!(boundary >= 4096);
+        assert_eq!(map_direct_read(&v, &f, boundary - 4096, 8192), Ok(None));
+        assert_eq!(map_direct_read(&v, &f, f.size, 4096), Ok(None));
+
         let mut output = vec![0u8; f.size as usize];
         assert_eq!(f.read(&v, ctx, 0, &mut output, None).unwrap(), output.len());
         for (i, &value) in output.iter().enumerate() {
@@ -2394,6 +2461,12 @@ mod tests {
         let (n, i) = lookup_test(&v, ctx, 5, &table, "sparse.bin");
         let f = FileMapping::new(&v, ctx, n, i.sequence, &mut scratch, &mut aux).unwrap();
         assert_eq!(check_plain_map(&v, n, &f), Err(EOPNOTSUPP));
+        assert_eq!(
+            map_direct_read(&v, &f, 0, 4096),
+            Ok(Some(f.runs.values[0].disk))
+        );
+        assert_eq!(map_direct_read(&v, &f, 4096, 4096), Ok(None));
+        assert_eq!(map_direct_read(&v, &f, 0, 8192), Ok(None));
     }
 
     #[test]

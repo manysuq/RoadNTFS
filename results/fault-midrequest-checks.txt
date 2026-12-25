@@ -1,0 +1,15 @@
+PASS: devtmpfs
+PASS: load module
+PASS: experimental mount
+PASS: open existing file
+PASS: original data
+[    1.687130][    C0] I/O error, dev vda, sector 264864 op 0x1:(WRITE) flags 0x800800 phys_seg 1 prio class 2
+[    1.687246][    C0] Buffer I/O error on dev vda, logical block 33108, lost sync page write
+PASS: mid-request failure returned durable 4KiB prefix
+PASS: fsync failure latch
+PASS: subsequent write refused on failed mount
+PASS: read after failure
+PASS: durable prefix/failed suffix exact
+PASS: unmount failed device
+PASS: unload
+FAULT_GUEST=PASS

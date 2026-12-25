@@ -19,8 +19,9 @@ The test workflow never loads this module into the host kernel.
   Read-only VFS directory iteration uses resumable offsets.
 - `vfs.c`: external module glue for superblocks, dentries, inodes,
   folios, mmap, and block I/O. Data mapping parsed once per open inode;
-  Linux page cache and batched aligned read BIOs (up to 128 KiB), with
-  a checked smaller-read fallback. The parser/VFS boundary uses narrow
+  Linux page cache and directly mapped BIOs into locked
+  folios, batch up to 512 KiB with a per-file sequential readahead window.
+  Sparse, cross-extent, resident and EOF cases retain the checked fallback. The parser/VFS boundary uses narrow
   synchronous FFI. Requires the matching Linux headers with Rust enabled.
 - RW requires the explicit experimental_overwrite mount flag. The normal
   path is read-only. Reconfigure cannot toggle mode; dirty volumes are refused.
@@ -45,7 +46,7 @@ RNTFS_CPUSET=0-3 make rw-test
 
 Omit `RNTFS_CPUSET` if pinning is not wanted. Prerequisites: matching
 kernel image/headers (CONFIG_RUST=y, CONFIG_MODULES=y), matching system
-`/usr/bin/rustc`, GCC, binutils, Python 3, QEMU, cpio, gzip, mkntfs/ntfscp
+`/usr/bin/rustc`, GCC, binutils, Python 3, QEMU, cpio, gzip, mkntfs/ntfscp/ntfscluster/ntfscat
 (ntfs-3g tools), stock ntfs3 module, and coreutils. On other distributions,
 set `RNTFS_KERNEL_IMAGE` to the image matching the running kernel and
 ensure virtio-blk/devtmpfs support is built into that image. Not tested on
@@ -105,20 +106,23 @@ All sample checksums agree. Median elapsed time, lower is better:
 
 | Workload | rustntfs cold (ms) | ntfs3 cold (ms) | rustntfs warm (ms) | ntfs3 warm (ms) |
 |---|---:|---:|---:|---:|
-| Sequential read 64 MiB | 224.44 | 79.02 | 20.26 | 20.36 |
-| Random aligned 4 KiB × 2,048 | 393.81 | 268.06 | 4.21 | 4.13 |
-| List 180-entry directory × 10 | 6.44 | 13.15 | 3.77 | 2.88 |
-| stat 180 files | 20.29 | 7.93 | 1.05 | 0.74 |
-| Open/read/close 180 small files | 29.50 | 16.94 | 1.74 | 1.49 |
+| Sequential read 64 MiB | 147.73 | 79.96 | 20.65 | 20.61 |
+| Random aligned 4 KiB × 2,048 | 335.43 | 271.31 | 4.70 | 4.42 |
+| List 180-entry directory × 10 | 6.55 | 12.38 | 4.17 | 2.73 |
+| stat 180 files | 19.31 | 6.94 | 1.12 | 0.75 |
+| Open/read/close 180 small files | 25.11 | 15.26 | 1.97 | 1.45 |
 
-Cold sequential throughput is ~285 MiB/s versus ~810 MiB/s in this VM;
-warm sequential is ~3.1 GiB/s on both. Cold metadata and random reads
-remain slower except listing this particular directory, where the
-prototype avoids reading each file record. Earlier heavily contended
-measurements varied substantially; don't generalize the directory or
-random-read ratios beyond these workloads.
+Cold sequential throughput is ~433 MiB/s versus ~800 MiB/s in this VM;
+warm sequential is ~3.1 GiB/s on both. Direct folio BIO and per-file
+512 KiB readahead improved the prototype from ~285 MiB/s in the original
+source-only reproduction (that baseline remains in bench-fresh.csv).
+Cold metadata and random reads remain slower except listing this
+particular directory, where the prototype avoids reading each file record.
+Earlier heavily contended measurements varied substantially; don't
+generalize the directory or random-read ratios beyond these workloads.
 
-All 60 measured samples and guest check details are in `results/`.
+All 60 measured samples and guest check details are in
+`results/bench-direct512.csv`, preserving the baseline in bench-fresh.csv.
 
 ## Scope and known limitations
 
@@ -140,10 +144,13 @@ verification have been performed. There is no claim of production safety.
 ## Experimental existing-data overwrite
 
 The opt-in mount option is **experimental_overwrite**. Do not mount real
-volumes with it. The only supported write is a synchronous 4 KiB aligned,
-4 KiB–128 KiB overwrite of existing initialized allocated data in an
+volumes with it. The only supported write is a synchronous byte-offset overwrite,
+from 1 byte up to a 128 KiB effective aligned span, of existing initialized allocated data in an
 ordinary, uncompressed, unencrypted, non-sparse, nonresident user file,
-at most 1 GiB. No append, extend, shrink, resident write, metadata change,
+at most 1 GiB. All touched physical 4 KiB blocks must be completely
+initialized; the last incomplete block of a file is not writable.
+Partial blocks are read/modified/written, preserving all other bytes.
+No append, extend, shrink, resident write, metadata change,
 O_DIRECT, shared writable mmap, named stream write, create or delete.
 Attribute-list layout on the volume prevents the conservative ownership
 audit. Before first write per inode, Rust scans all initialized active
@@ -156,7 +163,9 @@ is not a full consistency checker.
 The write-through C glue takes an inode lock and mount-wide writer mutex,
 invalidates affected clean file pages/mappings (pinned pages may cause a
 pre-I/O refusal), copies only verified kernel buffers through cached block
-heads, waits for completion and issues a device flush. Any I/O/flush failure
+heads (read-modify-write for partial blocks), waits for completion and
+issues a device flush. User data is copied before cache lock acquisition
+to avoid self-mmap deadlock. Invalid user buffers fail before any data I/O. Any I/O/flush failure
 latches writes off and reports failure; a completed durable prefix can be
 reported as a short write. No NTFS metadata, timestamps or journaling are
 changed. The prototype deliberately does *not* guarantee atomic
@@ -172,7 +181,12 @@ fresh reproduction every byte of the 256 MiB Rust image matched,
 including unchanged MFT/bitmap/journal. QEMU blkdebug additionally
 injects a real device write EIO: write and fsync fail, subsequent writes
 are refused, cached read returns original data, and the fault image
-hash is unchanged on unmount/unload.
+hash is unchanged on unmount/unload. A second injection fails the second
+4 KiB block of an 8 KiB request: the syscall returns the durable first
+4 KiB, the suffix remains original, and the complete raw image differs
+only in the expected successful prefix. Two concurrent writers on each
+driver perform 64 byte-offset writes and immediate verification on a
+single inode; full raw-image proof passes.
 
 ### Experimental overwrite benchmark
 
@@ -182,14 +196,15 @@ Median times (fresh reproduction):
 
 | Workload | rustntfs (ms) | stock ntfs3 (ms) |
 |---|---:|---:|
-| Sequential 4 MiB (32 × 128 KiB) | 168.58 | 126.44 |
-| Random 512 KiB (128 × 4 KiB) | 392.97 | 484.26 |
+| Sequential 4 MiB (32 × 128 KiB) | 155.49 | 151.64 |
+| Random 512 KiB (128 × 4 KiB) | 404.46 | 497.43 |
 
-This is ~23.7 vs ~31.6 MiB/s and ~326 vs ~264 synchronous IOPS. Native
-random latency varied a lot (one 1448ms outlier). The Rust prototype
+This is ~25.7 vs ~26.4 MiB/s and ~316 vs ~257 synchronous IOPS. Native
+latency varies with host load and flush behavior; measurements are not
+filesystem-wide performance rankings. The Rust prototype
 does not update metadata, and does not provide equivalent full NTFS write
 semantics. No claim of general performance superiority. See
-`results/overwrite-bench.csv`.
+`results/overwrite-v2-bench.csv`; earlier result retained in overwrite-bench.csv.
 
 The next stage is supporting creation/resize/metadata only after proving
 allocation/bitmap and MFT/index updates, NTFS durability ordering,

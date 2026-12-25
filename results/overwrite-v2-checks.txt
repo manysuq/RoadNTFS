@@ -1,0 +1,52 @@
+PASS: RW refused without explicit option
+PASS: sparse file refused even on allocated cluster
+PASS: sparse unchanged
+PASS: warm existing page before write
+PASS: warm private mmap
+PASS: unaligned >128KiB effective span refused
+PASS: partial cross-EOF refused
+PASS: inaccessible user buffer mapped
+PASS: copy fault refuses write
+PASS: extension refused
+PASS: cross-EOF whole request refused
+PASS: truncate/resize refused
+PASS: shrink refused
+PASS: metadata chmod refused
+PASS: open append
+PASS: append refused
+PASS: O_TRUNC refused
+PASS: shared writable mmap refused
+PASS: all refused writes preserved initial bytes
+PASS: private read mapping sees updated clean page
+PASS: mmap source copied before cache invalidation
+PASS: mmap-source data verified
+PASS: reopen overwritten file
+PASS: reopen reads exact payload
+PASS: file length preserved
+PASS: open resident file
+PASS: resident/size-changing write refused
+PASS: create refused
+PASS: create left no entry
+PASS: unlink refused
+PASS: warm existing page before write
+PASS: warm private mmap
+PASS: private read mapping sees updated clean page
+PASS: mmap source copied before cache invalidation
+PASS: mmap-source data verified
+PASS: reopen overwritten file
+PASS: reopen reads exact payload
+PASS: file length preserved
+PASS: start concurrent writer 1
+PASS: start concurrent writer 2
+PASS: 64 concurrent byte writes and immediate reads verified
+PASS: start concurrent writer 1
+PASS: start concurrent writer 2
+PASS: 64 concurrent byte writes and immediate reads verified
+34306aebf11a959e026d31e586a66f3f42e45d3546c05d083e0357118b84c66e  /rust/bench.bin
+3fb1c5552f853994f287ffc8695c7df15c642975755f5e0e9c0d22a87d7b4b66  /rust/fragment.bin
+34306aebf11a959e026d31e586a66f3f42e45d3546c05d083e0357118b84c66e  /native/bench.bin
+3fb1c5552f853994f287ffc8695c7df15c642975755f5e0e9c0d22a87d7b4b66  /native/fragment.bin
+34306aebf11a959e026d31e586a66f3f42e45d3546c05d083e0357118b84c66e  /rust/bench.bin
+3fb1c5552f853994f287ffc8695c7df15c642975755f5e0e9c0d22a87d7b4b66  /rust/fragment.bin
+PASS: independent native remount, clean unload
+RW_GUEST=PASS

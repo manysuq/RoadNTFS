@@ -58,6 +58,7 @@ extern int rntfs_file_read(void *, const void *, u64, u16, u64, u8 *, size_t,
 extern size_t rntfs_file_state_size(void);
 extern int rntfs_cache_file(void *, const void *, u64, u16, u8 *, void *, u8 *);
 extern int rntfs_verify_overwrite(void *, const void *, const void *, u64, u16, u8 *, u8 *);
+extern int rntfs_map_direct_read(const void *, const void *, u64, size_t, u64 *);
 extern int rntfs_plan_overwrite(const void *, const void *, u64, u64, size_t, u64 *);
 extern int rntfs_cached_read(void *, const void *, const void *, const u8 *, u64, u8 *, size_t);
 extern void rntfs_cached_prefetch(void *, const void *, u64, size_t);
@@ -350,71 +351,129 @@ static int rntfs_fill_folio(struct folio *folio, u8 *buffer)
 	return rc;
 }
 
+/*
+ * Avoid copying allocated, initialized file data through an intermediate
+ * kmalloc buffer when the Rust mapping proves a contiguous aligned span.
+ * Read directly into locked pagecache folios; sparse/EOF/fragment boundaries
+ * use the existing checked reader. BIO completion owns no Rust pointer.
+ */
+static bool rntfs_folio_phys(struct folio *folio, u64 *phys)
+{
+	struct inode *inode = folio->mapping->host;
+	struct super_block *sb = inode->i_sb;
+	const struct rntfs_sb *mnt = sb->s_fs_info;
+	const struct rntfs_file_data *data = inode->i_private;
+	size_t len = folio_size(folio);
+	u64 end;
+	unsigned int align = bdev_logical_block_size(sb->s_bdev);
+	return rntfs_map_direct_read(mnt->parser, data->parser, folio_pos(folio), len, phys) == 1 &&
+	       IS_ALIGNED(*phys, align) && IS_ALIGNED(len, align) &&
+	       !check_add_overflow(*phys, (u64)len, &end) &&
+	       end <= bdev_nr_bytes(sb->s_bdev);
+}
+
 static int rntfs_read_folio(struct file *file, struct folio *folio)
 {
-	u8 *data = kmalloc(RNTFS_SCRATCH, GFP_NOFS);
+	struct super_block *sb = folio->mapping->host->i_sb;
+	struct bio *bio;
+	u64 phys;
+	u8 *scratch;
 	int rc;
-	if (!data) {
-		folio_unlock(folio);
-		rc = -ENOMEM;
-	} else {
-		rc = rntfs_fill_folio(folio, data);
+	if (rntfs_folio_phys(folio, &phys)) {
+		bio = bio_alloc(sb->s_bdev, folio_nr_pages(folio), REQ_OP_READ, GFP_NOFS);
+		if (bio) {
+			bio->bi_iter.bi_sector = phys >> 9;
+			if (bio_add_folio(bio, folio, folio_size(folio), 0)) {
+				rc = submit_bio_wait(bio);
+				bio_put(bio);
+				if (!rc)
+					folio_mark_uptodate(folio);
+				folio_unlock(folio);
+				return rc;
+			}
+			bio_put(bio);
+		}
 	}
-	kfree(data);
+	scratch = kmalloc(RNTFS_SCRATCH, GFP_NOFS);
+	if (!scratch) {
+		folio_unlock(folio);
+		return -ENOMEM;
+	}
+	rc = rntfs_fill_folio(folio, scratch);
+	kfree(scratch);
 	return rc;
+}
+
+#define RNTFS_READ_BATCH (512 * 1024)
+#define RNTFS_READ_VECS (RNTFS_READ_BATCH / PAGE_SIZE)
+static_assert(RNTFS_READ_VECS >= 1);
+static void rntfs_finish_read(struct bio *bio, struct folio **folios, unsigned int n)
+{
+	int rc = submit_bio_wait(bio);
+	unsigned int i;
+	bio_put(bio);
+	for (i = 0; i < n; i++) {
+		if (!rc)
+			folio_mark_uptodate(folios[i]);
+		folio_unlock(folios[i]);
+	}
 }
 
 static void rntfs_readahead(struct readahead_control *rac)
 {
-	u8 *small = kmalloc(RNTFS_SCRATCH, GFP_NOFS);
-	/* A high-order allocation may fail on a fragmented machine. Never
-	 * force compaction: ordinary read_folio remains the fallback. */
-	u8 *batch = kmalloc(RNTFS_BATCH, GFP_NOFS | __GFP_NOWARN | __GFP_NORETRY);
-	struct folio *folio;
-	struct inode *inode = rac->mapping->host;
-	const struct rntfs_file_data *data = inode->i_private;
-	const struct rntfs_sb *mount = inode->i_sb->s_fs_info;
-	u64 request_end, batch_start = 0;
-	size_t batch_len = 0;
-	if (!small)
-		goto out;
-	if (!batch || check_add_overflow((u64)readahead_pos(rac),
-					  (u64)readahead_length(rac), &request_end)) {
-		rntfs_cached_prefetch(inode->i_sb, data->parser,
-				      readahead_pos(rac), readahead_length(rac));
-		while ((folio = readahead_folio(rac)) != NULL)
-			rntfs_fill_folio(folio, small);
-		goto out;
-	}
+	struct super_block *sb = rac->mapping->host->i_sb;
+	struct folio *folio, *pending[RNTFS_READ_VECS];
+	struct bio *bio = NULL;
+	u8 *scratch = NULL;
+	size_t bytes = 0;
+	unsigned int n = 0;
+	u64 prev_end = 0, phys, end;
+
 	while ((folio = readahead_folio(rac)) != NULL) {
-		u64 pos = folio_pos(folio), folio_end;
 		size_t len = folio_size(folio);
-		int rc;
-		if (len > RNTFS_BATCH || pos >= request_end ||
-		    check_add_overflow(pos, (u64)len, &folio_end) ||
-		    folio_end > request_end) {
-			rntfs_fill_folio(folio, small);
-			continue;
+		bool direct = rntfs_folio_phys(folio, &phys) &&
+			!check_add_overflow(phys, (u64)len, &end);
+		if (bio && (!direct || phys != prev_end || n == RNTFS_READ_VECS ||
+			    len > RNTFS_READ_BATCH - bytes)) {
+			rntfs_finish_read(bio, pending, n);
+			bio = NULL;
+			n = 0;
+			bytes = 0;
 		}
-		if (!batch_len || pos < batch_start || folio_end - batch_start > batch_len) {
-			batch_start = pos;
-			batch_len = min_t(u64, request_end - pos, RNTFS_BATCH);
-			rc = rntfs_cached_read(inode->i_sb, mount->parser, data->parser,
-					       data->resident, batch_start, batch, batch_len);
-			if (rc < 0 || rc > batch_len || len > batch_len) {
-				batch_len = 0;
-				rntfs_fill_folio(folio, small);
+		if (direct) {
+			if (!bio) {
+				bio = bio_alloc(sb->s_bdev, RNTFS_READ_VECS, REQ_OP_READ, GFP_NOFS);
+				if (bio)
+					bio->bi_iter.bi_sector = phys >> 9;
+			}
+			if (bio && bio_add_folio(bio, folio, len, 0)) {
+				pending[n++] = folio;
+				prev_end = end;
+				bytes += len;
 				continue;
 			}
-			memset(batch + rc, 0, batch_len - rc);
+			/* A queue limit can prevent adding another segment. Keep
+			 * already queued folios, then fill this folio separately. */
+			if (bio) {
+				if (n)
+					rntfs_finish_read(bio, pending, n);
+				else
+					bio_put(bio);
+				bio = NULL;
+				n = 0;
+				bytes = 0;
+			}
 		}
-		memcpy_to_folio(folio, 0, batch + (pos - batch_start), len);
-		folio_mark_uptodate(folio);
-		folio_unlock(folio);
+		if (!scratch)
+			scratch = kmalloc(RNTFS_SCRATCH, GFP_NOFS);
+		if (scratch)
+			rntfs_fill_folio(folio, scratch);
+		else
+			folio_unlock(folio);
 	}
-out:
-	kfree(small);
-	kfree(batch);
+	if (bio)
+		rntfs_finish_read(bio, pending, n);
+	kfree(scratch);
 }
 
 /*
@@ -426,26 +485,30 @@ out:
  * the mount into a no-more-writes state; users must unmount/inspect. A power
  * loss can tear a multi-block overwrite: this is NOT a transaction.
  */
-static int rntfs_write_block(struct super_block *sb, u64 off, const u8 *src)
+static int rntfs_write_block(struct super_block *sb, u64 off, size_t inner,
+			     const u8 *src, size_t count)
 {
 	struct buffer_head *bh;
 	u64 end;
 	int rc;
-	if (sb_rdonly(sb) || bdev_read_only(sb->s_bdev) ||
+	if (!count || inner >= RNTFS_SCRATCH || count > RNTFS_SCRATCH - inner ||
+	    sb_rdonly(sb) || bdev_read_only(sb->s_bdev) ||
 	    sb->s_blocksize != RNTFS_SCRATCH || !IS_ALIGNED(off, RNTFS_SCRATCH) ||
 	    check_add_overflow(off, (u64)RNTFS_SCRATCH, &end) ||
 	    end > bdev_nr_bytes(sb->s_bdev))
 		return -EIO;
-	bh = sb_getblk(sb, off >> sb->s_blocksize_bits);
+	/* Partial updates preserve untouched bytes from the same verified block. */
+	bh = count == RNTFS_SCRATCH ? sb_getblk(sb, off >> sb->s_blocksize_bits) :
+					     sb_bread(sb, off >> sb->s_blocksize_bits);
 	if (!bh)
 		return -ENOMEM;
 	lock_buffer(bh);
-	if (buffer_dirty(bh)) {
+	if (buffer_dirty(bh) || (count != RNTFS_SCRATCH && !buffer_uptodate(bh))) {
 		unlock_buffer(bh);
 		brelse(bh);
 		return -EIO;
 	}
-	memcpy(bh->b_data, src, RNTFS_SCRATCH);
+	memcpy(bh->b_data + inner, src, count);
 	set_buffer_uptodate(bh);
 	mark_buffer_dirty(bh);
 	unlock_buffer(bh);
@@ -471,6 +534,8 @@ static ssize_t rntfs_write_iter(struct kiocb *iocb, struct iov_iter *from)
 	u64 plan[RNTFS_BATCH / RNTFS_SCRATCH];
 	u8 *input = NULL, *scratch = NULL, *bitmap = NULL;
 	loff_t pos = iocb->ki_pos;
+	u64 end, aligned_pos, aligned_end;
+	size_t plan_len;
 	pgoff_t first, last;
 	ssize_t rc;
 	bool consumed = false;
@@ -482,8 +547,15 @@ static ssize_t rntfs_write_iter(struct kiocb *iocb, struct iov_iter *from)
 	if (iocb->ki_flags & (IOCB_DIRECT | IOCB_NOWAIT | IOCB_APPEND | IOCB_HIPRI))
 		return -EOPNOTSUPP;
 	if (pos < 0 || count > RNTFS_BATCH ||
-	    !IS_ALIGNED(pos, RNTFS_SCRATCH) || !IS_ALIGNED(count, RNTFS_SCRATCH))
+	    check_add_overflow((u64)pos, (u64)count, &end) ||
+	    check_add_overflow(end, (u64)RNTFS_SCRATCH - 1, &aligned_end))
 		return -EINVAL;
+	aligned_pos = round_down((u64)pos, (u64)RNTFS_SCRATCH);
+	aligned_end = round_down(aligned_end, (u64)RNTFS_SCRATCH);
+	if (aligned_end > MAX_LFS_FILESIZE || aligned_end < aligned_pos ||
+	    aligned_end - aligned_pos > RNTFS_BATCH)
+		return -EINVAL;
+	plan_len = aligned_end - aligned_pos;
 	/* Copy before locking the cache: source may be a mmap of this file. */
 	input = kvmalloc(count, GFP_NOFS);
 	if (!input)
@@ -510,8 +582,10 @@ static ssize_t rntfs_write_iter(struct kiocb *iocb, struct iov_iter *from)
 		rc = -EFBIG;
 		goto unlock;
 	}
+	/* Even a partial byte update requires an entire initialized allocated
+	 * physical 4 KiB block. Never write into uninitialized file-tail space. */
 	rc = rntfs_plan_overwrite(mnt->parser, data->parser, inode->i_ino,
-				  pos, count, plan);
+				  aligned_pos, plan_len, plan);
 	if (rc)
 		goto unlock;
 	if (!data->write_verified) {
@@ -531,22 +605,26 @@ static ssize_t rntfs_write_iter(struct kiocb *iocb, struct iov_iter *from)
 	 * Evict affected clean folios / unmap read mappings before block writes;
 	 * faults/readahead for missing pages wait on invalidate_lock.
 	 * A pinned folio that cannot be evicted is a pre-I/O refusal. */
-	first = pos >> PAGE_SHIFT;
-	last = (pos + count - 1) >> PAGE_SHIFT;
+	first = aligned_pos >> PAGE_SHIFT;
+	last = (aligned_end - 1) >> PAGE_SHIFT;
 	filemap_invalidate_lock(mapping);
-	rc = filemap_write_and_wait_range(mapping, pos, pos + count - 1);
+	rc = filemap_write_and_wait_range(mapping, aligned_pos, aligned_end - 1);
 	if (!rc)
 		rc = invalidate_inode_pages2_range(mapping, first, last);
 	if (rc)
 		goto cache_unlock;
 	while (done < count) {
-		rc = rntfs_write_block(sb, plan[done / RNTFS_SCRATCH], input + done);
+		u64 rel = (u64)pos + done - aligned_pos;
+		size_t inner = rel % RNTFS_SCRATCH;
+		size_t n = min_t(size_t, count - done, RNTFS_SCRATCH - inner);
+		rc = rntfs_write_block(sb, plan[rel / RNTFS_SCRATCH], inner,
+				       input + done, n);
 		if (rc) {
 			mnt->write_failed = true;
 			mapping_set_error(mapping, rc);
 			break;
 		}
-		done += RNTFS_SCRATCH;
+		done += n;
 	}
 	/* Flush even on a short write. A flush failure means we cannot report
 	 * any successful durable result, even if media contains new bytes. */
@@ -621,8 +699,22 @@ static const struct file_operations rntfs_dir_fops = {
 	.iterate_shared = rntfs_iterate,
 };
 
+static int rntfs_open_file(struct inode *inode, struct file *file)
+{
+	int rc = generic_file_open(inode, file);
+	if (rc)
+		return rc;
+	/* Per-file sequential window only. No global BDI or host setting
+	 * changes; the generic readahead algorithm still handles random reads. */
+	if (file->f_ra.ra_pages)
+		file->f_ra.ra_pages = max_t(unsigned int, file->f_ra.ra_pages,
+					 RNTFS_READ_VECS);
+	return 0;
+}
+
 static const struct file_operations rntfs_file_fops = {
 	.owner = THIS_MODULE,
+	.open = rntfs_open_file,
 	.llseek = generic_file_llseek,
 	.read_iter = generic_file_read_iter,
 	.splice_read = filemap_splice_read,
