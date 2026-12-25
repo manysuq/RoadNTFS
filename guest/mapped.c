@@ -71,7 +71,7 @@ int main(void){
  ck(!ftruncate(fd,shrink_size()),"shrink within retained allocation");size=shrink_size();memset(expected+size,0,sizeof(expected)-size);verify_fd(fd);
  ck(pwrite(fd,"PWRITE",6,N*B-6)==6,"extend pwrite with zero gap to last cluster");memcpy(expected+N*B-6,"PWRITE",6);size=N*B;verify_fd(fd);
  ck(!ftruncate(fd,N*B),"equal-size no-op");verify_fd(fd);
- ck(ftruncate(fd,16385)<0,"beyond four-cluster ceiling refused");verify_fd(fd);
+ ck(ftruncate(fd,49153)<0,"beyond twelve-cluster ceiling refused");verify_fd(fd);
  ck(!fsync(fd),"durable fsync");close(fd);ck(!umount("/mnt"),"clean Rust unmount");mountjournal();verify();ck(!umount("/mnt"),"Rust reopen");
  ck(!syscall(SYS_delete_module,"rust_ntfs",0),"unload Rust");unsigned long long after=native();ck(after==before,"native statfs unchanged");stop(1);
 #elif defined(MAPPED_FAIL) || defined(MAPPED_SHRINK_FAIL) || defined(MAPPED_THREE_FAIL) || defined(MAPPED_FOUR_FAIL)

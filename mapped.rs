@@ -5,18 +5,20 @@
 use super::*;
 
 pub(crate) const MAX_CLUSTERS_MAPPED: usize = 4;
+pub(crate) const MAX_BULK_CLUSTERS: usize = 12;
 pub(crate) const MAX_MAPPED_SIZE: u64 = MAX_CLUSTERS_MAPPED as u64 * CLUSTER;
 pub(crate) const MAX_MAPPED_BLOCKS: usize = MAX_CLUSTERS_MAPPED + 3;
 
 #[derive(Clone, Copy)]
-pub(in super::super) struct Mapped {
+pub(in super::super) struct MappedN<const N:usize> {
     pub(in super::super) id: Identity,
     pub(in super::super) size: u64,
     pub(in super::super) attr_at: usize,
-    pub(in super::super) disks: [u64; MAX_CLUSTERS_MAPPED],
+    pub(in super::super) disks: [u64; N],
     pub(in super::super) count: usize,
 }
-impl Mapped {
+pub(in super::super) type Mapped=MappedN<MAX_CLUSTERS_MAPPED>;
+impl<const N:usize> MappedN<N> {
     pub(in super::super) fn disks(&self) -> Res<&[u64]> {
         self.disks.get(..self.count).ok_or(EIO)
     }
@@ -25,7 +27,10 @@ impl Mapped {
 pub(in super::super) fn expand_runs<T: AsRef<[Run]>>(
     runs: &RunStorage<T>,
 ) -> Res<([u64; MAX_CLUSTERS_MAPPED], usize)> {
-    let mut disks = [0u64; MAX_CLUSTERS_MAPPED];
+    expand_runs_bounded::<MAX_CLUSTERS_MAPPED,T>(runs)
+}
+pub(super) fn expand_runs_bounded<const N:usize,T:AsRef<[Run]>>(runs:&RunStorage<T>)->Res<([u64;N],usize)> {
+    let mut disks=[0u64;N];
     let mut count = 0usize;
     for r in runs.all()? {
         if r.disk == SPARSE
@@ -37,7 +42,7 @@ pub(in super::super) fn expand_runs<T: AsRef<[Run]>>(
             return Err(EOPNOTSUPP);
         }
         let clusters = usize::try_from(r.bytes / CLUSTER).map_err(|_| OVERFLOW)?;
-        if count.checked_add(clusters).ok_or(OVERFLOW)? > MAX_CLUSTERS_MAPPED {
+        if count.checked_add(clusters).ok_or(OVERFLOW)? > N {
             return Err(EOPNOTSUPP);
         }
         for i in 0..clusters {
@@ -59,16 +64,19 @@ pub(in super::super) fn expand_runs<T: AsRef<[Run]>>(
 }
 
 pub(in super::super) fn existing_mapped(v: &Volume, record: &[u8], seq: u16) -> Res<Mapped> {
-    existing_mapped_mode(v,record,seq,false)
+    existing_mapped_mode::<MAX_CLUSTERS_MAPPED>(v,record,seq,false)
 }
 
 // Closed deletion can retire the entire FILE, including the canonical
 // resident POSIX uid/gid/mode pair emitted by stock ntfs3. This exception
 // does not apply to allocation, resize, or renaming an extant inode.
 pub(in super::super) fn existing_mapped_closed_delete(v:&Volume,record:&[u8],seq:u16)->Res<Mapped>{
-    existing_mapped_mode(v,record,seq,true)
+    existing_mapped_mode::<MAX_CLUSTERS_MAPPED>(v,record,seq,true)
 }
-fn existing_mapped_mode(v:&Volume,record:&[u8],seq:u16,closed_delete:bool)->Res<Mapped>{
+pub(super) fn existing_mapped_bulk(v:&Volume,record:&[u8],seq:u16)->Res<MappedN<MAX_BULK_CLUSTERS>> {
+    existing_mapped_mode::<MAX_BULK_CLUSTERS>(v,record,seq,false)
+}
+fn existing_mapped_mode<const N:usize>(v:&Volume,record:&[u8],seq:u16,closed_delete:bool)->Res<MappedN<N>> {
 
     if u16_at(record, 22)? & 3 != 1
         || u16_at(record, 16)? != seq
@@ -138,7 +146,7 @@ fn existing_mapped_mode(v:&Volume,record:&[u8],seq:u16,closed_delete:bool)->Res<
                 {
                     return Err(EOPNOTSUPP);
                 }
-                let (disks, count) = expand_runs(&runs)?;
+                let (disks, count) = expand_runs_bounded::<N,_>(&runs)?;
                 let at = (a.raw.as_ptr() as usize)
                     .checked_sub(record.as_ptr() as usize)
                     .ok_or(EIO)?;
@@ -164,7 +172,7 @@ fn existing_mapped_mode(v:&Volume,record:&[u8],seq:u16,closed_delete:bool)->Res<
         return Err(EOPNOTSUPP);
     }
     let (size, attr_at, disks, count) = data.ok_or(EOPNOTSUPP)?;
-    Ok(Mapped {
+    Ok(MappedN {
         id: Identity {
             parent,
             parent_seq,
@@ -662,6 +670,13 @@ pub(super) unsafe fn publish_bounded_mapping(
     expected_old: &[u64],
     expected_new: &[u64],
 ) -> Res<()> {
+    unsafe{publish_mapping_bounded::<MAX_CLUSTERS_MAPPED>(file_state,f,expected_old,expected_new)}
+}
+pub(super) unsafe fn publish_bulk_mapping(file_state:*mut c_void,f:&FileMapping,expected_old:&[u64],expected_new:&[u64])->Res<()> {
+    unsafe{publish_mapping_bounded::<MAX_BULK_CLUSTERS>(file_state,f,expected_old,expected_new)}
+}
+unsafe fn publish_mapping_bounded<const N:usize>(file_state:*mut c_void,f:&FileMapping,expected_old:&[u64],expected_new:&[u64])->Res<()> {
+
     // All callers hold both the inode and mount writer locks, invalidate
     // file pages before commit, and preallocate the original small cache.
     // Validate the OLD cache exact physical prefix and fresh NEW map before
@@ -676,7 +691,7 @@ pub(super) unsafe fn publish_bounded_mapping(
         {
             return Err(EUCLEAN);
         }
-        let (disks, n) = expand_runs(&old.runs)?;
+        let (disks, n) = expand_runs_bounded::<N,_>(&old.runs)?;
         if disks.get(..n).ok_or(EIO)? != expected_old {
             return Err(EUCLEAN);
         }
@@ -689,7 +704,7 @@ pub(super) unsafe fn publish_bounded_mapping(
     {
         return Err(EUCLEAN);
     }
-    let (disks, n) = expand_runs(&f.runs)?;
+    let (disks, n) = expand_runs_bounded::<N,_>(&f.runs)?;
     if disks.get(..n).ok_or(EIO)? != expected_new {
         return Err(EUCLEAN);
     }

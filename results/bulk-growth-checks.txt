@@ -1,0 +1,50 @@
+Independent bulk success 1 to 5 pwrite old physical prefix [292] added contiguous suffix [294, 295, 296, 297] native bits/zero stale bytes and exact FN/I30.
+Independent bulk success 2 to 8 truncate old physical prefix [292, 294] added contiguous suffix [295, 296, 297, 298, 299, 300] native bits/zero stale bytes and exact FN/I30.
+Independent bulk success 3 to 8 append old physical prefix [292, 294, 296] added contiguous suffix [297, 298, 299, 300, 301] native bits/zero stale bytes and exact FN/I30.
+Independent bulk success 4 to 12 pwrite old physical prefix [292, 294, 296, 293] added contiguous suffix [298, 299, 300, 301, 302, 303, 304, 305] native bits/zero stale bytes and exact FN/I30.
+Independent bulk success 1 to 12 overwrite old physical prefix [292] added contiguous suffix [294, 295, 296, 297, 298, 299, 300, 301, 302, 303, 304] native bits/zero stale bytes and exact FN/I30.
+BULK_SMOKE=PASS actual bulk pwrite/truncate/append and ordinary post-growth overwrite.
+Exact bulk1-5 whole-volume rollback after commit
+Exact bulk1-5 whole-volume finalization after dirty-clear
+BULK_FAULT_SUITE=PASS bulk1-5
+Exact bulk2-8 whole-volume rollback after commit
+Exact bulk2-8 whole-volume finalization after dirty-clear
+BULK_FAULT_SUITE=PASS bulk2-8
+Exact bulk3-8 whole-volume rollback after commit
+Exact bulk3-8 whole-volume finalization after dirty-clear
+BULK_FAULT_SUITE=PASS bulk3-8
+Exact bulk4-12 whole-volume rollback after target-0
+Exact bulk4-12 whole-volume rollback after target-1
+Exact bulk4-12 whole-volume rollback after target-2
+Exact bulk4-12 whole-volume rollback after target-3
+Exact bulk4-12 whole-volume rollback after target-4
+Exact bulk4-12 whole-volume rollback after target-5
+Exact bulk4-12 whole-volume rollback after target-6
+Exact bulk4-12 whole-volume rollback after target-7
+Exact bulk4-12 whole-volume rollback after target-8
+Exact bulk4-12 whole-volume rollback after target-9
+Exact bulk4-12 whole-volume rollback after target-10
+Exact bulk4-12 whole-volume rollback after target-11
+Exact bulk4-12 whole-volume rollback after target-12
+Exact bulk4-12 whole-volume rollback after target-13
+Exact bulk4-12 whole-volume rollback after target-14
+Exact bulk4-12 whole-volume rollback after target-15
+Exact mixed-sector twelve-cluster old-overlay rollback.
+Exact bulk4-12 whole-volume rollback after commit
+Exact bulk4-12 whole-volume finalization after dirty-clear
+Exact bulk4-12 whole-volume finalization after clean-header
+CRC-valid dishonest new block 12 refused SHA-identically.
+CRC-valid dishonest new block 13 refused SHA-identically.
+Pending owner alias 1 refused SHA-identically.
+Pending owner alias 12 refused SHA-identically.
+Pending owner alias 13 refused SHA-identically.
+Pending owner alias 14 refused SHA-identically.
+Preflight old-data owner alias refused SHA-identically.
+Preflight new-first owner alias refused SHA-identically.
+Preflight new-last owner alias refused SHA-identically.
+Preflight volume-bitmap owner alias refused SHA-identically.
+False old data bit refused SHA-identically.
+Touched MFT alias dirty refused SHA-identically.
+Touched MFT alias target refused SHA-identically.
+Touched MFT alias parent refused SHA-identically.
+BULK_FAULT_SUITE=PASS bulk4-12

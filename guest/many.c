@@ -76,7 +76,7 @@ int main(void){
  ck(write(ap,payload,sizeof(payload)-1)==(ssize_t)sizeof(payload)-1,"O_APPEND grows 3 to 4 with backward LCN");close(ap);back4();
 #endif
  verify_fd(fd);ck(!fstat(fd,&st)&&st.st_ino==ino,"same inode and cached map after growth");
- ck(ftruncate(fd,16385)<0,"beyond four-cluster ceiling refused");verify_fd(fd);
+ ck(ftruncate(fd,49153)<0,"beyond twelve-cluster ceiling refused");verify_fd(fd);
  ck(!fsync(fd),"durable fsync");close(fd);ck(!umount("/mnt"),"clean Rust unmount");
  mountjournal();verify();ck(!umount("/mnt"),"Rust reopen");ck(!syscall(SYS_delete_module,"rust_ntfs",0),"unload Rust");
  unsigned long long after=native();

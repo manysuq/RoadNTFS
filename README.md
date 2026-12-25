@@ -518,3 +518,5 @@ already allocated, previously uninitialized FILE slots before exposing the
 filesystem. It preserves allocation/bitmap mappings and uses dedicated
 primary/mirror crash recovery (kind 36). See [MFT_INIT.md](MFT_INIT.md) for
 the strict geometry, protocol, verified native interoperability and limitations.
+
+Bounded one-transaction allocation growth through twelve clusters: [BULK_GROWTH.md](BULK_GROWTH.md).

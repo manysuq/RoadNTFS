@@ -263,6 +263,12 @@ def initramfs(kind, guest, old_module=None):
         source="many"
         mode=kind.removeprefix("many-").replace("-","_").upper()
         extra.append("-DMANY_"+mode+"=1")
+    if kind.startswith("bulk-"):
+        source="bulk"
+        mode,old,new=kind.removeprefix("bulk-").rsplit("-",2)
+        if old not in tuple(str(i) for i in range(1,5)) or new not in tuple(str(i) for i in range(5,13)) or mode not in ("pwrite","truncate","append","overwrite","fail","recovery-fail","recover-old","recover-new","refuse","recovery-refuse"):
+            raise RuntimeError("Unsupported bulk growth guest")
+        extra.extend(["-DBULK_"+mode.replace("-","_").upper()+"=1","-DBULK_OLD="+old,"-DBULK_NEW="+new])
     if kind=="index-nr-prep":source="index_nr_prep"
     if kind.startswith("index-nr-") and kind!="index-nr-prep":
         source="index_nr_guest"
@@ -339,6 +345,8 @@ def initramfs(kind, guest, old_module=None):
     elif kind in tuple(f"unlink-many-{mode}-{n}" for mode in ("success","reuse","recover-old","recover-new") for n in (1,2,3)):
         get_native(root/"ntfs3.ko")
     elif kind=="index-nr-prep" or kind in tuple(f"index-nr-{mode}-{n}" for mode in ("success","recover-old","recover-new") for n in (1,2)):
+        get_native(root/"ntfs3.ko")
+    elif kind in tuple(f"bulk-{mode}-{old}-{new}" for mode in ("pwrite","truncate","append","overwrite","recover-old","recover-new") for old in range(1,5) for new in range(5,13)):
         get_native(root/"ntfs3.ko")
     if kind in ("scatterwidebench","scattersortbench"):
         baseline=regular(guest/"baseline-rust_ntfs.ko")
@@ -421,6 +429,9 @@ def qemu(archive, paths, log, writable=False, fault_config=None, cut_marker=None
     expected.update({f"index-nr-{mode}-{n}.cpio.gz":1 for mode in index_nr_modes for n in (1,2)})
     expected["index-nr-prep.cpio.gz"]=1
     unlink_faults+=tuple(f"index-nr-{mode}-{n}.cpio.gz" for mode in ("fail","recovery-fail") for n in (1,2))
+    bulk_modes=("pwrite","truncate","append","overwrite","fail","recovery-fail","recover-old","recover-new","refuse","recovery-refuse")
+    expected.update({f"bulk-{mode}-{old}-{new}.cpio.gz":1 for mode in bulk_modes for old in range(1,5) for new in range(5,13)})
+    unlink_faults+=tuple(f"bulk-{mode}-{old}-{new}.cpio.gz" for mode in ("fail","recovery-fail") for old in range(1,5) for new in range(5,13))
     if writable and (expected.get(archive.name)!=len(paths) or
                      any(p.resolve().parent!=archive.resolve().parent for p in paths)):
         raise RuntimeError("Unsafe writable guest request")

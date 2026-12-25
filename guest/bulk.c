@@ -1,0 +1,95 @@
+/* SPDX-License-Identifier: GPL-2.0-only */
+/* Bounded multi-cluster growth from a 1..4-cluster original to 5..12. */
+#define _GNU_SOURCE
+#include <errno.h>
+#include <fcntl.h>
+#include <linux/reboot.h>
+#include <stdio.h>
+#include <string.h>
+#include <sys/mount.h>
+#include <sys/reboot.h>
+#include <sys/stat.h>
+#include <sys/statfs.h>
+#include <sys/syscall.h>
+#include <unistd.h>
+#define PATH "/mnt/sandbox/alloc.txt"
+#define B 4096
+#ifndef BULK_OLD
+#error old cluster count required
+#endif
+#ifndef BULK_NEW
+#error new cluster count required
+#endif
+static unsigned char expected[12*B],buf[12*B],append_data[12*B];static size_t size,clusters;
+static const char payload[]="CROSS-BOUNDARY!";
+static const char bulk[]="BULK-EXTEND-NEW!";
+static void stop(int good){printf("BULK_GUEST=%s\n",good?"PASS":"FAIL");fflush(stdout);sync();reboot(LINUX_REBOOT_CMD_POWER_OFF);for(;;)pause();}
+static void ck(int x,const char *label){if(!x){fprintf(stderr,"FAIL: %s errno=%d\n",label,errno);stop(0);}printf("PASS: %s\n",label);}
+static void module(const char *path){int fd=open(path,O_RDONLY);ck(fd>=0&&!syscall(SYS_finit_module,fd,"",0),path);close(fd);}
+static void __attribute__((unused)) cut(void){puts("JOURNAL_POWER_CUT_READY");fflush(stdout);for(;;)pause();}
+static void __attribute__((unused)) mountjournal(void){ck(!mount("/dev/vda","/mnt","rustntfs",0,"experimental_journal"),"explicit journal mount");}
+static void __attribute__((unused)) baseline(void){
+ memset(expected,0,sizeof(expected));clusters=BULK_OLD;
+ memcpy(expected,"basePOST",8);memcpy(expected+700,"NEWDATA!",8);size=708;
+ if(BULK_OLD>=2){memcpy(expected+4090,payload,sizeof(payload)-1);memcpy(expected+4093,"SPAN123",7);size=4090+sizeof(payload)-1;}
+ if(BULK_OLD>=3){memcpy(expected+8190,payload,sizeof(payload)-1);size=8190+sizeof(payload)-1;}
+ if(BULK_OLD>=4){memcpy(expected+12288,payload,sizeof(payload)-1);size=12288+sizeof(payload)-1;}
+}
+static size_t __attribute__((unused)) final_size(void){return (BULK_NEW-1)*B+333;}
+static void __attribute__((unused)) final_pwrite(void){size=final_size();clusters=BULK_NEW;memcpy(expected+size-(sizeof(bulk)-1),bulk,sizeof(bulk)-1);}
+static void __attribute__((unused)) final_truncate(void){size=final_size();clusters=BULK_NEW;}
+static void __attribute__((unused)) final_append(void){size_t end=final_size();for(size_t i=0;i<end-size;i++)append_data[i]=(unsigned char)((i*13+7)%251+1);memcpy(expected+size,append_data,end-size);size=end;clusters=BULK_NEW;}
+static void __attribute__((unused)) verify_fd(int fd){struct stat st;ck(!fstat(fd,&st)&&st.st_size==(off_t)size,"size exact");ck(st.st_blocks==(blkcnt_t)(clusters*8),"physical allocated sectors exact");
+ ck(pread(fd,buf,sizeof(buf),0)==(ssize_t)size&&!memcmp(buf,expected,size),"exact logical bytes, preserved prefix and zero gap");ck(pread(fd,buf,1,size)==0,"EOF exact");}
+static void __attribute__((unused)) verify(void){int fd=open(PATH,O_RDONLY);ck(fd>=0,"open verification file");verify_fd(fd);close(fd);}
+static unsigned long long __attribute__((unused)) native(void){
+ module("/ntfs3.ko");ck(!mount("/dev/vda","/mnt","ntfs3",MS_RDONLY,"iocharset=utf8"),"stock ntfs3 RO mount");verify();
+ struct statfs st;ck(!statfs("/mnt",&st)&&st.f_bsize==B,"native statfs geometry");printf("NATIVE_FREE_CLUSTERS=%llu\n",(unsigned long long)st.f_bfree);
+ ck(!umount("/mnt"),"native unmount");ck(!syscall(SYS_delete_module,"ntfs3",0),"native unload");return (unsigned long long)st.f_bfree;
+}
+int main(void){
+ setvbuf(stdout,NULL,_IONBF,0);setvbuf(stderr,NULL,_IONBF,0);if(getpid()!=1)return 125;
+ mkdir("/dev",0755);mkdir("/mnt",0755);ck(!mount("devtmpfs","/dev","devtmpfs",0,NULL)||errno==EBUSY,"devtmpfs");
+#if defined(BULK_PWRITE) || defined(BULK_TRUNCATE) || defined(BULK_APPEND) || defined(BULK_OVERWRITE)
+ baseline();unsigned long long before=native();module("/rust_ntfs.ko");mountjournal();int fd=open(PATH,O_RDWR|O_DSYNC);ck(fd>=0,"open initial mapped inode");verify_fd(fd);
+ struct stat st;ck(!fstat(fd,&st),"original inode");ino_t ino=st.st_ino;
+#if defined(BULK_TRUNCATE)
+ ck(!ftruncate(fd,final_size()),"actual ftruncate bulk allocation");final_truncate();
+#elif defined(BULK_APPEND)
+ size_t count=final_size()-size;for(size_t i=0;i<count;i++)append_data[i]=(unsigned char)((i*13+7)%251+1);
+ int af=open(PATH,O_WRONLY|O_APPEND|O_DSYNC);ck(af>=0,"open O_APPEND writer");ck(write(af,append_data,count)==(ssize_t)count&&!fsync(af),"one actual O_APPEND bulk allocation");close(af);final_append();
+#else
+ ck(pwrite(fd,bulk,sizeof(bulk)-1,final_size()-(sizeof(bulk)-1))==(ssize_t)(sizeof(bulk)-1),"actual far-offset bulk allocation");final_pwrite();
+#endif
+ verify_fd(fd);ck(!fstat(fd,&st)&&st.st_ino==ino,"same live inode after new physical map");verify();
+#ifdef BULK_OVERWRITE
+ ck(pwrite(fd,"OVERWRITE!",10,B-3)==10,"ordinary overwrite across cluster after bulk growth");memcpy(expected+B-3,"OVERWRITE!",10);verify_fd(fd);
+#endif
+ ck(!ftruncate(fd,size),"equal size no-op");ck(ftruncate(fd,size+1)<0&&errno==EOPNOTSUPP,"additional large-map resize not silently accepted");
+ ck(ftruncate(fd,0)<0&&errno==EOPNOTSUPP,"large-map freeing not silently accepted");verify_fd(fd);
+ ck(!fsync(fd),"durable fsync");close(fd);ck(!umount("/mnt"),"clean Rust unmount");mountjournal();verify();ck(!umount("/mnt"),"Rust reopen");
+ ck(!syscall(SYS_delete_module,"rust_ntfs",0),"unload Rust");unsigned long long after=native();
+ ck(before==after+BULK_NEW-BULK_OLD,"native statfs confirms exact multiple allocated clusters");stop(1);
+#elif defined(BULK_FAIL)
+ module("/rust_ntfs.ko");baseline();mountjournal();verify();int fd=open(PATH,O_RDWR|O_DSYNC);ck(fd>=0,"open bulk transaction");
+ ck(pwrite(fd,bulk,sizeof(bulk)-1,final_size()-(sizeof(bulk)-1))<0&&errno==EIO,"injected bulk growth EIO");
+ ck(fsync(fd)<0&&errno==EIO,"failure latch");ck(pwrite(fd,"X",1,0)<0&&errno==EIO,"further write refused");ck(pread(fd,buf,sizeof(buf),0)<0&&errno==EIO,"read refused pending recovery");cut();
+#elif defined(BULK_RECOVERY_FAIL)
+ module("/rust_ntfs.ko");ck(mount("/dev/vda","/mnt","rustntfs",0,"experimental_journal")<0,"interrupted rollback refuses mount");cut();
+#elif defined(BULK_RECOVER_OLD) || defined(BULK_RECOVER_NEW)
+ module("/rust_ntfs.ko");baseline();
+#ifdef BULK_RECOVER_NEW
+ final_pwrite();
+#endif
+ mountjournal();verify();ck(!umount("/mnt"),"recovery clean unmount");ck(!syscall(SYS_delete_module,"rust_ntfs",0),"unload Rust");native();stop(1);
+#elif defined(BULK_REFUSE)
+ module("/rust_ntfs.ko");baseline();if(mount("/dev/vda","/mnt","rustntfs",0,"experimental_journal")<0){ck(errno==EUCLEAN||errno==EOPNOTSUPP||errno==EIO,"unsafe metadata refused at mount");stop(1);}
+ verify();int fd=open(PATH,O_RDWR);ck(fd>=0,"open unsupported/unsafe fixture");
+ ck(pwrite(fd,bulk,sizeof(bulk)-1,final_size()-(sizeof(bulk)-1))<0&&(errno==EUCLEAN||errno==EOPNOTSUPP||errno==ENOSPC),"unsafe bulk growth refused");
+ verify_fd(fd);ck(!fsync(fd),"preflight does not poison mount");close(fd);ck(!umount("/mnt"),"clean refused unmount");stop(1);
+#elif defined(BULK_RECOVERY_REFUSE)
+ module("/rust_ntfs.ko");ck(mount("/dev/vda","/mnt","rustntfs",0,"experimental_journal")<0,"invalid bulk journal refused");stop(1);
+#else
+#error test mode required
+#endif
+}
