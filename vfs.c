@@ -201,6 +201,9 @@ int rntfs_write_disk_blocks(void *, const u64 *, size_t, const u8 *);
 int rntfs_flush_disk(void *);
 extern int rntfs_cached_read(void *, const void *, const void *, const u8 *, u64, u8 *, size_t);
 extern void rntfs_cached_prefetch(void *, const void *, u64, size_t);
+extern void rntfs_wof_prefetch(void *, const void *, const void *, void *, u64, size_t);
+int rntfs_read_disk_packed(void *, u64, u8 *, size_t);
+void rntfs_readahead_packed(void *, u64, size_t);
 void rntfs_readahead_disk(void *, u64, size_t);
 int rntfs_read_disk_bulk(void *, u64, u8 *, size_t);
 extern int rntfs_validate_upcase(const u8 *, size_t);
@@ -311,6 +314,32 @@ void rntfs_readahead_disk(void *ctx, u64 off, size_t count)
 	last = (end - 1) >> sb->s_blocksize_bits;
 	for (; block <= last; block++)
 		sb_breadahead(sb, block);
+}
+
+/* WOF reads are usually not physically aligned, so do not feed a
+ * packed stream to direct destination bios. Batch its exact source
+ * blocks in the normal block cache first, then perform checked copies.
+ * This only queues reads on a regular immutable WOF source mapping. */
+void rntfs_readahead_packed(void *ctx, u64 off, size_t count)
+{
+	struct blk_plug plug;
+	if (!count || count > 320 * 1024)
+		return;
+	blk_start_plug(&plug);
+	rntfs_readahead_disk(ctx, off, count);
+	blk_finish_plug(&plug);
+}
+
+int rntfs_read_disk_packed(void *ctx, u64 off, u8 *dst, size_t count)
+{
+	struct super_block *sb = ctx;
+	u64 end;
+	if (count > 32768 || check_add_overflow(off, (u64)count, &end) ||
+	    end > bdev_nr_bytes(sb->s_bdev))
+		return -EIO;
+	if (count > sb->s_blocksize - (off & (sb->s_blocksize - 1)))
+		rntfs_readahead_packed(ctx, off, count);
+	return rntfs_read_disk(ctx, off, dst, count);
 }
 
 static const struct inode_operations rntfs_dir_iops, rntfs_file_iops, rntfs_link_iops;
@@ -1068,7 +1097,19 @@ static void rntfs_readahead(struct readahead_control *rac)
 	size_t bytes = 0;
 	unsigned int n = 0;
 	u64 prev_end = 0, phys, end, span;
+	struct rntfs_file_data *data = rac->mapping->host->i_private;
+	const struct rntfs_sb *mnt = sb->s_fs_info;
 
+	/* Translate logical WOF readahead to the exact packed-stream range.
+	 * The parser first reads/checks table boundaries outside any plug;
+	 * C queues only the resulting physical source spans. */
+	if (data && !data->resident && rntfs_is_wof(data->parser)) {
+		mutex_lock(&data->compression_lock);
+		rntfs_wof_prefetch(sb, mnt->parser, data->parser,
+				  data->compression_offsets, readahead_pos(rac),
+				  readahead_length(rac));
+		mutex_unlock(&data->compression_lock);
+	}
 	while ((folio = readahead_folio(rac)) != NULL) {
 		size_t len = folio_size(folio);
 		bool direct = rntfs_folio_phys(folio, &phys, &span) &&

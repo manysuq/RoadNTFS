@@ -320,7 +320,39 @@ fn read_source<T: AsRef<[Run]>>(
         )?);
         Ok(())
     } else {
-        map.runs.read(ctx, v.geometry, off, out)
+        let mut pos = off;
+        let mut output = out;
+        for r in map.runs.from_offset(pos)? {
+            if output.is_empty() {
+                break;
+            }
+            let end = r.logical.checked_add(r.bytes).ok_or(OVERFLOW)?;
+            if pos >= end {
+                continue;
+            }
+            if pos < r.logical || r.disk == SPARSE {
+                return Err(EIO);
+            }
+            let n = (end - pos).min(output.len() as u64) as usize;
+            let (part, rest) = output.split_at_mut(n);
+            let disk = r.disk.checked_add(pos - r.logical).ok_or(OVERFLOW)?;
+            if disk.checked_add(n as u64).ok_or(OVERFLOW)? > v.geometry.volume_bytes {
+                return Err(EIO);
+            }
+            // SAFETY: C receives a live superblock, a validated physical
+            // packed-stream subrange and an exclusive kernel destination.
+            let rc = unsafe { rntfs_read_disk_packed(ctx, disk, part.as_mut_ptr(), n) };
+            if rc != 0 {
+                return Err(if rc < 0 { rc } else { EIO });
+            }
+            output = rest;
+            pos = pos.checked_add(n as u64).ok_or(OVERFLOW)?;
+        }
+        if output.is_empty() {
+            Ok(())
+        } else {
+            Err(EIO)
+        }
     }
 }
 #[inline(never)]
@@ -562,6 +594,63 @@ pub(crate) fn read<T: AsRef<[Run]>>(
         pos = pos.checked_add(take as u64).ok_or(OVERFLOW)?;
     }
     Ok(n)
+}
+
+#[inline(never)]
+pub(crate) fn prefetch<T: AsRef<[Run]>>(
+    v: &Volume,
+    ctx: *mut c_void,
+    map: &FileMapping<T>,
+    off: u64,
+    len: usize,
+    mut offsets: Option<&mut TableCache>,
+) -> Res<()> {
+    if map.resident_len.is_some() || off >= map.size || len == 0 {
+        return Ok(());
+    }
+    let m = Meta::new(map.size, map.compression_unit, map.wof.ok_or(EIO)?)?;
+    let end = off
+        .checked_add(len.min(256 * 1024) as u64)
+        .ok_or(OVERFLOW)?
+        .min(map.size);
+    let first = off.checked_div(m.unit).ok_or(EIO)?;
+    let last = end
+        .checked_sub(1)
+        .ok_or(EIO)?
+        .checked_div(m.unit)
+        .and_then(|i| i.checked_add(1))
+        .ok_or(EIO)?;
+    let a = boundary(v, ctx, map, m, first, None, offsets.as_deref_mut())?;
+    let b = boundary(v, ctx, map, m, last, None, offsets)?;
+    if b <= a || b - a > 320 * 1024 {
+        return Err(EIO);
+    }
+    let start = m.table.checked_add(a).ok_or(OVERFLOW)?;
+    let stop = m.table.checked_add(b).ok_or(OVERFLOW)?;
+    if stop > m.packed {
+        return Err(EIO);
+    }
+    for r in map.runs.from_offset(start)? {
+        if r.logical >= stop {
+            break;
+        }
+        if r.disk == SPARSE {
+            return Err(EIO);
+        }
+        let end = r.logical.checked_add(r.bytes).ok_or(OVERFLOW)?;
+        let lo = start.max(r.logical);
+        let hi = stop.min(end);
+        if lo < hi {
+            let disk = r.disk.checked_add(lo - r.logical).ok_or(OVERFLOW)?;
+            let n = hi - lo;
+            if disk.checked_add(n).ok_or(OVERFLOW)? > v.geometry.volume_bytes {
+                return Err(EIO);
+            }
+            // SAFETY: read-only queueing of bounded mapped source range.
+            unsafe { rntfs_readahead_packed(ctx, disk, n as usize) };
+        }
+    }
+    Ok(())
 }
 
 #[cfg(test)]

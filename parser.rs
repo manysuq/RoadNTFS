@@ -48,6 +48,8 @@ extern "C" {
     // C owns the superblock/reader context; this callback copies kernel bytes only.
     fn rntfs_read_disk(ctx: *mut c_void, offset: u64, buf: *mut u8, len: usize) -> i32;
     fn rntfs_read_disk_bulk(ctx: *mut c_void, offset: u64, buf: *mut u8, len: usize) -> i32;
+    fn rntfs_read_disk_packed(ctx:*mut c_void,offset:u64,buf:*mut u8,len:usize)->i32;
+    fn rntfs_readahead_packed(ctx:*mut c_void,offset:u64,len:usize);
     #[cfg(not(test))]
     fn rntfs_write_disk_blocks(
         ctx: *mut c_void,
@@ -4922,6 +4924,17 @@ pub unsafe extern "C" fn rntfs_read_wof_unit(
     match wof::read_unit(v,ctx,&f,base,scratch,unit_buf,cache,resident,workspace,offsets){Ok(n)=>n as i32,Err(e)=>e}
 }
 #[no_mangle]
+pub unsafe extern "C" fn rntfs_wof_prefetch(
+    ctx:*mut c_void,state:*const c_void,file_state:*const c_void,offsets:*mut c_void,off:u64,len:usize,
+){
+    if ctx.is_null(){return;}
+    let Some(v)=(unsafe{state.cast::<Volume>().as_ref()})else{return};
+    let Ok(f)=(unsafe{cached_mapping(file_state)})else{return};
+    if f.wof.is_none()||f.resident_len.is_some(){return}
+    let Ok(offsets)=(unsafe{offset_workspace(&f,offsets)})else{return};
+    let _=wof::prefetch(v,ctx,&f,off,len,offsets);
+}
+#[no_mangle]
 pub unsafe extern "C" fn rntfs_cached_prefetch(
     ctx: *mut c_void,
     file_state: *const c_void,
@@ -6171,6 +6184,12 @@ mod tests {
         unsafe { rntfs_read_disk(ctx, off, out, len) }
     }
 
+    #[no_mangle]
+    unsafe extern "C" fn rntfs_read_disk_packed(ctx:*mut c_void,offset:u64,buf:*mut u8,len:usize)->i32{
+        unsafe{rntfs_read_disk(ctx,offset,buf,len)}
+    }
+    #[no_mangle]
+    unsafe extern "C" fn rntfs_readahead_packed(_ctx:*mut c_void,_offset:u64,_len:usize){}
     #[no_mangle]
     unsafe extern "C" fn rntfs_read_disk_bulk(
         ctx: *mut c_void,
