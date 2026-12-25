@@ -272,6 +272,8 @@ def initramfs(kind, guest, old_module=None):
         source="index-create"
         extra.append("-DIC_"+kind.removeprefix("index-create-").replace("-","_").upper()+"=1")
     if kind=="prepare-dirperf":source="prepare_dirperf"
+    if kind=="readmixed-prep":
+        source="readmixed";extra.append("-DREADMIXED_PREP=1")
     if kind.startswith("allocate-"):
         source="allocate"
         mode=kind.removeprefix("allocate-").replace("-","_").upper()
@@ -392,7 +394,7 @@ def initramfs(kind, guest, old_module=None):
         get_native(root/"ntfs3.ko")
     elif kind in tuple(f"nrlink-{prefix}{mode}" for prefix in ("","cross-","native-","native-cross-","c1-","c1-cross-","c4-","c4-cross-") for mode in ("prep","init","smoke","add-init","add-fail","remove-fail","one","two")):
         get_native(root/"ntfs3.ko")
-    if kind in ("readprofile","prepare-prefixmix","prefixedge-prep","readparallelbench"):
+    if kind in ("readprofile","prepare-prefixmix","prefixedge-prep","readparallelbench","readmixed-prep","readmixed"):
         get_native(root/"ntfs3.ko")
     if kind in ("scatterwidebench","scattersortbench","readcompactbench","prefixbench","prefixblockbench","mftprefetchbench","mountreadbench"):
         baseline=regular(guest/"baseline-rust_ntfs.ko")
@@ -475,6 +477,7 @@ def qemu(archive, paths, log, writable=False, fault_config=None, cut_marker=None
     staginglater_faults=tuple("staginglater-"+name+".cpio.gz" for name in ("nr-fail","dir-move-fail","sep-delete-fail"))
     expected.update({name:1 for name,mode in STAGINGFINAL2_NAMES.items() if not mode.startswith("verify-")})
     stagingfinal2_faults=tuple(name for name,mode in STAGINGFINAL2_NAMES.items() if mode.endswith("-fail"))
+    expected["readmixed-prep.cpio.gz"]=1
     expected["scatterwidebench.cpio.gz"]=5;expected["scattersortbench.cpio.gz"]=7;expected["prepare-prefixmix.cpio.gz"]=1;expected["prefixedge-prep.cpio.gz"]=1
     wide_modes=("mode","before","overflow","overflow-multi","fsync","rmw-fail","write-fail","flush-fail","other","sparse-before","sparse-fsync","fragment")
     for slots in (64,128):
