@@ -62,3 +62,26 @@ of the following transaction after the staged data and first committed
 structure, so an independent old/new structure oracle checks exact external
 raw bytes and validates the no-new-name state. All writable files are private
 synthetic QEMU regular-image clones; no physical host disks/modules/mounts.
+
+## Observed combined regression (base 53e9294)
+
+Kbuild succeeded without compiler warnings. Actual tests: 91 Rust parser tests
+passed, 2 existing ignored; RO native/synthetic checks, default32 raw, strict
+deferred data, 8 earlier staged metadata actions plus concurrent reader/writer/
+metadata stress, 9 expanded staged actions and active-mode/no-op/error guards,
+and 24 optional 64/128 raw/sorted expanded cases including true sparse and
+native-created fragmented allocation all passed.
+
+The full `STAGINGPLUS_SUITE` passed 22 new actual-guest cases: six same-inode
+allocation/grow/resize/release/closed-unlink (19/20/21/29/30/35), actual prior
+data-target EIO before closed unlink with exact old recovery, same-inode
+explicit timestamps26, same/cross-parent links33/34/39/40, indexed directory
+and cross-leaf mutations22/23/24/25 and separator resize/rename27/28, plus
+first committed structural transaction then actual following-write EIO for
+17/18/31/32 at ordinals21/24/21/27 respectively. Structural checks authenticated
+the prior COMMITTED header CRC and each independent reconstructed old/new
+block CRC, exact normalized image bytes, native RO and absence of the
+unpublished new name. Every original synthetic seed remained unchanged.
+See `evidence/staging-full/combined-regression.txt` for exact recorded outcome
+lines. These are isolated synthetic Linux guest tests, not validation of a
+production NTFS driver or real-volume/Windows compatibility.
