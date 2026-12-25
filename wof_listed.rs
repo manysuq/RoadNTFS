@@ -5,7 +5,7 @@ use super::*;
 
 pub(super) struct Base<'a> {
     pub(super) logical: u64,
-    pub(super) unit: u64,
+    pub(super) unit: Option<u64>,
     allocated: u64,
     pub(super) list: Attr<'a>,
 }
@@ -31,11 +31,13 @@ fn sparse_header(a: Attr<'_>) -> Res<(u64, u64)> {
     Ok((logical, allocated))
 }
 pub(super) fn base(record: &[u8]) -> Res<Option<Base<'_>>> {
-    let Some(unit) = codec(record)? else {
-        return Ok(None);
-    };
+    let unit = codec(record)?;
     let mut list = None;
+    let mut has_point = false;
     visit(record, |a| {
+        if a.kind == REPARSE_POINT {
+            has_point = true;
+        }
         if a.kind == ATTR_LIST {
             if a.named || a.flags != 0 || list.replace(a).is_some() {
                 return Err(EIO);
@@ -44,7 +46,7 @@ pub(super) fn base(record: &[u8]) -> Res<Option<Base<'_>>> {
         Ok(())
     })?;
     let Some(list) = list else { return Ok(None) };
-    let (mut sparse, mut standard) = (None, None);
+    let mut standard = None;
     visit(record, |a| {
         if a.kind == 0x10 {
             if a.named
@@ -55,10 +57,28 @@ pub(super) fn base(record: &[u8]) -> Res<Option<Base<'_>>> {
                 return Err(EIO);
             }
         }
+        Ok(())
+    })?;
+    let flags = match standard {
+        Some(x) => x,
+        None if unit.is_none() => return Ok(None),
+        None => return Err(EIO),
+    };
+    if flags & 0x400 == 0 {
+        if unit.is_some() {
+            return Err(EIO);
+        }
+        return Ok(None);
+    }
+    if flags & 0x4000 != 0 {
+        return Err(EIO);
+    }
+    let mut sparse = None;
+    visit(record, |a| {
         if a.kind == FILE_NAME {
             let value = filename_value(a)?;
             if u32_at(value, 56)? & 0x400 != 0 && u32_at(value, 60)? != TAG {
-                return Err(EIO);
+                return Err(EOPNOTSUPP);
             }
         }
         if a.kind == DATA && !a.named && (a.resident || u64_at(a.raw, 16)? == 0) {
@@ -68,10 +88,6 @@ pub(super) fn base(record: &[u8]) -> Res<Option<Base<'_>>> {
         }
         Ok(())
     })?;
-    let flags = standard.ok_or(EIO)?;
-    if flags & 0x400 == 0 || flags & 0x4000 != 0 {
-        return Err(EIO);
-    }
     let (logical, allocated) = sparse.ok_or(EOPNOTSUPP)?;
     record_nlink(record)?;
     Ok(Some(Base {
@@ -93,7 +109,7 @@ fn verify_record(record: &[u8], list: &[u8], reference: u64, base_ref: u64) -> R
             }
             return Ok(());
         }
-        if reference != base_ref && a.kind != DATA {
+        if reference != base_ref && !matches!(a.kind, DATA | REPARSE_POINT) {
             return Err(EOPNOTSUPP);
         }
         let name = if a.named {
@@ -130,6 +146,39 @@ fn verify_record(record: &[u8], list: &[u8], reference: u64, base_ref: u64) -> R
         }
         Ok(())
     })
+}
+#[inline(never)]
+fn read_record(
+    v: &Volume,
+    ctx: *mut c_void,
+    num: u64,
+    seq: u16,
+    e: ListEntry,
+    scratch: &mut [u8],
+) -> Res<()> {
+    let target = e.reference & REF_MASK;
+    let rec = v.raw_record(ctx, target, scratch)?;
+    if u16_at(rec, 16)? as u64 != e.reference >> 48 || u16_at(rec, 22)? & 2 != 0 {
+        return Err(EIO);
+    }
+    let parent = u64_at(rec, 32)?;
+    if target == num {
+        if parent != 0 {
+            return Err(EIO);
+        }
+    } else {
+        if parent != (num | ((seq as u64) << 48)) {
+            return Err(EIO);
+        }
+        visit(rec, |a| {
+            if a.kind == ATTR_LIST {
+                Err(EOPNOTSUPP)
+            } else {
+                Ok(())
+            }
+        })?;
+    }
+    Ok(())
 }
 #[inline(never)]
 fn sparse_extent(v: &Volume, a: Attr<'_>, vcn: u64) -> Res<u64> {
@@ -171,7 +220,8 @@ pub(crate) fn mapping<T: AsRef<[Run]> + AsMut<[Run]>>(
         return Err(EIO);
     }
     let header = base(r)?.ok_or(EIO)?;
-    let (logical, unit, allocated) = (header.logical, header.unit, header.allocated);
+    let (logical, base_codec, allocated) = (header.logical, header.unit, header.allocated);
+    let mut actual_codec = None;
     verify_record(r, list, base_ref, base_ref)?;
     let mut all = RunStorage::empty(storage);
     let (mut pos, mut entries, mut last_kind) = (0usize, 0usize, 0u32);
@@ -188,7 +238,7 @@ pub(crate) fn mapping<T: AsRef<[Run]> + AsMut<[Run]>>(
             return Err(EIO);
         }
         last_kind = e.kind;
-        if e.reference != base_ref && e.kind != DATA {
+        if e.reference != base_ref && !matches!(e.kind, DATA | REPARSE_POINT) {
             return Err(EOPNOTSUPP);
         }
         // Every list row is unique, including otherwise unrelated base attrs.
@@ -205,7 +255,7 @@ pub(crate) fn mapping<T: AsRef<[Run]> + AsMut<[Run]>>(
                 }
             }
         }
-        listed_record(v, ctx, num, seq, false, e, scratch)?;
+        read_record(v, ctx, num, seq, e, scratch)?;
         let rec = scratch.get(..v.geometry.record_size).ok_or(EIO)?;
         if !seen {
             verify_record(rec, list, e.reference, base_ref)?
@@ -215,6 +265,16 @@ pub(crate) fn mapping<T: AsRef<[Run]> + AsMut<[Run]>>(
         } else {
             listed_stream_attr(rec, e)?
         };
+        if e.kind == REPARSE_POINT {
+            if a.named || !a.resident || a.flags != 0 || e.vcn != 0 {
+                return Err(EIO);
+            }
+            let codec = point_codec(a.value()?)?.ok_or(EOPNOTSUPP)?;
+            if actual_codec.replace(codec).is_some() {
+                return Err(EIO);
+            }
+            continue;
+        }
         if e.kind != DATA {
             continue;
         }
@@ -293,7 +353,7 @@ pub(crate) fn mapping<T: AsRef<[Run]> + AsMut<[Run]>>(
         if packed_meta.is_some() || all.count != 0 {
             return Err(EIO);
         }
-        listed_record(v, ctx, num, seq, false, e, scratch)?;
+        read_record(v, ctx, num, seq, e, scratch)?;
         let a = listed_named_attr(scratch.get(..v.geometry.record_size).ok_or(EIO)?, e, STREAM)?;
         let raw = a.value()?;
         if raw.len() != expect {
@@ -311,6 +371,10 @@ pub(crate) fn mapping<T: AsRef<[Run]> + AsMut<[Run]>>(
         }
         (size, None)
     };
+    let unit = actual_codec.ok_or(EIO)?;
+    if base_codec.is_some_and(|c| c != unit) {
+        return Err(EIO);
+    }
     Meta::new(logical, unit, packed)?;
     Ok(FileMapping {
         size: logical,

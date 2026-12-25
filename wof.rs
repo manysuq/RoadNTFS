@@ -36,6 +36,13 @@ fn codec(record: &[u8]) -> Res<Option<u64>> {
     let Some(point) = point else {
         return Ok(None);
     };
+    let unit = point_codec(point)?;
+    if unit.is_some() && (u16_at(record, 22)? & 2 != 0 || u64_at(record, 32)? != 0) {
+        return Err(EOPNOTSUPP);
+    }
+    Ok(unit)
+}
+fn point_codec(point: &[u8]) -> Res<Option<u64>> {
     if u32_at(point, 0)? != TAG {
         return Ok(None);
     }
@@ -61,9 +68,6 @@ fn codec(record: &[u8]) -> Res<Option<u64>> {
         3 => 16384,
         _ => return Err(EOPNOTSUPP),
     };
-    if u16_at(record, 22)? & 2 != 0 || u64_at(record, 32)? != 0 {
-        return Err(EOPNOTSUPP);
-    }
     Ok(Some(unit))
 }
 fn parts(record: &[u8]) -> Res<Option<Parts<'_>>> {

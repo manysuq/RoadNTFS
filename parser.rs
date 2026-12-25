@@ -2299,7 +2299,10 @@ fn index_lookup(
             }
             let mut listed=false;let mut wof_info=None;
             if attributes&0x400!=0 {wof_info=wof::file_info(record)?;} else {
-                match attr_list(record){Ok(x)=>listed=x.is_some(),Err(EOPNOTSUPP)=>{
+                match attr_list(record){Ok(x)=>{
+                    listed=x.is_some();
+                    if listed{wof_info=wof::file_info(record)?;if wof_info.is_some(){listed=false;}}
+                },Err(EOPNOTSUPP)=>{
                     wof_info=Some(wof::file_info(record)?.ok_or(EOPNOTSUPP)?);
                 },Err(e)=>return Err(e)}
             }
@@ -2924,6 +2927,12 @@ impl<T: AsRef<[Run]> + AsMut<[Run]>> FileMapping<T> {
             Err(e)=>return Err(e),
         };
         if let Some(list) = list {
+            if wof::list_attr(record)?.is_some(){
+                let n=load_attr_list(v,ctx,list,resident)?;
+                let f=wof::mapping_listed(v,ctx,number,seq,scratch,resident,n,storage,capacity_error)?;
+                wof::validate_table(v,ctx,&f,Some(resident),scratch)?;
+                return Ok(f)
+            }
             let n = load_attr_list(v, ctx, list, resident)?;
             return Self::from_list(
                 v,
@@ -5048,6 +5057,9 @@ fn stream_record(
     if u16_at(r, 22)? & 2 != 0 {
         return Err(EOPNOTSUPP);
     }
+    // A listed WOF point may live outside its base record; do not expose
+    // its packed backing through the ordinary ADS projection.
+    if wof::list_attr(r)?.is_some(){return Err(EOPNOTSUPP)}
     let list = attr_list(r)?
         .map(|a| load_attr_list(v, ctx, a, list_buf))
         .transpose()?;
