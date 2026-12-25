@@ -50,14 +50,14 @@ def payload(unit,mode='complex'):
  for c in chunks[:-1]:pos+=len(c);offsets.append(pos)
  compressed=b''.join(struct.pack('<I',x) for x in offsets)+b''.join(chunks);expected=b'A'*unit+raw+third_raw+tail
  return compressed,expected
-def make_sparse(seed,out):
+def make_sparse(seed,out,logical_override=None):
  raw=bytearray(vm.regular(seed).read_bytes());num=rt.inode(seed,'wof.bin')
  with seed.open('rb') as f:
   h=sf.header(f);c,blocks,count,rs,runs,*_=h;assert c==B;rec=sf.record(f,h,num);loc=sf.physical(runs,num*rs,rs);attrs=list(at.attrs(rec));a=next(a for a in attrs if at.u32(a,0)==0x80 and not a[9]);allocated=at.u64(a,40);data=sf.runlist(a,c);vb=sf.runlist(sf.attr(sf.record(f,h,6),0x80),B)
  for _,disk,length in data:
   for lcn in range(disk//B,(disk+length)//B):
    off=sf.physical(vb,lcn//8,1);mask=1<<(lcn%8);assert raw[off]&mask;raw[off]&=~mask
- clusters=allocated//B;pairs=at.native_pairs([(0,-1,clusters)],0,clusters-1);n=(72+len(pairs)+7)&~7;b=bytearray(n);b[:64]=a[:64];at.p32(b,4,n);at.p16(b,12,0x8000);at.p16(b,32,72);at.p16(b,34,4);at.p64(b,64,0);b[72:72+len(pairs)]=pairs;attrs[attrs.index(a)]=b
+ logical=at.u64(a,48) if logical_override is None else logical_override;clusters=(logical+B-1)//B;pairs=at.native_pairs([(0,-1,clusters)],0,clusters-1);n=(72+len(pairs)+7)&~7;b=bytearray(n);b[:64]=a[:64];at.p32(b,4,n);at.p16(b,12,0x8000);at.p16(b,32,72);at.p16(b,34,4);at.p64(b,24,clusters-1);at.p64(b,40,clusters*B);at.p64(b,48,logical);at.p64(b,56,logical);at.p64(b,64,0);b[72:72+len(pairs)]=pairs;attrs[attrs.index(a)]=b
  # Set sparse flags on authoritative file metadata. Native reparse API
  # will set the reparse tag/flag and corresponding index metadata.
  for a in attrs:

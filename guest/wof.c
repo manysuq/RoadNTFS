@@ -11,6 +11,7 @@
 #include <sys/stat.h>
 #include <sys/syscall.h>
 #include <sys/xattr.h>
+#include <time.h>
 #include <unistd.h>
 static void stop(int good){printf("WOF_GUEST=%s\n",good?"PASS":"FAIL");fflush(stdout);sync();reboot(LINUX_REBOOT_CMD_POWER_OFF);for(;;)pause();}
 static void ck(int x,const char*what){if(!x){fprintf(stderr,"FAIL %s (%m)\n",what);stop(0);}printf("PASS: %s\n",what);}
@@ -27,8 +28,15 @@ static void check_all(const char *driver){
  #endif
  for(int i=0;i<count;i++){char dev[]="/dev/vda";dev[7]+=i;ck(!mount(dev,"/mnt",driver,MS_RDONLY,NULL),"WOF mount");check_file(units[i],modes[i]);char b[8];errno=0;ck(readlink("/mnt/wof.bin",b,sizeof(b))<0&&errno==EINVAL,"WOF is not symlink");if(!strcmp(driver,"rustntfs")){errno=0;ck(getxattr("/mnt/wof.bin","user.ntfs.stream.576f66436f6d7072657373656444617461",NULL,0)<0,"no compressed backing ADS alias");}ck(!umount("/mnt"),"WOF unmount");}
 }
+static void __attribute__((unused)) check_large(const char *driver){
+ const unsigned long long boundary=1ULL<<32,total=boundary+123;struct stat st;struct timespec t0,t1;ck(!mount("/dev/vda","/mnt",driver,MS_RDONLY,NULL),"large WOF mount");clock_gettime(CLOCK_MONOTONIC,&t0);ck(!stat("/mnt/wof.bin",&st)&&S_ISREG(st.st_mode)&&(unsigned long long)st.st_size==total,"WOF >4GiB logical size");int fd=open("/mnt/wof.bin",O_RDONLY);ck(fd>=0,"large WOF open");clock_gettime(CLOCK_MONOTONIC,&t1);printf("WOF_LARGE_OPEN_US driver=%s us=%lld blocks=%lld\n",driver,(long long)(t1.tv_sec-t0.tv_sec)*1000000+(t1.tv_nsec-t0.tv_nsec)/1000,(long long)st.st_blocks);
+ unsigned char bytes[128];unsigned long long offsets[]={0,16384-37,boundary-50,boundary,boundary+100};for(size_t k=0;k<sizeof(offsets)/sizeof(offsets[0]);k++){unsigned long long start=offsets[k];size_t n=total-start<sizeof(bytes)?total-start:sizeof(bytes);ck(pread(fd,bytes,sizeof(bytes),(off_t)start)==(ssize_t)n,"large WOF pread exact length");for(size_t i=0;i<n;i++){unsigned long long off=start+i;unsigned char expect=off<boundary?'A':((off-boundary)*13+3)%251;if(bytes[i]!=expect){fprintf(stderr,"large WOF mismatch %llu %u %u\n",off,bytes[i],expect);stop(0);}}}
+ unsigned char *map=mmap(NULL,4096,PROT_READ,MAP_PRIVATE,fd,(off_t)(boundary-4096));ck(map!=MAP_FAILED,"large WOF mmap near 4GiB");for(int i=0;i<4096;i++)if(map[i]!='A')stop(0);ck(!munmap(map,4096),"large WOF unmap");ck(pread(fd,bytes,sizeof(bytes),(off_t)total)==0,"large WOF EOF");close(fd);ck(!umount("/mnt"),"large WOF unmount");
+}
 int main(void){if(getpid()!=1)return 125;setvbuf(stdout,NULL,_IONBF,0);setvbuf(stderr,NULL,_IONBF,0);mkdir("/dev",0755);mkdir("/mnt",0755);ck(!mount("devtmpfs","/dev","devtmpfs",0,NULL)||errno==EBUSY,"devtmpfs");
-#if defined(WOF_BAD_META)
+#if defined(WOF_LARGE)
+ module("/ntfs3.ko");check_large("ntfs3");ck(!syscall(SYS_delete_module,"ntfs3",0),"unload stock");module("/rust_ntfs.ko");check_large("rustntfs");stop(1);
+#elif defined(WOF_BAD_META)
  module("/rust_ntfs.ko");for(char c='a';c<='p';c++){char dev[]="/dev/vda";dev[7]=c;if(access(dev,F_OK))break;ck(!mount(dev,"/mnt","rustntfs",MS_RDONLY,NULL),"malformed WOF image RO mount");errno=0;int fd=open("/mnt/wof.bin",O_RDONLY);ck(fd<0&&(errno==EIO||errno==EOPNOTSUPP||errno==EINVAL),"invalid WOF metadata refuses inode");ck(!umount("/mnt"),"malformed unmount");}stop(1);
 #elif defined(WOF_BAD_DATA)
  module("/rust_ntfs.ko");for(char c='a';c<='d';c++){char dev[]="/dev/vda";dev[7]=c;if(access(dev,F_OK))break;ck(!mount(dev,"/mnt","rustntfs",MS_RDONLY,NULL),"malformed compressed WOF mount");int fd=open("/mnt/wof.bin",O_RDONLY);ck(fd>=0,"valid WOF map open");unsigned char b[128];errno=0;ck(pread(fd,b,sizeof(b),0)<0&&errno==EIO,"invalid compressed chunk refuses read");ck(pread(fd,b,sizeof(b),4096)==sizeof(b),"unaffected raw chunk still readable");for(size_t i=0;i<sizeof(b);i++)if(b[i]!=(i*37+19)%251)stop(0);errno=0;ck(pread(fd,b,sizeof(b),0)<0&&errno==EIO,"no stale cached bytes after decode failure");close(fd);ck(!umount("/mnt"),"malformed data unmount");}stop(1);

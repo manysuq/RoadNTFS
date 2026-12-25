@@ -58,3 +58,7 @@ ea-split-test:
 wof-test:
 	python3 scripts/wof-test.py
 endif
+
+.PHONY: wof-large-test
+wof-large-test:
+	python3 scripts/wof-large-test.py

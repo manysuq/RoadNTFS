@@ -72,3 +72,9 @@ refuses without writing image. Host XPRESS regression tests exercise all
 three chunk sizes, offset-two overlap, truncated/oversubscribed/invalid
 backreference/oversized match and 10,000 random buffers. Only synthetic
 regular files and QEMU guest block images are touched.
+
+`make wof-large-test` checks actual 64-bit offset tables in a 128 MiB regular
+image with logical size 4 GiB + 123, 71,041,147 packed bytes and a 2 MiB
+offset table. Native ntfs3 and Rust x86-64 kernel read exact high offsets,
+cross the 4 GiB boundary, mmap near 4 GiB and read the final partial chunk;
+original image hashes unchanged.
