@@ -71,6 +71,25 @@ def aligned_block(size):
 def manual_aligned_chunk():
  prefix=b'AB'*8;raw=manual_raw_block(prefix);compressed=aligned_block(U-len(prefix))
  return raw+compressed,b'AB'*(U//2)
+def manual_verbatim_raw_chunk():
+ # Start with a literal-only verbatim block, then transition to an
+ # uncompressed block while the decoder can have read-ahead bits.
+ prefix_size=32700;tail=b'Z'*(U-prefix_size);b=WordBits()
+ b.bits(3,1);b.bits(1,0);b.bits(16,prefix_size)
+ def lens(count,active):
+  for i in range(20):b.bits(4,2 if i in (0,15,16,18) else 0)
+  p=0
+  while p<count:
+   if p in active:b.bits(2,2);p+=1;continue
+   run=0
+   while p+run<count and p+run not in active and run<51:run+=1
+   if run>=20:b.bits(2,3);b.bits(5,run-20);p+=run
+   else:b.bits(2,0);p+=1
+ lens(256,{65,66});lens(240,set());lens(249,set())
+ for i in range(prefix_size):b.bits(1,i&1)
+ b.bits(3,3);b.bits(1,0);b.bits(16,len(tail));aligned=b.left==16
+ header=b.finish()+ (b'\0\0' if aligned else b'')
+ return header+struct.pack('<III',1,1,1)+tail+bytes(len(tail)&1),b'AB'*(prefix_size//2)+tail
 def combine(chunks):
  off=[];p=0
  for chunk in chunks[:-1]:p+=len(chunk);off.append(p)
@@ -112,6 +131,7 @@ def differential(codec,host):
  for raw in (b'ABC',b'ABCD',b'Q'*1023,b'Z'*32768):
   check(raw,manual_raw_block(raw));n+=1
  encoded,raw=manual_aligned_chunk();check(raw,encoded);n+=1
+ encoded,raw=manual_verbatim_raw_chunk();check(raw,encoded);n+=1
  print('WIMLIB_LZX_DIFFERENTIAL_PASS',n,'compressed block types',types,'internal raw=4')
 def main():
  ap=argparse.ArgumentParser();ap.add_argument('--wimlib',required=True,type=pathlib.Path);args=ap.parse_args();codec=Wim(args.wimlib.resolve());vm.os.chdir(vm.ROOT);vm.TMP.mkdir(exist_ok=True);vm.IMAGES.mkdir(exist_ok=True);assert vm.os.geteuid()!=0
@@ -119,7 +139,7 @@ def main():
  with tempfile.TemporaryDirectory(prefix='wof-fixture-lzx-',dir=vm.TMP) as path:
   d=pathlib.Path(path);host=d/'lzx-host';vm.run('rustc','--edition=2021','-C','overflow-checks=yes','-O',vm.ROOT/'tests/lzx-oracle.rs','-o',host);differential(codec,host)
   a,_=w.fixture(d/'complex',U,'complex',payload(codec,'complex'));b,_=w.fixture(d/'resident',U,'resident',payload(codec,'resident'));f=d/'fragmented';f.mkdir();frag=f/'volume.img';w.mutate(a,frag,w.fragmented);before=vm.sha(frag);vm.run('ntfsfix','-n',frag);assert vm.sha(frag)==before
-  encoded,raw=manual_aligned_chunk();z,_=w.fixture(d/'aligned',U,'aligned',(encoded,raw));partial,_=w.fixture(d/'partial',U,'partial',payload(codec,'partial'));w.guest('wof-lzx',[a,b,frag,z,partial])
+  encoded,raw=manual_aligned_chunk();z,_=w.fixture(d/'aligned',U,'aligned',(encoded,raw));partial,_=w.fixture(d/'partial',U,'partial',payload(codec,'partial'));encoded,raw=manual_verbatim_raw_chunk();transition,_=w.fixture(d/'transition',U,'transition',(encoded,raw));w.guest('wof-lzx',[a,b,frag,z,partial,transition])
   bad=d/'bad';bad.mkdir();paths=[]
   def block(raw,attrs,vb,value):
    off=w.stream_offset(attrs,12,2);struct.pack_into('<H',raw,off,value)
