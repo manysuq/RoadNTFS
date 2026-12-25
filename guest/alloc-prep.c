@@ -34,6 +34,9 @@ int main(void){
  for(unsigned i=0;i<40;i++){char p[96];snprintf(p,sizeof(p),"/mnt/reserve/r-%03u",i);
    fd=open(p,O_CREAT|O_EXCL|O_WRONLY,0644);if(fd<0)stop(0);close(fd);}
  fd=open("/mnt/reserve/sentinel",O_CREAT|O_EXCL|O_WRONLY,0644);ck(fd>=0,"native highest-record sentinel");close(fd);
+#ifdef RNTFS_CROSS_LINK_PREP
+ ck(!mkdir("/mnt/linkdst",0755),"independent empty resident I30 destination");
+#endif
  sync();
  for(unsigned i=0;i<40;i++){char p[96];snprintf(p,sizeof(p),"/mnt/reserve/r-%03u",i);if(unlink(p))stop(0);}
  puts("PASS: stock allocated and freed initialized MFT entries");

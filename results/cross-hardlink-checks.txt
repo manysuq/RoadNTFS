@@ -1,0 +1,58 @@
+# tmp/cross-hardlink-full.log
+PASS: duplicate hardlink refused
+PASS: last link with open FD safely refused
+link-add ordinal 1: exact rollback/finalize after state 0, generation 14
+link-add ordinal 2: exact rollback/finalize after state 0, generation 14
+link-add ordinal 3: exact rollback/finalize after state 0, generation 14
+Independent exact FILE_NAME attr, nlink, instance ID, SI ctime, I30 sorted key and dirty raw reconstruction.
+PASS: injected/tampered recovery refused
+PASS: injected/tampered recovery refused
+Engineered mixed/torn PREPARED exact retry rollback; impossible-byte history refused without mutation.
+link-add ordinal 4: exact rollback/finalize after state 1, generation 15
+Independent exact FILE_NAME attr, nlink, instance ID, SI ctime, I30 sorted key and dirty raw reconstruction.
+link-add ordinal 5: exact rollback/finalize after state 1, generation 15
+Independent exact FILE_NAME attr, nlink, instance ID, SI ctime, I30 sorted key and dirty raw reconstruction.
+link-add ordinal 6: exact rollback/finalize after state 1, generation 15
+Independent exact FILE_NAME attr, nlink, instance ID, SI ctime, I30 sorted key and dirty raw reconstruction.
+link-add ordinal 7: exact rollback/finalize after state 1, generation 15
+Independent exact FILE_NAME attr, nlink, instance ID, SI ctime, I30 sorted key and dirty raw reconstruction.
+link-add ordinal 8: exact rollback/finalize after state 2, generation 16
+Independent exact FILE_NAME attr, nlink, instance ID, SI ctime, I30 sorted key and dirty raw reconstruction.
+link-add ordinal 9: exact rollback/finalize after state 2, generation 16
+Fault ordinal exceeded operation writes; guest verified completion.
+Independent exact FILE_NAME attr, nlink, instance ID, SI ctime, I30 sorted key and dirty raw reconstruction.
+link-add: all actual write ordinals 1..9 exercised; ordinal 10 had no write to inject
+LINK-ADD_SWEEP=PASS: all observed write ordinals, exact independent recovery and torn fixture
+link-remove ordinal 1: exact rollback/finalize after state 0, generation 17
+link-remove ordinal 2: exact rollback/finalize after state 0, generation 17
+link-remove ordinal 3: exact rollback/finalize after state 0, generation 17
+Independent exact FILE_NAME attr, nlink, instance ID, SI ctime, I30 sorted key and dirty raw reconstruction.
+PASS: injected/tampered recovery refused
+PASS: injected/tampered recovery refused
+Engineered mixed/torn PREPARED exact retry rollback; impossible-byte history refused without mutation.
+link-remove ordinal 4: exact rollback/finalize after state 1, generation 18
+Independent exact FILE_NAME attr, nlink, instance ID, SI ctime, I30 sorted key and dirty raw reconstruction.
+link-remove ordinal 5: exact rollback/finalize after state 1, generation 18
+Independent exact FILE_NAME attr, nlink, instance ID, SI ctime, I30 sorted key and dirty raw reconstruction.
+link-remove ordinal 6: exact rollback/finalize after state 1, generation 18
+Independent exact FILE_NAME attr, nlink, instance ID, SI ctime, I30 sorted key and dirty raw reconstruction.
+link-remove ordinal 7: exact rollback/finalize after state 1, generation 18
+Independent exact FILE_NAME attr, nlink, instance ID, SI ctime, I30 sorted key and dirty raw reconstruction.
+link-remove ordinal 8: exact rollback/finalize after state 2, generation 19
+Independent exact FILE_NAME attr, nlink, instance ID, SI ctime, I30 sorted key and dirty raw reconstruction.
+link-remove ordinal 9: exact rollback/finalize after state 2, generation 19
+Fault ordinal exceeded operation writes; guest verified completion.
+Independent exact FILE_NAME attr, nlink, instance ID, SI ctime, I30 sorted key and dirty raw reconstruction.
+link-remove: all actual write ordinals 1..9 exercised; ordinal 10 had no write to inject
+LINK-REMOVE_SWEEP=PASS: all observed write ordinals, exact independent recovery and torn fixture
+PASS: injected/tampered recovery refused
+add CRC-consistent dishonest creation-time edit refused, whole image unchanged.
+PASS: injected/tampered recovery refused
+remove CRC-consistent dishonest creation-time edit refused, whole image unchanged.
+HARDLINK_WRITE_SUITE=PASS: all original synthetic images unchanged
+# tmp/cross-hardlink-other2.log
+PASS: duplicate hardlink refused
+PASS: last link with open FD safely refused
+PASS: injected/tampered recovery refused
+Cross-link recovery with corrupt untouched parent key refused, complete image unchanged.
+HARDLINK_WRITE_SUITE=PASS: all original synthetic images unchanged

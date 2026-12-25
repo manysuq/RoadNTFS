@@ -12,8 +12,13 @@
 #include <sys/syscall.h>
 #include <unistd.h>
 #define PATH "/mnt/sandbox/alloc.txt"
+#ifdef LINKW_CROSS
+#define ALIAS "/mnt/linkdst/alias.txt"
+#define THIRD "/mnt/linkdst/third.txt"
+#else
 #define ALIAS "/mnt/sandbox/alias.txt"
 #define THIRD "/mnt/sandbox/third.txt"
+#endif
 static void stop(int good){printf("LINKW_GUEST=%s\n",good?"PASS":"FAIL");fflush(stdout);sync();reboot(LINUX_REBOOT_CMD_POWER_OFF);for(;;)pause();}
 static void ck(int x,const char *label){if(!x){fprintf(stderr,"FAIL: %s errno=%d\n",label,errno);stop(0);}printf("PASS: %s\n",label);}
 static void module(const char *p){int fd=open(p,O_RDONLY);ck(fd>=0&&!syscall(SYS_finit_module,fd,"",0),p);close(fd);}
@@ -51,6 +56,13 @@ static void __attribute__((unused)) smoke(void){
     ck(!link(ALIAS,PATH),"restore original name by second link");verify_fd(fd,2,"base",4);
     ck(!unlink(ALIAS),"remove other opened alias while FD valid");verify_fd(fd,1,"base",4);
     ck(ino(PATH,1,"base",4)==before.st_ino,"original remaining identity");
+#ifdef LINKW_CROSS
+    ck(!link(PATH,"/mnt/linkdst/alloc.txt"),"identical basename in another parent");
+    ck(ino("/mnt/linkdst/alloc.txt",2,"base",4)==before.st_ino,"same name distinct parent identity");
+    ck(!unlink("/mnt/linkdst/alloc.txt"),"select matching parent, not other same basename");
+    verify_fd(fd,1,"base",4);ck(ino(PATH,1,"base",4)==before.st_ino,"source matching basename remains");
+#endif
+
     close(fd);ck(!umount("/mnt"),"clean final unlink");native(0);
 }
 int main(void){
