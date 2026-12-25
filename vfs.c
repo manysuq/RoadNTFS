@@ -16,6 +16,7 @@
 #include <linux/uio.h>
 #include <linux/mutex.h>
 #include <linux/atomic.h>
+#include <linux/xattr.h>
 #include <linux/sched/signal.h>
 #include <linux/resource.h>
 #include <linux/timekeeping.h>
@@ -93,6 +94,9 @@ extern u64 rntfs_record_count(const void *);
 extern int rntfs_requires_ro(const void *);
 extern int rntfs_info(void *, const void *, u64, u8 *, size_t, struct rntfs_info *);
 extern int rntfs_readlink(void *, const void *, u64, u16, u8 *, u8 *);
+extern size_t rntfs_stream_workspace_size(int);
+extern int rntfs_stream_list(void *, const void *, u64, u16, u8 *, u8 *, size_t);
+extern int rntfs_stream_get(void *, const void *, u64, u16, const u8 *, size_t, u8 *, u8 *, size_t, void *, size_t);
 extern size_t rntfs_index_workspace_size(void);
 extern size_t rntfs_dir_cache_entry_size(void);
 extern int rntfs_dir_cache_capacity(void *, const void *, u64, u16, u8 *, u8 *, size_t *);
@@ -1535,6 +1539,70 @@ static const struct inode_operations rntfs_link_iops = {
     .readlink = rntfs_readlink_user,
 };
 
+/* Read-only named DATA stream interface, never aliases ordinary user,
+ * security, ACL or NTFS EA attributes. Canonical hex suffix is parsed in Rust.
+ * Do not expose on a mutable mount: metadata/stream consistency must remain
+ * stable for the entire call, without requiring the writer's locks. */
+static ssize_t rntfs_list_streams(struct dentry *dentry, char *out, size_t size)
+{
+    struct inode *inode = d_inode(dentry);
+    struct super_block *sb = inode->i_sb;
+    const struct rntfs_sb *mnt = sb->s_fs_info;
+    u8 *record;
+    int rc;
+    if (!S_ISREG(inode->i_mode) || !sb_rdonly(sb))
+        return -EOPNOTSUPP;
+    if (size > XATTR_LIST_MAX)
+        return -E2BIG;
+    record = kmalloc(RNTFS_SCRATCH, GFP_NOFS);
+    if (!record)
+        return -ENOMEM;
+    rc = rntfs_stream_list(sb, mnt->parser, inode->i_ino, inode->i_generation,
+        record, (u8 *)out, size);
+    kfree(record);
+    return rc;
+}
+static int rntfs_get_stream(const struct xattr_handler *handler,
+    struct dentry *dentry, struct inode *inode, const char *name,
+    void *out, size_t size)
+{
+    struct super_block *sb = inode->i_sb;
+    const struct rntfs_sb *mnt = sb->s_fs_info;
+    u8 *record;
+    void *work;
+    size_t name_len = strnlen(name, XATTR_NAME_MAX + 1), work_len;
+    int rc, compressed = 0;
+    if (!S_ISREG(inode->i_mode) || !sb_rdonly(sb))
+        return -EOPNOTSUPP;
+    if (size > XATTR_SIZE_MAX || !name_len || name_len > XATTR_NAME_MAX)
+        return -EINVAL;
+    record = kmalloc(RNTFS_SCRATCH, GFP_NOFS);
+    if (!record)
+        return -ENOMEM;
+    do {
+        work_len = rntfs_stream_workspace_size(compressed);
+        if (!work_len || work_len > 160 * 1024) { rc = -EIO; break; }
+        work = kvzalloc(work_len, GFP_NOFS);
+        if (!work) { rc = -ENOMEM; break; }
+        rc = rntfs_stream_get(sb, mnt->parser, inode->i_ino, inode->i_generation,
+            (const u8 *)name, name_len, record, out, size, work, work_len);
+        kvfree(work);
+        if (rc != -ENOBUFS || compressed)
+            break;
+        compressed = 1;
+    } while (true);
+    kfree(record);
+    return rc;
+}
+static const struct xattr_handler rntfs_stream_handler = {
+    .prefix = "user.ntfs.stream.",
+    .get = rntfs_get_stream,
+};
+static const struct xattr_handler *const rntfs_xattr_handlers[] = {
+    &rntfs_stream_handler,
+    NULL,
+};
+
 static const struct inode_operations rntfs_dir_iops = {
 	.lookup = rntfs_lookup,
 	.create = rntfs_create,
@@ -1545,6 +1613,7 @@ static const struct inode_operations rntfs_dir_iops = {
 	.setattr = rntfs_deny_setattr,
 };
 static const struct inode_operations rntfs_file_iops = {
+	.listxattr = rntfs_list_streams,
 	.setattr = rntfs_file_setattr,
 };
 
@@ -1807,6 +1876,7 @@ static int rntfs_fill_super(struct super_block *sb, struct fs_context *fc)
 	sb->s_time_gran = 1;
 	sb->s_maxbytes = MAX_LFS_FILESIZE;
 	sb->s_op = &rntfs_super_ops;
+	sb->s_xattr = rntfs_xattr_handlers;
 	sb->s_fs_info = mount;
 	rc = rntfs_setup_journal(sb, mount, fc->fs_private);
 	if (rc)
