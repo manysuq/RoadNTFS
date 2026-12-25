@@ -135,7 +135,7 @@ static void concurrent(const char *path){
 int main(void){
  setvbuf(stdout,NULL,_IONBF,0);setvbuf(stderr,NULL,_IONBF,0);
  if(getpid()!=1)return 125;
- mkdir("/dev",0755);mkdir("/rust",0755);mkdir("/native",0755);mkdir("/sparse",0755);
+ mkdir("/dev",0755);mkdir("/rust",0755);mkdir("/native",0755);mkdir("/sparse",0755);mkdir("/tail",0755);
  if(mount("devtmpfs","/dev","devtmpfs",0,NULL)&&errno!=EBUSY)die("devtmpfs");
  load("/rust_ntfs.ko");load("/ntfs3.ko");
  check(mount("/dev/vda","/rust","rustntfs",0,NULL)<0,"RW refused without explicit option");
@@ -143,9 +143,20 @@ int main(void){
  if(mount("/dev/vdb","/native","ntfs3",0,"iocharset=utf8"))die("native RW");
  if(mount("/dev/vdc","/sparse","rustntfs",0,"experimental_overwrite"))die("sparse overwrite mount");
  int sparse=open_rw("/sparse/sparse.bin");fill(151,BLK);
- check(pwrite(sparse,data,BLK,0)<0&&errno==EOPNOTSUPP,"sparse file refused even on allocated cluster");
- check(pread(sparse,checkbuf,BLK,0)==BLK&&checkbuf[0]=='X',"sparse unchanged");
- close(sparse);if(umount("/sparse"))die("umount sparse");
+ check(pwrite(sparse,data,BLK,4096)<0&&errno==EOPNOTSUPP,"unallocated sparse hole refused");
+ check(pwrite(sparse,data,20,4090)<0&&errno==EOPNOTSUPP,"cross-hole entire byte request refused");
+ check(pread(sparse,checkbuf,BLK,0)==BLK&&checkbuf[0]=='X',"rejected sparse writes unchanged");
+ overwrite(sparse,13,37,151);
+ overwrite(sparse,1024*1024+7,19,77);
+ check(pread(sparse,checkbuf,BLK,4096)==BLK,"sparse hole still readable");
+ for(unsigned i=0;i<BLK;i++)if(checkbuf[i])die("sparse hole modified");
+ flush(sparse);close(sparse);if(umount("/sparse"))die("umount sparse");
+ if(mount("/dev/vdd","/tail","rustntfs",0,"experimental_overwrite"))die("tail overwrite mount");
+ int tail=open_rw("/tail/large.bin");
+ overwrite(tail,255123-13,13,201);
+ struct stat st;check(!fstat(tail,&st)&&st.st_size==255123,"unaligned final-block file size preserved");
+ check(pwrite(tail,data,4,255123-2)<0&&errno==EOPNOTSUPP,"final partial cross-EOF refused");
+ flush(tail);close(tail);if(umount("/tail"))die("umount tail");
  initial("/rust",1);initial("/native",0);
  int a=open_rw("/rust/bench.bin"), b=open_rw("/native/bench.bin");
  for(int rep=0;rep<3;rep++){
@@ -162,6 +173,10 @@ int main(void){
  if(mount("/dev/vda","/rust","ntfs3",MS_RDONLY,"iocharset=utf8"))die("independent ntfs3 reopen");
  hashes("/rust");
  if(umount("/rust"))die("ntfs3 reopen unmount");
+ if(mount("/dev/vdc","/sparse","ntfs3",MS_RDONLY,"iocharset=utf8"))die("native reopen sparse");
+ if(mount("/dev/vdd","/tail","ntfs3",MS_RDONLY,"iocharset=utf8"))die("native reopen partial tail");
+ char *special[]={"/usr/bin/sha256sum","/sparse/sparse.bin","/tail/large.bin",NULL};command(special);
+ if(umount("/sparse")||umount("/tail"))die("native special unmount");
  if(syscall(SYS_delete_module,"ntfs3",0)<0)die("unload ntfs3");
  puts("PASS: independent native remount, clean unload");
  stop(1);

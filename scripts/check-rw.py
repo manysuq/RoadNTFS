@@ -21,7 +21,7 @@ def cat(image,name):
 def mapping(image,name):
     lines=sp.check_output(["ntfscluster","-F","/"+name,str(image)],text=True)
     # This fixture has only an unnamed nonresident $DATA attribute.
-    groups=re.findall(r"^\s*(\d+)\s+(\d+)\s+(\d+)\s*$",lines,re.M)
+    groups=re.findall(r"^\s*(\d+)\s+(-?\d+)\s+(\d+)\s*$",lines,re.M)
     return [(int(v)*BLK,int(l)*BLK,int(n)*BLK) for v,l,n in groups]
 
 def expected_files(seed):
@@ -73,6 +73,30 @@ def verify(seed,rust,native):
     print("Every byte of the Rust volume matches independently constructed expected image.")
     print("Verified unchanged NTFS metadata, bitmap, journal and untargeted payload.")
 
+def verify_special(seed,modified,name,updates):
+    expected=bytearray(cat(seed,name))
+    for pos,n,code in updates:
+        assert pos+n<=len(expected)
+        expected[pos:pos+n]=payload(code,n)
+    assert cat(modified,name)==expected
+    raw=bytearray(seed.read_bytes())
+    covered=0
+    for off,disk,n in mapping(seed,name):
+        assert off==covered
+        actual=min(n,max(0,len(expected)-off))
+        if disk<0:
+            assert not any(expected[off:off+actual])
+        else:
+            assert disk>=BLK and disk+n<=len(raw)
+            raw[disk:disk+actual]=expected[off:off+actual]
+        covered+=n
+    assert covered>=len(expected)
+    assert raw==modified.read_bytes(), "Sparse hole/slack/metadata mutated"
+    print("Verified every byte, including unchanged holes/slack/metadata:",name,digest(expected))
+
 if __name__=="__main__":
-    if len(sys.argv)!=4: raise SystemExit("usage: check-rw.py seed.img rust.img native.img")
-    verify(*map(pathlib.Path,sys.argv[1:]))
+    if len(sys.argv)!=8: raise SystemExit("usage: check-rw.py seed.img rust.img native.img sparse-seed.img sparse-modified.img tail-seed.img tail-modified.img")
+    paths=list(map(pathlib.Path,sys.argv[1:]))
+    verify(*paths[:3])
+    verify_special(paths[3],paths[4],"sparse.bin",[(13,37,151),(1024*1024+7,19,77)])
+    verify_special(paths[5],paths[6],"large.bin",[(255123-13,13,201)])

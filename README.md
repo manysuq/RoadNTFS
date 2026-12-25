@@ -146,10 +146,12 @@ verification have been performed. There is no claim of production safety.
 The opt-in mount option is **experimental_overwrite**. Do not mount real
 volumes with it. The only supported write is a synchronous byte-offset overwrite,
 from 1 byte up to a 128 KiB effective aligned span, of existing initialized allocated data in an
-ordinary, uncompressed, unencrypted, non-sparse, nonresident user file,
-at most 1 GiB. All touched physical 4 KiB blocks must be completely
-initialized; the last incomplete block of a file is not writable.
-Partial blocks are read/modified/written, preserving all other bytes.
+ordinary, uncompressed, unencrypted, nonresident user file,
+at most 1 GiB. Every requested byte must be initialized and every touched
+physical 4 KiB block must already be allocated. Existing allocated ranges
+in sparse files and the final incomplete allocated block are supported;
+any request touching an unallocated hole is refused entirely before I/O.
+Partial blocks are read/modified/written, preserving other bytes and slack.
 No append, extend, shrink, resident write, metadata change,
 O_DIRECT, shared writable mmap, named stream write, create or delete.
 Attribute-list layout on the volume prevents the conservative ownership
@@ -157,7 +159,7 @@ audit. Before first write per inode, Rust scans all initialized active
 MFT records, including extension records, refuses any attribute list,
 checks all physical runs for overlap with the target and checks all
 target clusters against the volume allocation bitmap. Writes to boot/
-MFT/system data, sparse and unsupported layouts are refused. The audit
+MFT/system data, sparse hole allocation and unsupported layouts are refused. The audit
 is not a full consistency checker.
 
 The write-through C glue takes an inode lock and mount-wide writer mutex,
@@ -172,13 +174,16 @@ changed. The prototype deliberately does *not* guarantee atomic
 multi-sector writes or recovery of torn user data after a power loss.
 
 `make rw-test` verifies actual write/read/cache coherence, private mmap,
-reopen, refusal cases, sparse protection, fragmented allocation overwrite,
+reopen, refusal cases, sparse allocated-cluster writes/hole refusal, incomplete
+final block write, fragmented allocation overwrite,
 native ntfs3 remount of the Rust-written disk and independently
 calculated hashes. The independent Python checker obtains physical
 mapping pairs with ntfscluster and actual contents with ntfscat, computes
 expected payloads and reconstructs the full expected raw image. In a
 fresh reproduction every byte of the 256 MiB Rust image matched,
-including unchanged MFT/bitmap/journal. QEMU blkdebug additionally
+including unchanged MFT/bitmap/journal. Independent whole-image proof
+also passes for the sparse and odd-sized file volumes, including holes
+and unmodified trailing slack. QEMU blkdebug additionally
 injects a real device write EIO: write and fsync fail, subsequent writes
 are refused, cached read returns original data, and the fault image
 hash is unchanged on unmount/unload. A second injection fails the second

@@ -1309,7 +1309,7 @@ fn check_plain_map(v: &Volume, number: u64, f: &FileMapping) -> Res<()> {
         || f.resident_len.is_some()
         || f.size == 0
         || f.size > MAX_WRITE_FILE
-        || f.size != f.initialized
+        || f.initialized == 0
         || v.geometry.cluster < WRITE_BLOCK
     {
         return Err(EOPNOTSUPP);
@@ -1318,12 +1318,16 @@ fn check_plain_map(v: &Volume, number: u64, f: &FileMapping) -> Res<()> {
     if runs.is_empty() || f.runs.covered < f.size {
         return Err(EIO);
     }
+    let mut logical = 0;
     for (i, r) in runs.iter().enumerate() {
-        if r.disk == SPARSE
-            || r.bytes == 0
-            || r.disk % WRITE_BLOCK != 0
-            || r.bytes % WRITE_BLOCK != 0
-            || r.logical % WRITE_BLOCK != 0
+        if r.bytes == 0 || r.bytes % WRITE_BLOCK != 0 || r.logical != logical {
+            return Err(EOPNOTSUPP);
+        }
+        logical = logical.checked_add(r.bytes).ok_or(OVERFLOW)?;
+        if r.disk == SPARSE {
+            continue;
+        }
+        if r.disk % WRITE_BLOCK != 0
             || r.disk < 16 * 1024
             || r.disk.checked_add(r.bytes).ok_or(OVERFLOW)?
                 > v.geometry.volume_bytes.saturating_sub(v.geometry.cluster)
@@ -1340,6 +1344,9 @@ fn check_plain_map(v: &Volume, number: u64, f: &FileMapping) -> Res<()> {
                 return Err(EUCLEAN);
             }
         }
+    }
+    if logical != f.runs.covered {
+        return Err(EUCLEAN);
     }
     Ok(())
 }
@@ -1362,8 +1369,8 @@ fn verify_write_mapping(
     visit(own, |a| {
         if a.kind == 0x10 {
             let attrs = u32_at(a.value()?, 32)?;
-            // Readonly, system, sparse, reparse, compressed, encrypted.
-            if attrs & (0x1 | 0x4 | 0x200 | 0x400 | 0x800 | 0x4000) != 0 {
+            // Readonly, system, reparse, compressed, encrypted.
+            if attrs & (0x1 | 0x4 | 0x400 | 0x800 | 0x4000) != 0 {
                 return Err(EOPNOTSUPP);
             }
             have_si = true;
@@ -1374,10 +1381,10 @@ fn verify_write_mapping(
         return Err(EUCLEAN);
     }
     let a = data_attr(own)?.ok_or(EIO)?;
-    if a.flags != 0 {
+    if a.flags & !0x8000 != 0 {
         return Err(EOPNOTSUPP);
     }
-    let (own_runs, size, initialized) = a.nonresident(v.geometry, false)?;
+    let (own_runs, size, initialized) = a.nonresident(v.geometry, true)?;
     if own_runs != f.runs || size != f.size || initialized != f.initialized {
         return Err(EUCLEAN);
     }
@@ -1401,7 +1408,7 @@ fn verify_write_mapping(
                 return Ok(());
             }
             if n == number && a.kind == DATA && !a.named {
-                if matched || a.flags != 0 {
+                if matched || a.flags & !0x8000 != 0 {
                     return Err(EUCLEAN);
                 }
                 matched = true;
@@ -1439,6 +1446,9 @@ fn verify_write_mapping(
     // NTFS $Bitmap (MFT record 6) must mark every target cluster allocated.
     let bitmap_seq = info(v.record(ctx, 6, record)?)?.sequence;
     for r in target {
+        if r.disk == SPARSE {
+            continue;
+        }
         let first = r.disk.checked_div(v.geometry.cluster).ok_or(EIO)?;
         let clusters = r.bytes.checked_div(v.geometry.cluster).ok_or(EIO)?;
         let end = first.checked_add(clusters).ok_or(OVERFLOW)?;
@@ -1487,17 +1497,28 @@ fn plan_overwrite(
     plan: &mut [u64],
 ) -> Res<()> {
     check_plain_map(v, number, f)?;
-    if len == 0 || len > MAX_BULK_IO || off % WRITE_BLOCK != 0 || len as u64 % WRITE_BLOCK != 0 {
+    if len == 0 || len > MAX_BULK_IO {
         return Err(EINVAL);
     }
-    if off.checked_add(len as u64).ok_or(OVERFLOW)? > f.initialized
-        || plan.len() != len / WRITE_BLOCK as usize
-    {
+    let end = off.checked_add(len as u64).ok_or(OVERFLOW)?;
+    if end > f.initialized || end > f.size {
+        return Err(EOPNOTSUPP);
+    }
+    let start = off & !(WRITE_BLOCK - 1);
+    let aligned_end = end.checked_add(WRITE_BLOCK - 1).ok_or(OVERFLOW)? & !(WRITE_BLOCK - 1);
+    let span = aligned_end.checked_sub(start).ok_or(EIO)?;
+    if span > MAX_BULK_IO as u64 || span / WRITE_BLOCK != plan.len() as u64 {
+        return Err(EINVAL);
+    }
+    // A final incomplete logical block is safe if all physical bytes are
+    // allocated; C reads and preserves untouched bytes (including slack),
+    // and the user-request end is still <= initialized size.
+    if aligned_end > f.runs.covered {
         return Err(EOPNOTSUPP);
     }
     let runs = f.runs.values.get(..f.runs.count).ok_or(EIO)?;
     for (i, slot) in plan.iter_mut().enumerate() {
-        let at = off
+        let at = start
             .checked_add((i as u64).checked_mul(WRITE_BLOCK).ok_or(OVERFLOW)?)
             .ok_or(OVERFLOW)?;
         let end = at.checked_add(WRITE_BLOCK).ok_or(OVERFLOW)?;
@@ -1506,6 +1527,9 @@ fn plan_overwrite(
             if at >= r.logical && end <= r.logical.checked_add(r.bytes).ok_or(OVERFLOW)? {
                 if found.is_some() {
                     return Err(EUCLEAN);
+                }
+                if r.disk == SPARSE {
+                    return Err(EOPNOTSUPP);
                 }
                 found = Some(
                     r.disk
@@ -1555,8 +1579,9 @@ pub unsafe extern "C" fn rntfs_plan_overwrite(
     off: u64,
     len: usize,
     plan: *mut u64,
+    slots: usize,
 ) -> i32 {
-    if plan.is_null() || len > MAX_BULK_IO || len / WRITE_BLOCK as usize > MAX_WRITE_BLOCKS {
+    if plan.is_null() || len > MAX_BULK_IO || slots > MAX_WRITE_BLOCKS {
         return EINVAL;
     }
     let Some(v) = (unsafe { state.cast::<Volume>().as_ref() }) else {
@@ -1565,7 +1590,7 @@ pub unsafe extern "C" fn rntfs_plan_overwrite(
     let Some(f) = (unsafe { file_state.cast::<FileMapping>().as_ref() }) else {
         return EINVAL;
     };
-    let plan = unsafe { slice::from_raw_parts_mut(plan, len / WRITE_BLOCK as usize) };
+    let plan = unsafe { slice::from_raw_parts_mut(plan, slots) };
     match plan_overwrite(v, number, f, off, len, plan) {
         Ok(()) => 0,
         Err(e) => e,
@@ -2381,12 +2406,13 @@ mod tests {
             );
             assert_eq!(p[0], f.runs.values[0].disk);
             assert!(plan_overwrite(&v, n, &f, f.size, 4096, &mut p[..1]).is_err());
+            assert_eq!(plan_overwrite(&v, n, &f, 1, 4096, &mut p[..2]), Ok(()));
             assert!(plan_overwrite(&v, n, &f, 1, 4096, &mut p[..1]).is_err());
             assert!(plan_overwrite(&v, n, &f, 0, 1, &mut p[..0]).is_err());
             assert!(plan_overwrite(&v, 5, &f, 0, 4096, &mut p[..1]).is_err());
             let mut bad = f;
             bad.runs.values[0].disk = SPARSE;
-            assert!(check_plain_map(&v, n, &bad).is_err());
+            assert!(plan_overwrite(&v, n, &bad, 0, 4096, &mut p[..1]).is_err());
             bad.runs.values[0] = v.mft.values[0];
             assert!(check_plain_map(&v, n, &bad).is_err());
         }
@@ -2460,7 +2486,21 @@ mod tests {
         let table = table_for(&v, ctx, &mut scratch);
         let (n, i) = lookup_test(&v, ctx, 5, &table, "sparse.bin");
         let f = FileMapping::new(&v, ctx, n, i.sequence, &mut scratch, &mut aux).unwrap();
-        assert_eq!(check_plain_map(&v, n, &f), Err(EOPNOTSUPP));
+        assert_eq!(check_plain_map(&v, n, &f), Ok(()));
+        assert_eq!(
+            verify_write_mapping(&v, ctx, n, i.sequence, &f, &mut scratch, &mut aux),
+            Ok(())
+        );
+        let mut plan = [0; 2];
+        assert_eq!(plan_overwrite(&v, n, &f, 13, 37, &mut plan[..1]), Ok(()));
+        assert_eq!(
+            plan_overwrite(&v, n, &f, 4090, 20, &mut plan),
+            Err(EOPNOTSUPP)
+        );
+        assert_eq!(
+            plan_overwrite(&v, n, &f, 4096, 4096, &mut plan[..1]),
+            Err(EOPNOTSUPP)
+        );
         assert_eq!(
             map_direct_read(&v, &f, 0, 4096),
             Ok(Some(f.runs.values[0].disk))

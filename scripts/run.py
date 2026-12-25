@@ -167,7 +167,7 @@ def qemu(archive, paths, log, writable=False, fault_config=None):
             raise RuntimeError("Image must be inside this experimental checkout")
     # RW is confined to fresh regular clones in the same private temporary
     # directory as the purpose-built guest archive. Never take a device path.
-    expected={"prepare.cpio.gz":1,"rw.cpio.gz":3,"fault.cpio.gz":1,"faultpart.cpio.gz":1}
+    expected={"prepare.cpio.gz":1,"rw.cpio.gz":4,"fault.cpio.gz":1,"faultpart.cpio.gz":1}
     if writable and (expected.get(archive.name)!=len(paths) or
                      any(p.resolve().parent!=archive.resolve().parent for p in paths)):
         raise RuntimeError("Unsafe writable guest request")
@@ -277,17 +277,19 @@ def rw_tests():
     sparse=IMAGES/"sparse-real.img"
     before_seed=sha(seed)
     before_sparse=sha(sparse)
+    tail=IMAGES/"good.img"
+    before_tail=sha(tail)
     with tempfile.TemporaryDirectory(prefix="rw-experiment-",dir=TMP) as d:
         d=pathlib.Path(d)
         rust=clone(seed,d/"rust.img")
         native=clone(seed,d/"native.img")
         sparse_clone=clone(sparse,d/"sparse.img")
+        tail_clone=clone(tail,d/"tail.img")
         log=d/"rw.log"
-        qemu(initramfs("rw",d),[rust,native,sparse_clone],log,writable=True)
+        qemu(initramfs("rw",d),[rust,native,sparse_clone,tail_clone],log,writable=True)
         output=log.read_text()
         assert "RW_GUEST=PASS" in output
-        assert sha(sparse_clone)==before_sparse
-        run("python3",ROOT/"scripts/check-rw.py",seed,rust,native)
+        run("python3",ROOT/"scripts/check-rw.py",seed,rust,native,sparse,sparse_clone,tail,tail_clone)
         samples=collections.defaultdict(dict)
         for line in output.splitlines():
             if line.startswith("WRITE_BENCH "):
@@ -329,8 +331,8 @@ def rw_tests():
             else:
                 assert sha(disk)==before_seed
             persist(log,kind)
-    assert sha(seed)==before_seed and sha(sparse)==before_sparse
-    print("Original fixture and rejected-write clones unchanged.")
+    assert sha(seed)==before_seed and sha(sparse)==before_sparse and sha(tail)==before_tail
+    print("Original fixtures unchanged; all supported mutations verified byte-for-byte.")
 
 def main():
     args=argparse.ArgumentParser()

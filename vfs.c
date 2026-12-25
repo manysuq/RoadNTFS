@@ -59,7 +59,7 @@ extern size_t rntfs_file_state_size(void);
 extern int rntfs_cache_file(void *, const void *, u64, u16, u8 *, void *, u8 *);
 extern int rntfs_verify_overwrite(void *, const void *, const void *, u64, u16, u8 *, u8 *);
 extern int rntfs_map_direct_read(const void *, const void *, u64, size_t, u64 *);
-extern int rntfs_plan_overwrite(const void *, const void *, u64, u64, size_t, u64 *);
+extern int rntfs_plan_overwrite(const void *, const void *, u64, u64, size_t, u64 *, size_t);
 extern int rntfs_cached_read(void *, const void *, const void *, const u8 *, u64, u8 *, size_t);
 extern void rntfs_cached_prefetch(void *, const void *, u64, size_t);
 void rntfs_readahead_disk(void *, u64, size_t);
@@ -582,10 +582,10 @@ static ssize_t rntfs_write_iter(struct kiocb *iocb, struct iov_iter *from)
 		rc = -EFBIG;
 		goto unlock;
 	}
-	/* Even a partial byte update requires an entire initialized allocated
-	 * physical 4 KiB block. Never write into uninitialized file-tail space. */
+	/* Rust validates the actual byte request and all rounded allocated
+	 * blocks. A partial final block preserves raw slack via RMW. */
 	rc = rntfs_plan_overwrite(mnt->parser, data->parser, inode->i_ino,
-				  aligned_pos, plan_len, plan);
+				  pos, count, plan, plan_len / RNTFS_SCRATCH);
 	if (rc)
 		goto unlock;
 	if (!data->write_verified) {
