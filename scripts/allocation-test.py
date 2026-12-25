@@ -103,10 +103,11 @@ def key_in_parent(rec,number,seq,key):
         pos+=l
     assert found==[key]
 
-def oracle(seed,failed,base,hdr):
+def oracle(seed,failed,base,hdr,slot=None):
     state,kind,num,seq,par,pseq,entries,old,new=hdr
     assert kind==7 and len(entries)==5 and state in (1,2)
-    raw=failed.read_bytes();slot=jt.latest(failed,base)[2]
+    raw=failed.read_bytes()
+    if slot is None:slot=jt.latest(failed,base)[2]
     assert struct.unpack_from('<QQI',raw,base+slot*B+108)==(SIZE,OFFSET,len(PAYLOAD))
     vol=RawVolume(seed);target=vol.location(num);parent=vol.location(par);dirty=vol.location(3);rs=vol.rs
     nr=rt.decoded(new[3],target%B,rs)

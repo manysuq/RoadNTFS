@@ -125,6 +125,14 @@ def initramfs(kind, guest):
     root=guest/"root"
     root.mkdir()
     source="streams" if kind=="streams-rw" else "large-runs" if kind=="large-runs-rw" else "dirlist" if kind=="dirlist-rw-refuse" else ("sector" if kind=="sector-rw-refuse" else ("mftlist" if kind=="mftlist-rw-refuse" else ("fault" if kind=="faultpart" else ("journal" if kind.startswith("journal-") else ("resident" if kind.startswith("resident-") else ("create" if kind.startswith("create-") else ("resize" if kind.startswith("resize-") else kind)))))))
+    if kind.startswith("deferred-"):
+        source="deferred"
+    if kind.startswith("deferredmeta-"):
+        source="deferredmeta"
+    if kind.startswith("buffered-"):
+        source="buffered"
+    if kind.startswith("stagingnew-"):
+        source="stagingnew"
     extra=["-DRNTFS_FAULT_PARTIAL=1"] if kind=="faultpart" else (["-DMFTLIST_RW_REFUSE=1"] if kind=="mftlist-rw-refuse" else [])
     if kind=="sector-rw-refuse":extra.append("-DSECTOR_RW_REFUSE=1")
     if kind=="streams-rw":extra.append("-DSTREAMS_RW=1")
@@ -184,6 +192,14 @@ def initramfs(kind, guest):
         if kind=="readstress":extra=["-DRNTFS_EXPECT_LARGE=1"]
     if kind=="metabench" and os.environ.get("RNTFS_META_NAMEEDIT")=="1":
         extra.append("-DMETABENCH_NAMEEDIT=1")
+    if kind.startswith("deferred-"):
+        extra.append("-DDEFERRED_"+kind.removeprefix("deferred-").replace("-","_").upper()+"=1")
+    if kind.startswith("deferredmeta-"):
+        extra.append("-DDEFERMETA_"+kind.removeprefix("deferredmeta-").replace("-","_").upper()+"=1")
+    if kind.startswith("buffered-"):
+        extra.append("-DBUFFERED_"+kind.removeprefix("buffered-").replace("-","_").upper()+"=1")
+    if kind.startswith("stagingnew-"):
+        extra.append("-DSTAGINGNEW_"+kind.removeprefix("stagingnew-").replace("-","_").upper()+"=1")
     run("cc","-Wall","-Wextra","-O2","-static","-pthread",*extra,ROOT/"guest"/(source+".c"),"-o",root/"init")
     if kind not in ("prepare","attrlist-prepare","prepare-dirperf"):
         shutil.copyfile(ROOT/"rust_ntfs.ko",root/"rust_ntfs.ko")
@@ -204,7 +220,9 @@ def initramfs(kind, guest):
                     if lib.is_file():
                         shutil.copyfile(lib,out)
                         out.chmod(0o755)
-    if kind in ("prepare","bench","rw","journalbench","journalfrag","journal-init","journal-recover","resident-init","resident-fail","resident-recover-old","resident-recover-new","ns-prep","alloc-prep","allocate-init","allocate-success","allocate-recover-old","allocate-recover-new","metaprep","metabench","create-init","create-fail","create-recover-old","create-recover-new","resize-init","resize-fail","resize-recover-old","resize-recover-new","nameedit-init","nameedit-rename-fail","nameedit-unlink-fail","nameedit-recover-old","nameedit-rename-new","nameedit-unlink-new","moveedit-init","moveedit-fail","moveedit-recover-old","moveedit-recover-new","diredit-init","diredit-mkdir-fail","diredit-rmdir-fail","diredit-recover-old","diredit-mkdir-new","diredit-rmdir-new","compression","attrlist","attrlist-prepare","i30bitmap","mftlist","sector","dirlist","link-prepare","link","prepare-dirperf","dirperf","large-runs-prepare","large-runs","large-runs-bench","streams","grow-success","grow-recover-old","grow-recover-new","grow-recover-shrunk","free-single","free-reallocate","free-success","free-witness","free-recover-old","free-recover-empty","index-create-prep","index-create-success","index-create-old","index-create-new","index-resize-init","index-resize-old","index-resize-new","index-name-init","index-name-old","index-name-rename-new","index-name-unlink-new","index-deep-prep","index-deep-success","index-deep-old","index-deep-new"):
+    if kind in ("buffered-native","bufferedbench","deferred-recover","deferredbench","prepare","bench","rw","journalbench","journalfrag","journal-init","journal-recover","resident-init","resident-fail","resident-recover-old","resident-recover-new","ns-prep","alloc-prep","allocate-init","allocate-success","allocate-recover-old","allocate-recover-new","metaprep","metabench","create-init","create-fail","create-recover-old","create-recover-new","resize-init","resize-fail","resize-recover-old","resize-recover-new","nameedit-init","nameedit-rename-fail","nameedit-unlink-fail","nameedit-recover-old","nameedit-rename-new","nameedit-unlink-new","moveedit-init","moveedit-init-keep","moveedit-fail","moveedit-recover-old","moveedit-recover-new","diredit-init","diredit-mkdir-fail","diredit-rmdir-fail","diredit-recover-old","diredit-mkdir-new","diredit-rmdir-new","compression","attrlist","attrlist-prepare","i30bitmap","mftlist","sector","dirlist","link-prepare","link","prepare-dirperf","dirperf","large-runs-prepare","large-runs","large-runs-bench","streams","grow-success","grow-recover-old","grow-recover-new","grow-recover-shrunk","free-single","free-reallocate","free-success","free-witness","free-recover-old","free-recover-empty","index-create-prep","index-create-success","index-create-old","index-create-new","index-resize-init","index-resize-old","index-resize-new","index-name-init","index-name-old","index-name-rename-new","index-name-unlink-new","index-deep-prep","index-deep-success","index-deep-old","index-deep-new"):
+        get_native(root/"ntfs3.ko")
+    if kind.startswith("deferredmeta-verify-") or kind=="deferredmeta-stress" or kind.startswith("stagingnew-verify-"):
         get_native(root/"ntfs3.ko")
     # Python only orchestrates cpio; no host filesystem mounts or device nodes.
     listing=b"".join(os.fsencode(str(p.relative_to(root)))+b"\0"
@@ -245,7 +263,7 @@ def qemu(archive, paths, log, writable=False, fault_config=None, cut_marker=None
               "allocate-init.cpio.gz":1,"allocate-success.cpio.gz":1,"allocate-fail.cpio.gz":1,
               "allocate-recovery-fail.cpio.gz":1,"allocate-recover-old.cpio.gz":1,"allocate-recover-new.cpio.gz":1,
               "allocate-refuse.cpio.gz":1,"allocate-recovery-refuse.cpio.gz":1,
-              "moveedit-init.cpio.gz":1,"moveedit-fail.cpio.gz":1,"moveedit-recovery-fail.cpio.gz":1,
+              "moveedit-init.cpio.gz":1,"moveedit-init-keep.cpio.gz":1,"moveedit-fail.cpio.gz":1,"moveedit-recovery-fail.cpio.gz":1,
               "moveedit-recover-old.cpio.gz":1,"moveedit-recover-new.cpio.gz":1,
               "grow-success.cpio.gz":1,"grow-fail.cpio.gz":1,"grow-shrink-fail.cpio.gz":1,
               "grow-recovery-fail.cpio.gz":1,"grow-recover-old.cpio.gz":1,"grow-recover-new.cpio.gz":1,
@@ -253,11 +271,21 @@ def qemu(archive, paths, log, writable=False, fault_config=None, cut_marker=None
               "free-single.cpio.gz":1,"free-reallocate.cpio.gz":1,"free-success.cpio.gz":1,"free-witness.cpio.gz":1,
               "free-fail.cpio.gz":1,"free-recovery-fail.cpio.gz":1,"free-recover-old.cpio.gz":1,
               "free-recover-empty.cpio.gz":1,"free-refuse.cpio.gz":1,"free-recovery-refuse.cpio.gz":1}
+    deferred_ops=("init","reject","recover","stress","before","close","read","fsync","syncfs","odsync","rwf-dsync","mount-sync","other","unmount","fault","tail","limit","stage-read-fail")
+    meta_ops=("create","resident","extend","truncate","rename","unlink","mkdir","rmdir")
+    buffered_ops=("reject","marker","native","stress","before","close","read","fsync","syncfs","odsync","rwf-dsync","mount-sync","other","unmount","tail","limit","stage-read-fail","meta-refuse","scatter-before","scatter-fsync","scatter-limit","scatter-error","sparse-before","sparse-fsync","flush-fail","write-fail")
+    for name in deferred_ops:expected["deferred-"+name+".cpio.gz"]=1
+    for name in (*meta_ops,"setup-empty","setup-resize","setup-victim","setup-dir","stress"):
+        expected["deferredmeta-"+name+".cpio.gz"]=1
+    for name in buffered_ops:expected["buffered-"+name+".cpio.gz"]=1
+    expected["deferredbench.cpio.gz"]=3;expected["bufferedbench.cpio.gz"]=3
+    stagingnew_ops=("alloc","grow","free","move","move-data","index-create","index-resize","index-rename","index-unlink","refuse","grow-fail","recover-grow","mode-raw","mode-journal")
+    for name in stagingnew_ops:expected["stagingnew-"+name+".cpio.gz"]=1
     if writable and (expected.get(archive.name)!=len(paths) or
                      any(p.resolve().parent!=archive.resolve().parent for p in paths)):
         raise RuntimeError("Unsafe writable guest request")
     if fault_config is not None:
-        write_fault=writable and archive.name in ("fault.cpio.gz","faultpart.cpio.gz","journal-fail.cpio.gz","journal-read-fail.cpio.gz","journal-recovery-fail.cpio.gz","resident-fail.cpio.gz","resident-recovery-fail.cpio.gz","create-fail.cpio.gz","create-recovery-fail.cpio.gz","resize-fail.cpio.gz","resize-recovery-fail.cpio.gz","nameedit-rename-fail.cpio.gz","nameedit-unlink-fail.cpio.gz","nameedit-recovery-fail.cpio.gz","diredit-mkdir-fail.cpio.gz","diredit-rmdir-fail.cpio.gz","diredit-recovery-fail.cpio.gz","allocate-fail.cpio.gz","allocate-recovery-fail.cpio.gz","moveedit-fail.cpio.gz","moveedit-recovery-fail.cpio.gz","grow-fail.cpio.gz","grow-shrink-fail.cpio.gz","grow-recovery-fail.cpio.gz","free-witness.cpio.gz","free-fail.cpio.gz","free-recovery-fail.cpio.gz","index-create-fail.cpio.gz","index-create-recovery-fail.cpio.gz","index-resize-fail.cpio.gz","index-resize-recovery-fail.cpio.gz","index-name-rename-fail.cpio.gz","index-name-unlink-fail.cpio.gz","index-name-recovery-fail.cpio.gz","index-deep-fail.cpio.gz")
+        write_fault=writable and archive.name in ("stagingnew-grow-fail.cpio.gz","deferred-fault.cpio.gz","deferred-stage-read-fail.cpio.gz","buffered-write-fail.cpio.gz","buffered-flush-fail.cpio.gz","buffered-stage-read-fail.cpio.gz","buffered-scatter-error.cpio.gz","fault.cpio.gz","faultpart.cpio.gz","journal-fail.cpio.gz","journal-read-fail.cpio.gz","journal-recovery-fail.cpio.gz","resident-fail.cpio.gz","resident-recovery-fail.cpio.gz","create-fail.cpio.gz","create-recovery-fail.cpio.gz","resize-fail.cpio.gz","resize-recovery-fail.cpio.gz","nameedit-rename-fail.cpio.gz","nameedit-unlink-fail.cpio.gz","nameedit-recovery-fail.cpio.gz","diredit-mkdir-fail.cpio.gz","diredit-rmdir-fail.cpio.gz","diredit-recovery-fail.cpio.gz","allocate-fail.cpio.gz","allocate-recovery-fail.cpio.gz","moveedit-fail.cpio.gz","moveedit-recovery-fail.cpio.gz","grow-fail.cpio.gz","grow-shrink-fail.cpio.gz","grow-recovery-fail.cpio.gz","free-witness.cpio.gz","free-fail.cpio.gz","free-recovery-fail.cpio.gz","index-create-fail.cpio.gz","index-create-recovery-fail.cpio.gz","index-resize-fail.cpio.gz","index-resize-recovery-fail.cpio.gz","index-name-rename-fail.cpio.gz","index-name-unlink-fail.cpio.gz","index-name-recovery-fail.cpio.gz","index-deep-fail.cpio.gz")
         read_fault=not writable and archive.name in ("readfault.cpio.gz","readfault-once.cpio.gz","mftfault.cpio.gz")
         if not (write_fault or read_fault) or fault_config.resolve().parent!=archive.resolve().parent:
             raise RuntimeError("Fault-injection guard")
@@ -277,7 +305,7 @@ def qemu(archive, paths, log, writable=False, fault_config=None, cut_marker=None
         source=f"blkdebug:{fault_config}:{p}" if fault_config is not None else str(p)
         args+=["-drive",f"if=none,id=d{i},file={source},format=raw,cache=none,readonly={'off' if writable else 'on'}",
                "-device",f"virtio-blk-pci,drive=d{i},logical_block_size={logical_sector},physical_block_size={logical_sector}"]
-    if cut_marker is not None and archive.name not in ("journal-fail.cpio.gz","journal-read-fail.cpio.gz","journal-recovery-fail.cpio.gz","resident-fail.cpio.gz","resident-recovery-fail.cpio.gz","create-fail.cpio.gz","create-recovery-fail.cpio.gz","resize-fail.cpio.gz","resize-recovery-fail.cpio.gz","nameedit-rename-fail.cpio.gz","nameedit-unlink-fail.cpio.gz","nameedit-recovery-fail.cpio.gz","diredit-mkdir-fail.cpio.gz","diredit-rmdir-fail.cpio.gz","diredit-recovery-fail.cpio.gz","allocate-fail.cpio.gz","allocate-recovery-fail.cpio.gz","moveedit-fail.cpio.gz","moveedit-recovery-fail.cpio.gz","grow-fail.cpio.gz","grow-shrink-fail.cpio.gz","grow-recovery-fail.cpio.gz","free-fail.cpio.gz","free-recovery-fail.cpio.gz","index-create-fail.cpio.gz","index-create-recovery-fail.cpio.gz","index-resize-fail.cpio.gz","index-resize-recovery-fail.cpio.gz","index-name-rename-fail.cpio.gz","index-name-unlink-fail.cpio.gz","index-name-recovery-fail.cpio.gz","index-deep-fail.cpio.gz"):
+    if cut_marker is not None and archive.name not in ("journal-fail.cpio.gz","journal-read-fail.cpio.gz","journal-recovery-fail.cpio.gz","resident-fail.cpio.gz","resident-recovery-fail.cpio.gz","create-fail.cpio.gz","create-recovery-fail.cpio.gz","resize-fail.cpio.gz","resize-recovery-fail.cpio.gz","nameedit-rename-fail.cpio.gz","nameedit-unlink-fail.cpio.gz","nameedit-recovery-fail.cpio.gz","diredit-mkdir-fail.cpio.gz","diredit-rmdir-fail.cpio.gz","diredit-recovery-fail.cpio.gz","allocate-fail.cpio.gz","allocate-recovery-fail.cpio.gz","moveedit-fail.cpio.gz","moveedit-recovery-fail.cpio.gz","grow-fail.cpio.gz","grow-shrink-fail.cpio.gz","grow-recovery-fail.cpio.gz","free-fail.cpio.gz","free-recovery-fail.cpio.gz","index-create-fail.cpio.gz","index-create-recovery-fail.cpio.gz","index-resize-fail.cpio.gz","index-resize-recovery-fail.cpio.gz","index-name-rename-fail.cpio.gz","index-name-unlink-fail.cpio.gz","index-name-recovery-fail.cpio.gz","index-deep-fail.cpio.gz")+tuple("deferred-"+name+".cpio.gz" for name in deferred_ops if name not in ("init","reject","recover","stress","unmount"))+tuple("deferredmeta-"+name+".cpio.gz" for name in meta_ops)+tuple("buffered-"+name+".cpio.gz" for name in buffered_ops if name not in ("reject","marker","native","stress","unmount"))+tuple("stagingnew-"+name+".cpio.gz" for name in stagingnew_ops if name not in ("recover-grow","mode-raw","mode-journal")):
         raise RuntimeError("Power-cut guard")
     if completed_marker is not None and (not cut_marker or completed_marker!="METADATA_FAULT_SWEEP_COMPLETE"
             or archive.name not in ("resident-fail.cpio.gz","create-fail.cpio.gz","resize-fail.cpio.gz",

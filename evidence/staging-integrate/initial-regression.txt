@@ -1,0 +1,8 @@
+test result: ok. 56 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.91s
+RNTFS_GUEST_RESULT=PASS
+tmp/staging-deferred.log:DEFERRED_SUITE=PASS: all original fixtures unchanged.
+tmp/staging-buffered.log:BUFFERED_SUITE=PASS: all original fixtures unchanged.
+tmp/staging-deferredmeta.log:DEFERMETA_SUITE=PASS: all original fixtures unchanged.
+tmp/staging-alloc7.log:ALLOCATION_FAULT_SUITE=PASS including allocation-bit/active-file/BadClus/MFT-bit and dishonest-checksum log refusal.
+tmp/staging-grow12.log:GROW_FAULT_SUITE=PASS including shrink replay, owner and CRC-valid dishonest-log refusal.
+tmp/staging-free13.log:FREE_FAULT_SUITE=PASS including immutable witness, MFT/volume owner, interrupted recovery and CRC-valid dishonest-log refusal.

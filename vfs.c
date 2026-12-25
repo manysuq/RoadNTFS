@@ -93,6 +93,7 @@ struct rntfs_sb {
 	atomic_long_t dir_cache_bytes;
 };
 struct rntfs_context {
+	bool filled_super; /* this fs_context initialized a new superblock */
 	bool experimental_overwrite;
 	bool experimental_journal;
 	bool initialize_journal;
@@ -1091,11 +1092,6 @@ static int rntfs_time100ns(u64 *out)
 	return 0;
 }
 
-/* Caller holds the mount writer mutex, but NEVER reacquires the pending
- * inode's i_rwsem. Every mapping/namespace mutation drains before changing
- * state, and igrab keeps i_private/i_mapping alive. Return the detached
- * reference for iput after releasing write_lock; no reference cycle with a
- * file or mount. This is the single drain API for new mutation paths. */
 static bool rntfs_staging_enabled(const struct rntfs_sb *mnt)
 {
     return mnt->deferred_data || mnt->buffered_data;
@@ -1176,6 +1172,11 @@ static int rntfs_drain_raw_locked(struct rntfs_sb *mnt, struct inode *inode,
     return rc;
 }
 
+/* Caller holds the mount writer mutex, but NEVER reacquires the pending
+ * inode's i_rwsem. Every mapping/namespace mutation drains before changing
+ * state, and igrab keeps i_private/i_mapping alive. Return the detached
+ * reference for iput after releasing write_lock; no reference cycle with a
+ * file or mount. This is the single drain API for new mutation paths. */
 static int rntfs_drain_locked(struct rntfs_sb *mnt, struct inode **released)
 {
     struct rntfs_pending *p = &mnt->pending;
@@ -1251,10 +1252,6 @@ static void rntfs_release_pending_ref(struct inode *inode)
         iput(inode);
 }
 
-/* Caller already verified the requested allocated range/ownership under
- * its inode lock and write_lock. Revalidate the union of this request and
- * the pending window. New bytes are not visible/accepted until every
- * required old block is read into the separate work buffer. */
 /* Raw-only scatter window: one inode and at most 32 distinct initialized
  * logical block slots, irrespective of spacing. Existing slots are changed
  * only after all new-slot RMW reads succeed. New unused tail slots can be
@@ -1368,6 +1365,10 @@ retry:
     return 0;
 }
 
+/* Caller already verified the requested allocated range/ownership under
+ * its inode lock and write_lock. Revalidate the union of this request and
+ * the pending window. New bytes are not visible/accepted until every
+ * required old block is read into the separate work buffer. */
 static int rntfs_stage_locked(struct inode *inode, u64 pos, size_t count,
                 const u8 *input, const u64 *request_plan, size_t request_blocks,
                 struct inode **released)
@@ -2664,7 +2665,7 @@ static int rntfs_fill_super(struct super_block *sb, struct fs_context *fc)
 	u8 *table = NULL;
 	int rc;
 	size_t off, state_size = rntfs_state_size();
-	const struct rntfs_context *opt = fc->fs_private;
+	struct rntfs_context *opt = fc->fs_private;
 	if ((opt->deferred_data && (!opt->experimental_journal || sb_rdonly(sb))) ||
         (opt->buffered_data && (opt->experimental_journal || opt->deferred_data || sb_rdonly(sb))))
 		return -EOPNOTSUPP;
@@ -2766,6 +2767,7 @@ static int rntfs_fill_super(struct super_block *sb, struct fs_context *fc)
         mount->journal ? "EXPERIMENTAL undo-journal overwrite" :
 		mount->experimental_overwrite ? "EXPERIMENTAL overwrite-only" : "read-only",
 		(unsigned long long)rntfs_record_count(state));
+	opt->filled_super = true;
 	return 0;
 fail:
 	pr_info("rustntfs: mount refused (%d)\n", rc);
@@ -2786,7 +2788,7 @@ fail:
 
 static int rntfs_get_tree(struct fs_context *fc)
 {
-    const struct rntfs_context *opt = fc->fs_private;
+    struct rntfs_context *opt = fc->fs_private;
     struct super_block *sb;
     const struct rntfs_sb *mnt;
     int rc;
@@ -2797,17 +2799,21 @@ static int rntfs_get_tree(struct fs_context *fc)
         return -EOPNOTSUPP;
     if (!(fc->sb_flags & SB_RDONLY) && !opt->experimental_overwrite)
         return -EROFS;
+    opt->filled_super = false;
     rc = get_tree_bdev(fc, rntfs_fill_super);
     if (rc)
         return rc;
-    /* get_tree_bdev can share an existing active superblock. Never let a
-     * second mount requesting synchronous semantics silently inherit an
-     * already deferred mount (or vice versa). get_tree_bdev holds s_umount
-     * on success; drop our new root/active reference exactly as the normal
-     * VFS get_tree failure path does. */
+    /* get_tree_bdev can share an existing active superblock without calling
+     * fill_super: never bypass journal marker checks or imply that a new
+     * initialization, RW/RO or different durability mode was applied.
+     * get_tree_bdev holds s_umount on success; drop our new root/active
+     * reference exactly as the normal VFS get_tree failure path does. */
     sb = fc->root->d_sb;
     mnt = sb->s_fs_info;
-    if (mnt->deferred_data != opt->deferred_data ||
+    if (((fc->sb_flags ^ sb->s_flags) & SB_RDONLY) ||
+        (!!mnt->journal != opt->experimental_journal) ||
+        (opt->initialize_journal && !opt->filled_super) ||
+        mnt->deferred_data != opt->deferred_data ||
         mnt->buffered_data != opt->buffered_data ||
         (rntfs_staging_enabled(mnt) && ((fc->sb_flags ^ sb->s_flags) & SB_SYNCHRONOUS))) {
         dput(fc->root);

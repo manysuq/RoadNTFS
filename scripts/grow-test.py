@@ -47,10 +47,11 @@ def smoke(seed,img):
     vm.run('ntfsfix','-n',img)
     print('Independent smoke: physical cluster and entire bitmap unchanged, exact bytes, cleared truncated tail, unique append ranges.')
 
-def oracle(seed,failed,base,hdr,shrink=False):
+def oracle(seed,failed,base,hdr,shrink=False,slot=None):
     state,kind,num,seq,par,pseq,entries,old,new=hdr
     assert kind==12 and len(entries)==4 and state in (1,2)
-    raw=failed.read_bytes();slot=jt.latest(failed,base)[2]
+    raw=failed.read_bytes()
+    if slot is None:slot=jt.latest(failed,base)[2]
     size,off,length=(300,0,0) if shrink else (904,900,4)
     assert struct.unpack_from('<QQI',raw,base+slot*B+108)==(size,off,length)
     vol=alloc.RawVolume(seed);target=vol.location(num);parent=vol.location(par);dirty=vol.location(3);rs=vol.rs

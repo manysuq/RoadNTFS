@@ -60,3 +60,35 @@ metadata and release the returned ref after unlocking. Do not copy/drop
 pending state or allow mutation to bypass this ordering. Existing supported
 resident overwrite/growth/truncate/create/rename/unlink/mkdir/rmdir paths
 all do this and have independent actual VM power-cut tests.
+
+## Expanded metadata integration (index-integrate 3945b3e)
+
+The shared drain runs after early argument/permission checks and scratch
+allocation, but before the first metadata prepare/commit. This includes
+resident-to-nonresident allocation, existing one-cluster grow and free,
+nonresident cross-parent MOVE and INDX-create/resize/rename/unlink fallback.
+A same-inode size/mapping change must never rebuild the cached mapping while
+pending data still refers to the previous allocation. A successfully drained
+window is independently durable even if the following metadata transaction
+later fails. Obvious no-op/permission/unsupported mutation guards do not
+needlessly drain; later format-specific refusals may follow a completed
+drain. Returning EIO from the drain prevents a new transaction.
+
+Shared active superblocks now reject mismatched RO/RW, plain journal vs
+nonjournal, strict deferred or raw buffered options, synchronous-mode
+changes on staged mounts, and repeated `experimental_journal_init` even if
+all other flags match. Exact matching mount modes may share. Initialization
+of a newly filled superblock retains its normal marker validation; the
+second mount cannot silently bypass it.
+
+Reproduce the expanded actual-guest checks with
+`RNTFS_CPUSET=6-7 python scripts/stagingnew-test.py`. The test generates every
+writable NTFS image privately in this checkout, uses only disposable QEMU
+regular disk images, and never invokes host mount/load. It verifies nine
+staged-data/metadata cuts (+5 generations, exact whole-image normalized
+oracle, native ntfs3 RO reopen), an actual injected target EIO that prevents
+grow and recovers old data exactly, no-op/permission/unsupported refusals
+that keep the image byte-identical, and dual-mount mode isolation (16
+conflicting requests refused, five matching shared mounts accepted, exact
+complete raw images). No native Windows or real volume compatibility is
+claimed.

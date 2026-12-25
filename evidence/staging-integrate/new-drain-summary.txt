@@ -1,0 +1,18 @@
+Shared superblock raw/RO/RW mode checks: byte-identical image, clean unload.
+Independent staged data then new metadata kind 7 exact raw + native RO: alloc
+Shared superblock journal/deferred/init mismatch checks: byte-identical image, clean unload.
+No-op truncate and early permission/mode/unlink refusals: exact raw identity; pending data not drained.
+Actual staged-target EIO before same-inode grow: only pending data PREPARED, no metadata change, exact old recovery/native bytes.
+Independent staged data then new metadata kind 12 exact raw + native RO: grow
+Independent staged data then new metadata kind 13 exact raw + native RO: free
+Independent staged data then new metadata kind 11 exact raw + native RO: move
+Independent same staged nonresident inode MOVE: preserved exact DATA/run/security, source/dest I30/FN, dirty.
+Independent staged data then new metadata kind 11 exact raw + native RO: move-data
+Independent staged data then new metadata kind 10 exact raw + native RO: index-create
+Independent staged data then new metadata kind 14 exact raw + native RO: index-resize
+Independent staged data then new metadata kind 15 exact raw + native RO: index-rename
+Independent staged data then new metadata kind 16 exact raw + native RO: index-unlink
+STAGINGNEW_SUITE=PASS: all original fixtures unchanged.
+
+Conflicting active refusals: 16
+Identical mode shares: 5
