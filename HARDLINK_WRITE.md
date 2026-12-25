@@ -65,3 +65,49 @@ FILE/INDX proof. Checksum-consistent dishonest creation-time edits in
 both operation types refused unchanged. Separate PREPARED fixture
 changes only a timestamp in the untouched source parent's validly
 sealed I30 key; recovery refuses, entire image SHA unchanged.
+
+
+## Nonresident DATA hardlinks (kinds 49–52)
+
+The same bounded one↔two FILE_NAME operation supports ordinary plain
+fully initialized nonresident DATA of one through four 4KiB clusters.
+Same-parent and cross-parent resident leaf directories, read/write access
+through both names, one-link removal even with an open FD. Adding a third
+link, multi-link resize/rename, compressed/sparse/attribute-list mappings,
+large maps and last-open victim deletion remain unsupported. The DATA
+attribute and runlist, native volume and MFT bitmaps, all physical data
+bytes are unchanged by a link operation. New FILE_NAME duplicate sizes
+are reconstructed from actual allocated/logical DATA sizes, not stale
+native FN numbers. Native stock POSIX EA tuple is recognized strictly
+and preserved exactly; no EA editing.
+
+Prior to metadata publication and recovery, parse the entire bounded map
+and re-use the joint full MFT/volume bitmap ownership proof on all mapped
+clusters, including native system/named attributes and the original
+FILE-block overlay. A valid bit is not sufficient: each physical block
+must have precisely the target unnamed DATA owner, no other mapping or
+metadata alias. The old/new exact reconstruction additionally proves
+DATA attribute unchanged, parent references, keys, link count, instance
+and SI ctime. For native nonresident index keys only known duplicated
+size/time staleness is accepted; identity/name/parent/flags remain exact.
+Other parent independently proved and outside all touched blocks.
+
+Actual private QEMU:
+- Rust-created one, two, four-cluster cross-directory smoke, two-cluster
+  same-parent smoke; native stock-created two-cluster EA file smoke;
+  resident hardlink regression. Existing source/alias FDs share data,
+  same inode, cross-cluster overwrites restored through other name,
+  single-link shrink/regrow (Rust-created), stock ntfs3 remount exact.
+- 9 actual write ordinals each Rust-created same-parent ADD/REMOVE;
+  9 each cross-parent ADD/REMOVE; 8 each independently native-created
+  cross-parent ADD/REMOVE (different physical payload coalescing).
+  All actual cuts and no-fault sentinels, interrupted recovery, mixed
+  torn and impossible-byte images with independent whole-volume exact
+  old/new reconstruction. 52 actual forward fault ordinals total.
+- For each of the Rust-same, Rust-cross and native-cross geometries:
+  corrupt active file owner in clean mount, untouched owner alias in
+  a durable PREPARED image, CRC-consistent dishonest DATA allocation
+  size. Each refused whole-image SHA unchanged. Native geometry's
+  actual PREPARED ordinal was selected dynamically on repeat, not
+  assumed equal to another layout.
+- 92 runnable host tests, two explicitly ignored fixture cases.

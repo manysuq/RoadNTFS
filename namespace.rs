@@ -13,6 +13,8 @@ pub(crate) mod metadata_audit;
 pub(crate) mod times_write;
 #[path = "hardlink_write.rs"]
 pub(crate) mod hardlink_write;
+#[path = "posix_ea.rs"]
+pub(crate) mod posix_ea;
 #[path = "indexwrite.rs"] pub(crate) mod indexwrite;
 
 pub(crate) const CREATE_BLOCKS: usize = 4;
