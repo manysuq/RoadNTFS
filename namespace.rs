@@ -1155,6 +1155,7 @@ fn identity_common(
     let mut si = None;
     let mut root = false;
     let mut security = false;
+    let (mut ea_info,mut ea)=(None,None);
     visit(record, |a| {
         if a.kind == FILE_NAME {
             if key.is_some() || a.named || !a.resident || a.flags != 0 {
@@ -1199,6 +1200,13 @@ fn identity_common(
                 return Err(EOPNOTSUPP);
             }
             si = Some(value_offset(record, a)?.0);
+        } else if directory && plain_nonresident && matches!(a.kind,0xd0|0xe0) {
+            // Native ntfs3 directories carry a strict resident POSIX
+            // EA pair. Rename preserves it exactly, never modifies it.
+            if a.named||!a.resident||a.flags!=0{return Err(EOPNOTSUPP);}
+            let slot=if a.kind==0xd0{&mut ea_info}else{&mut ea};
+            if slot.is_some(){return Err(EUCLEAN);}
+            *slot=Some(value_offset(record,a)?);
         } else if directory {
             if a.kind != INDEX_ROOT || !a.is_i30()? || !a.resident || a.flags != 0 || root {
                 return Err(EOPNOTSUPP);
@@ -1216,6 +1224,11 @@ fn identity_common(
         }
         Ok(())
     })?;
+    match (ea_info,ea){
+        (None,None)=>{},
+        (Some((i,ni)),Some((a,na)))=>posix_ea::validate_native_posix_ea(bytes(record,i,ni)?,bytes(record,a,na)?,true)?,
+        _=>return Err(EOPNOTSUPP),
+    }
     let (parent, parent_seq, key_at, key_len) = key.ok_or(EOPNOTSUPP)?;
     if parent < 16 || parent_seq == 0 || (directory && !root) {
         return Err(EOPNOTSUPP);
@@ -1832,6 +1845,7 @@ fn remove_leaf_entry_mode(
             }
         }
         previous = Some(name);
+        if r&REF_MASK==spec.number && r!=spec.number|((spec.seq as u64)<<48){return Err(EUCLEAN);}
         if r == spec.number | ((spec.seq as u64) << 48) {
             if found.is_some()
                 || (k != key
@@ -2020,6 +2034,104 @@ fn move_placement(
         dest: new.parent,
     })
 }
+// Strict, bounded inverse ancestry proof for a directory move. Read
+// the original namespace view, including every touched/torn MFT block,
+// and require one valid FILE_NAME per directory. The old/new parent leaf
+// operations themselves never grow an index. Ancestors above them may be
+// resident leaves; the immutable root may use its normal allocated tree.
+#[derive(Clone,Copy)]
+struct Ancestor {
+    parent:u64, sequence:u16, key:[u8;MAX_FN], len:usize,
+}
+fn ancestor_identity(record:&[u8],seq:u16)->Res<Ancestor>{
+    parent_security(record,seq)?;
+    if u16_at(record,22)?!=3||u16_at(record,18)?!=1{return Err(EUCLEAN);}
+    let mut found=None;let (mut ea_info,mut ea)=(None,None);
+    visit(record,|a|{
+        if matches!(a.kind,0xd0|0xe0){
+            if a.named||!a.resident||a.flags!=0{return Err(EOPNOTSUPP);}
+            let slot=if a.kind==0xd0{&mut ea_info}else{&mut ea};
+            if slot.is_some(){return Err(EUCLEAN);}*slot=Some(value_offset(record,a)?);return Ok(());
+        }
+        if a.kind!=FILE_NAME{return Ok(());}
+        if found.is_some()||a.named||!a.resident||a.flags!=0{return Err(EOPNOTSUPP);}
+        let b=a.value()?;let n=*b.get(64).ok_or(EIO)? as usize;
+        if n==0||n>MAX_NAME||b.len()!=66usize.checked_add(n*2).ok_or(OVERFLOW)?||
+            !matches!(b.get(65),Some(0|1))||u32_at(b,56)?&0x10000000==0{return Err(EOPNOTSUPP);}
+        let mut ascii=[0u8;MAX_NAME];
+        for (c,w) in ascii.iter_mut().zip(bytes(b,66,n*2)?.chunks_exact(2)){
+            *c=u8::try_from(u16_at(w,0)?).map_err(|_|EOPNOTSUPP)?;
+        }
+        valid_name(ascii.get(..n).ok_or(EIO)?)?;
+        let reference=u64_at(b,0)?;
+        let parent=reference&REF_MASK;let sequence=(reference>>48) as u16;
+        if (parent!=5&&parent<16)||sequence==0{return Err(EUCLEAN);}
+        let mut key=[0u8;MAX_FN];put(&mut key,0,b)?;
+        found=Some(Ancestor{parent,sequence,key,len:b.len()});Ok(())
+    })?;
+    match (ea_info,ea){
+        (None,None)=>{},
+        (Some((i,ni)),Some((a,na)))=>posix_ea::validate_native_posix_ea(bytes(record,i,ni)?,bytes(record,a,na)?,true)?,
+        _=>return Err(EOPNOTSUPP),
+    }
+    found.ok_or(EUCLEAN)
+}
+#[cfg(not(test))]
+#[inline(never)]
+fn prove_move_ancestry(v:&Volume,ctx:*mut c_void,table:&[u8],overlay:metadata_audit::Overlay<'_>,
+    mut number:u64,mut seq:u16,forbidden:u64,scratch:&mut [u8],work:&mut [u8])->Res<()>{
+    let mut seen=[0u64;32];
+    for i in 0..seen.len(){
+        if number==forbidden||number<16||number>=v.records||
+            seen.get(..i).ok_or(EIO)?.contains(&number){return Err(EUCLEAN);}
+        *seen.get_mut(i).ok_or(EIO)?=number;
+        let rec=metadata_audit::old_record(v,ctx,number,scratch,Some(overlay))?;
+        let a=ancestor_identity(rec,seq)?;
+        let name=bytes(&a.key,66,a.len.checked_sub(66).ok_or(EIO)?)?;
+        let ns=*a.key.get(65).ok_or(EIO)?;
+        let reference=number|((seq as u64)<<48);
+        if a.parent==5{
+            // The root MFT block is not a transaction target, and
+            // metadata_audit independently proves all target blocks
+            // exclusively owned. Its ordinary index is untouched.
+            let mut count=0usize;
+            walk_index_filtered(v,ctx,5,a.sequence,scratch,
+                work.get_mut(..INDEX_TREE_WORK).ok_or(EIO)?,None,true,
+                |r,n,attrs,k|{
+                    if r&REF_MASK==number||cmp_raw(table,n,name)?==core::cmp::Ordering::Equal{
+                        if r!=reference||n!=name||k!=ns||attrs&0x10000000==0||count!=0{return Err(EUCLEAN);}
+                        count+=1;
+                    }
+                    Ok(true)
+                })?;
+            if count!=1{return Err(EUCLEAN);}
+            // Verify that the actual collation-routed lookup reaches
+            // exactly the same key, not only a full-tree enumeration.
+            let mut folded=[0u16;MAX_NAME];
+            for (dst,w) in folded.iter_mut().zip(name.chunks_exact(2)){*dst=upcase(table,u16_at(w,0)?)?;}
+            let mut routed=false;
+            walk_index_filtered(v,ctx,5,a.sequence,scratch,work.get_mut(..INDEX_TREE_WORK).ok_or(EIO)?,
+                Some((table,folded.get(..name.len()/2).ok_or(EIO)?)),true,
+                |r,n,attrs,k|{
+                    if routed||r!=reference||n!=name||k!=ns||attrs&0x10000000==0{return Err(EUCLEAN);}
+                    routed=true;Ok(true)
+                })?;
+            return if routed{Ok(())}else{Err(EUCLEAN)};
+        }
+        // Validate the inverse exact membership using the same leaf
+        // validator as the real namespace operation. It runs only on
+        // an ephemeral scratch copy, never on a disk or logged block.
+        let parent_record=metadata_audit::old_record(v,ctx,a.parent,scratch,Some(overlay))?;
+        let n=parent_record.len();
+        let parent_copy=work.get_mut(..MAX_RECORD).ok_or(EIO)?;
+        let parent_copy=parent_copy.get_mut(..n).ok_or(EIO)?;
+        parent_copy.copy_from_slice(parent_record);
+        remove_leaf_entry_mode(v,parent_copy,table,Spec{parent:a.parent,parent_seq:a.sequence,
+            number,seq,name:&[],time:0},bytes(&a.key,0,a.len)?,true,scratch)?;
+        number=a.parent;seq=a.sequence;
+    }
+    Err(EOPNOTSUPP)
+}
 fn mutate_move(
     v: &Volume,
     table: &[u8],
@@ -2029,6 +2141,7 @@ fn mutate_move(
     new_seq: u16,
     blocks: &mut [u8],
     scratch: &mut [u8],
+    directory:bool,
 ) -> Res<()> {
     if blocks.len() != CREATE_BYTES || scratch.len() != MAX_RECORD {
         return Err(EINVAL);
@@ -2037,11 +2150,7 @@ fn mutate_move(
     let (target, rest) = rest.split_at_mut(4096);
     let (parent, dest) = rest.split_at_mut(4096);
     let rec = block_record(v, p.old.target, target)?;
-    // Cross-parent directory moves need an independent ancestry proof.
-    // Only regular files are supported here (same-parent rename permits dirs).
-    if u16_at(rec, 22)? & 2 != 0 {
-        return Err(EOPNOTSUPP);
-    }
+    if (u16_at(rec, 22)? & 2 != 0)!=directory {return Err(EUCLEAN);}
     let keys = rename_target(v, table, rec, spec, new_parent, new_seq)?;
     let old = block_record(v, p.old.parent, parent)?;
     fixup(old)?;
@@ -2257,6 +2366,7 @@ pub(crate) fn recover_unlink(
 #[cfg(not(test))]
 pub(crate) fn recover_move(
     v: &Volume,
+    ctx: *mut c_void,
     table: &[u8],
     j: &journal::Journal,
     io: &mut KernelJournalIo,
@@ -2267,9 +2377,22 @@ pub(crate) fn recover_move(
     let h = j.header;
     let p = move_placement(v, &j.desc, h.offset, h.argument, h.target_number)?;
     let plan = p.plan();
-    let area = work.get_mut(..2 * CREATE_BYTES).ok_or(EINVAL)?;
-    load_namespace_recovery(j, io, &plan, area, current)?;
-    let (old, new) = area.split_at_mut(CREATE_BYTES);
+    let directory=h.kind==journal::KIND_DIR_MOVE;
+    {
+        let area = work.get_mut(..2 * CREATE_BYTES).ok_or(EINVAL)?;
+        load_namespace_recovery(j, io, &plan, area, current)?;
+    }
+    if directory{
+        let (old,tree)=work.split_at_mut(CREATE_BYTES);
+        let overlay=metadata_audit::Overlay{plan:&plan,old};
+        prove_move_ancestry(v,ctx,table,overlay,h.offset,h.length as u16,h.target_number,scratch,tree)?;
+        prove_move_ancestry(v,ctx,table,overlay,h.argument,h.write_offset as u16,h.target_number,scratch,tree)?;
+        // Ancestry scratch may overwrite the NEW picture; reload its
+        // authenticated blocks before precise reconstruction comparison.
+        for (i,b) in tree.get_mut(..CREATE_BYTES).ok_or(EIO)?.chunks_exact_mut(4096).enumerate(){j.read_new(io,i,b)?;}
+    }
+    let area=work.get_mut(..2*CREATE_BYTES).ok_or(EIO)?;
+    let (old,new)=area.split_at_mut(CREATE_BYTES);
     if scratch.len() != 4096 {
         return Err(EINVAL);
     }
@@ -2303,6 +2426,7 @@ pub(crate) fn recover_move(
         h.write_offset as u16,
         old,
         scratch,
+        directory,
     )?;
     if old != new {
         return Err(EUCLEAN);
@@ -2328,6 +2452,7 @@ pub(crate) unsafe extern "C" fn rntfs_namespace_move(
     blocks: *mut u8,
     scratch: *mut u8,
     attempted: *mut u8,
+    directory:u8,
 ) -> i32 {
     if ctx.is_null()
         || table.is_null()
@@ -2335,6 +2460,7 @@ pub(crate) unsafe extern "C" fn rntfs_namespace_move(
         || blocks.is_null()
         || scratch.is_null()
         || attempted.is_null()
+        || directory>1
         || len == 0
         || len > MAX_NAME
     {
@@ -2352,7 +2478,7 @@ pub(crate) unsafe extern "C" fn rntfs_namespace_move(
     let table = unsafe { slice::from_raw_parts(table, UPCASE_BYTES) };
     let blocks = unsafe { slice::from_raw_parts_mut(blocks, CREATE_BYTES) };
     let workspace =
-        unsafe { slice::from_raw_parts_mut(scratch, rntfs_metadata_workspace_size(CREATE_BLOCKS)) };
+        unsafe { slice::from_raw_parts_mut(scratch, if directory!=0 {rntfs_journal_workspace_size()}else{rntfs_metadata_workspace_size(CREATE_BLOCKS)}) };
     let name = unsafe { slice::from_raw_parts(name, len) };
     let spec = Spec {
         parent,
@@ -2367,19 +2493,25 @@ pub(crate) unsafe extern "C" fn rntfs_namespace_move(
         limit: v.geometry.volume_bytes,
     };
     let mut transaction = || -> Res<()> {
-        let scratch = workspace.get_mut(..MAX_RECORD).ok_or(EINVAL)?;
         let p = move_placement(v, &j.desc, parent, new_parent, number)?;
         let plan = p.plan();
         for (disk, b) in plan.iter().zip(blocks.chunks_exact_mut(4096)) {
             disk_read(ctx, v.geometry.volume_bytes, *disk, b)?;
         }
-        mutate_move(v, table, p, spec, new_parent, new_seq, blocks, scratch)?;
+        if directory!=0{
+            let (scratch,tree)=workspace.split_at_mut(MAX_RECORD);
+            let overlay=metadata_audit::Overlay{plan:&plan,old:blocks};
+            prove_move_ancestry(v,ctx,table,overlay,parent,pseq,number,scratch,tree)?;
+            prove_move_ancestry(v,ctx,table,overlay,new_parent,new_seq,number,scratch,tree)?;
+        }
+        let scratch=workspace.get_mut(..MAX_RECORD).ok_or(EIO)?;
+        mutate_move(v, table, p, spec, new_parent, new_seq, blocks, scratch,directory!=0)?;
         unsafe {
             attempted.write(1);
         }
         j.transact_namespace(
             &mut io,
-            journal::KIND_MOVE,
+            if directory!=0 {journal::KIND_DIR_MOVE}else{journal::KIND_MOVE},
             number,
             seq,
             parent,
@@ -2389,7 +2521,7 @@ pub(crate) unsafe extern "C" fn rntfs_namespace_move(
             0,
             &plan,
             blocks,
-            workspace,
+            workspace.get_mut(..rntfs_metadata_workspace_size(CREATE_BLOCKS)).ok_or(EIO)?,
         )
     };
     match transaction() {

@@ -248,7 +248,7 @@ extern int rntfs_index_nr_unlink(void *, const void *, void *, const u8 *, void 
 
 
 extern int rntfs_hardlink_change(void *, const void *, void *, const u8 *, u64, u16, u64, u16, const u8 *, size_t, u64, u8, u8 *, u8 *, u8 *);
-extern int rntfs_namespace_move(void *, const void *, void *, const u8 *, u64, u16, u64, u16, u64, u16, const u8 *, size_t, u64, u8 *, u8 *, u8 *);
+extern int rntfs_namespace_move(void *, const void *, void *, const u8 *, u64, u16, u64, u16, u64, u16, const u8 *, size_t, u64, u8 *, u8 *, u8 *, u8);
 int rntfs_write_disk_raw(void *, u64, const u8 *, size_t);
 int rntfs_write_disk_run(void *, u64, const u8 *, size_t);
 int rntfs_write_disk_blocks(void *, const u64 *, size_t, const u8 *);
@@ -3009,7 +3009,7 @@ static int rntfs_namespace_edit(struct inode *parent, struct dentry *source,
     u64 time100ns = 0;
     int rc = -ENOMEM;
 
-    if (!mnt->journal || sb_rdonly(sb) || !inode || (!directory && !S_ISREG(inode->i_mode)) || (cross && directory) ||
+    if (!mnt->journal || sb_rdonly(sb) || !inode || (!directory && !S_ISREG(inode->i_mode)) ||
         (operation == 1 && directory) || (operation == 2 && !directory) ||
         inode->i_ino < 24 || inode->i_ino >= RNTFS_RETIRED_BYTES * 8 ||
         parent->i_ino < 16 || (!unlink && (!dest || d_inode(dest) || !new_parent || new_parent->i_ino < 16 || new_parent == inode)))
@@ -3030,7 +3030,7 @@ static int rntfs_namespace_edit(struct inode *parent, struct dentry *source,
     }
     rc = -ENOMEM;
     blocks = kvmalloc(4 * RNTFS_SCRATCH, GFP_NOFS);
-    scratch = kvmalloc(rntfs_metadata_workspace_size(unlink || cross ? 4 : 3), GFP_NOFS);
+    scratch = kvmalloc(cross&&directory ? rntfs_journal_workspace_size() : rntfs_metadata_workspace_size(unlink || cross ? 4 : 3), GFP_NOFS);
     if (!blocks || !scratch)
         goto out;
     mutex_lock(&mnt->write_lock);
@@ -3105,7 +3105,7 @@ static int rntfs_namespace_edit(struct inode *parent, struct dentry *source,
         rc = rntfs_namespace_move(sb, mnt->parser, mnt->journal, mnt->upcase,
                 parent->i_ino, parent->i_generation, new_parent->i_ino, new_parent->i_generation,
                 inode->i_ino, inode->i_generation, dest->d_name.name, dest->d_name.len,
-                time100ns, blocks, scratch, &attempted);
+                time100ns, blocks, scratch, &attempted,directory);
     else
     rc = rntfs_namespace_change(sb, mnt->parser, mnt->journal, mnt->upcase,
              parent->i_ino, parent->i_generation, inode->i_ino, inode->i_generation,

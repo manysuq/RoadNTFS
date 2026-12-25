@@ -35,6 +35,7 @@ pub(crate) const KIND_MKDIR: u32 = 8;
 pub(crate) const KIND_RMDIR: u32 = 9;
 pub(crate) const KIND_ALLOCATE: u32 = 7;
 pub(crate) const KIND_MOVE: u32 = 11;
+pub(crate) const KIND_DIR_MOVE:u32=45;
 pub(crate) const KIND_GROW_ONE: u32 = 12;
 pub(crate) const KIND_FREE_ONE: u32 = 13;
 pub(crate) const KIND_INDEX_CREATE: u32 = 10;
@@ -243,7 +244,7 @@ impl Header {
                 self.kind,
                 KIND_RESIZE
                     | KIND_ALLOCATE
-                    | KIND_MOVE
+                    | KIND_MOVE | KIND_DIR_MOVE
                     | KIND_GROW_ONE
                     | KIND_INDEX_RESIZE | KIND_INDEX_SEPARATOR_RESIZE | KIND_INDEX_ALLOCATED_SEPARATOR_RESIZE
                     | KIND_GROW_TWO
@@ -420,7 +421,7 @@ impl Header {
                 {
                     return Err(EUCLEAN);
                 }
-            } else if self.kind == KIND_MOVE {
+            } else if matches!(self.kind,KIND_MOVE|KIND_DIR_MOVE) {
                 // Source parent/sequence use offset/length; destination
                 // parent/sequence use argument/write_offset. Four blocks.
                 if self.count != 4
@@ -768,7 +769,7 @@ impl Journal {
                 | KIND_MKDIR
                 | KIND_RMDIR
                 | KIND_ALLOCATE
-                | KIND_MOVE
+                | KIND_MOVE | KIND_DIR_MOVE
                 | KIND_GROW_ONE
                 | KIND_FREE_ONE
                 | KIND_INDEX_RESIZE | KIND_INDEX_SEPARATOR_RESIZE | KIND_INDEX_ALLOCATED_SEPARATOR_RESIZE
@@ -822,7 +823,7 @@ impl Journal {
                     | KIND_MKDIR
                     | KIND_RMDIR
                     | KIND_ALLOCATE
-                    | KIND_MOVE
+                    | KIND_MOVE | KIND_DIR_MOVE
                     | KIND_GROW_ONE
                     | KIND_FREE_ONE
                     | KIND_INDEX_RESIZE | KIND_INDEX_SEPARATOR_RESIZE | KIND_INDEX_ALLOCATED_SEPARATOR_RESIZE
@@ -862,7 +863,7 @@ impl Journal {
                     | KIND_MKDIR
                     | KIND_RMDIR
                     | KIND_ALLOCATE
-                    | KIND_MOVE
+                    | KIND_MOVE | KIND_DIR_MOVE
                     | KIND_GROW_ONE
                     | KIND_FREE_ONE
                     | KIND_INDEX_CREATE
@@ -895,6 +896,13 @@ impl Journal {
                 io.write(item.target, scratch)?;
             }
             io.flush()?;
+        } else if h.kind==KIND_DIR_MOVE {
+            // Remove destination key first, restore target parent, then
+            // source key. Each dependency is durable before the next.
+            for i in [3usize,1,2]{
+                let item=items.get(i).ok_or(EIO)?;
+                self.read_old(io,i,scratch)?;io.write(item.target,scratch)?;io.flush()?;
+            }
         } else if h.kind == KIND_ALLOCATE {
             // Undo must remove the mapping and its parent key durably
             // BEFORE restoring the formerly free bitmap bit. Keep the
@@ -1506,7 +1514,7 @@ impl Journal {
     ) -> Res<()> {
         let count = match kind {
             KIND_TIMES => 2,
-            KIND_CREATE | KIND_UNLINK | KIND_MKDIR | KIND_RMDIR | KIND_MOVE | KIND_INDEX_CREATE | KIND_INDEX_UNLINK | KIND_INDEX_MKDIR | KIND_INDEX_RMDIR | KIND_INDEX_PROMOTE | KIND_INDEX_CROSSLEAF_RENAME | KIND_INDEX_ROOT_PROMOTE => 4,
+            KIND_CREATE | KIND_UNLINK | KIND_MKDIR | KIND_RMDIR | KIND_MOVE | KIND_DIR_MOVE | KIND_INDEX_CREATE | KIND_INDEX_UNLINK | KIND_INDEX_MKDIR | KIND_INDEX_RMDIR | KIND_INDEX_PROMOTE | KIND_INDEX_CROSSLEAF_RENAME | KIND_INDEX_ROOT_PROMOTE => 4,
             KIND_INDEX_SPLIT => 5,
             KIND_INDEX_DEEP_SPLIT => 6,
             KIND_RESIZE | KIND_RENAME | KIND_INDEX_RESIZE | KIND_INDEX_RENAME | KIND_INDEX_DIR_RENAME | KIND_LINK_ADD | KIND_LINK_REMOVE | KIND_CROSS_LINK_ADD | KIND_CROSS_LINK_REMOVE | KIND_INDEX_SEPARATOR_RESIZE | KIND_INDEX_SEPARATOR_RENAME | KIND_INDEX_ALLOCATED_SEPARATOR_RESIZE | KIND_INDEX_ALLOCATED_SEPARATOR_RENAME => 3,
@@ -1648,7 +1656,15 @@ impl Journal {
         io.flush()?;
         let targets = plan.get(1..).ok_or(EIO)?;
         let data = new_data.get(BLOCK..).ok_or(EIO)?;
-        if h.kind == KIND_TAIL_FREE {
+        if h.kind==KIND_DIR_MOVE {
+            // Remove old name before changing FILE_NAME parent, then
+            // publish destination name. Never publish two dir names.
+            for i in [2usize,1,3]{
+                let at=i.checked_mul(BLOCK).ok_or(OVERFLOW)?;
+                io.write(*plan.get(i).ok_or(EIO)?,new_data.get(at..at.checked_add(BLOCK).ok_or(OVERFLOW)?).ok_or(EIO)?)?;
+                io.flush()?;
+            }
+        } else if h.kind == KIND_TAIL_FREE {
             // Live order differs from log order: retained data first,
             // remove trailing mapping before clearing any allocation bits.
             let n = count.checked_sub(4).ok_or(EUCLEAN)?;
@@ -2470,6 +2486,7 @@ mod tests {
             (KIND_MKDIR, 4usize),
             (KIND_RMDIR, 4usize),
             (KIND_MOVE, 4usize),
+            (KIND_DIR_MOVE,4usize),
             (KIND_INDEX_CREATE, 4usize),
             (KIND_INDEX_RENAME, 3usize),
             (KIND_INDEX_UNLINK, 4usize),
@@ -2503,8 +2520,8 @@ mod tests {
                         7,
                         70,
                         2,
-                        if kind == KIND_MOVE { 71 } else { 0 },
-                        if kind == KIND_MOVE { 3 } else { 0 },
+                        if matches!(kind,KIND_MOVE|KIND_DIR_MOVE) { 71 } else { 0 },
+                        if matches!(kind,KIND_MOVE|KIND_DIR_MOVE) { 3 } else { 0 },
                         0,
                         plan,
                         &new,
@@ -4194,6 +4211,46 @@ mod tests {
             let d=plan[5] as usize;io.live[d]^=0x40;io.durable.clone_from(&io.live);
             let before=io.durable.clone();let mut j=Journal::open(&mut io,desc(),false,&mut scratch).unwrap();
             assert_eq!(j.recover(&mut io,&plan,&mut scratch),Err(EUCLEAN));assert_eq!(before,io.durable);assert!(j.header.pending());
+        }
+    }
+
+
+    #[test]
+    fn directory_move_forward_and_repeated_undo_dependency_order(){
+        let plan=[64*1024u64,128*1024,192*1024,256*1024];
+        let mut pending=None;
+        for batch in [false,true]{
+            for cut in [Cut::Before,Cut::After,Cut::Torn]{
+                for step in 1..=42{
+                    let mut io=seed();let mut old=vec![0u8;4*BLOCK];let mut new=old.clone();
+                    for (i,p) in plan.iter().enumerate(){let v=*p as usize;old[i*BLOCK..(i+1)*BLOCK].copy_from_slice(&io.durable[v..v+BLOCK]);new[i*BLOCK..(i+1)*BLOCK].fill(0xc0+i as u8);}
+                    let mut scratch=[0;BLOCK];let mut work=vec![0;if batch{metadata_workspace_bytes(4).unwrap()}else{BLOCK}];
+                    let mut j=Journal::open(&mut io,desc(),false,&mut scratch).unwrap();
+                    io.step=0;io.fail=Some((step,cut));let _=j.transact_namespace(&mut io,KIND_DIR_MOVE,63,7,70,2,71,3,0,&plan,&new,&mut work);
+                    io.crash();
+                    let read=|i:usize| &io.durable[plan[i] as usize..plan[i] as usize+BLOCK];
+                    if read(1)!=&old[BLOCK..2*BLOCK]{assert_eq!(read(2),&new[2*BLOCK..3*BLOCK],"source name removed first");}
+                    if read(3)!=&old[3*BLOCK..4*BLOCK]{assert_eq!(read(1),&new[BLOCK..2*BLOCK],"target parent before destination name");}
+                    let all_new=(1..4).all(|i|read(i)==&new[i*BLOCK..(i+1)*BLOCK]);
+                    let mut j=Journal::open(&mut io,desc(),false,&mut scratch).unwrap();
+                    if all_new&&j.header.pending()&&!j.header.committed(){pending=Some((io.durable.clone(),old.clone(),new.clone()));}
+                    if j.header.pending(){j.recover(&mut io,&plan,&mut scratch).unwrap();}
+                    assert!(!j.header.pending());
+                }
+            }
+        }
+        let (image,old,new)=pending.expect("reachable fully mapped PREPARED state");
+        for cut in [Cut::Before,Cut::After,Cut::Torn]{
+            for step in 1..=24{
+                let mut io=Sim::new();io.live.clone_from(&image);io.durable.clone_from(&image);
+                let mut scratch=[0;BLOCK];let mut j=Journal::open(&mut io,desc(),false,&mut scratch).unwrap();
+                io.step=0;io.fail=Some((step,cut));let _=j.recover(&mut io,&plan,&mut scratch);io.crash();
+                let read=|i:usize| &io.durable[plan[i] as usize..plan[i] as usize+BLOCK];
+                if read(1)!=&new[BLOCK..2*BLOCK]{assert_eq!(read(3),&old[3*BLOCK..4*BLOCK],"destination removed first in undo");}
+                if read(2)!=&new[2*BLOCK..3*BLOCK]{assert_eq!(read(1),&old[BLOCK..2*BLOCK],"original parent before restoring source");}
+                let mut j=Journal::open(&mut io,desc(),false,&mut scratch).unwrap();if j.header.pending(){j.recover(&mut io,&plan,&mut scratch).unwrap();}
+                assert!(!j.header.pending());for (i,p) in plan.iter().enumerate(){assert_eq!(&io.durable[*p as usize..*p as usize+BLOCK],&old[i*BLOCK..(i+1)*BLOCK]);}
+            }
         }
     }
 

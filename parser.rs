@@ -4320,8 +4320,8 @@ pub unsafe extern "C" fn rntfs_journal_attach(
             } else if j.header.kind == journal::KIND_ALLOCATE {
                 let plan = namespace::allocation::recover_allocate(v, ctx, &j, &mut io, w, d, a)?;
                 recover_checked_metadata(v,ctx,&mut j,&mut io,&plan,w,d,f,a,b)?;
-            } else if j.header.kind == journal::KIND_MOVE {
-                let plan = namespace::recover_move(v, t, &j, &mut io, w, d, a)?;
+            } else if matches!(j.header.kind,journal::KIND_MOVE|journal::KIND_DIR_MOVE) {
+                let plan = namespace::recover_move(v, ctx, t, &j, &mut io, w, d, a)?;
                 recover_checked_metadata(v,ctx,&mut j,&mut io,&plan,w,d,f,a,b)?;
             } else if j.header.kind == journal::KIND_GROW_ONE {
                 let plan = namespace::allocation::grow_one::recover_grow(v, ctx, &j, &mut io, w, d, a)?;

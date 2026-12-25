@@ -46,7 +46,7 @@ int main(void){
  ck(rename(SRC,DIR "native-renamed.bin")<0,"cross-parent replacement refused");
  ck(!mkdir(DIR "folder",0755),"mkdir rename folder");fd=open(DIR "folder/ok.txt",O_CREAT|O_RDWR,0644);ck(fd>=0&&write(fd,"ok",2)==2,"nested file");close(fd);
  ck(!rename(DIR "folder",DIR "renamed-folder"),"same-parent nonempty directory rename");absent(DIR "folder");verify(DIR "renamed-folder/ok.txt","ok");
- ck(rename(DIR "renamed-folder",DIR "src/folder")<0,"cross-parent directory move deliberately refused");
+ /* Cross-parent directory moves have a dedicated ancestry and fault suite. */
  state(0);ck(!umount("/mnt"),"clean cross-parent unmount");mountjournal("experimental_journal");state(0);ck(!umount("/mnt"),"clean reopen");native(0);stop(1);
 #elif defined(MOVE_FAIL)
  mountjournal("experimental_journal");state(0);int rc=rename(SRC,DST);
