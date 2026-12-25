@@ -130,6 +130,7 @@ def initramfs(kind, guest):
         if kind in ("readfault","readfault-once"):extra=["-DRNTFS_READ_FAULT=1"]
         if kind=="readfault-once":extra.append("-DRNTFS_FAULT_ONCE=1")
         if kind=="mftfault":extra=["-DRNTFS_MFT_FAULT=1"]
+        if kind=="readstress":extra=["-DRNTFS_EXPECT_LARGE=1"]
 
     run("cc","-Wall","-Wextra","-O2","-static","-pthread",*extra,ROOT/"guest"/(source+".c"),"-o",root/"init")
     if kind!="prepare":

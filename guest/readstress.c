@@ -65,10 +65,42 @@ static void *read_worker(void *arg){
  // mount teardown below must wait for every locked folio and completion.
  posix_fadvise(fd,16*MIB,24*MIB,POSIX_FADV_WILLNEED);close(fd);w->ok=1;return NULL;
 }
+#ifdef RNTFS_EXPECT_LARGE
+static void prove_large_folio(void){
+ int fd=open("/mnt/bench.bin",O_RDONLY);check(fd>=0,"large folio file");
+ unsigned char buf[64*1024];
+ for(unsigned i=0;i<64;i++)
+  check(read(fd,buf,sizeof(buf))==sizeof(buf)&&exact(buf,sizeof(buf),i*sizeof(buf)),"sequential large folio content");
+ unsigned char *map=mmap(NULL,4*MIB,PROT_READ,MAP_PRIVATE,fd,0);
+ check(map!=MAP_FAILED,"map sequentially populated data");
+ int pm=open("/proc/self/pagemap",O_RDONLY), kf=open("/proc/kpageflags",O_RDONLY);
+ check(pm>=0&&kf>=0,"guest pagemap and kpageflags available");
+ unsigned compound=0;
+ for(unsigned i=0;i<4*MIB/4096;i++){
+  volatile unsigned char value=map[i*4096];
+  if(!exact((const unsigned char*)&value,1,i*4096))stop(0);
+  uint64_t pme=0,flags=0;
+  off_t at=((uintptr_t)(map+i*4096)/4096)*8;
+  if(pread(pm,&pme,sizeof(pme),at)!=sizeof(pme)||!(pme>>63))stop(0);
+  uint64_t pfn=pme&((1ULL<<55)-1);
+  if(!pfn||pread(kf,&flags,sizeof(flags),(off_t)pfn*8)!=sizeof(flags))stop(0);
+  // UAPI KPF_COMPOUND_HEAD/TAIL (bits 15,16).
+  if(flags&((1ULL<<15)|(1ULL<<16)))compound++;
+ }
+ printf("LARGE_FOLIO_COMPOUND_PAGES=%u/1024\n",compound);
+ check(compound>0,"actual file page-cache compound folios observed");
+ close(pm);close(kf);munmap(map,4*MIB);close(fd);
+}
+#endif
 static void stress(void){
  for(unsigned cycle=0;cycle<6;cycle++){
   module();mount_ro();
-  if(!cycle)check_cookies();
+  if(!cycle){
+   check_cookies();
+#ifdef RNTFS_EXPECT_LARGE
+   prove_large_folio();
+#endif
+  }
   struct worker workers[4];pthread_t threads[4];
   for(unsigned i=0;i<4;i++){workers[i]=(struct worker){.id=cycle*4+i};check(!pthread_create(&threads[i],NULL,read_worker,&workers[i]),"spawn reader");}
   for(unsigned i=0;i<4;i++){check(!pthread_join(threads[i],NULL)&&workers[i].ok,"reader complete exact data and metadata");}
@@ -115,6 +147,9 @@ static void fault(void){
 int main(void){
  setvbuf(stdout,NULL,_IONBF,0);setvbuf(stderr,NULL,_IONBF,0);if(getpid()!=1)return 125;
  mkdir("/dev",0755);mkdir("/mnt",0755);
+#ifdef RNTFS_EXPECT_LARGE
+ mkdir("/proc",0755);check(!mount("proc","/proc","proc",0,NULL),"guest proc");
+#endif
  check(!mount("devtmpfs","/dev","devtmpfs",0,NULL)||errno==EBUSY,"devtmpfs");
 #if defined(RNTFS_READ_FAULT) || defined(RNTFS_MFT_FAULT)
  fault();
