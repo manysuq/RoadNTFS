@@ -18,7 +18,9 @@
 #define SIZE (32*B)
 #define HALF (SIZE/2)
 #define BASE_OPTIONS "experimental_journal,experimental_batch_data,experimental_batch_old_data"
-#ifdef GC_GROUPED
+#ifdef GC_ADAPTIVE
+#define OPTIONS BASE_OPTIONS ",experimental_adaptive_group_commit"
+#elif defined(GC_GROUPED)
 #define OPTIONS BASE_OPTIONS ",experimental_group_commit"
 #else
 #define OPTIONS BASE_OPTIONS
@@ -92,14 +94,14 @@ static void __attribute__((unused)) four_callers(int fd,const unsigned char *dat
  ck(!pthread_barrier_destroy(&b)&&lseek(fd,0,SEEK_CUR)==0,"four-caller independent positions/stable queue");
 }
 static void __attribute__((unused)) stats(void){
- unsigned long long pairs=0,attempted=0,committed=0,unmerged=0,solo_n=0;
-#ifdef GC_GROUPED
+ unsigned long long pairs=0,attempted=0,committed=0,unmerged=0,solo_n=0,direct=0,learned=0,hint=0;
+#if defined(GC_GROUPED) || defined(GC_ADAPTIVE)
  int fd=open("/dev/kmsg",O_RDONLY|O_NONBLOCK);ck(fd>=0,"read actual group counters from guest kernel ring");char line[4096];ssize_t n;int found=0;
- while((n=read(fd,line,sizeof(line)-1))>0){line[n]=0;char *p=strstr(line,"RNTFS_GROUP pairs=");if(p){ck(sscanf(p,"RNTFS_GROUP pairs=%llu attempted=%llu committed=%llu unmerged=%llu solo=%llu",&pairs,&attempted,&committed,&unmerged,&solo_n)==5,"exact group counters");found++;}}
+ while((n=read(fd,line,sizeof(line)-1))>0){line[n]=0;char *p=strstr(line,"RNTFS_GROUP pairs=");if(p){int n=sscanf(p,"RNTFS_GROUP pairs=%llu attempted=%llu committed=%llu unmerged=%llu solo=%llu adaptive_direct=%llu adaptive_learned=%llu adaptive_hint=%llu",&pairs,&attempted,&committed,&unmerged,&solo_n,&direct,&learned,&hint);ck(n==5||n==8,"exact group counters");found++;}}
  ck(n<0&&(errno==EAGAIN||errno==EWOULDBLOCK)&&found==1,"one mount group summary");close(fd);
  ck(pairs==attempted+unmerged&&attempted>=committed,"group counters consistent");
 #endif
- printf("GROUP_PAIRS=%llu\nGROUP_ATTEMPTED=%llu\nGROUP_COMMITTED=%llu\nGROUP_UNMERGED=%llu\nGROUP_SOLO=%llu\n",pairs,attempted,committed,unmerged,solo_n);
+ printf("GROUP_PAIRS=%llu\nGROUP_ATTEMPTED=%llu\nGROUP_COMMITTED=%llu\nGROUP_UNMERGED=%llu\nGROUP_SOLO=%llu\nADAPTIVE_DIRECT=%llu\nADAPTIVE_LEARNED=%llu\nADAPTIVE_HINT=%llu\n",pairs,attempted,committed,unmerged,solo_n,direct,learned,hint);
 }
 int main(void){
  setvbuf(stdout,NULL,_IONBF,0);setvbuf(stderr,NULL,_IONBF,0);if(getpid()!=1)return 125;
@@ -112,6 +114,15 @@ int main(void){
  const unsigned char *want=expected;
 #endif
  int fd=open(path,O_RDONLY);ck(fd>=0,"open recovered file");verify_fd(fd,want);close(fd);ck(!umount("/mnt"),"old module clean unmount");ck(!syscall(SYS_delete_module,"rust_ntfs",0),"unload prior module");native(want);stop(1);
+#elif defined(GC_ADAPTIVE_OPTIONS)
+ module("/rust_ntfs.ko");
+ ck(mount("/dev/vda","/mnt","rustntfs",0,"experimental_adaptive_group_commit")<0&&(errno==EINVAL||errno==EROFS),"adaptive requires journal");
+ ck(mount("/dev/vda","/mnt","rustntfs",0,"experimental_overwrite,experimental_adaptive_group_commit")<0&&(errno==EINVAL||errno==EROFS),"adaptive not unlogged");
+ ck(mount("/dev/vda","/mnt","rustntfs",MS_RDONLY,"experimental_journal,experimental_adaptive_group_commit")<0&&(errno==EINVAL||errno==EROFS),"adaptive not RO");
+ ck(mount("/dev/vda","/mnt","rustntfs",0,"experimental_journal,experimental_adaptive_group_commit=1")<0&&errno==EINVAL,"valued adaptive refusal");
+ ck(mount("/dev/vda","/mnt","rustntfs",0,"experimental_journal,experimental_group_commit,experimental_adaptive_group_commit")<0&&errno==EINVAL,"mutually exclusive grouping policy");
+ ck(!mount("/dev/vda","/mnt","rustntfs",0,"experimental_journal,experimental_adaptive_group_commit"),"explicit adaptive independent mount");
+ int fd=open(path,O_RDONLY);ck(fd>=0,"untouched file");verify_fd(fd,expected);close(fd);ck(!umount("/mnt"),"adaptive option unmount");stats();ck(!syscall(SYS_delete_module,"rust_ntfs",0),"unload Rust");native(expected);stop(1);
 #elif defined(GC_OPTIONS)
  module("/rust_ntfs.ko");
  ck(mount("/dev/vda","/mnt","rustntfs",0,"experimental_group_commit")<0&&(errno==EINVAL||errno==EROFS),"group requires journal");
@@ -131,7 +142,22 @@ int main(void){
 #else
  int fd=open(path,O_RDWR|O_DSYNC);ck(fd>=0,"shared ordinary O_DSYNC FD");
 #endif
- verify_fd(fd,expected);ck(!syncfs(fd),"prior warm and synced");
+#if defined(GC_ADAPTIVE) && defined(GC_FAIL)
+ /* This explicit old-data READ fault must reach the actual journal
+  * capture, not a preliminary whole-file pread. Shape only until cut. */
+ struct stat prime_st;ck(!fstat(fd,&prime_st)&&prime_st.st_size==SIZE&&prime_st.st_blocks==SIZE/512,"ordinary target without pre-read");
+#else
+ verify_fd(fd,expected);
+#endif
+ ck(!syncfs(fd),"prior synced");
+#if defined(GC_ADAPTIVE) && (defined(GC_FAIL) || defined(GC_SUCCESS_CUT))
+ /* Two cold overlapping ordinary calls write the existing bytes and
+  * teach the hint. Their physical targets are not the later fault sector. */
+ pair(fd,fd,"PRIME",expected,0,B,B,B,0);
+#ifndef GC_FAIL
+ verify_fd(fd,expected);
+#endif
+#endif
 #ifdef GC_FAIL
  pair(fd,fd,"FAIL",first,0,HALF,HALF,HALF,1);failed_pair_ring();
  ck(pwrite(fd,first,1,0)<0&&errno==EIO,"original write failure latch");cut();
@@ -140,6 +166,20 @@ int main(void){
   * explicit fsync/syncfs. On-disk generation proves actual group. */
  pair(fd,fd,"COMMITTED",first,0,HALF,HALF,HALF,0);
  puts("BOTH_SYNCHRONOUS_PWRITE_SUCCEEDED");cut();
+#elif defined(GC_PRIME)
+ /* Independent serial reference: same two old-byte writes as adaptive
+  * cold priming, generation advances but nonjournal image unchanged. */
+ pair(fd,fd,"PRIME",expected,0,B,B,B,0);verify_fd(fd,expected);memcpy(wanted,expected,SIZE);
+#elif defined(GC_BURST)
+ /* Cold pair learns, second pair groups. Two finite hint credits may
+  * rendezvous despite singleton, then cold direct. Teach a second
+  * burst, complete a group, and let the next hint expire. */
+ pair(fd,fd,"COLD",expected,0,HALF,HALF,HALF,0);verify_fd(fd,expected);
+ pair(fd,fd,"HOT",first,0,HALF,HALF,HALF,0);verify_fd(fd,first);
+ for(int i=0;i<3;i++){solo(fd,"POST_SOLO",first);verify_fd(fd,first);}
+ pair(fd,fd,"COLD2",first,0,HALF,HALF,HALF,0);verify_fd(fd,first);
+ pair(fd,fd,"HOT2",last,0,HALF,HALF,HALF,0);verify_fd(fd,last);
+ usleep(150000);solo(fd,"EXPIRED",last);verify_fd(fd,last);memcpy(wanted,last,SIZE);
 #elif defined(GC_STRESS)
  for(int i=0;i<12;i++){
   const unsigned char *p=i%2?last:first;

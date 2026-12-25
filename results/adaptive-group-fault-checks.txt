@@ -1,0 +1,906 @@
+PASS: devtmpfs
+PASS: stock module
+PASS: stock RW seed
+PASS: empty resident I30 directory
+PASS: native temporary reserve directory
+PASS: native journal allocation
+PASS: preallocated clean journal zeros
+PASS: native independent occupied cluster
+PASS: occupied cluster payload
+PASS: occupied sync
+PASS: plain native 128 KiB overwrite target
+PASS: full native initialized target
+PASS: native highest-record sentinel
+PASS: stock allocated and freed initialized MFT entries
+PASS: stock clean unmount
+PASS: native unload
+PASS: disk statistics proc
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: initialize explicit journal
+PASS: open ordinary native file
+PASS: same exact logical/allocated size
+PASS: complete exact logical payload
+PASS: EOF exact
+PASS: clean initialization
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: fresh stock native RO remount
+PASS: open ordinary native file
+PASS: same exact logical/allocated size
+PASS: complete exact logical payload
+PASS: EOF exact
+PASS: native unmount
+PASS: native unload
+Independent header parse: volume.img (2, 0, 1)
+Exact seed 1 44d458adbb4c82c975b346fb6c4637b560dd4ac1cb7cb56a084e6a10d2a1c5ce LCNs [8769, 8770, 8771, 8772, 8773, 8774, 8775, 8776, 8777, 8778, 8779, 8780, 8781, 8782, 8783, 8784, 8785, 8786, 8787, 8788, 8789, 8790, 8791, 8792, 8793, 8794, 8795, 8796, 8797, 8798, 8799, 8800]
+PASS: disk statistics proc
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: initialize explicit journal
+PASS: open ordinary native file
+PASS: same exact logical/allocated size
+PASS: complete exact logical payload
+PASS: EOF exact
+PASS: clean initialization
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: fresh stock native RO remount
+PASS: open ordinary native file
+PASS: same exact logical/allocated size
+PASS: complete exact logical payload
+PASS: EOF exact
+PASS: native unmount
+PASS: native unload
+Independent header parse: volume.img (2, 0, 1)
+Exact seed 32 abad07fe05902ba48c04ddd45da5422f7f847aefebea028d7223d8f314756f84 LCNs [292, 354, 294, 352, 296, 350, 298, 348, 300, 346, 302, 344, 304, 342, 306, 340, 308, 338, 310, 336, 312, 334, 314, 332, 316, 330, 318, 328, 320, 326, 322, 324]
+PASS: proc
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: adaptive requires journal
+PASS: adaptive not unlogged
+PASS: adaptive not RO
+PASS: valued adaptive refusal
+PASS: mutually exclusive grouping policy
+PASS: explicit adaptive independent mount
+PASS: untouched file
+PASS: same exact logical/allocated size
+PASS: complete exact logical payload
+PASS: EOF exact
+PASS: adaptive option unmount
+PASS: read actual group counters from guest kernel ring
+PASS: exact group counters
+PASS: one mount group summary
+PASS: group counters consistent
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: fresh stock native RO
+PASS: native file open
+PASS: same exact logical/allocated size
+PASS: complete exact logical payload
+PASS: EOF exact
+PASS: native unmount
+PASS: native unload
+ADAPTIVE_GROUP_OPTIONS=PASS exact image SHA unchanged
+Independent header parse: volume.img (2, 0, 1)
+PASS: proc
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount experimental_journal,experimental_batch_data,experimental_batch_old_data,experimental_adaptive_group_commit
+PASS: shared ordinary O_DSYNC FD
+PASS: same exact logical/allocated size
+PASS: complete exact logical payload
+PASS: EOF exact
+PASS: prior warm and synced
+PASS: init genuine two-caller barrier
+PASS: start first independent pwrite caller
+PASS: start second independent pwrite caller
+PASS: release both actual callers
+PASS: both synchronous callers returned
+PASS: barrier destroyed
+PASS: individual exact synchronous pwrite and requested durability calls
+PASS: individual exact synchronous pwrite and requested durability calls
+PASS: independent pwrite leaves open file positions unchanged
+PASS: monotonic block stats
+PASS: same exact logical/allocated size
+PASS: complete exact logical payload
+PASS: EOF exact
+PASS: init genuine two-caller barrier
+PASS: start first independent pwrite caller
+PASS: start second independent pwrite caller
+PASS: release both actual callers
+PASS: both synchronous callers returned
+PASS: barrier destroyed
+PASS: individual exact synchronous pwrite and requested durability calls
+PASS: individual exact synchronous pwrite and requested durability calls
+PASS: independent pwrite leaves open file positions unchanged
+PASS: monotonic block stats
+PASS: same exact logical/allocated size
+PASS: complete exact logical payload
+PASS: EOF exact
+PASS: init genuine two-caller barrier
+PASS: start first independent pwrite caller
+PASS: start second independent pwrite caller
+PASS: release both actual callers
+PASS: both synchronous callers returned
+PASS: barrier destroyed
+PASS: individual exact synchronous pwrite and requested durability calls
+PASS: individual exact synchronous pwrite and requested durability calls
+PASS: independent pwrite leaves open file positions unchanged
+PASS: monotonic block stats
+PASS: same exact logical/allocated size
+PASS: complete exact logical payload
+PASS: EOF exact
+PASS: init genuine two-caller barrier
+PASS: start first independent pwrite caller
+PASS: start second independent pwrite caller
+PASS: release both actual callers
+PASS: both synchronous callers returned
+PASS: barrier destroyed
+PASS: individual exact synchronous pwrite and requested durability calls
+PASS: individual exact synchronous pwrite and requested durability calls
+PASS: independent pwrite leaves open file positions unchanged
+PASS: monotonic block stats
+PASS: same exact logical/allocated size
+PASS: complete exact logical payload
+PASS: EOF exact
+PASS: init genuine two-caller barrier
+PASS: start first independent pwrite caller
+PASS: start second independent pwrite caller
+PASS: release both actual callers
+PASS: both synchronous callers returned
+PASS: barrier destroyed
+PASS: individual exact synchronous pwrite and requested durability calls
+PASS: individual exact synchronous pwrite and requested durability calls
+PASS: independent pwrite leaves open file positions unchanged
+PASS: monotonic block stats
+PASS: same exact logical/allocated size
+PASS: complete exact logical payload
+PASS: EOF exact
+PASS: init genuine two-caller barrier
+PASS: start first independent pwrite caller
+PASS: start second independent pwrite caller
+PASS: release both actual callers
+PASS: both synchronous callers returned
+PASS: barrier destroyed
+PASS: individual exact synchronous pwrite and requested durability calls
+PASS: individual exact synchronous pwrite and requested durability calls
+PASS: independent pwrite leaves open file positions unchanged
+PASS: monotonic block stats
+PASS: same exact logical/allocated size
+PASS: complete exact logical payload
+PASS: EOF exact
+PASS: init genuine two-caller barrier
+PASS: start first independent pwrite caller
+PASS: start second independent pwrite caller
+PASS: release both actual callers
+PASS: both synchronous callers returned
+PASS: barrier destroyed
+PASS: individual exact synchronous pwrite and requested durability calls
+PASS: individual exact synchronous pwrite and requested durability calls
+PASS: independent pwrite leaves open file positions unchanged
+PASS: monotonic block stats
+PASS: same exact logical/allocated size
+PASS: complete exact logical payload
+PASS: EOF exact
+PASS: init genuine two-caller barrier
+PASS: start first independent pwrite caller
+PASS: start second independent pwrite caller
+PASS: release both actual callers
+PASS: both synchronous callers returned
+PASS: barrier destroyed
+PASS: individual exact synchronous pwrite and requested durability calls
+PASS: individual exact synchronous pwrite and requested durability calls
+PASS: independent pwrite leaves open file positions unchanged
+PASS: monotonic block stats
+PASS: same exact logical/allocated size
+PASS: complete exact logical payload
+PASS: EOF exact
+PASS: init genuine two-caller barrier
+PASS: start first independent pwrite caller
+PASS: start second independent pwrite caller
+PASS: release both actual callers
+PASS: both synchronous callers returned
+PASS: barrier destroyed
+PASS: individual exact synchronous pwrite and requested durability calls
+PASS: individual exact synchronous pwrite and requested durability calls
+PASS: independent pwrite leaves open file positions unchanged
+PASS: monotonic block stats
+PASS: same exact logical/allocated size
+PASS: complete exact logical payload
+PASS: EOF exact
+PASS: init genuine two-caller barrier
+PASS: start first independent pwrite caller
+PASS: start second independent pwrite caller
+PASS: release both actual callers
+PASS: both synchronous callers returned
+PASS: barrier destroyed
+PASS: individual exact synchronous pwrite and requested durability calls
+PASS: individual exact synchronous pwrite and requested durability calls
+PASS: independent pwrite leaves open file positions unchanged
+PASS: monotonic block stats
+PASS: same exact logical/allocated size
+PASS: complete exact logical payload
+PASS: EOF exact
+PASS: init genuine two-caller barrier
+PASS: start first independent pwrite caller
+PASS: start second independent pwrite caller
+PASS: release both actual callers
+PASS: both synchronous callers returned
+PASS: barrier destroyed
+PASS: individual exact synchronous pwrite and requested durability calls
+PASS: individual exact synchronous pwrite and requested durability calls
+PASS: independent pwrite leaves open file positions unchanged
+PASS: monotonic block stats
+PASS: same exact logical/allocated size
+PASS: complete exact logical payload
+PASS: EOF exact
+PASS: init genuine two-caller barrier
+PASS: start first independent pwrite caller
+PASS: start second independent pwrite caller
+PASS: release both actual callers
+PASS: both synchronous callers returned
+PASS: barrier destroyed
+PASS: individual exact synchronous pwrite and requested durability calls
+PASS: individual exact synchronous pwrite and requested durability calls
+PASS: independent pwrite leaves open file positions unchanged
+PASS: monotonic block stats
+PASS: same exact logical/allocated size
+PASS: complete exact logical payload
+PASS: EOF exact
+PASS: four-caller concurrent queue stress
+PASS: start independent quarter write
+PASS: start independent quarter write
+PASS: start independent quarter write
+PASS: start independent quarter write
+PASS: release four actual callers
+PASS: join independent caller
+PASS: quarter exact durable result
+PASS: join independent caller
+PASS: quarter exact durable result
+PASS: join independent caller
+PASS: quarter exact durable result
+PASS: join independent caller
+PASS: quarter exact durable result
+PASS: four-caller independent positions/stable queue
+PASS: same exact logical/allocated size
+PASS: complete exact logical payload
+PASS: EOF exact
+PASS: clean writer unmount
+PASS: read actual group counters from guest kernel ring
+PASS: exact group counters
+PASS: one mount group summary
+PASS: group counters consistent
+PASS: unload Rust writer
+PASS: /ntfs3.ko
+PASS: fresh stock native RO
+PASS: native file open
+PASS: same exact logical/allocated size
+PASS: complete exact logical payload
+PASS: EOF exact
+PASS: native unmount
+PASS: native unload
+Independent header parse: volume.img (34, 0, 1)
+ADAPTIVE_GROUP_STRESS=PASS 1 28 real synchronous calls including cold learning, repeat/four-caller {'PAIRS': 12, 'ATTEMPTED': 12, 'COMMITTED': 12, 'UNMERGED': 0, 'SOLO': 0, 'DIRECT': 4, 'LEARNED': 1, 'HINT': 14}
+PASS: proc
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount experimental_journal,experimental_batch_data,experimental_batch_old_data,experimental_adaptive_group_commit
+PASS: shared ordinary O_DSYNC FD
+PASS: same exact logical/allocated size
+PASS: complete exact logical payload
+PASS: EOF exact
+PASS: prior warm and synced
+PASS: init genuine two-caller barrier
+PASS: start first independent pwrite caller
+PASS: start second independent pwrite caller
+PASS: release both actual callers
+PASS: both synchronous callers returned
+PASS: barrier destroyed
+PASS: individual exact synchronous pwrite and requested durability calls
+PASS: individual exact synchronous pwrite and requested durability calls
+PASS: independent pwrite leaves open file positions unchanged
+PASS: monotonic block stats
+PASS: same exact logical/allocated size
+PASS: complete exact logical payload
+PASS: EOF exact
+PASS: init genuine two-caller barrier
+PASS: start first independent pwrite caller
+PASS: start second independent pwrite caller
+PASS: release both actual callers
+PASS: both synchronous callers returned
+PASS: barrier destroyed
+PASS: individual exact synchronous pwrite and requested durability calls
+PASS: individual exact synchronous pwrite and requested durability calls
+PASS: independent pwrite leaves open file positions unchanged
+PASS: monotonic block stats
+PASS: same exact logical/allocated size
+PASS: complete exact logical payload
+PASS: EOF exact
+PASS: single caller exact pwrite/fsync/syncfs
+PASS: monotonic single block stats
+PASS: same exact logical/allocated size
+PASS: complete exact logical payload
+PASS: EOF exact
+PASS: single caller exact pwrite/fsync/syncfs
+PASS: monotonic single block stats
+PASS: same exact logical/allocated size
+PASS: complete exact logical payload
+PASS: EOF exact
+PASS: single caller exact pwrite/fsync/syncfs
+PASS: monotonic single block stats
+PASS: same exact logical/allocated size
+PASS: complete exact logical payload
+PASS: EOF exact
+PASS: init genuine two-caller barrier
+PASS: start first independent pwrite caller
+PASS: start second independent pwrite caller
+PASS: release both actual callers
+PASS: both synchronous callers returned
+PASS: barrier destroyed
+PASS: individual exact synchronous pwrite and requested durability calls
+PASS: individual exact synchronous pwrite and requested durability calls
+PASS: independent pwrite leaves open file positions unchanged
+PASS: monotonic block stats
+PASS: same exact logical/allocated size
+PASS: complete exact logical payload
+PASS: EOF exact
+PASS: init genuine two-caller barrier
+PASS: start first independent pwrite caller
+PASS: start second independent pwrite caller
+PASS: release both actual callers
+PASS: both synchronous callers returned
+PASS: barrier destroyed
+PASS: individual exact synchronous pwrite and requested durability calls
+PASS: individual exact synchronous pwrite and requested durability calls
+PASS: independent pwrite leaves open file positions unchanged
+PASS: monotonic block stats
+PASS: same exact logical/allocated size
+PASS: complete exact logical payload
+PASS: EOF exact
+PASS: single caller exact pwrite/fsync/syncfs
+PASS: monotonic single block stats
+PASS: same exact logical/allocated size
+PASS: complete exact logical payload
+PASS: EOF exact
+PASS: clean writer unmount
+PASS: read actual group counters from guest kernel ring
+PASS: exact group counters
+PASS: one mount group summary
+PASS: group counters consistent
+PASS: unload Rust writer
+PASS: /ntfs3.ko
+PASS: fresh stock native RO
+PASS: native file open
+PASS: same exact logical/allocated size
+PASS: complete exact logical payload
+PASS: EOF exact
+PASS: native unmount
+PASS: native unload
+Independent header parse: volume.img (22, 0, 1)
+ADAPTIVE_GROUP_BURST=PASS 1 bounded two singleton waits; later direct, 150ms expiry direct {'PAIRS': 2, 'ATTEMPTED': 2, 'COMMITTED': 2, 'UNMERGED': 0, 'SOLO': 2, 'DIRECT': 6, 'LEARNED': 2, 'HINT': 4}
+PASS: proc
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount experimental_journal,experimental_batch_data,experimental_batch_old_data
+PASS: shared ordinary O_DSYNC FD
+PASS: same exact logical/allocated size
+PASS: complete exact logical payload
+PASS: EOF exact
+PASS: prior warm and synced
+PASS: init genuine two-caller barrier
+PASS: start first independent pwrite caller
+PASS: start second independent pwrite caller
+PASS: release both actual callers
+PASS: both synchronous callers returned
+PASS: barrier destroyed
+PASS: individual exact synchronous pwrite and requested durability calls
+PASS: individual exact synchronous pwrite and requested durability calls
+PASS: independent pwrite leaves open file positions unchanged
+PASS: monotonic block stats
+PASS: same exact logical/allocated size
+PASS: complete exact logical payload
+PASS: EOF exact
+PASS: clean writer unmount
+PASS: unload Rust writer
+PASS: /ntfs3.ko
+PASS: fresh stock native RO
+PASS: native file open
+PASS: same exact logical/allocated size
+PASS: complete exact logical payload
+PASS: EOF exact
+PASS: native unmount
+PASS: native unload
+Independent header parse: volume.img (2, 0, 1)
+Independent header parse: volume.img (6, 0, 1)
+Abrupt QEMU power-cut after marker: JOURNAL_POWER_CUT_READY
+PASS: proc
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount experimental_journal,experimental_batch_data,experimental_batch_old_data,experimental_adaptive_group_commit
+PASS: shared ordinary O_DSYNC FD
+PASS: same exact logical/allocated size
+PASS: complete exact logical payload
+PASS: EOF exact
+PASS: prior synced
+PASS: init genuine two-caller barrier
+PASS: start first independent pwrite caller
+PASS: start second independent pwrite caller
+PASS: release both actual callers
+PASS: both synchronous callers returned
+PASS: barrier destroyed
+PASS: individual exact synchronous pwrite and requested durability calls
+PASS: individual exact synchronous pwrite and requested durability calls
+PASS: independent pwrite leaves open file positions unchanged
+PASS: monotonic block stats
+PASS: same exact logical/allocated size
+PASS: complete exact logical payload
+PASS: EOF exact
+PASS: init genuine two-caller barrier
+PASS: start first independent pwrite caller
+PASS: start second independent pwrite caller
+PASS: release both actual callers
+PASS: both synchronous callers returned
+PASS: barrier destroyed
+PASS: individual exact synchronous pwrite and requested durability calls
+PASS: individual exact synchronous pwrite and requested durability calls
+PASS: independent pwrite leaves open file positions unchanged
+PASS: monotonic block stats
+Independent header parse: volume.img (8, 0, 1)
+PASS: proc
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: original exact prior module serial journal mount
+PASS: open recovered file
+PASS: same exact logical/allocated size
+PASS: complete exact logical payload
+PASS: EOF exact
+PASS: old module clean unmount
+PASS: unload prior module
+PASS: /ntfs3.ko
+PASS: fresh stock native RO
+PASS: native file open
+PASS: same exact logical/allocated size
+PASS: complete exact logical payload
+PASS: EOF exact
+PASS: native unmount
+PASS: native unload
+Independent header parse: volume.img (8, 0, 1)
+ADAPTIVE_GROUP_SUCCESS_CUT=PASS 1 cold two-call learn then actual grouped O_DSYNC, previous module retains new bytes
+Independent header parse: volume.img (2, 0, 1)
+PASS: proc
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount experimental_journal,experimental_batch_data,experimental_batch_old_data,experimental_adaptive_group_commit
+PASS: shared ordinary O_DSYNC FD
+PASS: same exact logical/allocated size
+PASS: complete exact logical payload
+PASS: EOF exact
+PASS: prior synced
+PASS: init genuine two-caller barrier
+PASS: start first independent pwrite caller
+PASS: start second independent pwrite caller
+PASS: release both actual callers
+PASS: both synchronous callers returned
+PASS: barrier destroyed
+PASS: individual exact synchronous pwrite and requested durability calls
+PASS: individual exact synchronous pwrite and requested durability calls
+PASS: independent pwrite leaves open file positions unchanged
+PASS: monotonic block stats
+PASS: same exact logical/allocated size
+PASS: complete exact logical payload
+PASS: EOF exact
+PASS: init genuine two-caller barrier
+PASS: start first independent pwrite caller
+PASS: start second independent pwrite caller
+PASS: release both actual callers
+PASS: both synchronous callers returned
+PASS: barrier destroyed
+PASS: individual exact synchronous pwrite and requested durability calls
+PASS: individual exact synchronous pwrite and requested durability calls
+PASS: independent pwrite leaves open file positions unchanged
+PASS: monotonic block stats
+PASS: same exact logical/allocated size
+PASS: complete exact logical payload
+PASS: EOF exact
+PASS: init genuine two-caller barrier
+PASS: start first independent pwrite caller
+PASS: start second independent pwrite caller
+PASS: release both actual callers
+PASS: both synchronous callers returned
+PASS: barrier destroyed
+PASS: individual exact synchronous pwrite and requested durability calls
+PASS: individual exact synchronous pwrite and requested durability calls
+PASS: independent pwrite leaves open file positions unchanged
+PASS: monotonic block stats
+PASS: same exact logical/allocated size
+PASS: complete exact logical payload
+PASS: EOF exact
+PASS: init genuine two-caller barrier
+PASS: start first independent pwrite caller
+PASS: start second independent pwrite caller
+PASS: release both actual callers
+PASS: both synchronous callers returned
+PASS: barrier destroyed
+PASS: individual exact synchronous pwrite and requested durability calls
+PASS: individual exact synchronous pwrite and requested durability calls
+PASS: independent pwrite leaves open file positions unchanged
+PASS: monotonic block stats
+PASS: same exact logical/allocated size
+PASS: complete exact logical payload
+PASS: EOF exact
+PASS: init genuine two-caller barrier
+PASS: start first independent pwrite caller
+PASS: start second independent pwrite caller
+PASS: release both actual callers
+PASS: both synchronous callers returned
+PASS: barrier destroyed
+PASS: individual exact synchronous pwrite and requested durability calls
+PASS: individual exact synchronous pwrite and requested durability calls
+PASS: independent pwrite leaves open file positions unchanged
+PASS: monotonic block stats
+PASS: same exact logical/allocated size
+PASS: complete exact logical payload
+PASS: EOF exact
+PASS: init genuine two-caller barrier
+PASS: start first independent pwrite caller
+PASS: start second independent pwrite caller
+PASS: release both actual callers
+PASS: both synchronous callers returned
+PASS: barrier destroyed
+PASS: individual exact synchronous pwrite and requested durability calls
+PASS: individual exact synchronous pwrite and requested durability calls
+PASS: independent pwrite leaves open file positions unchanged
+PASS: monotonic block stats
+PASS: same exact logical/allocated size
+PASS: complete exact logical payload
+PASS: EOF exact
+PASS: init genuine two-caller barrier
+PASS: start first independent pwrite caller
+PASS: start second independent pwrite caller
+PASS: release both actual callers
+PASS: both synchronous callers returned
+PASS: barrier destroyed
+PASS: individual exact synchronous pwrite and requested durability calls
+PASS: individual exact synchronous pwrite and requested durability calls
+PASS: independent pwrite leaves open file positions unchanged
+PASS: monotonic block stats
+PASS: same exact logical/allocated size
+PASS: complete exact logical payload
+PASS: EOF exact
+PASS: init genuine two-caller barrier
+PASS: start first independent pwrite caller
+PASS: start second independent pwrite caller
+PASS: release both actual callers
+PASS: both synchronous callers returned
+PASS: barrier destroyed
+PASS: individual exact synchronous pwrite and requested durability calls
+PASS: individual exact synchronous pwrite and requested durability calls
+PASS: independent pwrite leaves open file positions unchanged
+PASS: monotonic block stats
+PASS: same exact logical/allocated size
+PASS: complete exact logical payload
+PASS: EOF exact
+PASS: init genuine two-caller barrier
+PASS: start first independent pwrite caller
+PASS: start second independent pwrite caller
+PASS: release both actual callers
+PASS: both synchronous callers returned
+PASS: barrier destroyed
+PASS: individual exact synchronous pwrite and requested durability calls
+PASS: individual exact synchronous pwrite and requested durability calls
+PASS: independent pwrite leaves open file positions unchanged
+PASS: monotonic block stats
+PASS: same exact logical/allocated size
+PASS: complete exact logical payload
+PASS: EOF exact
+PASS: init genuine two-caller barrier
+PASS: start first independent pwrite caller
+PASS: start second independent pwrite caller
+PASS: release both actual callers
+PASS: both synchronous callers returned
+PASS: barrier destroyed
+PASS: individual exact synchronous pwrite and requested durability calls
+PASS: individual exact synchronous pwrite and requested durability calls
+PASS: independent pwrite leaves open file positions unchanged
+PASS: monotonic block stats
+PASS: same exact logical/allocated size
+PASS: complete exact logical payload
+PASS: EOF exact
+PASS: init genuine two-caller barrier
+PASS: start first independent pwrite caller
+PASS: start second independent pwrite caller
+PASS: release both actual callers
+PASS: both synchronous callers returned
+PASS: barrier destroyed
+PASS: individual exact synchronous pwrite and requested durability calls
+PASS: individual exact synchronous pwrite and requested durability calls
+PASS: independent pwrite leaves open file positions unchanged
+PASS: monotonic block stats
+PASS: same exact logical/allocated size
+PASS: complete exact logical payload
+PASS: EOF exact
+PASS: init genuine two-caller barrier
+PASS: start first independent pwrite caller
+PASS: start second independent pwrite caller
+PASS: release both actual callers
+PASS: both synchronous callers returned
+PASS: barrier destroyed
+PASS: individual exact synchronous pwrite and requested durability calls
+PASS: individual exact synchronous pwrite and requested durability calls
+PASS: independent pwrite leaves open file positions unchanged
+PASS: monotonic block stats
+PASS: same exact logical/allocated size
+PASS: complete exact logical payload
+PASS: EOF exact
+PASS: four-caller concurrent queue stress
+PASS: start independent quarter write
+PASS: start independent quarter write
+PASS: start independent quarter write
+PASS: start independent quarter write
+PASS: release four actual callers
+PASS: join independent caller
+PASS: quarter exact durable result
+PASS: join independent caller
+PASS: quarter exact durable result
+PASS: join independent caller
+PASS: quarter exact durable result
+PASS: join independent caller
+PASS: quarter exact durable result
+PASS: four-caller independent positions/stable queue
+PASS: same exact logical/allocated size
+PASS: complete exact logical payload
+PASS: EOF exact
+PASS: clean writer unmount
+PASS: read actual group counters from guest kernel ring
+PASS: exact group counters
+PASS: one mount group summary
+PASS: group counters consistent
+PASS: unload Rust writer
+PASS: /ntfs3.ko
+PASS: fresh stock native RO
+PASS: native file open
+PASS: same exact logical/allocated size
+PASS: complete exact logical payload
+PASS: EOF exact
+PASS: native unmount
+PASS: native unload
+Independent header parse: volume.img (34, 0, 1)
+ADAPTIVE_GROUP_STRESS=PASS 32 28 real synchronous calls including cold learning, repeat/four-caller {'PAIRS': 12, 'ATTEMPTED': 12, 'COMMITTED': 12, 'UNMERGED': 0, 'SOLO': 0, 'DIRECT': 4, 'LEARNED': 1, 'HINT': 19}
+PASS: proc
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount experimental_journal,experimental_batch_data,experimental_batch_old_data,experimental_adaptive_group_commit
+PASS: shared ordinary O_DSYNC FD
+PASS: same exact logical/allocated size
+PASS: complete exact logical payload
+PASS: EOF exact
+PASS: prior synced
+PASS: init genuine two-caller barrier
+PASS: start first independent pwrite caller
+PASS: start second independent pwrite caller
+PASS: release both actual callers
+PASS: both synchronous callers returned
+PASS: barrier destroyed
+PASS: individual exact synchronous pwrite and requested durability calls
+PASS: individual exact synchronous pwrite and requested durability calls
+PASS: independent pwrite leaves open file positions unchanged
+PASS: monotonic block stats
+PASS: same exact logical/allocated size
+PASS: complete exact logical payload
+PASS: EOF exact
+PASS: init genuine two-caller barrier
+PASS: start first independent pwrite caller
+PASS: start second independent pwrite caller
+PASS: release both actual callers
+PASS: both synchronous callers returned
+PASS: barrier destroyed
+PASS: individual exact synchronous pwrite and requested durability calls
+PASS: individual exact synchronous pwrite and requested durability calls
+PASS: independent pwrite leaves open file positions unchanged
+PASS: monotonic block stats
+PASS: same exact logical/allocated size
+PASS: complete exact logical payload
+PASS: EOF exact
+PASS: single caller exact pwrite/fsync/syncfs
+PASS: monotonic single block stats
+PASS: same exact logical/allocated size
+PASS: complete exact logical payload
+PASS: EOF exact
+PASS: single caller exact pwrite/fsync/syncfs
+PASS: monotonic single block stats
+PASS: same exact logical/allocated size
+PASS: complete exact logical payload
+PASS: EOF exact
+PASS: single caller exact pwrite/fsync/syncfs
+PASS: monotonic single block stats
+PASS: same exact logical/allocated size
+PASS: complete exact logical payload
+PASS: EOF exact
+PASS: init genuine two-caller barrier
+PASS: start first independent pwrite caller
+PASS: start second independent pwrite caller
+PASS: release both actual callers
+PASS: both synchronous callers returned
+PASS: barrier destroyed
+PASS: individual exact synchronous pwrite and requested durability calls
+PASS: individual exact synchronous pwrite and requested durability calls
+PASS: independent pwrite leaves open file positions unchanged
+PASS: monotonic block stats
+PASS: same exact logical/allocated size
+PASS: complete exact logical payload
+PASS: EOF exact
+PASS: init genuine two-caller barrier
+PASS: start first independent pwrite caller
+PASS: start second independent pwrite caller
+PASS: release both actual callers
+PASS: both synchronous callers returned
+PASS: barrier destroyed
+PASS: individual exact synchronous pwrite and requested durability calls
+PASS: individual exact synchronous pwrite and requested durability calls
+PASS: independent pwrite leaves open file positions unchanged
+PASS: monotonic block stats
+PASS: same exact logical/allocated size
+PASS: complete exact logical payload
+PASS: EOF exact
+PASS: single caller exact pwrite/fsync/syncfs
+PASS: monotonic single block stats
+PASS: same exact logical/allocated size
+PASS: complete exact logical payload
+PASS: EOF exact
+PASS: clean writer unmount
+PASS: read actual group counters from guest kernel ring
+PASS: exact group counters
+PASS: one mount group summary
+PASS: group counters consistent
+PASS: unload Rust writer
+PASS: /ntfs3.ko
+PASS: fresh stock native RO
+PASS: native file open
+PASS: same exact logical/allocated size
+PASS: complete exact logical payload
+PASS: EOF exact
+PASS: native unmount
+PASS: native unload
+Independent header parse: volume.img (22, 0, 1)
+ADAPTIVE_GROUP_BURST=PASS 32 bounded two singleton waits; later direct, 150ms expiry direct {'PAIRS': 2, 'ATTEMPTED': 2, 'COMMITTED': 2, 'UNMERGED': 0, 'SOLO': 2, 'DIRECT': 6, 'LEARNED': 2, 'HINT': 5}
+PASS: proc
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount experimental_journal,experimental_batch_data,experimental_batch_old_data
+PASS: shared ordinary O_DSYNC FD
+PASS: same exact logical/allocated size
+PASS: complete exact logical payload
+PASS: EOF exact
+PASS: prior synced
+PASS: init genuine two-caller barrier
+PASS: start first independent pwrite caller
+PASS: start second independent pwrite caller
+PASS: release both actual callers
+PASS: both synchronous callers returned
+PASS: barrier destroyed
+PASS: individual exact synchronous pwrite and requested durability calls
+PASS: individual exact synchronous pwrite and requested durability calls
+PASS: independent pwrite leaves open file positions unchanged
+PASS: monotonic block stats
+PASS: same exact logical/allocated size
+PASS: complete exact logical payload
+PASS: EOF exact
+PASS: clean writer unmount
+PASS: unload Rust writer
+PASS: /ntfs3.ko
+PASS: fresh stock native RO
+PASS: native file open
+PASS: same exact logical/allocated size
+PASS: complete exact logical payload
+PASS: EOF exact
+PASS: native unmount
+PASS: native unload
+Independent header parse: volume.img (2, 0, 1)
+Independent header parse: volume.img (6, 0, 1)
+Abrupt QEMU power-cut after marker: JOURNAL_POWER_CUT_READY
+PASS: proc
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount experimental_journal,experimental_batch_data,experimental_batch_old_data,experimental_adaptive_group_commit
+PASS: shared ordinary O_DSYNC FD
+PASS: same exact logical/allocated size
+PASS: complete exact logical payload
+PASS: EOF exact
+PASS: prior synced
+PASS: init genuine two-caller barrier
+PASS: start first independent pwrite caller
+PASS: start second independent pwrite caller
+PASS: release both actual callers
+PASS: both synchronous callers returned
+PASS: barrier destroyed
+PASS: individual exact synchronous pwrite and requested durability calls
+PASS: individual exact synchronous pwrite and requested durability calls
+PASS: independent pwrite leaves open file positions unchanged
+PASS: monotonic block stats
+PASS: same exact logical/allocated size
+PASS: complete exact logical payload
+PASS: EOF exact
+PASS: init genuine two-caller barrier
+PASS: start first independent pwrite caller
+PASS: start second independent pwrite caller
+PASS: release both actual callers
+PASS: both synchronous callers returned
+PASS: barrier destroyed
+PASS: individual exact synchronous pwrite and requested durability calls
+PASS: individual exact synchronous pwrite and requested durability calls
+PASS: independent pwrite leaves open file positions unchanged
+PASS: monotonic block stats
+Independent header parse: volume.img (8, 0, 1)
+PASS: proc
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: original exact prior module serial journal mount
+PASS: open recovered file
+PASS: same exact logical/allocated size
+PASS: complete exact logical payload
+PASS: EOF exact
+PASS: old module clean unmount
+PASS: unload prior module
+PASS: /ntfs3.ko
+PASS: fresh stock native RO
+PASS: native file open
+PASS: same exact logical/allocated size
+PASS: complete exact logical payload
+PASS: EOF exact
+PASS: native unmount
+PASS: native unload
+Independent header parse: volume.img (8, 0, 1)
+ADAPTIVE_GROUP_SUCCESS_CUT=PASS 32 cold two-call learn then actual grouped O_DSYNC, previous module retains new bytes
+Abrupt QEMU power-cut after marker: JOURNAL_POWER_CUT_READY
+PASS: proc
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount experimental_journal,experimental_batch_data,experimental_batch_old_data,experimental_adaptive_group_commit
+PASS: shared ordinary O_DSYNC FD
+PASS: ordinary target without pre-read
+PASS: prior synced
+PASS: init genuine two-caller barrier
+PASS: start first independent pwrite caller
+PASS: start second independent pwrite caller
+PASS: release both actual callers
+PASS: both synchronous callers returned
+PASS: barrier destroyed
+PASS: individual exact synchronous pwrite and requested durability calls
+PASS: individual exact synchronous pwrite and requested durability calls
+PASS: independent pwrite leaves open file positions unchanged
+PASS: monotonic block stats
+PASS: init genuine two-caller barrier
+PASS: start first independent pwrite caller
+PASS: start second independent pwrite caller
+PASS: release both actual callers
+PASS: both synchronous callers returned
+PASS: barrier destroyed
+PASS: both attempted synchronous writers return EIO
+PASS: actual paired failure from guest kernel ring
+PASS: actual combined 128 KiB transaction failed
+PASS: one attempted failed group (not independent fallback)
+PASS: original write failure latch
+Independent header parse: volume.img (6, 0, 1)
+Independent header parse: volume.img (6, 0, 1)
+PASS: proc
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: original exact prior module serial journal mount
+PASS: open recovered file
+PASS: same exact logical/allocated size
+PASS: complete exact logical payload
+PASS: EOF exact
+PASS: old module clean unmount
+PASS: unload prior module
+PASS: /ntfs3.ko
+PASS: fresh stock native RO
+PASS: native file open
+PASS: same exact logical/allocated size
+PASS: complete exact logical payload
+PASS: EOF exact
+PASS: native unmount
+PASS: native unload
+Independent header parse: volume.img (6, 0, 1)
+ADAPTIVE_GROUP_FAULT=PASS learned exact old-read EIO before PREPARED, primed CLEAN generation unchanged; full SHA preserved by original serial mount
+ADAPTIVE_GROUP_FAULT_SUITE=PASS options, bounded credit/expiry, 2 stress, 2 successful power cuts, learned group old-read failure before PREPARED

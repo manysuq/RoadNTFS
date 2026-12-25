@@ -1,0 +1,133 @@
+Prior module SHA f7b6ad6776f1d78a6ad1479c192f044bbd23cfddbeb9345d8cd3642b7acc0a84 current 7eb04f2a9be2ec7c90b7270bcb9fc421675211e1c861a7655abf7a4c9edb19fd kernel 7.3.8-arch1-1 bd29bdc2a71924ae76a60fc7fc5eb1794fb224e6dd8c70bc0b0811c351a79f7c
+Static prior SHA be7182f20a734cde148acb733851c01607e1296c407162825333de6620843d09
+Exact seed 1 3960d28c190e18cddf316eb9def6f27dd567fe8fb246bbedc60eba72ed8db190 LCNs [8769, 8770, 8771, 8772, 8773, 8774, 8775, 8776, 8777, 8778, 8779, 8780, 8781, 8782, 8783, 8784, 8785, 8786, 8787, 8788, 8789, 8790, 8791, 8792, 8793, 8794, 8795, 8796, 8797, 8798, 8799, 8800]
+Exact seed 32 5fb7f9d96a022b7e288dbbf86d212cfc5d563171fe82c7c745351754c9e6cc96 LCNs [292, 354, 294, 352, 296, 350, 298, 348, 300, 346, 302, 344, 304, 342, 306, 340, 308, 338, 310, 336, 312, 334, 314, 332, 316, 330, 318, 328, 320, 326, 322, 324]
+GROUP_COMMIT_INDEPENDENT_VERIFIED 32 staticprior solo exact data/map/bitmap and effective journal transaction count
+GROUP_COMMIT_INDEPENDENT_VERIFIED 1 adaptive pair exact data/map/bitmap and effective journal transaction count
+GROUP_COMMIT_INDEPENDENT_VERIFIED 1 adaptive solo exact data/map/bitmap and effective journal transaction count
+GROUP_COMMIT_INDEPENDENT_VERIFIED 32 adaptive pair exact data/map/bitmap and effective journal transaction count
+GROUP_COMMIT_INDEPENDENT_VERIFIED 1 prior pair exact data/map/bitmap and effective journal transaction count
+GROUP_COMMIT_INDEPENDENT_VERIFIED 32 staticnew solo exact data/map/bitmap and effective journal transaction count
+GROUP_COMMIT_INDEPENDENT_VERIFIED 1 staticprior solo exact data/map/bitmap and effective journal transaction count
+GROUP_COMMIT_INDEPENDENT_VERIFIED 1 staticnew pair exact data/map/bitmap and effective journal transaction count
+GROUP_COMMIT_INDEPENDENT_VERIFIED 1 staticprior pair exact data/map/bitmap and effective journal transaction count
+GROUP_COMMIT_INDEPENDENT_VERIFIED 32 prior pair exact data/map/bitmap and effective journal transaction count
+GROUP_COMMIT_INDEPENDENT_VERIFIED 32 prior solo exact data/map/bitmap and effective journal transaction count
+GROUP_COMMIT_INDEPENDENT_VERIFIED 32 adaptive solo exact data/map/bitmap and effective journal transaction count
+GROUP_COMMIT_INDEPENDENT_VERIFIED 1 staticnew solo exact data/map/bitmap and effective journal transaction count
+GROUP_COMMIT_INDEPENDENT_VERIFIED 32 staticprior pair exact data/map/bitmap and effective journal transaction count
+GROUP_COMMIT_INDEPENDENT_VERIFIED 1 prior solo exact data/map/bitmap and effective journal transaction count
+GROUP_COMMIT_INDEPENDENT_VERIFIED 32 staticnew pair exact data/map/bitmap and effective journal transaction count
+GROUP_COMMIT_INDEPENDENT_VERIFIED 1 prior solo exact data/map/bitmap and effective journal transaction count
+GROUP_COMMIT_INDEPENDENT_VERIFIED 32 staticnew pair exact data/map/bitmap and effective journal transaction count
+GROUP_COMMIT_INDEPENDENT_VERIFIED 1 staticnew solo exact data/map/bitmap and effective journal transaction count
+GROUP_COMMIT_INDEPENDENT_VERIFIED 1 staticnew pair exact data/map/bitmap and effective journal transaction count
+GROUP_COMMIT_INDEPENDENT_VERIFIED 1 staticprior solo exact data/map/bitmap and effective journal transaction count
+GROUP_COMMIT_INDEPENDENT_VERIFIED 32 staticprior solo exact data/map/bitmap and effective journal transaction count
+GROUP_COMMIT_INDEPENDENT_VERIFIED 1 prior pair exact data/map/bitmap and effective journal transaction count
+GROUP_COMMIT_INDEPENDENT_VERIFIED 32 staticnew solo exact data/map/bitmap and effective journal transaction count
+GROUP_COMMIT_INDEPENDENT_VERIFIED 32 adaptive pair exact data/map/bitmap and effective journal transaction count
+GROUP_COMMIT_INDEPENDENT_VERIFIED 32 staticprior pair exact data/map/bitmap and effective journal transaction count
+GROUP_COMMIT_INDEPENDENT_VERIFIED 32 adaptive solo exact data/map/bitmap and effective journal transaction count
+GROUP_COMMIT_INDEPENDENT_VERIFIED 1 staticprior pair exact data/map/bitmap and effective journal transaction count
+GROUP_COMMIT_INDEPENDENT_VERIFIED 1 adaptive pair exact data/map/bitmap and effective journal transaction count
+GROUP_COMMIT_INDEPENDENT_VERIFIED 32 prior solo exact data/map/bitmap and effective journal transaction count
+GROUP_COMMIT_INDEPENDENT_VERIFIED 1 adaptive solo exact data/map/bitmap and effective journal transaction count
+GROUP_COMMIT_INDEPENDENT_VERIFIED 32 prior pair exact data/map/bitmap and effective journal transaction count
+GROUP_COMMIT_INDEPENDENT_VERIFIED 1 staticprior pair exact data/map/bitmap and effective journal transaction count
+GROUP_COMMIT_INDEPENDENT_VERIFIED 1 adaptive solo exact data/map/bitmap and effective journal transaction count
+GROUP_COMMIT_INDEPENDENT_VERIFIED 1 adaptive pair exact data/map/bitmap and effective journal transaction count
+GROUP_COMMIT_INDEPENDENT_VERIFIED 32 staticnew pair exact data/map/bitmap and effective journal transaction count
+GROUP_COMMIT_INDEPENDENT_VERIFIED 1 staticprior solo exact data/map/bitmap and effective journal transaction count
+GROUP_COMMIT_INDEPENDENT_VERIFIED 32 prior pair exact data/map/bitmap and effective journal transaction count
+GROUP_COMMIT_INDEPENDENT_VERIFIED 32 staticnew solo exact data/map/bitmap and effective journal transaction count
+GROUP_COMMIT_INDEPENDENT_VERIFIED 32 adaptive pair exact data/map/bitmap and effective journal transaction count
+GROUP_COMMIT_INDEPENDENT_VERIFIED 32 staticprior pair exact data/map/bitmap and effective journal transaction count
+GROUP_COMMIT_INDEPENDENT_VERIFIED 1 prior pair exact data/map/bitmap and effective journal transaction count
+GROUP_COMMIT_INDEPENDENT_VERIFIED 32 adaptive solo exact data/map/bitmap and effective journal transaction count
+GROUP_COMMIT_INDEPENDENT_VERIFIED 32 prior solo exact data/map/bitmap and effective journal transaction count
+GROUP_COMMIT_INDEPENDENT_VERIFIED 1 staticnew pair exact data/map/bitmap and effective journal transaction count
+GROUP_COMMIT_INDEPENDENT_VERIFIED 1 prior solo exact data/map/bitmap and effective journal transaction count
+GROUP_COMMIT_INDEPENDENT_VERIFIED 32 staticprior solo exact data/map/bitmap and effective journal transaction count
+GROUP_COMMIT_INDEPENDENT_VERIFIED 1 staticnew solo exact data/map/bitmap and effective journal transaction count
+GROUP_COMMIT_INDEPENDENT_VERIFIED 1 staticnew solo exact data/map/bitmap and effective journal transaction count
+GROUP_COMMIT_INDEPENDENT_VERIFIED 32 prior solo exact data/map/bitmap and effective journal transaction count
+GROUP_COMMIT_INDEPENDENT_VERIFIED 1 staticnew pair exact data/map/bitmap and effective journal transaction count
+GROUP_COMMIT_INDEPENDENT_VERIFIED 32 adaptive solo exact data/map/bitmap and effective journal transaction count
+GROUP_COMMIT_INDEPENDENT_VERIFIED 1 staticprior pair exact data/map/bitmap and effective journal transaction count
+GROUP_COMMIT_INDEPENDENT_VERIFIED 1 staticprior solo exact data/map/bitmap and effective journal transaction count
+GROUP_COMMIT_INDEPENDENT_VERIFIED 32 staticnew pair exact data/map/bitmap and effective journal transaction count
+GROUP_COMMIT_INDEPENDENT_VERIFIED 1 prior pair exact data/map/bitmap and effective journal transaction count
+GROUP_COMMIT_INDEPENDENT_VERIFIED 1 adaptive solo exact data/map/bitmap and effective journal transaction count
+GROUP_COMMIT_INDEPENDENT_VERIFIED 1 adaptive pair exact data/map/bitmap and effective journal transaction count
+GROUP_COMMIT_INDEPENDENT_VERIFIED 32 staticprior solo exact data/map/bitmap and effective journal transaction count
+GROUP_COMMIT_INDEPENDENT_VERIFIED 32 prior pair exact data/map/bitmap and effective journal transaction count
+GROUP_COMMIT_INDEPENDENT_VERIFIED 1 prior solo exact data/map/bitmap and effective journal transaction count
+GROUP_COMMIT_INDEPENDENT_VERIFIED 32 staticnew solo exact data/map/bitmap and effective journal transaction count
+GROUP_COMMIT_INDEPENDENT_VERIFIED 32 staticprior pair exact data/map/bitmap and effective journal transaction count
+GROUP_COMMIT_INDEPENDENT_VERIFIED 32 adaptive pair exact data/map/bitmap and effective journal transaction count
+GROUP_COMMIT_INDEPENDENT_VERIFIED 1 adaptive solo exact data/map/bitmap and effective journal transaction count
+GROUP_COMMIT_INDEPENDENT_VERIFIED 1 staticprior pair exact data/map/bitmap and effective journal transaction count
+GROUP_COMMIT_INDEPENDENT_VERIFIED 32 staticnew pair exact data/map/bitmap and effective journal transaction count
+GROUP_COMMIT_INDEPENDENT_VERIFIED 1 adaptive pair exact data/map/bitmap and effective journal transaction count
+GROUP_COMMIT_INDEPENDENT_VERIFIED 32 prior pair exact data/map/bitmap and effective journal transaction count
+GROUP_COMMIT_INDEPENDENT_VERIFIED 32 adaptive solo exact data/map/bitmap and effective journal transaction count
+GROUP_COMMIT_INDEPENDENT_VERIFIED 32 staticnew solo exact data/map/bitmap and effective journal transaction count
+GROUP_COMMIT_INDEPENDENT_VERIFIED 32 prior solo exact data/map/bitmap and effective journal transaction count
+GROUP_COMMIT_INDEPENDENT_VERIFIED 1 staticnew pair exact data/map/bitmap and effective journal transaction count
+GROUP_COMMIT_INDEPENDENT_VERIFIED 32 adaptive pair exact data/map/bitmap and effective journal transaction count
+GROUP_COMMIT_INDEPENDENT_VERIFIED 1 prior solo exact data/map/bitmap and effective journal transaction count
+GROUP_COMMIT_INDEPENDENT_VERIFIED 1 prior pair exact data/map/bitmap and effective journal transaction count
+GROUP_COMMIT_INDEPENDENT_VERIFIED 1 staticnew solo exact data/map/bitmap and effective journal transaction count
+GROUP_COMMIT_INDEPENDENT_VERIFIED 32 staticprior pair exact data/map/bitmap and effective journal transaction count
+GROUP_COMMIT_INDEPENDENT_VERIFIED 32 staticprior solo exact data/map/bitmap and effective journal transaction count
+GROUP_COMMIT_INDEPENDENT_VERIFIED 1 staticprior solo exact data/map/bitmap and effective journal transaction count
+GROUP_COMMIT_INDEPENDENT_VERIFIED 32 staticprior pair exact data/map/bitmap and effective journal transaction count
+GROUP_COMMIT_INDEPENDENT_VERIFIED 32 adaptive solo exact data/map/bitmap and effective journal transaction count
+GROUP_COMMIT_INDEPENDENT_VERIFIED 32 prior pair exact data/map/bitmap and effective journal transaction count
+GROUP_COMMIT_INDEPENDENT_VERIFIED 32 prior solo exact data/map/bitmap and effective journal transaction count
+GROUP_COMMIT_INDEPENDENT_VERIFIED 1 adaptive solo exact data/map/bitmap and effective journal transaction count
+GROUP_COMMIT_INDEPENDENT_VERIFIED 1 adaptive pair exact data/map/bitmap and effective journal transaction count
+GROUP_COMMIT_INDEPENDENT_VERIFIED 32 staticprior solo exact data/map/bitmap and effective journal transaction count
+GROUP_COMMIT_INDEPENDENT_VERIFIED 1 staticnew pair exact data/map/bitmap and effective journal transaction count
+GROUP_COMMIT_INDEPENDENT_VERIFIED 1 staticprior solo exact data/map/bitmap and effective journal transaction count
+GROUP_COMMIT_INDEPENDENT_VERIFIED 32 staticnew solo exact data/map/bitmap and effective journal transaction count
+GROUP_COMMIT_INDEPENDENT_VERIFIED 32 staticnew pair exact data/map/bitmap and effective journal transaction count
+GROUP_COMMIT_INDEPENDENT_VERIFIED 32 adaptive pair exact data/map/bitmap and effective journal transaction count
+GROUP_COMMIT_INDEPENDENT_VERIFIED 1 prior solo exact data/map/bitmap and effective journal transaction count
+GROUP_COMMIT_INDEPENDENT_VERIFIED 1 staticprior pair exact data/map/bitmap and effective journal transaction count
+GROUP_COMMIT_INDEPENDENT_VERIFIED 1 staticnew solo exact data/map/bitmap and effective journal transaction count
+GROUP_COMMIT_INDEPENDENT_VERIFIED 1 prior pair exact data/map/bitmap and effective journal transaction count
+SUMMARY 1 pair prior FIRST n 6 median_ms 37.869372999999996 range_ms 36.33362 42.884952 median_caller_a_pwrite_ms 31.5829985 median_caller_b_pwrite_ms 21.890802 median_caller_a_total_ms 37.839682 median_caller_b_total_ms 37.226083 median_reads 32.0 median_writes 18.0 median_sectors 544.0 median_flush 10.0 all_group_commits 0 out_of 12
+SUMMARY 1 pair prior WARM n 6 median_ms 20.1802995 range_ms 19.879898 21.295169 median_caller_a_pwrite_ms 14.953636 median_caller_b_pwrite_ms 14.457417 median_caller_a_total_ms 19.5094095 median_caller_b_total_ms 15.9364355 median_reads 0.0 median_writes 18.0 median_sectors 544.0 median_flush 10.0 all_group_commits 0 out_of 12
+SUMMARY 1 pair staticprior FIRST n 6 median_ms 30.877785000000003 range_ms 28.890629 43.683173 median_caller_a_pwrite_ms 24.3932025 median_caller_b_pwrite_ms 23.7756605 median_caller_a_total_ms 30.4721955 median_caller_b_total_ms 29.725994 median_reads 32.0 median_writes 10.0 median_sectors 528.0 median_flush 6.0 all_group_commits 11 out_of 12
+SUMMARY 1 pair staticprior WARM n 6 median_ms 12.1840285 range_ms 11.512572 12.675403 median_caller_a_pwrite_ms 11.183901 median_caller_b_pwrite_ms 11.035618 median_caller_a_total_ms 12.0654255 median_caller_b_total_ms 12.006677 median_reads 0.0 median_writes 10.0 median_sectors 528.0 median_flush 6.0 all_group_commits 11 out_of 12
+SUMMARY 1 pair staticnew FIRST n 6 median_ms 29.617293500000002 range_ms 28.327727 32.666884 median_caller_a_pwrite_ms 23.640949 median_caller_b_pwrite_ms 23.33769 median_caller_a_total_ms 29.6172935 median_caller_b_total_ms 28.605691 median_reads 32.0 median_writes 10.0 median_sectors 528.0 median_flush 6.0 all_group_commits 12 out_of 12
+SUMMARY 1 pair staticnew WARM n 6 median_ms 12.0217275 range_ms 11.309857 12.743574 median_caller_a_pwrite_ms 11.047142 median_caller_b_pwrite_ms 10.9712625 median_caller_a_total_ms 12.0217275 median_caller_b_total_ms 11.824002 median_reads 0.0 median_writes 10.0 median_sectors 528.0 median_flush 6.0 all_group_commits 12 out_of 12
+SUMMARY 1 pair adaptive FIRST n 6 median_ms 39.757184 range_ms 36.738518 41.08467 median_caller_a_pwrite_ms 24.2128865 median_caller_b_pwrite_ms 30.7595375 median_caller_a_total_ms 38.4924245 median_caller_b_total_ms 38.3494125 median_reads 32.0 median_writes 18.0 median_sectors 544.0 median_flush 10.0 all_group_commits 6 out_of 12
+SUMMARY 1 pair adaptive WARM n 6 median_ms 12.3554745 range_ms 12.122239 12.902194 median_caller_a_pwrite_ms 11.453162 median_caller_b_pwrite_ms 11.358546 median_caller_a_total_ms 12.165601 median_caller_b_total_ms 12.197776 median_reads 0.0 median_writes 10.0 median_sectors 528.0 median_flush 6.0 all_group_commits 6 out_of 12
+SUMMARY 1 solo prior FIRST n 6 median_ms 24.667944499999997 range_ms 23.885979 25.334077 median_caller_a_pwrite_ms 21.184325 median_caller_b_pwrite_ms 0.0 median_caller_a_total_ms 24.6679445 median_caller_b_total_ms 0.0 median_reads 16.0 median_writes 9.0 median_sectors 272.0 median_flush 5.0 all_group_commits 0 out_of 0
+SUMMARY 1 solo prior WARM n 6 median_ms 9.9064745 range_ms 9.762987 10.061296 median_caller_a_pwrite_ms 9.515089 median_caller_b_pwrite_ms 0.0 median_caller_a_total_ms 9.9064745 median_caller_b_total_ms 0.0 median_reads 0.0 median_writes 9.0 median_sectors 272.0 median_flush 5.0 all_group_commits 0 out_of 0
+SUMMARY 1 solo staticprior FIRST n 6 median_ms 26.148014 range_ms 25.588949 27.185274 median_caller_a_pwrite_ms 22.684609 median_caller_b_pwrite_ms 0.0 median_caller_a_total_ms 26.148014 median_caller_b_total_ms 0.0 median_reads 16.0 median_writes 9.0 median_sectors 272.0 median_flush 5.0 all_group_commits 0 out_of 0
+SUMMARY 1 solo staticprior WARM n 6 median_ms 11.197791500000001 range_ms 10.866497 11.88668 median_caller_a_pwrite_ms 10.84105 median_caller_b_pwrite_ms 0.0 median_caller_a_total_ms 11.1977915 median_caller_b_total_ms 0.0 median_reads 0.0 median_writes 9.0 median_sectors 272.0 median_flush 5.0 all_group_commits 0 out_of 0
+SUMMARY 1 solo staticnew FIRST n 6 median_ms 26.9207985 range_ms 25.884572 33.434252 median_caller_a_pwrite_ms 22.9237795 median_caller_b_pwrite_ms 0.0 median_caller_a_total_ms 26.9207985 median_caller_b_total_ms 0.0 median_reads 16.0 median_writes 9.0 median_sectors 272.0 median_flush 5.0 all_group_commits 0 out_of 0
+SUMMARY 1 solo staticnew WARM n 6 median_ms 11.370664000000001 range_ms 10.830962 11.759985 median_caller_a_pwrite_ms 10.998528 median_caller_b_pwrite_ms 0.0 median_caller_a_total_ms 11.370664 median_caller_b_total_ms 0.0 median_reads 0.0 median_writes 9.0 median_sectors 272.0 median_flush 5.0 all_group_commits 0 out_of 0
+SUMMARY 1 solo adaptive FIRST n 6 median_ms 24.6046075 range_ms 23.906745 25.676974 median_caller_a_pwrite_ms 21.08778 median_caller_b_pwrite_ms 0.0 median_caller_a_total_ms 24.6046075 median_caller_b_total_ms 0.0 median_reads 16.0 median_writes 9.0 median_sectors 272.0 median_flush 5.0 all_group_commits 0 out_of 0
+SUMMARY 1 solo adaptive WARM n 6 median_ms 9.8393215 range_ms 9.639266 10.157682 median_caller_a_pwrite_ms 9.475892 median_caller_b_pwrite_ms 0.0 median_caller_a_total_ms 9.8393215 median_caller_b_total_ms 0.0 median_reads 0.0 median_writes 9.0 median_sectors 272.0 median_flush 5.0 all_group_commits 0 out_of 0
+SUMMARY 32 pair prior FIRST n 6 median_ms 41.122299 range_ms 38.705541 42.956776 median_caller_a_pwrite_ms 24.460253 median_caller_b_pwrite_ms 33.478884 median_caller_a_total_ms 40.333403 median_caller_b_total_ms 40.0992685 median_reads 32.0 median_writes 48.0 median_sectors 544.0 median_flush 10.0 all_group_commits 0 out_of 12
+SUMMARY 32 pair prior WARM n 6 median_ms 20.6868465 range_ms 20.266935 21.170707 median_caller_a_pwrite_ms 10.151541 median_caller_b_pwrite_ms 19.5398 median_caller_a_total_ms 11.1770635 median_caller_b_total_ms 19.927583 median_reads 0.0 median_writes 48.0 median_sectors 544.0 median_flush 10.0 all_group_commits 0 out_of 12
+SUMMARY 32 pair staticprior FIRST n 6 median_ms 33.2264525 range_ms 32.393381 38.502507 median_caller_a_pwrite_ms 26.49475 median_caller_b_pwrite_ms 26.7864015 median_caller_a_total_ms 31.962801 median_caller_b_total_ms 32.827554 median_reads 32.0 median_writes 41.0 median_sectors 528.0 median_flush 6.0 all_group_commits 12 out_of 12
+SUMMARY 32 pair staticprior WARM n 6 median_ms 12.9514095 range_ms 12.598934 13.617346 median_caller_a_pwrite_ms 11.827651 median_caller_b_pwrite_ms 11.902419 median_caller_a_total_ms 12.726803 median_caller_b_total_ms 12.9168345 median_reads 0.0 median_writes 41.0 median_sectors 528.0 median_flush 6.0 all_group_commits 12 out_of 12
+SUMMARY 32 pair staticnew FIRST n 6 median_ms 32.90634 range_ms 30.992516 33.508506 median_caller_a_pwrite_ms 26.110362 median_caller_b_pwrite_ms 25.7734175 median_caller_a_total_ms 31.5335325 median_caller_b_total_ms 32.148154 median_reads 32.0 median_writes 41.0 median_sectors 528.0 median_flush 6.0 all_group_commits 12 out_of 12
+SUMMARY 32 pair staticnew WARM n 6 median_ms 12.641231000000001 range_ms 12.202923 12.762477 median_caller_a_pwrite_ms 11.5800795 median_caller_b_pwrite_ms 11.4705005 median_caller_a_total_ms 12.59425 median_caller_b_total_ms 12.2530815 median_reads 0.0 median_writes 41.0 median_sectors 528.0 median_flush 6.0 all_group_commits 12 out_of 12
+SUMMARY 32 pair adaptive FIRST n 6 median_ms 41.2339415 range_ms 38.613925 42.211553 median_caller_a_pwrite_ms 24.957272 median_caller_b_pwrite_ms 33.565604 median_caller_a_total_ms 40.0354465 median_caller_b_total_ms 40.518482 median_reads 32.0 median_writes 48.0 median_sectors 544.0 median_flush 10.0 all_group_commits 6 out_of 12
+SUMMARY 32 pair adaptive WARM n 6 median_ms 14.1509535 range_ms 13.798789 14.396095 median_caller_a_pwrite_ms 13.3936405 median_caller_b_pwrite_ms 13.169096 median_caller_a_total_ms 14.0628745 median_caller_b_total_ms 13.9193925 median_reads 0.0 median_writes 41.0 median_sectors 528.0 median_flush 6.0 all_group_commits 6 out_of 12
+SUMMARY 32 solo prior FIRST n 6 median_ms 25.4573935 range_ms 24.789907 26.174537 median_caller_a_pwrite_ms 21.8756055 median_caller_b_pwrite_ms 0.0 median_caller_a_total_ms 25.4573935 median_caller_b_total_ms 0.0 median_reads 16.0 median_writes 24.0 median_sectors 272.0 median_flush 5.0 all_group_commits 0 out_of 0
+SUMMARY 32 solo prior WARM n 6 median_ms 10.266072000000001 range_ms 9.932937 10.600524 median_caller_a_pwrite_ms 9.859371 median_caller_b_pwrite_ms 0.0 median_caller_a_total_ms 10.266072 median_caller_b_total_ms 0.0 median_reads 0.0 median_writes 24.0 median_sectors 272.0 median_flush 5.0 all_group_commits 0 out_of 0
+SUMMARY 32 solo staticprior FIRST n 6 median_ms 27.800709 range_ms 26.45874 28.655967 median_caller_a_pwrite_ms 24.215822 median_caller_b_pwrite_ms 0.0 median_caller_a_total_ms 27.800709 median_caller_b_total_ms 0.0 median_reads 16.0 median_writes 24.0 median_sectors 272.0 median_flush 5.0 all_group_commits 0 out_of 0
+SUMMARY 32 solo staticprior WARM n 6 median_ms 11.583352999999999 range_ms 11.225894 11.967825 median_caller_a_pwrite_ms 11.0606115 median_caller_b_pwrite_ms 0.0 median_caller_a_total_ms 11.583353 median_caller_b_total_ms 0.0 median_reads 0.0 median_writes 24.0 median_sectors 272.0 median_flush 5.0 all_group_commits 0 out_of 0
+SUMMARY 32 solo staticnew FIRST n 6 median_ms 27.456964 range_ms 27.035875 29.196802 median_caller_a_pwrite_ms 23.6407805 median_caller_b_pwrite_ms 0.0 median_caller_a_total_ms 27.456964 median_caller_b_total_ms 0.0 median_reads 16.0 median_writes 24.0 median_sectors 272.0 median_flush 5.0 all_group_commits 0 out_of 0
+SUMMARY 32 solo staticnew WARM n 6 median_ms 11.8095395 range_ms 11.080374 11.912955 median_caller_a_pwrite_ms 11.3725295 median_caller_b_pwrite_ms 0.0 median_caller_a_total_ms 11.8095395 median_caller_b_total_ms 0.0 median_reads 0.0 median_writes 24.0 median_sectors 272.0 median_flush 5.0 all_group_commits 0 out_of 0
+SUMMARY 32 solo adaptive FIRST n 6 median_ms 25.9229495 range_ms 25.591938 27.094469 median_caller_a_pwrite_ms 22.362386 median_caller_b_pwrite_ms 0.0 median_caller_a_total_ms 25.9229495 median_caller_b_total_ms 0.0 median_reads 16.0 median_writes 24.0 median_sectors 272.0 median_flush 5.0 all_group_commits 0 out_of 0
+SUMMARY 32 solo adaptive WARM n 6 median_ms 10.4208925 range_ms 9.856096 10.592528 median_caller_a_pwrite_ms 9.8832245 median_caller_b_pwrite_ms 0.0 median_caller_a_total_ms 10.4208925 median_caller_b_total_ms 0.0 median_reads 0.0 median_writes 24.0 median_sectors 272.0 median_flush 5.0 all_group_commits 0 out_of 0
+GROUP_COMMIT_BENCH_SUITE=PASS /workspace/roadntfs-home/projects/rust-ntfs-kernel-adaptivegroup/tmp/adaptive-group-compare.csv

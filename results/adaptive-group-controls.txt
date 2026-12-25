@@ -1,0 +1,65 @@
+Prior module SHA f7b6ad6776f1d78a6ad1479c192f044bbd23cfddbeb9345d8cd3642b7acc0a84 current 7eb04f2a9be2ec7c90b7270bcb9fc421675211e1c861a7655abf7a4c9edb19fd kernel 7.3.8-arch1-1 bd29bdc2a71924ae76a60fc7fc5eb1794fb224e6dd8c70bc0b0811c351a79f7c
+Static prior SHA be7182f20a734cde148acb733851c01607e1296c407162825333de6620843d09
+Exact seed 1 5abd2de8ea98560c99b478e40ea002f115def09e13ad2d04f6ba45d92b1bdff3 LCNs [8769, 8770, 8771, 8772, 8773, 8774, 8775, 8776, 8777, 8778, 8779, 8780, 8781, 8782, 8783, 8784, 8785, 8786, 8787, 8788, 8789, 8790, 8791, 8792, 8793, 8794, 8795, 8796, 8797, 8798, 8799, 8800]
+Exact seed 32 d6c37fe8ec7aa0127a8a2197827340c3e5109358c4f2196c5b7f5a1f1fb601bd LCNs [292, 354, 294, 352, 296, 350, 298, 348, 300, 346, 302, 344, 304, 342, 306, 340, 308, 338, 310, 336, 312, 334, 314, 332, 316, 330, 318, 328, 320, 326, 322, 324]
+GROUP_COMMIT_INDEPENDENT_VERIFIED 32 adaptive nonadj exact data/map/bitmap and effective journal transaction count
+GROUP_COMMIT_INDEPENDENT_VERIFIED 32 staticprior nonadj exact data/map/bitmap and effective journal transaction count
+GROUP_COMMIT_INDEPENDENT_VERIFIED 1 adaptive nonadj exact data/map/bitmap and effective journal transaction count
+GROUP_COMMIT_INDEPENDENT_VERIFIED 1 prior nonadj exact data/map/bitmap and effective journal transaction count
+GROUP_COMMIT_INDEPENDENT_VERIFIED 32 adaptive different exact data/map/bitmap and effective journal transaction count
+GROUP_COMMIT_INDEPENDENT_VERIFIED 1 staticprior different exact data/map/bitmap and effective journal transaction count
+GROUP_COMMIT_INDEPENDENT_VERIFIED 32 prior different exact data/map/bitmap and effective journal transaction count
+GROUP_COMMIT_INDEPENDENT_VERIFIED 1 staticprior nonadj exact data/map/bitmap and effective journal transaction count
+GROUP_COMMIT_INDEPENDENT_VERIFIED 32 staticprior different exact data/map/bitmap and effective journal transaction count
+GROUP_COMMIT_INDEPENDENT_VERIFIED 1 adaptive different exact data/map/bitmap and effective journal transaction count
+GROUP_COMMIT_INDEPENDENT_VERIFIED 1 prior different exact data/map/bitmap and effective journal transaction count
+GROUP_COMMIT_INDEPENDENT_VERIFIED 32 prior nonadj exact data/map/bitmap and effective journal transaction count
+GROUP_COMMIT_INDEPENDENT_VERIFIED 32 staticprior different exact data/map/bitmap and effective journal transaction count
+GROUP_COMMIT_INDEPENDENT_VERIFIED 32 adaptive nonadj exact data/map/bitmap and effective journal transaction count
+GROUP_COMMIT_INDEPENDENT_VERIFIED 32 prior nonadj exact data/map/bitmap and effective journal transaction count
+GROUP_COMMIT_INDEPENDENT_VERIFIED 1 staticprior nonadj exact data/map/bitmap and effective journal transaction count
+GROUP_COMMIT_INDEPENDENT_VERIFIED 1 staticprior different exact data/map/bitmap and effective journal transaction count
+GROUP_COMMIT_INDEPENDENT_VERIFIED 1 adaptive different exact data/map/bitmap and effective journal transaction count
+GROUP_COMMIT_INDEPENDENT_VERIFIED 1 prior different exact data/map/bitmap and effective journal transaction count
+GROUP_COMMIT_INDEPENDENT_VERIFIED 32 staticprior nonadj exact data/map/bitmap and effective journal transaction count
+GROUP_COMMIT_INDEPENDENT_VERIFIED 1 adaptive nonadj exact data/map/bitmap and effective journal transaction count
+GROUP_COMMIT_INDEPENDENT_VERIFIED 32 adaptive different exact data/map/bitmap and effective journal transaction count
+GROUP_COMMIT_INDEPENDENT_VERIFIED 32 prior different exact data/map/bitmap and effective journal transaction count
+GROUP_COMMIT_INDEPENDENT_VERIFIED 1 prior nonadj exact data/map/bitmap and effective journal transaction count
+GROUP_COMMIT_INDEPENDENT_VERIFIED 1 staticprior nonadj exact data/map/bitmap and effective journal transaction count
+GROUP_COMMIT_INDEPENDENT_VERIFIED 32 adaptive different exact data/map/bitmap and effective journal transaction count
+GROUP_COMMIT_INDEPENDENT_VERIFIED 1 prior different exact data/map/bitmap and effective journal transaction count
+GROUP_COMMIT_INDEPENDENT_VERIFIED 1 adaptive different exact data/map/bitmap and effective journal transaction count
+GROUP_COMMIT_INDEPENDENT_VERIFIED 32 staticprior nonadj exact data/map/bitmap and effective journal transaction count
+GROUP_COMMIT_INDEPENDENT_VERIFIED 32 staticprior different exact data/map/bitmap and effective journal transaction count
+GROUP_COMMIT_INDEPENDENT_VERIFIED 32 prior nonadj exact data/map/bitmap and effective journal transaction count
+GROUP_COMMIT_INDEPENDENT_VERIFIED 1 prior nonadj exact data/map/bitmap and effective journal transaction count
+GROUP_COMMIT_INDEPENDENT_VERIFIED 32 prior different exact data/map/bitmap and effective journal transaction count
+GROUP_COMMIT_INDEPENDENT_VERIFIED 1 staticprior different exact data/map/bitmap and effective journal transaction count
+GROUP_COMMIT_INDEPENDENT_VERIFIED 32 adaptive nonadj exact data/map/bitmap and effective journal transaction count
+GROUP_COMMIT_INDEPENDENT_VERIFIED 1 adaptive nonadj exact data/map/bitmap and effective journal transaction count
+SUMMARY 1 nonadj prior FIRST n 3 median_ms 37.578183 range_ms 36.904472 38.766039 median_caller_a_pwrite_ms 22.924869 median_caller_b_pwrite_ms 31.708756 median_caller_a_total_ms 37.505256 median_caller_b_total_ms 36.572117 median_reads 16 median_writes 18 median_sectors 288 median_flush 10 all_group_commits 0 out_of 0
+SUMMARY 1 nonadj prior WARM n 3 median_ms 18.829625 range_ms 18.730459 19.217147 median_caller_a_pwrite_ms 9.154389 median_caller_b_pwrite_ms 18.316083 median_caller_a_total_ms 9.980676 median_caller_b_total_ms 18.64681 median_reads 0 median_writes 18 median_sectors 288 median_flush 10 all_group_commits 0 out_of 0
+SUMMARY 1 nonadj staticprior FIRST n 3 median_ms 38.409056 range_ms 37.46446 39.234696 median_caller_a_pwrite_ms 34.224277 median_caller_b_pwrite_ms 22.953211 median_caller_a_total_ms 38.409056 median_caller_b_total_ms 36.873304 median_reads 16 median_writes 18 median_sectors 288 median_flush 10 all_group_commits 0 out_of 0
+SUMMARY 1 nonadj staticprior WARM n 3 median_ms 19.016829 range_ms 18.996624 19.775759 median_caller_a_pwrite_ms 9.206996 median_caller_b_pwrite_ms 18.654433 median_caller_a_total_ms 9.751687 median_caller_b_total_ms 19.016829 median_reads 0 median_writes 18 median_sectors 288 median_flush 10 all_group_commits 0 out_of 0
+SUMMARY 1 nonadj adaptive FIRST n 3 median_ms 36.090669 range_ms 35.863277 38.591968 median_caller_a_pwrite_ms 21.810274 median_caller_b_pwrite_ms 29.896128 median_caller_a_total_ms 36.090669 median_caller_b_total_ms 35.38747 median_reads 16 median_writes 18 median_sectors 288 median_flush 10 all_group_commits 0 out_of 0
+SUMMARY 1 nonadj adaptive WARM n 3 median_ms 19.098751 range_ms 18.415912 20.896431 median_caller_a_pwrite_ms 9.15238 median_caller_b_pwrite_ms 18.625821 median_caller_a_total_ms 10.715826 median_caller_b_total_ms 18.923455 median_reads 0 median_writes 18 median_sectors 288 median_flush 10 all_group_commits 0 out_of 0
+SUMMARY 1 different prior FIRST n 3 median_ms 40.863147 range_ms 38.16386 41.793422 median_caller_a_pwrite_ms 24.670489 median_caller_b_pwrite_ms 34.735347 median_caller_a_total_ms 39.644825 median_caller_b_total_ms 40.816688 median_reads 32 median_writes 18 median_sectors 544 median_flush 10 all_group_commits 0 out_of 0
+SUMMARY 1 different prior WARM n 3 median_ms 20.250253 range_ms 19.651235 20.256447 median_caller_a_pwrite_ms 9.757497 median_caller_b_pwrite_ms 19.655128 median_caller_a_total_ms 10.326937 median_caller_b_total_ms 20.087336 median_reads 0 median_writes 18 median_sectors 544 median_flush 10 all_group_commits 0 out_of 0
+SUMMARY 1 different staticprior FIRST n 3 median_ms 41.789666 range_ms 40.927089 42.11664 median_caller_a_pwrite_ms 33.250773 median_caller_b_pwrite_ms 24.305561 median_caller_a_total_ms 41.789666 median_caller_b_total_ms 40.37143 median_reads 32 median_writes 18 median_sectors 544 median_flush 10 all_group_commits 0 out_of 0
+SUMMARY 1 different staticprior WARM n 3 median_ms 20.308659 range_ms 20.11673 20.602653 median_caller_a_pwrite_ms 9.896252 median_caller_b_pwrite_ms 19.847654 median_caller_a_total_ms 11.682923 median_caller_b_total_ms 20.308659 median_reads 0 median_writes 18 median_sectors 544 median_flush 10 all_group_commits 0 out_of 0
+SUMMARY 1 different adaptive FIRST n 3 median_ms 41.408982 range_ms 37.92829 41.734253 median_caller_a_pwrite_ms 31.523974 median_caller_b_pwrite_ms 24.44573 median_caller_a_total_ms 41.408982 median_caller_b_total_ms 40.033303 median_reads 32 median_writes 18 median_sectors 544 median_flush 10 all_group_commits 0 out_of 0
+SUMMARY 1 different adaptive WARM n 3 median_ms 20.024738 range_ms 19.77743 20.83696 median_caller_a_pwrite_ms 9.886609 median_caller_b_pwrite_ms 19.530745 median_caller_a_total_ms 10.489709 median_caller_b_total_ms 19.868425 median_reads 0 median_writes 18 median_sectors 544 median_flush 10 all_group_commits 0 out_of 0
+SUMMARY 32 nonadj prior FIRST n 3 median_ms 38.608261 range_ms 37.419376 41.317315 median_caller_a_pwrite_ms 33.496292 median_caller_b_pwrite_ms 23.306645 median_caller_a_total_ms 38.608261 median_caller_b_total_ms 37.419376 median_reads 16 median_writes 32 median_sectors 288 median_flush 10 all_group_commits 0 out_of 0
+SUMMARY 32 nonadj prior WARM n 3 median_ms 19.310222 range_ms 18.574666 19.515649 median_caller_a_pwrite_ms 18.357521 median_caller_b_pwrite_ms 9.646404 median_caller_a_total_ms 18.66565 median_caller_b_total_ms 10.177957 median_reads 0 median_writes 32 median_sectors 288 median_flush 10 all_group_commits 0 out_of 0
+SUMMARY 32 nonadj staticprior FIRST n 3 median_ms 39.274387 range_ms 37.051032 41.433498 median_caller_a_pwrite_ms 34.137598 median_caller_b_pwrite_ms 23.233417 median_caller_a_total_ms 39.217265 median_caller_b_total_ms 38.542466 median_reads 16 median_writes 32 median_sectors 288 median_flush 10 all_group_commits 0 out_of 0
+SUMMARY 32 nonadj staticprior WARM n 3 median_ms 19.102171 range_ms 18.888153 19.377769 median_caller_a_pwrite_ms 18.449526 median_caller_b_pwrite_ms 9.468281 median_caller_a_total_ms 18.888153 median_caller_b_total_ms 9.938441 median_reads 0 median_writes 32 median_sectors 288 median_flush 10 all_group_commits 0 out_of 0
+SUMMARY 32 nonadj adaptive FIRST n 3 median_ms 37.833503 range_ms 37.662466 39.888895 median_caller_a_pwrite_ms 31.779767 median_caller_b_pwrite_ms 23.06104 median_caller_a_total_ms 37.137291 median_caller_b_total_ms 37.393297 median_reads 16 median_writes 32 median_sectors 288 median_flush 10 all_group_commits 0 out_of 0
+SUMMARY 32 nonadj adaptive WARM n 3 median_ms 19.353202 range_ms 19.35187 19.656057 median_caller_a_pwrite_ms 18.981157 median_caller_b_pwrite_ms 9.687007 median_caller_a_total_ms 19.322981 median_caller_b_total_ms 11.2278 median_reads 0 median_writes 32 median_sectors 288 median_flush 10 all_group_commits 0 out_of 0
+SUMMARY 32 different prior FIRST n 3 median_ms 41.064673 range_ms 40.346996 41.407135 median_caller_a_pwrite_ms 23.685178 median_caller_b_pwrite_ms 33.4298 median_caller_a_total_ms 39.981836 median_caller_b_total_ms 39.771936 median_reads 32 median_writes 48 median_sectors 544 median_flush 10 all_group_commits 0 out_of 0
+SUMMARY 32 different prior WARM n 3 median_ms 20.746998 range_ms 20.613629 21.268955 median_caller_a_pwrite_ms 10.201571 median_caller_b_pwrite_ms 20.098894 median_caller_a_total_ms 10.767579 median_caller_b_total_ms 20.451175 median_reads 0 median_writes 48 median_sectors 544 median_flush 10 all_group_commits 0 out_of 0
+SUMMARY 32 different staticprior FIRST n 3 median_ms 41.386123 range_ms 40.614524 42.425688 median_caller_a_pwrite_ms 36.925092 median_caller_b_pwrite_ms 25.743284 median_caller_a_total_ms 41.292629 median_caller_b_total_ms 40.705263 median_reads 32 median_writes 48 median_sectors 544 median_flush 10 all_group_commits 0 out_of 0
+SUMMARY 32 different staticprior WARM n 3 median_ms 21.25544 range_ms 20.595444 21.294587 median_caller_a_pwrite_ms 19.98621 median_caller_b_pwrite_ms 10.337926 median_caller_a_total_ms 20.595444 median_caller_b_total_ms 20.945416 median_reads 0 median_writes 48 median_sectors 544 median_flush 10 all_group_commits 0 out_of 0
+SUMMARY 32 different adaptive FIRST n 3 median_ms 42.020622 range_ms 40.992214 42.738055 median_caller_a_pwrite_ms 24.765964 median_caller_b_pwrite_ms 33.619407 median_caller_a_total_ms 42.020622 median_caller_b_total_ms 39.828704 median_reads 32 median_writes 48 median_sectors 544 median_flush 10 all_group_commits 0 out_of 0
+SUMMARY 32 different adaptive WARM n 3 median_ms 20.616802 range_ms 20.416208 21.213109 median_caller_a_pwrite_ms 19.323349 median_caller_b_pwrite_ms 10.111988 median_caller_a_total_ms 19.699284 median_caller_b_total_ms 20.616802 median_reads 0 median_writes 48 median_sectors 544 median_flush 10 all_group_commits 0 out_of 0
+GROUP_COMMIT_BENCH_SUITE=PASS /workspace/roadntfs-home/projects/rust-ntfs-kernel-adaptivegroup/tmp/adaptive-group-controls.csv

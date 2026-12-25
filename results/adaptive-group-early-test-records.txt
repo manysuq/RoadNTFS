@@ -1,0 +1,51 @@
+Separate initial test setup/expectation misses, excluded from grouped fault counts. Full original logs and private fixtures preserved in tmp.
+ADAPTIVE_GROUP_SUCCESS_CUT=PASS 1 cold two-call learn then actual grouped O_DSYNC, previous module retains new bytes
+Independent header parse: volume.img (2, 0, 1)
+ADAPTIVE_DIRECT=4
+ADAPTIVE_LEARNED=1
+ADAPTIVE_HINT=13
+Independent header parse: volume.img (34, 0, 1)
+ADAPTIVE_GROUP_STRESS=PASS 32 28 real synchronous calls including cold learning, repeat/four-caller {'PAIRS': 12, 'ATTEMPTED': 12, 'COMMITTED': 12, 'UNMERGED': 0, 'SOLO': 0, 'DIRECT': 4, 'LEARNED': 1, 'HINT': 13}
+ADAPTIVE_DIRECT=6
+ADAPTIVE_LEARNED=2
+ADAPTIVE_HINT=4
+Independent header parse: volume.img (22, 0, 1)
+ADAPTIVE_GROUP_BURST=PASS 32 bounded two singleton waits; later direct, 150ms expiry direct {'PAIRS': 2, 'ATTEMPTED': 2, 'COMMITTED': 2, 'UNMERGED': 0, 'SOLO': 2, 'DIRECT': 6, 'LEARNED': 2, 'HINT': 4}
+ADAPTIVE_DIRECT=0
+ADAPTIVE_LEARNED=0
+ADAPTIVE_HINT=0
+Independent header parse: volume.img (2, 0, 1)
+Independent header parse: volume.img (6, 0, 1)
+Independent header parse: volume.img (8, 0, 1)
+Independent header parse: volume.img (8, 0, 1)
+ADAPTIVE_GROUP_SUCCESS_CUT=PASS 32 cold two-call learn then actual grouped O_DSYNC, previous module retains new bytes
+[    2.888600][    C1] I/O error, dev vda, sector 2464 op 0x0:(READ) flags 0x800000 phys_seg 1 prio class 2
+PASS: actual combined 128 KiB transaction failed
+Independent header parse: volume.img (6, 0, 1)
+Independent header parse: volume.img (6, 0, 1)
+AssertionError
+GROUP_COMMIT_SUCCESS_CUT=PASS 1 both O_DSYNC pwrite returned before power cut without explicit fsync/unmount; old module keeps complete durable new data
+GROUP_COMMIT_GUEST=PASS
+Independent header parse: volume.img (32, 0, 1)
+Independent header parse: volume.img (2, 0, 1)
+GROUP_COMMIT_STRESS=PASS 32 28 real synchronous pwrite calls; repeated two-caller and four-caller {'PAIRS': 13, 'ATTEMPTED': 13, 'COMMITTED': 13, 'UNMERGED': 0, 'SOLO': 0}
+Independent header parse: volume.img (2, 0, 1)
+Independent header parse: volume.img (4, 0, 1)
+GROUP_COMMIT_GUEST=PASS
+Independent header parse: volume.img (4, 0, 1)
+Independent header parse: volume.img (4, 0, 1)
+GROUP_COMMIT_SUCCESS_CUT=PASS 32 both O_DSYNC pwrite returned before power cut without explicit fsync/unmount; old module keeps complete durable new data
+Independent header parse: volume.img (2, 0, 1)
+PASS: both attempted synchronous writers return EIO
+Independent header parse: volume.img (2, 0, 1)
+GROUP_COMMIT_GUEST=PASS
+Independent header parse: volume.img (2, 0, 1)
+GROUP_COMMIT_FAULT=PASS 1 old-log both EIO, actual combined transaction, exact previous module rollback
+PASS: both attempted synchronous writers return EIO
+Independent header parse: volume.img (2, 0, 1)
+GROUP_COMMIT_GUEST=PASS
+Independent header parse: volume.img (2, 0, 1)
+GROUP_COMMIT_FAULT=PASS 1 prepared both EIO, actual combined transaction, exact previous module rollback
+PASS: both attempted synchronous writers return EIO
+FAIL: one attempted failed group (not independent fallback) errno=11
+GROUP_COMMIT_GUEST=FAIL

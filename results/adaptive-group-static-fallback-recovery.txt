@@ -1,0 +1,21 @@
+Independent header parse: volume.img (3, 1, 0)
+PASS: proc
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: original exact prior module serial journal mount
+PASS: open recovered file
+PASS: same exact logical/allocated size
+PASS: complete exact logical payload
+PASS: EOF exact
+PASS: old module clean unmount
+PASS: unload prior module
+PASS: /ntfs3.ko
+PASS: fresh stock native RO
+PASS: native file open
+PASS: same exact logical/allocated size
+PASS: complete exact logical payload
+PASS: EOF exact
+PASS: native unmount
+PASS: native unload
+Independent header parse: volume.img (4, 0, 1)
+STATIC_MISSED_PAIR_FALLBACK=PASS actual individual 64KiB undo after normal guest reboot, exact prior recovery; not combined power-cut evidence

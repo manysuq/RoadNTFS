@@ -531,3 +531,5 @@ Optional ordinary fragmented same-size DATA grouping, correctness tests and prel
 Optional exact old-image DATA capture grouping, fail-before-PREPARED tests and measured first-write comparison: [DATA_READ_BATCH.md](DATA_READ_BATCH.md).
 
 Bounded optional two-caller adjacent ordinary synchronous group commit, same journal format, actual prior recovery and matched comparison: [GROUP_COMMIT_DESIGN.md](GROUP_COMMIT_DESIGN.md).
+
+Bounded learning-based optional group rendezvous with direct cold single path, measured controls and unchanged durability: [ADAPTIVE_GROUP_DESIGN.md](ADAPTIVE_GROUP_DESIGN.md).

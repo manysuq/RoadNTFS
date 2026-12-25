@@ -9,13 +9,13 @@ p=pathlib.Path(__file__).with_name('fragment-write-bench.py')
 sp=importlib.util.spec_from_file_location('fragment_bench',p)
 f=importlib.util.module_from_spec(sp);sp.loader.exec_module(f)
 jt,a,B,SIZE=f.jt,f.a,f.B,f.SIZE
-VARIANTS=('prior','grouped','native')
+VARIANTS=('prior','grouped','native','staticprior','staticnew','adaptive')
 WORKLOADS=('pair','solo','nonadj','different','sync')
 LAYOUTS=(1,4,16,32)
 FIELDS=tuple(p+'_'+k for p in ('FIRST','WARM') for k in
     ('TOTAL_NS','A_PWRITE_NS','B_PWRITE_NS','A_TOTAL_NS','B_TOTAL_NS',
      'READ_IOS','WRITE_IOS','WRITE_SECTORS','FLUSH_IOS'))+tuple('GROUP_'+k for k in
-    ('PAIRS','ATTEMPTED','COMMITTED','UNMERGED','SOLO'))
+    ('PAIRS','ATTEMPTED','COMMITTED','UNMERGED','SOLO'))+tuple('ADAPTIVE_'+k for k in ('DIRECT','LEARNED','HINT'))
 
 def guard():f.guard()
 
@@ -48,6 +48,13 @@ def independent(seed,img,layout,jbase,variant,workload,row):
         assert row['GROUP_PAIRS']==row['GROUP_ATTEMPTED']+row['GROUP_UNMERGED']
         if workload not in ('pair','sync'):assert row['GROUP_PAIRS']==row['GROUP_COMMITTED']==0
         if variant=='prior':assert all(not row[k] for k in FIELDS if k.startswith('GROUP_'))
+        if variant!='adaptive':assert all(not row[k] for k in FIELDS if k.startswith('ADAPTIVE_'))
+        elif workload in ('pair','sync'):
+            assert row['FIRST_WRITE_SECTORS']==544, 'cold adaptive pair must not wait to group'
+            assert row['GROUP_COMMITTED']<=1
+        else:
+            assert row['GROUP_SOLO']==row['ADAPTIVE_LEARNED']==row['ADAPTIVE_HINT']==0
+            assert row['ADAPTIVE_DIRECT']==(2 if workload=='solo' else 4)
         if workload in ('pair','sync'):
             # Each individual 64 KiB transaction logs old/new data and two
             # 4 KiB headers. A genuine pair replaces two with one header pair.
@@ -56,10 +63,10 @@ def independent(seed,img,layout,jbase,variant,workload,row):
     vm.run('ntfsfix','-n',img)
     print('GROUP_COMMIT_INDEPENDENT_VERIFIED',layout,variant,workload,'exact data/map/bitmap and effective journal transaction count',flush=True)
 
-def sample(root,seed,layout,jbase,variant,workload,r,prior):
+def sample(root,seed,layout,jbase,variant,workload,r,prior,staticprior=None):
     guard();_,img=jt.new_guest_dir(root,f'bench-{r}-{layout}-{variant}-{workload}',seed)
     kind=f'group-commit-bench-{variant}-{workload}-{layout}'
-    s=guest(kind,img,prior if variant=='prior' else None)
+    s=guest(kind,img,prior if variant=='prior' else staticprior if variant=='staticprior' else None)
     row={k:int(re.search(r'^'+k+r'=(\d+)\s*$',s,re.M).group(1)) for k in FIELDS}
     independent(seed,img,layout,jbase,variant,workload,row)
     print('BENCH',r,layout,variant,workload,row,flush=True)
@@ -72,14 +79,19 @@ def main():
     p.add_argument('--variants',nargs='+',choices=VARIANTS,default=list(VARIANTS))
     p.add_argument('--workloads',nargs='+',choices=WORKLOADS,default=['pair'])
     p.add_argument('--baseline-sha',required=True)
+    p.add_argument('--static-baseline-sha')
     p.add_argument('--output',default='group-commit-compare.csv')
     o=p.parse_args()
     if os.geteuid()==0 or not 1<=o.rounds<=6 or any(len(set(xs))!=len(xs) for xs in (o.layouts,o.variants,o.workloads)) or not re.fullmatch(r'[A-Za-z0-9_-]+\.csv',o.output):
         raise RuntimeError('No unsafe arguments')
     os.chdir(vm.ROOT);os.environ.setdefault('RNTFS_CPUSET','8-9');guard()
     prior=vm.regular(vm.TMP/'group-commit-baseline.ko');assert vm.sha(prior)==o.baseline_sha
+    staticprior=None
+    if 'staticprior' in o.variants:
+        staticprior=vm.regular(vm.TMP/'static-group-baseline.ko');assert vm.sha(staticprior)==o.static_baseline_sha
     vm.run('taskset','-c',os.environ['RNTFS_CPUSET'],'make','-j2')
     print('Prior module SHA',vm.sha(prior),'current',vm.sha(vm.ROOT/'rust_ntfs.ko'),'kernel',vm.KVER,vm.sha(vm.KERNEL),flush=True)
+    if staticprior:print('Static prior SHA',vm.sha(staticprior),flush=True)
     root=pathlib.Path(tempfile.mkdtemp(prefix='group-commit-bench-',dir=vm.TMP));passed=False
     try:
         seeds,jbase=f.seeds(root,o.layouts);digests={k:vm.sha(v) for k,v in seeds.items()}
@@ -90,7 +102,7 @@ def main():
             for r in range(1,o.rounds+1):
                 rng.shuffle(order)
                 for n,v,w in order:
-                    row=sample(root,seeds[n],n,jbase,v,w,r,prior);rows.append(row);writer.writerow(row);csvfile.flush();assert vm.sha(seeds[n])==digests[n]
+                    row=sample(root,seeds[n],n,jbase,v,w,r,prior,staticprior);rows.append(row);writer.writerow(row);csvfile.flush();assert vm.sha(seeds[n])==digests[n]
         for n in o.layouts:
             for w in o.workloads:
                 for v in o.variants:

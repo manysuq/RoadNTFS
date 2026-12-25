@@ -94,10 +94,20 @@ struct rntfs_sb {
 	bool batch_data; /* explicitly opted-in, independent data targets */
 	bool batch_old_data; /* exact old DATA capture, before any journal write */
 	bool group_commit; /* explicit adjacent two-caller DATA group */
+	bool group_adaptive;
 	struct mutex group_lock;
 	struct rntfs_group_req *group_pending;
+	struct rntfs_group_req *group_probe;
 	bool group_busy;
+    u64 group_hint_ino;
+    u32 group_hint_generation;
+    pid_t group_hint_tgid;
+    int group_hint_flags;
+    u16 group_hint_ioprio;
+    unsigned long group_hint_until;
+    unsigned int group_hint_credit;
 	atomic64_t group_pairs, group_attempted, group_committed, group_unmerged, group_solo;
+    atomic64_t group_adaptive_direct, group_adaptive_learned, group_adaptive_hint;
 	void *journal;
 	u64 journal_number;
 	u8 *retired; /* freed MFT slots not reused until remount */
@@ -113,6 +123,7 @@ struct rntfs_context {
 	bool batch_data;
 	bool batch_old_data;
 	bool group_commit;
+    bool group_adaptive;
 };
 
 struct rntfs_info {
@@ -2247,7 +2258,8 @@ out:
  * `attempted` becomes true before any journal transaction call: a caller
  * may fall back independently ONLY while it remains false. */
 static ssize_t rntfs_write_iter_internal(struct kiocb *iocb, struct iov_iter *from,
-                                         bool combined, bool *attempted)
+                                         bool combined, bool *attempted,
+                                         const u8 *captured)
 {
 	struct file *file = iocb->ki_filp;
 	struct inode *inode = file_inode(file);
@@ -2278,15 +2290,21 @@ static ssize_t rntfs_write_iter_internal(struct kiocb *iocb, struct iov_iter *fr
 		return -EOPNOTSUPP;
 	if (count > RNTFS_BATCH)
 		return -EINVAL;
-	/* Copy before locking the cache: source may be a mmap of this file. */
-	input = kvmalloc(count, GFP_NOFS);
-	if (!input)
-		return -ENOMEM;
-	if (!copy_from_iter_full(input, count, from)) {
-		rc = -EFAULT;
-		goto free;
-	}
-	consumed = true;
+	/* Copy before locking the cache: source may be a mmap of this file.
+     * Only the private group wrapper may supply already-captured kernel
+     * bytes. That wrapper owns the allocation and original iterator. */
+    if (captured) {
+        input = (u8 *)captured;
+    } else {
+	    input = kvmalloc(count, GFP_NOFS);
+	    if (!input)
+		    return -ENOMEM;
+	    if (!copy_from_iter_full(input, count, from)) {
+		    rc = -EFAULT;
+		    goto free;
+	    }
+	    consumed = true;
+    }
 	inode_lock(inode);
 	mutex_lock(&mnt->write_lock);
 	if (mnt->write_failed || bdev_read_only(sb->s_bdev) || sb_rdonly(sb)) {
@@ -2469,7 +2487,8 @@ free:
 		iov_iter_revert(from, count - done);
 	kvfree(scratch);
 	kfree(bitmap);
-	kvfree(input);
+    if (!captured)
+	    kvfree(input);
 	kvfree(new_blocks);
 	kvfree(old_blocks);
 	return rc;
@@ -2487,6 +2506,7 @@ struct rntfs_group_req {
     struct file *file;
     struct signal_struct *signal;
     const struct cred *cred;
+    pid_t tgid;
     const u8 *input;
     u64 pos;
     size_t count;
@@ -2541,7 +2561,7 @@ static ssize_t rntfs_write_copied(struct kiocb *iocb, const u8 *bytes,
     struct kvec vec = { .iov_base = (void *)bytes, .iov_len = count };
     struct iov_iter iter;
     iov_iter_kvec(&iter, ITER_SOURCE, &vec, 1, count);
-    return rntfs_write_iter_internal(iocb, &iter, combined, attempted);
+    return rntfs_write_iter_internal(iocb, &iter, combined, attempted, bytes);
 }
 
 static ssize_t rntfs_group_apply(struct kiocb *iocb, struct rntfs_group_req *a,
@@ -2591,6 +2611,63 @@ static ssize_t rntfs_group_apply(struct kiocb *iocb, struct rntfs_group_req *a,
     return -EIO;
 }
 
+/* Adaptive hint is scheduling only; the true join still uses the
+ * entire live descriptor including exact file and credential identity.
+ * No object references escape the owning synchronous call. */
+static void rntfs_adaptive_refresh(struct rntfs_sb *mnt, const struct rntfs_group_req *req)
+{
+    struct inode *inode = file_inode(req->file);
+
+    lockdep_assert_held(&mnt->group_lock);
+    mnt->group_hint_ino = inode->i_ino;
+    mnt->group_hint_generation = inode->i_generation;
+    mnt->group_hint_tgid = req->tgid;
+    mnt->group_hint_flags = req->flags;
+    mnt->group_hint_ioprio = req->ioprio;
+    mnt->group_hint_until = jiffies + msecs_to_jiffies(100);
+    mnt->group_hint_credit = 2;
+}
+
+static bool rntfs_adaptive_try(struct rntfs_sb *mnt,
+                               struct rntfs_group_req *req, bool *owns_probe)
+{
+    struct inode *inode = file_inode(req->file);
+    bool group = false;
+
+    *owns_probe = false;
+    mutex_lock(&mnt->group_lock);
+    if (mnt->group_pending && rntfs_group_adjacent(mnt->group_pending, req)) {
+        group = true;
+    } else if (!mnt->group_busy && mnt->group_hint_credit &&
+               time_before(jiffies, mnt->group_hint_until) &&
+               mnt->group_hint_ino == inode->i_ino &&
+               mnt->group_hint_generation == inode->i_generation &&
+               mnt->group_hint_tgid == req->tgid &&
+               mnt->group_hint_flags == req->flags &&
+               mnt->group_hint_ioprio == req->ioprio) {
+        mnt->group_hint_credit--;
+        atomic64_inc(&mnt->group_adaptive_hint);
+        group = true;
+    }
+    if (!group) {
+        /* Cold callers do not copy extra bytes or wait. Detect genuinely
+         * overlapping compatible calls while their live probe exists;
+         * this transaction may already have started, so learn only for
+         * the next burst, never try to retroactively join it. */
+        if (!mnt->group_busy && mnt->group_probe &&
+            rntfs_group_adjacent(mnt->group_probe, req)) {
+            rntfs_adaptive_refresh(mnt, req);
+            atomic64_inc(&mnt->group_adaptive_learned);
+        } else if (!mnt->group_busy && !mnt->group_probe) {
+            mnt->group_probe = req;
+            *owns_probe = true;
+        }
+        atomic64_inc(&mnt->group_adaptive_direct);
+    }
+    mutex_unlock(&mnt->group_lock);
+    return group;
+}
+
 static ssize_t rntfs_write_iter(struct kiocb *iocb, struct iov_iter *from)
 {
     struct inode *inode = file_inode(iocb->ki_filp);
@@ -2598,24 +2675,37 @@ static ssize_t rntfs_write_iter(struct kiocb *iocb, struct iov_iter *from)
     size_t count = iov_iter_count(from);
     struct rntfs_group_req req, *leader = NULL, *peer = NULL;
     bool leading = false, following = false, unmerged = true;
+    bool owns_probe = false;
     ssize_t rc;
     u8 *input;
 
     if (!rntfs_group_eligible(iocb, count))
-        return rntfs_write_iter_internal(iocb, from, false, NULL);
+        return rntfs_write_iter_internal(iocb, from, false, NULL, NULL);
+    req = (struct rntfs_group_req) {
+        .file = iocb->ki_filp, .signal = current->signal,
+        .cred = current_cred(), .tgid = task_tgid_nr(current),
+        .pos = iocb->ki_pos,
+        .count = count, .flags = iocb->ki_flags, .ioprio = iocb->ki_ioprio,
+        .unmerged = true,
+    };
+    if (mnt->group_adaptive && !rntfs_adaptive_try(mnt, &req, &owns_probe)) {
+        rc = rntfs_write_iter_internal(iocb, from, false, NULL, NULL);
+        if (owns_probe) {
+            mutex_lock(&mnt->group_lock);
+            WARN_ON(mnt->group_probe != &req);
+            mnt->group_probe = NULL;
+            mutex_unlock(&mnt->group_lock);
+        }
+        return rc;
+    }
     input = kvmalloc(count, GFP_NOFS);
     if (!input)
-        return rntfs_write_iter_internal(iocb, from, false, NULL);
+        return rntfs_write_iter_internal(iocb, from, false, NULL, NULL);
     if (!copy_from_iter_full(input, count, from)) {
         kvfree(input);
         return -EFAULT;
     }
-    req = (struct rntfs_group_req) {
-        .file = iocb->ki_filp, .signal = current->signal,
-        .cred = current_cred(), .input = input, .pos = iocb->ki_pos,
-        .count = count, .flags = iocb->ki_flags, .ioprio = iocb->ki_ioprio,
-        .unmerged = true,
-    };
+    req.input = input;
     init_completion(&req.joined);
     init_completion(&req.finished);
 
@@ -2656,6 +2746,8 @@ static ssize_t rntfs_write_iter(struct kiocb *iocb, struct iov_iter *from)
             atomic64_inc(&mnt->group_solo);
         }
         mutex_lock(&mnt->group_lock);
+        if (mnt->group_adaptive && peer && !unmerged && req.result == count)
+            rntfs_adaptive_refresh(mnt, &req);
         mnt->group_busy = false;
         mutex_unlock(&mnt->group_lock);
         if (peer)
@@ -3437,13 +3529,16 @@ static void rntfs_put_super(struct super_block *sb)
 	struct rntfs_sb *mount = sb->s_fs_info;
 	if (mount) {
         if (mount->group_commit) {
-            WARN_ON(mount->group_busy || mount->group_pending);
-            pr_info("RNTFS_GROUP pairs=%lld attempted=%lld committed=%lld unmerged=%lld solo=%lld\n",
+            WARN_ON(mount->group_busy || mount->group_pending || mount->group_probe);
+            pr_info("RNTFS_GROUP pairs=%lld attempted=%lld committed=%lld unmerged=%lld solo=%lld adaptive_direct=%lld adaptive_learned=%lld adaptive_hint=%lld\n",
                     atomic64_read(&mount->group_pairs),
                     atomic64_read(&mount->group_attempted),
                     atomic64_read(&mount->group_committed),
                     atomic64_read(&mount->group_unmerged),
-                    atomic64_read(&mount->group_solo));
+                    atomic64_read(&mount->group_solo),
+                    atomic64_read(&mount->group_adaptive_direct),
+                    atomic64_read(&mount->group_adaptive_learned),
+                    atomic64_read(&mount->group_adaptive_hint));
         }
 		kvfree(mount->upcase);
 		kfree(mount->journal);
@@ -3588,10 +3683,14 @@ static int rntfs_fill_super(struct super_block *sb, struct fs_context *fc)
 	int rc;
 	size_t off, state_size = rntfs_state_size();
 	sb->s_flags |= SB_NOATIME;
+	if (((struct rntfs_context *)fc->fs_private)->group_commit &&
+	    ((struct rntfs_context *)fc->fs_private)->group_adaptive)
+		return -EINVAL;
 	if ((((struct rntfs_context *)fc->fs_private)->batch_alloc ||
 	     ((struct rntfs_context *)fc->fs_private)->batch_data ||
 	     ((struct rntfs_context *)fc->fs_private)->batch_old_data ||
-	     ((struct rntfs_context *)fc->fs_private)->group_commit) &&
+	     ((struct rntfs_context *)fc->fs_private)->group_commit ||
+        ((struct rntfs_context *)fc->fs_private)->group_adaptive) &&
 	    (sb_rdonly(sb) || !((struct rntfs_context *)fc->fs_private)->experimental_journal))
 		return -EINVAL;
 	if (!sb_rdonly(sb) && !((struct rntfs_context *)fc->fs_private)->experimental_overwrite)
@@ -3651,13 +3750,17 @@ static int rntfs_fill_super(struct super_block *sb, struct fs_context *fc)
 	mount->batch_alloc = ((struct rntfs_context *)fc->fs_private)->batch_alloc;
 	mount->batch_data = ((struct rntfs_context *)fc->fs_private)->batch_data;
 	mount->batch_old_data = ((struct rntfs_context *)fc->fs_private)->batch_old_data;
-    mount->group_commit = ((struct rntfs_context *)fc->fs_private)->group_commit;
+    mount->group_adaptive = ((struct rntfs_context *)fc->fs_private)->group_adaptive;
+    mount->group_commit = ((struct rntfs_context *)fc->fs_private)->group_commit || mount->group_adaptive;
     mutex_init(&mount->group_lock);
     atomic64_set(&mount->group_pairs, 0);
     atomic64_set(&mount->group_attempted, 0);
     atomic64_set(&mount->group_committed, 0);
     atomic64_set(&mount->group_unmerged, 0);
     atomic64_set(&mount->group_solo, 0);
+    atomic64_set(&mount->group_adaptive_direct, 0);
+    atomic64_set(&mount->group_adaptive_learned, 0);
+    atomic64_set(&mount->group_adaptive_hint, 0);
 	mutex_init(&mount->write_lock);
 	atomic_long_set(&mount->dir_cache_bytes, 0);
 	atomic_long_set(&mount->large_index_bytes, 0);
@@ -3720,7 +3823,8 @@ static int rntfs_reconfigure(struct fs_context *fc)
 	if (((struct rntfs_context *)fc->fs_private)->experimental_overwrite ||
 	    ((struct rntfs_context *)fc->fs_private)->batch_data ||
 	    ((struct rntfs_context *)fc->fs_private)->batch_old_data ||
-	    ((struct rntfs_context *)fc->fs_private)->group_commit)
+	    ((struct rntfs_context *)fc->fs_private)->group_commit ||
+        ((struct rntfs_context *)fc->fs_private)->group_adaptive)
 		return -EOPNOTSUPP;
 	return 0;
 }
@@ -3728,7 +3832,13 @@ static int rntfs_reconfigure(struct fs_context *fc)
 static int rntfs_parse_param(struct fs_context *fc, struct fs_parameter *p)
 {
 	struct rntfs_context *opt = fc->fs_private;
-	if (!strcmp(p->key, "experimental_group_commit")) {
+	if (!strcmp(p->key, "experimental_adaptive_group_commit")) {
+        if (p->type != fs_value_is_flag)
+            return -EINVAL;
+        opt->group_adaptive = true;
+        return 0;
+    }
+    if (!strcmp(p->key, "experimental_group_commit")) {
         if (p->type != fs_value_is_flag)
             return -EINVAL;
         opt->group_commit = true;
