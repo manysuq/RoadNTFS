@@ -934,7 +934,7 @@ fn read_file(
 const INDEX_DEPTH: usize = 8;
 const INDEX_BLOCK_MAX: usize = 4096;
 const INDEX_VISITED: usize = 1024; // up to 8192 allocated index blocks
-const INDEX_TREE_WORK: usize = INDEX_DEPTH * INDEX_BLOCK_MAX + INDEX_VISITED;
+const INDEX_TREE_WORK: usize = INDEX_DEPTH * INDEX_BLOCK_MAX + 2 * INDEX_VISITED;
 const INDEX_WORK: usize = INDEX_TREE_WORK + MAX_RECORD;
 
 struct IndexTree<'a> {
@@ -945,7 +945,12 @@ struct IndexTree<'a> {
     vcn_unit: u64,
 }
 impl<'a> IndexTree<'a> {
-    fn open(record: &'a [u8], g: Geometry) -> Res<Self> {
+    fn open(
+        record: &'a [u8],
+        g: Geometry,
+        ctx: *mut c_void,
+        bitmap_buf: &'a mut [u8],
+    ) -> Res<Self> {
         let mut root = None;
         let mut allocation = None;
         let mut bitmap = None;
@@ -974,12 +979,26 @@ impl<'a> IndexTree<'a> {
                     if bitmap.is_some() {
                         return Err(EIO);
                     }
-                    bitmap = Some(a.value()?);
+                    bitmap = Some(a);
                 }
                 _ => {}
             }
             Ok(())
         })?;
+        let bitmap = match bitmap {
+            None => None,
+            Some(a) if a.flags != 0 => return Err(EOPNOTSUPP),
+            Some(a) if a.resident => Some(a.value()?),
+            Some(a) => {
+                let (runs, size, initialized) = a.nonresident(g, false)?;
+                if initialized != size || size > INDEX_VISITED as u64 {
+                    return Err(EOPNOTSUPP);
+                }
+                let data = bitmap_buf.get_mut(..size as usize).ok_or(EIO)?;
+                runs.read(ctx, g, 0, data)?;
+                Some(&*data)
+            }
+        };
         let root = root.ok_or(EIO)?;
         if u32_at(root, 0)? != FILE_NAME || u32_at(root, 4)? != 1 {
             return Err(EOPNOTSUPP);
@@ -994,9 +1013,10 @@ impl<'a> IndexTree<'a> {
             512
         };
         if let Some((_, init)) = allocation {
+            let blocks = init.checked_div(block as u64).ok_or(EIO)?;
             if init % block as u64 != 0
-                || init / block as u64 > (INDEX_VISITED * 8) as u64
-                || bitmap.is_none()
+                || blocks > (INDEX_VISITED * 8) as u64
+                || bitmap.map_or(true, |b| (b.len() as u64).saturating_mul(8) < blocks)
             {
                 return Err(EOPNOTSUPP);
             }
@@ -1188,9 +1208,10 @@ fn walk_index_filtered(
     if parent_info.directory == 0 || parent_info.sequence != seq {
         return Err(EIO);
     }
-    let tree = IndexTree::open(record, v.geometry)?;
-    let root = tree.root;
     let work = work.get_mut(..INDEX_TREE_WORK).ok_or(EINVAL)?;
+    let (bitmap_buf, work) = work.split_at_mut(INDEX_VISITED);
+    let tree = IndexTree::open(record, v.geometry, ctx, bitmap_buf)?;
+    let root = tree.root;
     let (visited, scratch) = work.split_at_mut(INDEX_VISITED);
     visited.fill(0);
     let mut walk = IndexWalk {
@@ -3110,7 +3131,8 @@ mod tests {
         // Corrupt an actual INDX sector trailer. No writes by the parser;
         // the copy in the test's private RAM is deliberately damaged.
         let record = v.record(ctx, wide, &mut scratch).unwrap();
-        let tree = IndexTree::open(record, v.geometry).unwrap();
+        let mut bitmap_buf = [0u8; INDEX_VISITED];
+        let tree = IndexTree::open(record, v.geometry, ctx, &mut bitmap_buf).unwrap();
         let disk = tree.allocation.unwrap().0.values[0].disk as usize;
         image[disk + 510] ^= 0xff;
         assert!(walk_index(
