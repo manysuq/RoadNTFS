@@ -138,7 +138,24 @@ fn allocated_run(v:&Volume,ctx:*mut c_void,b:Bitmap<'_>,r:Run,old:Option<Overlay
 // any newly allocated region. Recheck old overlay before crash replay.
 #[inline(never)]
 pub(crate) fn prove(v:&Volume,ctx:*mut c_void,old:Option<Overlay<'_>>,mft_buf:&mut [u8],volume_buf:&mut [u8],scratch:&mut [u8])->Res<()> {
-    if v.mft_listed || v.root_listed || v.geometry.sector!=512{return Err(EOPNOTSUPP);}
+    prove_inner(v,ctx,old,None,mft_buf,volume_buf,scratch)
+}
+#[derive(Clone,Copy)]
+struct SpareInit { mirror:u64, new_records:u64, log:journal::Desc }
+/// Added proof for the mount-only MFT spare operation. The existing full
+/// MFT allocation is already exclusively checked by prove_inner; prove the
+/// independent record1 mirror allocation and that the newly initialized
+/// slots fit the existing bitmap and all have clear bits in the old view.
+#[inline(never)]
+pub(crate) fn prove_mft_init(v:&Volume,ctx:*mut c_void,old:Option<Overlay<'_>>,mirror:u64,new_records:u64,log:&journal::Desc,mft_buf:&mut[u8],volume_buf:&mut[u8],scratch:&mut[u8])->Res<()> {
+    if v.geometry.cluster!=4096 || v.geometry.record_size!=1024 || v.geometry.sector!=512
+        || new_records<=v.records || new_records.checked_sub(v.records).ok_or(EIO)?>4
+        || new_records>MAX_RECORDS || new_records%4!=0 {return Err(EOPNOTSUPP);}
+    prove_inner(v,ctx,old,Some(SpareInit{mirror,new_records,log:*log}),mft_buf,volume_buf,scratch)
+}
+#[inline(never)]
+fn prove_inner(v:&Volume,ctx:*mut c_void,old:Option<Overlay<'_>>,spare:Option<SpareInit>,mft_buf:&mut [u8],volume_buf:&mut [u8],scratch:&mut [u8])->Res<()> {
+    if v.requires_ro(){return Err(EOPNOTSUPP);}
     let mft=old_record(v,ctx,0,mft_buf,old)?;
     let a=data_attr(mft)?.ok_or(EUCLEAN)?;
     if a.flags!=0{return Err(EUCLEAN);}
@@ -146,15 +163,55 @@ pub(crate) fn prove(v:&Volume,ctx:*mut c_void,old:Option<Overlay<'_>>,mft_buf:&m
     let (n,c)=mftr.each(|i,r|{if v.mft.values.get(i)!=Some(&r){return Err(EUCLEAN);}Ok(())})?;
     if n!=v.mft.count||c!=v.mft.covered{return Err(EUCLEAN);}
     let mut mft_bitmap=None;
-    visit(mft,|a| {if a.kind==BITMAP&&!a.named{if mft_bitmap.is_some(){return Err(EUCLEAN);}mft_bitmap=Some(Bitmap::open(a,v,v.records)?);}Ok(())})?;
+    visit(mft,|a| {if a.kind==BITMAP&&!a.named{if mft_bitmap.is_some(){return Err(EUCLEAN);}mft_bitmap=Some(Bitmap::open(a,v,spare.map_or(v.records,|s|s.new_records))?);}Ok(())})?;
     let mb=mft_bitmap.ok_or(EUCLEAN)?;
     let vol=old_record(v,ctx,6,volume_buf,old)?;
     let clusters=v.geometry.volume_bytes.checked_div(v.geometry.cluster).ok_or(EIO)?;
     let vb=Bitmap::open(data_attr(vol)?.ok_or(EUCLEAN)?,v,clusters)?;
+    let mirror = if let Some(s)=spare {
+        let root_seq=u16_at(old_record(v,ctx,5,scratch,old)?,16)?;
+        let r=old_record(v,ctx,1,scratch,old)?;
+        if u16_at(r,22)?&2!=0 || u64_at(r,32)?!=0
+            || !record_has_name(r,5,root_seq,b"$\0M\0F\0T\0M\0i\0r\0r\0",3)? {return Err(EUCLEAN);}
+        let a=data_attr(r)?.ok_or(EUCLEAN)?;
+        if a.flags!=0 || u16_at(a.raw,34)?!=0 || u64_at(a.raw,48)?!=B as u64 || u64_at(a.raw,56)?!=B as u64 {return Err(EUCLEAN);}
+        let list=RunList::new(a,v.geometry,false)?;
+        if list.check_full(a)?!=B as u64 {return Err(EUCLEAN);}
+        let mut selected=None;
+        let (count,_)=list.each(|_,r|{if selected.replace(r).is_some(){return Err(EUCLEAN);}Ok(())})?;
+        let r=selected.ok_or(EUCLEAN)?;
+        if count!=1 || r.logical!=0 || r.bytes!=B as u64 || r.disk!=s.mirror {return Err(EUCLEAN);}
+        let mut bits=Cursor::new();
+        for n in v.records..s.new_records {if bits.bit(mb,v,ctx,n,old)?{return Err(EUCLEAN);}}
+        Some(r)
+    } else {None};
+    // Recovery may have a torn active MFT block, so do not defer the
+    // reserved journal ownership check to a live mapping scan *after*
+    // replay. Prove its exact old-view record and exclusive allocation in
+    // the same overlay audit, before trusting any logged physical target.
+    let log_run = if let Some(s)=spare {
+        let log=s.log;
+        if log.number<16 || log.number>=v.records || log.sequence==0
+            || log.bytes!=journal::JOURNAL_BYTES || log.volume_bytes!=v.geometry.volume_bytes
+            || log.serial!=v.geometry.serial || log.base% B as u64!=0 {return Err(EUCLEAN);}
+        let r=old_record(v,ctx,log.number,scratch,old)?;
+        if u16_at(r,16)?!=log.sequence || u16_at(r,22)?&2!=0 || u64_at(r,32)?!=0 || u32_at(r,44)? as u64!=log.number {return Err(EUCLEAN);}
+        let a=data_attr(r)?.ok_or(EUCLEAN)?;
+        if a.flags!=0 || u16_at(a.raw,34)?!=0 || u64_at(a.raw,48)?!=log.bytes || u64_at(a.raw,56)?!=log.bytes {return Err(EUCLEAN);}
+        let list=RunList::new(a,v.geometry,false)?;
+        if list.check_full(a)?!=log.bytes {return Err(EUCLEAN);}
+        let mut selected=None;
+        let (count,_)=list.each(|_,r|{if selected.replace(r).is_some(){return Err(EUCLEAN);}Ok(())})?;
+        let r=selected.ok_or(EUCLEAN)?;
+        if count!=1 || r.logical!=0 || r.bytes!=log.bytes || r.disk!=log.base {return Err(EUCLEAN);}
+        Some(r)
+    } else {None};
     let mut cursor=Cursor::new();
     let mut remaining=1u64<<20; // bound mount/recovery audit work
     mftr.each(|_,r|allocated_run(v,ctx,vb,r,old,&mut cursor,&mut remaining))?;
     for region in [mb,vb]{if let Bitmap::Disk{list,..}=region{list.each(|_,r|allocated_run(v,ctx,vb,r,old,&mut cursor,&mut remaining))?;}}
+    if let Some(r)=mirror {allocated_run(v,ctx,vb,r,old,&mut cursor,&mut remaining)?;}
+    if let Some(r)=log_run {allocated_run(v,ctx,vb,r,old,&mut cursor,&mut remaining)?;}
     let mut used=Cursor::new();let mut owners=0u8;
     for n in 0..v.records{
         let active=used.bit(mb,v,ctx,n,old)?;
@@ -165,15 +222,19 @@ pub(crate) fn prove(v:&Volume,ctx:*mut c_void,old:Option<Overlay<'_>>,mft_buf:&m
             let mft_owner=n==0&&a.kind==DATA&&!a.named;
             let mb_owner=n==0&&a.kind==BITMAP&&!a.named;
             let vb_owner=n==6&&a.kind==DATA&&!a.named;
-            let which=if mft_owner{1}else if mb_owner{2}else if vb_owner{4}else{0};
+            let mirror_owner=mirror.is_some()&&n==1&&a.kind==DATA&&!a.named;
+            let log_owner=spare.is_some_and(|s|n==s.log.number&&a.kind==DATA&&!a.named);
+            let which=if mft_owner{1}else if mb_owner{2}else if vb_owner{4}else if mirror_owner{8}else if log_owner{16}else{0};
             if which!=0{if owners&which!=0||a.flags!=0{return Err(EUCLEAN);}owners|=which;}
-            if a.resident {if mft_owner{return Err(EUCLEAN);}return Ok(());}
+            if a.resident {if mft_owner||mirror_owner||log_owner{return Err(EUCLEAN);}return Ok(());}
             let list=RunList::new(a,v.geometry,true)?;
             let (_,covered)=list.each(|_,r|{
                 if r.disk==SPARSE{return Ok(());}
                 if !mft_owner {for other in v.mft.all()? {if overlap(r,*other)?{return Err(EUCLEAN);}}}
                 if !mb_owner&&mb.overlaps(r)?{return Err(EUCLEAN);}
                 if !vb_owner&&vb.overlaps(r)?{return Err(EUCLEAN);}
+                if !mirror_owner {if let Some(m)=mirror {if overlap(r,m)? {return Err(EUCLEAN);}}}
+                if !log_owner {if let Some(m)=log_run {if overlap(r,m)? {return Err(EUCLEAN);}}}
                 Ok(())
             })?;
             let clusters=covered.checked_div(v.geometry.cluster).ok_or(EIO)?;
@@ -181,7 +242,7 @@ pub(crate) fn prove(v:&Volume,ctx:*mut c_void,old:Option<Overlay<'_>>,mft_buf:&m
             Ok(())
         })?;
     }
-    if owners!=7{return Err(EUCLEAN);}
+    if owners != if mirror.is_some(){31}else{7}{return Err(EUCLEAN);}
     Ok(())
 }
 

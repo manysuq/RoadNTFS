@@ -2561,6 +2561,7 @@ mod tests {
             mft_listed: false,
             root_listed: false,
             large_boot_index: false,
+            bootstrap_mirror: false,
         }
     }
     fn table() -> Vec<u8> {

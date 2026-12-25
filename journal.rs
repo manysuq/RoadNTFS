@@ -50,6 +50,10 @@ pub(crate) const KIND_INDEX_DIR_RENAME: u32 = 24;
 pub(crate) const KIND_INDEX_CROSSLEAF_RENAME: u32 = 25;
 pub(crate) const KIND_LINK_ADD: u32 = 33;
 pub(crate) const KIND_LINK_REMOVE: u32 = 34;
+pub(crate) const KIND_MFT_INIT: u32 = 36;
+#[path = "mft_init_journal.rs"]
+mod mft_init;
+pub(crate) use mft_init::MftInitImages;
 const ENTRY_AT: usize = 128;
 const ENTRY_SIZE: usize = 16;
 const CRC_AT: usize = BLOCK - 4;
@@ -214,7 +218,7 @@ impl Header {
                 return Err(EUCLEAN);
             }
         } else if self.state == PREPARED || self.state == COMMITTED {
-            if self.target_number < 16
+            if (self.target_number < 16 && self.kind != KIND_MFT_INIT)
                 || self.target_number == d.number
                 || self.target_sequence == 0
                 || self.length == 0
@@ -224,12 +228,24 @@ impl Header {
                 return Err(EUCLEAN);
             }
             let end = self.offset.checked_add(self.length).ok_or(OVERFLOW)?;
-            if !matches!(self.kind, KIND_RESIZE | KIND_ALLOCATE | KIND_MOVE | KIND_GROW_ONE | KIND_INDEX_RESIZE)
+            if !matches!(self.kind, KIND_RESIZE | KIND_ALLOCATE | KIND_MOVE | KIND_GROW_ONE | KIND_INDEX_RESIZE | KIND_MFT_INIT)
                 && (self.argument != 0 || self.write_offset != 0 || self.write_length != 0)
             {
                 return Err(EUCLEAN);
             }
-            if self.kind == KIND_DATA {
+            if self.kind == KIND_MFT_INIT {
+                // The system MFT record is the only permitted target-0
+                // operation. offset/length are old initialized-record count
+                // and additional slots (complete one already allocated 4K
+                // FILE block). argument/write_offset carry the two logged
+                // intermediate primary dirty block CRCs; no user payload.
+                if self.target_number != 0 || self.count != 3
+                    || self.offset < 24 || self.length > 4
+                    || end > super::MAX_RECORDS || end % 4 != 0
+                    || self.argument > u32::MAX as u64
+                    || self.write_offset > u32::MAX as u64 || self.write_length != 0
+                { return Err(EUCLEAN); }
+            } else if self.kind == KIND_DATA {
                 if self.state != PREPARED {
                     return Err(EUCLEAN);
                 }
@@ -638,7 +654,7 @@ impl Journal {
                 | KIND_INDEX_RESIZE
                 | KIND_INDEX_CREATE
                 | KIND_INDEX_UNLINK | KIND_INDEX_MKDIR | KIND_INDEX_RMDIR | KIND_INDEX_CROSSLEAF_RENAME
-                | KIND_INDEX_PROMOTE | KIND_INDEX_SPLIT | KIND_LINK_ADD | KIND_LINK_REMOVE
+                | KIND_INDEX_PROMOTE | KIND_INDEX_SPLIT | KIND_LINK_ADD | KIND_LINK_REMOVE | KIND_MFT_INIT
         ) || scratch.len() != BLOCK
             || index >= self.header.count
         {
@@ -663,6 +679,7 @@ impl Journal {
         plan: &[u64],
         scratch: &mut [u8],
     ) -> Res<()> {
+        if self.header.kind == KIND_MFT_INIT { return Err(EINVAL); }
         self.compare_plan(plan)?;
         let h = self.header;
         let items = h.items.get(..h.count).ok_or(EIO)?;
@@ -2709,6 +2726,73 @@ mod tests {
                 assert!(!j.header.pending());
             }
         }
+    }
+
+    const MFT_PLAN: [u64;3] = [64*1024,128*1024,192*1024];
+    fn mft_sim() -> (Sim,Vec<u8>,Vec<u8>,Vec<u8>,Vec<u8>) {
+        let mut io=seed();let mut old=vec![0;3*BLOCK];let mut new=old.clone();
+        old[..BLOCK].fill(0x36);old[BLOCK..2*BLOCK].fill(0x87);old[2*BLOCK..].fill(0x36);
+        new[..BLOCK].fill(0x42);new[BLOCK..2*BLOCK].fill(0x93);new[2*BLOCK..].fill(0x42);
+        let mut old_dirty=old[..BLOCK].to_vec();old_dirty[3*BLOCK/4..].fill(0xa6);
+        let mut new_dirty=new[..BLOCK].to_vec();new_dirty[3*BLOCK/4..].fill(0xa6);
+        for (i,p) in MFT_PLAN.iter().enumerate(){io.live[*p as usize..*p as usize+BLOCK].copy_from_slice(&old[i*BLOCK..(i+1)*BLOCK]);}
+        io.durable.clone_from(&io.live);io.crash();(io,old,new,old_dirty,new_dirty)
+    }
+    fn mft_assert_targets(io:&Sim,expected:&[u8]) {
+        for(i,p) in MFT_PLAN.iter().enumerate(){assert_eq!(&io.durable[*p as usize..*p as usize+BLOCK],&expected[i*BLOCK..(i+1)*BLOCK]);}
+    }
+    #[test]
+    fn mft_init_all_publication_cuts_and_exact_recovery() {
+        for cut in [Cut::Before,Cut::After,Cut::Torn] {for step in 1..=28 {
+            let(mut io,old,new,old_dirty,new_dirty)=mft_sim();let images=MftInitImages{old:&old,new:&new,old_dirty:&old_dirty,new_dirty:&new_dirty};
+            let mut scratch=[0;BLOCK];let mut j=Journal::open(&mut io,desc(),false,&mut scratch).unwrap();io.step=0;io.fail=Some((step,cut));
+            let result=j.transact_mft_init(&mut io,1,68,4,&MFT_PLAN,images,&mut scratch);io.crash();
+            let mut j=Journal::open(&mut io,desc(),false,&mut scratch).unwrap();
+            let committed=j.header.committed();
+            if j.header.pending() {
+                j.validate_mft_history(&mut io,&MFT_PLAN,images,&mut scratch).unwrap_or_else(|e|panic!("cut {cut:?} step{step} history {e}"));
+                assert_eq!(j.recover(&mut io,&MFT_PLAN,&mut scratch),Err(EINVAL));
+                j.recover_mft_init(&mut io,&MFT_PLAN,images,&mut scratch).unwrap_or_else(|e|panic!("cut {cut:?} step{step} recovery {e}"));
+                mft_assert_targets(&io,if committed{&new}else{&old});
+            } else if result.is_ok() || io.durable[MFT_PLAN[0] as usize]==new[0] {
+                mft_assert_targets(&io,&new);
+            } else {
+                mft_assert_targets(&io,&old);
+            }
+            assert!(!j.header.pending());
+        }}
+    }
+    #[test]
+    fn mft_init_interrupted_recovery_preserves_a_bootstrap() {
+        // Forward cuts: torn old marker, spare, mirror, MFT0 publication,
+        // and post-COMMITTED final clean primary. Retry every recovery write
+        // and flush with before/after/torn failure semantics as well.
+        for forward in [12,14,16,18,22] {
+            let(mut io,old,new,old_dirty,new_dirty)=mft_sim();let images=MftInitImages{old:&old,new:&new,old_dirty:&old_dirty,new_dirty:&new_dirty};
+            let mut scratch=[0;BLOCK];let mut j=Journal::open(&mut io,desc(),false,&mut scratch).unwrap();io.step=0;io.fail=Some((forward,Cut::Torn));
+            assert!(j.transact_mft_init(&mut io,1,68,4,&MFT_PLAN,images,&mut scratch).is_err());io.crash();let j=Journal::open(&mut io,desc(),false,&mut scratch).unwrap();assert!(j.header.pending());let committed=j.header.committed();let pending=io.durable.clone();
+            for cut in [Cut::Before,Cut::After,Cut::Torn] {for step in 1..=16 {
+                io.durable.clone_from(&pending);io.crash();let mut j=Journal::open(&mut io,desc(),false,&mut scratch).unwrap();io.step=0;io.fail=Some((step,cut));
+                let _=j.recover_mft_init(&mut io,&MFT_PLAN,images,&mut scratch);io.crash();let mut j=Journal::open(&mut io,desc(),false,&mut scratch).unwrap();
+                if j.header.pending(){j.validate_mft_history(&mut io,&MFT_PLAN,images,&mut scratch).unwrap_or_else(|e|panic!("forward {forward} recovery {cut:?}/{step}: {e}"));j.recover_mft_init(&mut io,&MFT_PLAN,images,&mut scratch).unwrap();}
+                mft_assert_targets(&io,if committed{&new}else{&old});assert!(!j.header.pending());
+            }}
+        }
+    }
+    #[test]
+    fn mft_init_refuses_corrupt_log_or_impossible_history_before_writes() {
+        let(mut io,old,new,old_dirty,new_dirty)=mft_sim();let images=MftInitImages{old:&old,new:&new,old_dirty:&old_dirty,new_dirty:&new_dirty};let mut scratch=[0;BLOCK];let mut j=Journal::open(&mut io,desc(),false,&mut scratch).unwrap();
+        assert_eq!(j.transact_mft_init(&mut io,1,68,3,&MFT_PLAN,images,&mut scratch),Err(EUCLEAN));
+        io.step=0;io.fail=Some((18,Cut::Torn));assert!(j.transact_mft_init(&mut io,1,68,4,&MFT_PLAN,images,&mut scratch).is_err());io.crash();let mut j=Journal::open(&mut io,desc(),false,&mut scratch).unwrap();assert!(j.header.pending());
+        let original=io.durable.clone();let slot=desc().base as usize+9*BLOCK;io.live[slot]^=1;io.durable[slot]^=1;let baseline=io.durable.clone();
+        assert_eq!(j.recover_mft_init(&mut io,&MFT_PLAN,images,&mut scratch),Err(EUCLEAN));assert_eq!(io.durable,baseline);
+        io.durable=original.clone();io.crash();let mut j=Journal::open(&mut io,desc(),false,&mut scratch).unwrap();
+        // Both bootstraps torn: no recovery may choose a guessed MFT count.
+        io.live[MFT_PLAN[2] as usize]^=1;io.durable[MFT_PLAN[2] as usize]^=1;let baseline=io.durable.clone();
+        assert_eq!(j.recover_mft_init(&mut io,&MFT_PLAN,images,&mut scratch),Err(EUCLEAN));assert_eq!(io.durable,baseline);
+        // Committed recovery must not undo/guess an unexpectedly changed spare.
+        let(mut io,old,new,old_dirty,new_dirty)=mft_sim();let images=MftInitImages{old:&old,new:&new,old_dirty:&old_dirty,new_dirty:&new_dirty};let mut j=Journal::open(&mut io,desc(),false,&mut scratch).unwrap();io.step=0;io.fail=Some((22,Cut::Torn));assert!(j.transact_mft_init(&mut io,1,68,4,&MFT_PLAN,images,&mut scratch).is_err());io.crash();let mut j=Journal::open(&mut io,desc(),false,&mut scratch).unwrap();assert!(j.header.committed());
+        io.live[MFT_PLAN[1] as usize]^=1;io.durable[MFT_PLAN[1] as usize]^=1;let baseline=io.durable.clone();assert_eq!(j.recover_mft_init(&mut io,&MFT_PLAN,images,&mut scratch),Err(EUCLEAN));assert_eq!(io.durable,baseline);
     }
 
 }

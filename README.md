@@ -502,3 +502,11 @@ Truncate-to-zero / one-cluster deallocation: [FREE_ONE.md](FREE_ONE.md).
 Allocated-I30 bounded empty-file insertion is an experimental journal-only
 path; see [INDEXWRITE.md](INDEXWRITE.md) for strict validation, limitations,
 stack audit and full QEMU recovery results.
+
+### Mount-only MFT spare initialization
+
+The optional `experimental_mft_init` journal mount initializes at most four
+already allocated, previously uninitialized FILE slots before exposing the
+filesystem. It preserves allocation/bitmap mappings and uses dedicated
+primary/mirror crash recovery (kind 36). See [MFT_INIT.md](MFT_INIT.md) for
+the strict geometry, protocol, verified native interoperability and limitations.
