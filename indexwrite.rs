@@ -2,6 +2,8 @@
 //! Experimental insertion into an already allocated, unsplit I30 leaf.
 //! No index growth, split, balance, allocation or parent-record mutation.
 use super::*;
+#[path = "separator.rs"]
+pub(crate) mod separator;
 #[path = "crossleaf.rs"]
 pub(crate) mod crossleaf;
 #[path = "promotion.rs"]
@@ -479,6 +481,7 @@ struct Route {
 enum Search<'a> {
     Insert { fit: bool },
     Existing { reference: u64, key: &'a [u8] },
+    Separator { reference: u64, key: &'a [u8], new_name: Option<&'a [u8]> },
 }
 
 // Entire index is visited in strict collation order, including internal keys
@@ -527,13 +530,14 @@ fn route(
     let tree = strict_tree(v, ctx, rec, bitmap_buf)?;
     let blocks = tree.initialized / BLOCK as u64;
     let mut stack = [EMPTY; INDEX_DEPTH + 1];
-    stack.first_mut().ok_or(EIO)?.routed = true;
+    stack.first_mut().ok_or(EIO)?.routed = !matches!(search, Search::Separator { .. });
     let mut depth = 0usize;
     let mut loaded = ROOT;
     let mut prev_len = 0usize;
     let mut leaf_depth = None;
     let mut selected = None;
     let mut matched = false;
+    let mut right_bound_checked = false;
     loop {
         let frame = *stack.get(depth).ok_or(EOPNOTSUPP)?;
         let is_root = frame.id == ROOT;
@@ -596,7 +600,7 @@ fn route(
             } else {
                 cmp_raw(table, e.name, wanted)?
             };
-            if cmp == core::cmp::Ordering::Equal {
+            if cmp == core::cmp::Ordering::Equal && !(is_root && matches!(search,Search::Separator { .. })) {
                 // An existing internal separator is not a leaf mutation.
                 return Err(if matches!(search, Search::Insert { .. }) {
                     EEXIST
@@ -638,6 +642,15 @@ fn route(
         {
             return Err(EOPNOTSUPP);
         }
+        // A separator rename must remain strictly below the immediate
+        // successor in global in-order traversal, including child keys.
+        // We check that successor only once, after matching the old key.
+        if let Search::Separator { new_name: Some(name), .. } = search {
+            if matched && !right_bound_checked {
+                if cmp_raw(table,name,e.name)? != core::cmp::Ordering::Less {return Err(EOPNOTSUPP);}
+                right_bound_checked=true;
+            }
+        }
         if cmp_raw(table, e.name, wanted)? == core::cmp::Ordering::Equal {
             match search {
                 Search::Insert { .. } => return Err(EEXIST),
@@ -651,6 +664,21 @@ fn route(
                         return Err(EUCLEAN);
                     }
                     matched = true;
+                }
+                Search::Separator { reference,key,new_name } => {
+                    // Only the resident root, not an arbitrary internal
+                    // allocated node, is writable in this operation.
+                    if !is_root || !internal { return Err(EOPNOTSUPP); }
+                    if matched || e.reference!=reference || e.key!=key { return Err(EUCLEAN); }
+                    if let Some(name)=new_name {
+                        // The preceding key is the maximum of the left
+                        // subtree; requiring a strict gap preserves routing.
+                        if prev_len==0 || cmp_raw(table,bytes(previous,0,prev_len)?,name)?!=core::cmp::Ordering::Less {
+                            return Err(EOPNOTSUPP);
+                        }
+                    }
+                    matched=true;
+                    selected=Some(Route{disk:mft_block(v,parent)?.disk,vcn:ROOT,depth:0,security});
                 }
             }
         }
@@ -675,9 +703,10 @@ fn route(
             return Err(EUCLEAN);
         }
     }
-    if matches!(search, Search::Existing { .. }) && !matched {
+    if matches!(search, Search::Existing { .. } | Search::Separator { .. }) && !matched {
         return Err(EUCLEAN);
     }
+    if matches!(search,Search::Separator {new_name:Some(_),..}) && !right_bound_checked {return Err(EUCLEAN);}
     selected.ok_or(EUCLEAN)
 }
 
