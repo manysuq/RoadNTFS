@@ -2278,9 +2278,9 @@ static int rntfs_get_tree(struct fs_context *fc)
 static int rntfs_reconfigure(struct fs_context *fc)
 {
 	const struct rntfs_sb *mnt = fc->root->d_sb->s_fs_info;
-    if (mnt->deferred_data && (fc->sb_flags_mask & SB_SYNCHRONOUS) &&
-        ((fc->sb_flags ^ fc->root->d_sb->s_flags) & SB_SYNCHRONOUS))
-        return -EOPNOTSUPP;
+	if (mnt->deferred_data && (fc->sb_flags_mask & SB_SYNCHRONOUS) &&
+	    ((fc->sb_flags ^ fc->root->d_sb->s_flags) & SB_SYNCHRONOUS))
+		return -EOPNOTSUPP;
 	/* Never switch a live filesystem between RO and experimental RW. */
 	if ((fc->sb_flags_mask & SB_RDONLY) &&
 	    ((fc->sb_flags ^ fc->root->d_sb->s_flags) & SB_RDONLY))
