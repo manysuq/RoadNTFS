@@ -124,7 +124,7 @@ def get_native(dst):
 def initramfs(kind, guest):
     root=guest/"root"
     root.mkdir()
-    source="fault" if kind=="faultpart" else ("journal" if kind.startswith("journal-") else ("resident" if kind.startswith("resident-") else kind))
+    source="fault" if kind=="faultpart" else ("journal" if kind.startswith("journal-") else ("resident" if kind.startswith("resident-") else ("create" if kind.startswith("create-") else kind)))
     extra=["-DRNTFS_FAULT_PARTIAL=1"] if kind=="faultpart" else []
     if kind.startswith("journal-"):
         mode=kind.removeprefix("journal-").replace("-","_").upper()
@@ -132,6 +132,9 @@ def initramfs(kind, guest):
     if kind.startswith("resident-"):
         mode=kind.removeprefix("resident-").replace("-","_").upper()
         extra.append("-DRESIDENT_"+mode+"=1")
+    if kind.startswith("create-"):
+        mode=kind.removeprefix("create-").replace("-","_").upper()
+        extra.append("-DCREATE_"+mode+"=1")
     run("cc","-Wall","-Wextra","-O2","-static","-pthread",*extra,ROOT/"guest"/(source+".c"),"-o",root/"init")
     if kind!="prepare":
         shutil.copyfile(ROOT/"rust_ntfs.ko",root/"rust_ntfs.ko")
@@ -152,7 +155,7 @@ def initramfs(kind, guest):
                     if lib.is_file():
                         shutil.copyfile(lib,out)
                         out.chmod(0o755)
-    if kind in ("prepare","bench","rw","journal-init","journal-recover","resident-init","resident-recover-old","resident-recover-new"):
+    if kind in ("prepare","bench","rw","journal-init","journal-recover","resident-init","resident-recover-old","resident-recover-new","ns-prep","create-init","create-recover-old","create-recover-new"):
         get_native(root/"ntfs3.ko")
     # Python only orchestrates cpio; no host filesystem mounts or device nodes.
     listing=b"".join(os.fsencode(str(p.relative_to(root)))+b"\0"
@@ -179,11 +182,13 @@ def qemu(archive, paths, log, writable=False, fault_config=None, cut_marker=None
               "journal-recovery-fail.cpio.gz":1,"journal-recover.cpio.gz":1,
               "resident-init.cpio.gz":1,"resident-fail.cpio.gz":1,
               "resident-recovery-fail.cpio.gz":1,"resident-recover-old.cpio.gz":1,
-              "resident-recover-new.cpio.gz":1}
+              "resident-recover-new.cpio.gz":1,"ns-prep.cpio.gz":1,
+              "create-init.cpio.gz":1,"create-fail.cpio.gz":1,
+              "create-recovery-fail.cpio.gz":1,"create-recover-old.cpio.gz":1,"create-recover-new.cpio.gz":1}
     if writable and (expected.get(archive.name)!=len(paths) or
                      any(p.resolve().parent!=archive.resolve().parent for p in paths)):
         raise RuntimeError("Unsafe writable guest request")
-    if fault_config is not None and (archive.name not in ("fault.cpio.gz","faultpart.cpio.gz","journal-fail.cpio.gz","journal-recovery-fail.cpio.gz","resident-fail.cpio.gz","resident-recovery-fail.cpio.gz") or not writable
+    if fault_config is not None and (archive.name not in ("fault.cpio.gz","faultpart.cpio.gz","journal-fail.cpio.gz","journal-recovery-fail.cpio.gz","resident-fail.cpio.gz","resident-recovery-fail.cpio.gz","create-fail.cpio.gz","create-recovery-fail.cpio.gz") or not writable
                                     or fault_config.resolve().parent!=archive.resolve().parent):
         raise RuntimeError("Fault-injection guard")
     if fault_config is not None:
@@ -200,7 +205,7 @@ def qemu(archive, paths, log, writable=False, fault_config=None, cut_marker=None
         source=f"blkdebug:{fault_config}:{p}" if fault_config is not None else str(p)
         args+=["-drive",f"if=none,id=d{i},file={source},format=raw,cache=none,readonly={'off' if writable else 'on'}",
                "-device",f"virtio-blk-pci,drive=d{i}"]
-    if cut_marker is not None and archive.name not in ("journal-fail.cpio.gz","journal-recovery-fail.cpio.gz","resident-fail.cpio.gz","resident-recovery-fail.cpio.gz"):
+    if cut_marker is not None and archive.name not in ("journal-fail.cpio.gz","journal-recovery-fail.cpio.gz","resident-fail.cpio.gz","resident-recovery-fail.cpio.gz","create-fail.cpio.gz","create-recovery-fail.cpio.gz"):
         raise RuntimeError("Power-cut guard")
     with log.open("xb") as f:
         if cut_marker is None:

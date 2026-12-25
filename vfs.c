@@ -17,6 +17,7 @@
 #include <linux/mutex.h>
 #include <linux/sched/signal.h>
 #include <linux/resource.h>
+#include <linux/timekeeping.h>
 
 #define RNTFS_NAME "rustntfs"
 #define RNTFS_MAGIC 0x52544e46
@@ -73,6 +74,8 @@ extern int rntfs_journal_attach(void *, const void *, const u8 *, u8 *, u8 *, u8
 extern int rntfs_journal_transact(void *, const void *, const void *, void *, u64, u16, u64, size_t, const u64 *, size_t, const u8 *, u8 *);
 extern int rntfs_resident_prepare(void *, const void *, const void *, u64, u16, u64, size_t, const u8 *, u8 *, u64 *);
 extern int rntfs_resident_commit(void *, const void *, void *, u64, u16, u64, size_t, const u8 *, const u64 *, u8 *);
+extern int rntfs_create_prepare(void *, const void *, const void *, const u8 *, u64, u16, const u8 *, size_t, u64, u8 *, u8 *, u64 *, u16 *, u64 *);
+extern int rntfs_create_commit(void *, const void *, void *, u64, u16, u64, u16, const u8 *, const u64 *, u8 *);
 int rntfs_write_disk_raw(void *, u64, const u8 *, size_t);
 int rntfs_flush_disk(void *);
 extern int rntfs_cached_read(void *, const void *, const void *, const u8 *, u64, u8 *, size_t);
@@ -230,7 +233,7 @@ static struct inode *rntfs_iget(struct super_block *sb, u64 number,
 		return inode;
 	}
 	inode_init_owner(&nop_mnt_idmap, inode, NULL,
-			 info->directory ? S_IFDIR | 0555 :
+			 info->directory ? S_IFDIR | (((struct rntfs_sb *)sb->s_fs_info)->journal ? 0755 : 0555) :
 			 S_IFREG | (((struct rntfs_sb *)sb->s_fs_info)->experimental_overwrite ? 0644 : 0444));
 	inode->i_generation = info->sequence;
 	i_size_write(inode, info->size);
@@ -259,13 +262,14 @@ static struct dentry *rntfs_lookup(struct inode *parent, struct dentry *dentry,
 				  unsigned int flags)
 {
 	struct super_block *sb = parent->i_sb;
-	const struct rntfs_sb *mount = sb->s_fs_info;
+	struct rntfs_sb *mount = sb->s_fs_info;
 	u8 *dir_record = NULL, *file_record = NULL, *workspace = NULL;
 	u64 selected = 0;
 	struct inode *inode = NULL;
 	struct rntfs_info selected_info = {};
 	size_t work_size = rntfs_index_workspace_size();
 	int rc = -ENOMEM;
+	bool locked = false;
 	if (!dentry->d_name.len || dentry->d_name.len > 255)
 		return ERR_PTR(-ENAMETOOLONG);
 	if (work_size > 65536 || !work_size)
@@ -275,12 +279,19 @@ static struct dentry *rntfs_lookup(struct inode *parent, struct dentry *dentry,
 	workspace = kvmalloc(work_size, GFP_NOFS);
 	if (!dir_record || !file_record || !workspace)
 		goto out;
+	if (mount->journal) {
+		mutex_lock(&mount->write_lock);
+		locked = true;
+		if (mount->write_failed) { rc = -EIO; goto out; }
+	}
 	rc = rntfs_index_lookup(sb, mount->parser, parent->i_ino, parent->i_generation,
 				mount->upcase, dentry->d_name.name, dentry->d_name.len,
 				dir_record, file_record, workspace, &selected, &selected_info);
 	if (rc == 1 && mount->journal_number != selected)
 		inode = rntfs_iget(sb, selected, &selected_info);
 out:
+	if (locked)
+		mutex_unlock(&mount->write_lock);
 	kvfree(workspace);
 	kfree(dir_record);
 	kfree(file_record);
@@ -314,7 +325,7 @@ static int rntfs_iterate(struct file *file, struct dir_context *ctx)
 {
 	struct inode *parent = file_inode(file);
 	struct super_block *sb = parent->i_sb;
-	const struct rntfs_sb *mount = sb->s_fs_info;
+	struct rntfs_sb *mount = sb->s_fs_info;
 	u8 *dir_record, *workspace;
 	size_t work_size = rntfs_index_workspace_size();
 	struct rntfs_emit_context emit = { ctx, mount->journal_number };
@@ -325,9 +336,17 @@ static int rntfs_iterate(struct file *file, struct dir_context *ctx)
 		return -EINVAL;
 	dir_record = kmalloc(RNTFS_SCRATCH, GFP_NOFS);
 	workspace = kvmalloc(work_size, GFP_NOFS);
-	if (dir_record && workspace)
-		rc = rntfs_index_iterate(sb, mount->parser, parent->i_ino, parent->i_generation,
-					 ctx->pos - 2, dir_record, workspace, &emit);
+	if (dir_record && workspace) {
+		if (mount->journal)
+			mutex_lock(&mount->write_lock);
+		if (mount->journal && mount->write_failed)
+			rc = -EIO;
+		else
+			rc = rntfs_index_iterate(sb, mount->parser, parent->i_ino, parent->i_generation,
+						 ctx->pos - 2, dir_record, workspace, &emit);
+		if (mount->journal)
+			mutex_unlock(&mount->write_lock);
+	}
 	kfree(dir_record);
 	kvfree(workspace);
 	return rc;
@@ -781,8 +800,84 @@ static const struct address_space_operations rntfs_aops = {
 	.readahead = rntfs_readahead,
 };
 
+/*
+ * Bounded namespace create. VFS holds parent i_rwsem; the mount journal
+ * mutex serializes bitmap selection, parent lookup and all metadata writes.
+ * A file is created only in an existing resident leaf directory, reusing an
+ * already initialized free MFT record. Synthetic 0644 mode only; never widen
+ * a requested stricter mode. No index or MFT growth.
+ */
+static int rntfs_create(struct mnt_idmap *idmap, struct inode *parent,
+			struct dentry *dentry, umode_t mode)
+{
+	struct super_block *sb = parent->i_sb;
+	struct rntfs_sb *mnt = sb->s_fs_info;
+	struct rntfs_info info = {};
+	struct inode *inode;
+	u8 *blocks = NULL, *scratch = NULL;
+	u64 plan[4], number, time100ns;
+	s64 signed_seconds;
+	u16 sequence;
+	struct timespec64 now;
+	int rc = -ENOMEM;
+
+	if (!mnt->journal || sb_rdonly(sb))
+		return -EOPNOTSUPP;
+	if ((mode & 0777) != 0644 || parent->i_ino < 16)
+		return -EOPNOTSUPP;
+	ktime_get_real_ts64(&now);
+	if (now.tv_sec < -11644473600LL ||
+	    check_add_overflow((s64)now.tv_sec, 11644473600LL, &signed_seconds) ||
+	    check_mul_overflow((u64)signed_seconds, 10000000ULL, &time100ns) ||
+	    check_add_overflow(time100ns, (u64)now.tv_nsec / 100, &time100ns))
+		return -EOVERFLOW;
+	blocks = kvmalloc(4 * RNTFS_SCRATCH, GFP_NOFS);
+	scratch = kmalloc(RNTFS_SCRATCH, GFP_NOFS);
+	if (!blocks || !scratch)
+		goto out;
+	mutex_lock(&mnt->write_lock);
+	if (mnt->write_failed) {
+		rc = -EIO;
+		goto unlock;
+	}
+	rc = rntfs_create_prepare(sb, mnt->parser, mnt->journal, mnt->upcase,
+				    parent->i_ino, parent->i_generation,
+				    dentry->d_name.name, dentry->d_name.len, time100ns,
+				    blocks, scratch, &number, &sequence, plan);
+	if (rc)
+		goto unlock;
+	rc = rntfs_create_commit(sb, mnt->parser, mnt->journal, parent->i_ino,
+				   parent->i_generation, number, sequence, blocks, plan, scratch);
+	if (rc) {
+		mnt->write_failed = true;
+		goto unlock;
+	}
+	/* Disk transaction is already committed. In the unlikely case of
+	 * inode allocation failure, the file remains available on re-lookup. */
+	rc = rntfs_info(sb, mnt->parser, number, scratch, RNTFS_SCRATCH, &info);
+	if (rc || info.sequence != sequence || info.directory || info.size) {
+		mnt->write_failed = true;
+		rc = rc ? rc : -EIO;
+		goto unlock;
+	}
+	inode = rntfs_iget(sb, number, &info);
+	if (IS_ERR(inode)) {
+		rc = PTR_ERR(inode);
+		goto unlock;
+	}
+	d_instantiate(dentry, inode);
+	rc = 0;
+unlock:
+	mutex_unlock(&mnt->write_lock);
+out:
+	kvfree(blocks);
+	kfree(scratch);
+	return rc;
+}
+
 static const struct inode_operations rntfs_dir_iops = {
 	.lookup = rntfs_lookup,
+	.create = rntfs_create,
 	.setattr = rntfs_deny_setattr,
 };
 static const struct inode_operations rntfs_file_iops = {

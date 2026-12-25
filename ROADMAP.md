@@ -23,14 +23,18 @@
   stock NTFS3 remount verified. 18 Rust tests + RO/RW/data journal suites
   green. No kernel panic references in parser.o.
 
+- Bounded empty resident CREATE: free initialized MFT slot/bitmap and
+  resident I30 insertion, old+new journal recovery reconstructs exact
+  operation. Real native NTFS3 remount, five metadata cuts + interrupted
+  rollback, exact raw proof, 22 unit tests + previous VM suites green.
+
 Next work, in order:
 1. Broader RO compatibility, especially native LZNT1 compressed data and
    attribute lists, test independently with stock ntfs3 and real fixtures.
-2. Extend journal metadata transactions with old+new block images and
-   independent reconstruction of bounded create from old record/bitmap/
-   parent directory + new name/security/time. Free initialized MFT entry,
-   resident leaf I30 parent only, no MFT/index expansion. Test PREPARED
-   rollback and COMMITTED finalization before enabling more operations.
+2. Bounded resident resize/grow/shrink and extending write, updating
+   resident DATA and FILE_NAME size/time + exact parent resident I30 key,
+   journal old/new proof and cache coherency. Then rename/unlink with
+   correct namespace record/bitmap ordering and open-handle restrictions.
 3. After the transaction engine is proven, add resident overwrite, then
    bounded resident create/unlink/rename/truncate via exact NTFS MFT and
    resident I30 mutations. Verify with stock ntfs3, ntfscat and independent

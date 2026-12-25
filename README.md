@@ -25,7 +25,8 @@ The test workflow never loads this module into the host kernel.
   synchronous FFI. Requires the matching Linux headers with Rust enabled.
 - RW requires the explicit experimental_overwrite mount flag. The normal
   path is read-only. Reconfigure cannot toggle mode; dirty volumes are refused.
-  No creation, truncation, renaming or deletion.
+  No truncation, renaming or deletion. Bounded empty resident file creation exists
+  only in custom journal mode.
 - On the experimental path, the Rust verifier proves a plain fully
   initialized nonresident file's physical mapping, checks every active
   MFT record for crosslinks and verifies NTFS allocation bitmap bits.
@@ -44,6 +45,7 @@ RNTFS_CPUSET=0-3 make bench
 RNTFS_CPUSET=0-3 make rw-test
 RNTFS_CPUSET=0-3 make journal-test
 RNTFS_CPUSET=0-3 make resident-test
+RNTFS_CPUSET=0-3 make create-test
 ```
 
 Omit `RNTFS_CPUSET` if pinning is not wanted. Prerequisites: matching
@@ -81,7 +83,7 @@ Fresh source-only reproduction, 2026-12-25:
 
 - Real external rust_ntfs.ko linked via Kbuild and loaded in an isolated
   Linux VM. No kernel panic/warning during successful guest runs.
-- Eighteen Rust parser and journal/metadata tests passed with overflow checks enabled, including
+- Twenty-two Rust parser, namespace and journal/metadata tests passed with overflow checks enabled, including
   thousands of deterministic malformed metadata/index inputs, true
   sparse holes, fragments, checked USA fixup, all 180 indexed names
   and their uppercase spellings, nested Unicode, corrupted INDX,
@@ -155,7 +157,7 @@ in sparse files and the final incomplete allocated block are supported;
 any request touching an unallocated hole is refused entirely before I/O.
 Partial blocks are read/modified/written, preserving other bytes and slack.
 No append, extend, shrink, resident write (except explicit journal mode below), metadata change,
-O_DIRECT, shared writable mmap, named stream write, create or delete.
+O_DIRECT, shared writable mmap, named stream write, create (except bounded journal mode below) or delete.
 Attribute-list layout on the volume prevents the conservative ownership
 audit. Before first write per inode, Rust scans all initialized active
 MFT records, including extension records, refuses any attribute list,
@@ -286,7 +288,49 @@ The pure protocol additionally checks 51 metadata cut/tear scenarios and
 a tampered committed target CRC. No native $LogFile interop or physical
 power-loss guarantee. See `results/resident-suite-checks.txt`.
 
-The next stage is supporting creation/resize/metadata only after proving
+### Bounded empty resident file creation
+
+The journal mode now supports creation inside an existing ordinary
+resident leaf I30 directory (not root) using a **free initialized MFT
+record** and an existing nonresident MFT allocation bitmap. No MFT,
+directory-index or cluster allocation/growth is performed. Strictly
+ASCII Win32-safe names of up to 32 bytes, no replacement, no casefolded
+duplicates, synthetic 0644 file mode (other modes refused). Only parent
+72-byte standard-information records with existing nonzero security ID;
+this prototype reuses that ID, not full Windows ACL inheritance.
+Journal anchor, mutable directory, target, dirty flag and bitmap blocks
+must be physically distinct. Layout collisions return an error.
+
+Four metadata blocks are logged with both old and new full images:
+dirty marker, target MFT block, MFT bitmap block and parent resident
+index block. Rust builds a valid empty resident FILE record and sorted
+FILE_NAME key, modifies exactly one verified free MFT bitmap bit,
+resizes the resident I30 attribute within existing MFT space, and seals
+USA for both records. During recovery the stored new operation is
+independently reconstructed from the old blocks, new record name/time,
+parent sequence/security and bitmap and compared byte-for-byte; current
+blocks must be old/new mixtures. PREPARED rollback and COMMITTED
+finalization follow the existing dirty-marker protocol.
+
+`make create-test` used native ntfs3 to prepare the sandbox and free
+initialized MFT slots, then created files in reverse alphabetical order,
+verified empty files, case-insensitive lookup, duplicate/invalid/root
+and permission refusals. Stock ntfs3 remounted and read the exact
+directory/files. Actual QEMU failures at bitmap, parent, COMMITTED,
+dirty-clear and CLEAN header, plus rollback interruption and abrupt
+VM cuts, recovered in a separate guest. Independent Python raw MFT,
+USA, I30 key/order, bitmap single-bit and dirty-marker oracle validated
+the operation, and the complete expected raw volume outside journal
+matched after each recovery/finalization. 75 pure protocol cut/tear
+scenarios also passed. No source volumes modified. See
+`results/create-suite-checks.txt`.
+
+Creation currently produces an empty resident file. Growing it or
+changing its size, rename/unlink, directory creation, MFT/index growth
+and general extent allocation are not yet supported; incorrect or
+unsupported layouts fail closed rather than pretending success.
+
+The next stage is supporting resize/rename/unlink, directory and general allocation only after proving
 allocation/bitmap and MFT/index updates, NTFS durability ordering,
 journaling/recovery semantics, crash injection and independent cross-driver
 verification. The current restriction protects data; exposing these

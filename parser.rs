@@ -5,6 +5,7 @@
 
 use core::{ffi::c_void, mem::size_of, slice};
 mod journal;
+mod namespace;
 
 const EIO: i32 = -5;
 const ENOENT: i32 = -2;
@@ -2167,6 +2168,9 @@ pub unsafe extern "C" fn rntfs_journal_attach(
         if j.header.pending() {
             if j.header.kind == journal::KIND_RESIDENT {
                 let plan = resident_recovery_validate(v, &mut io, &j, d, f, a)?;
+                j.recover(&mut io, &plan, b)?;
+            } else if j.header.kind == journal::KIND_CREATE {
+                let plan = namespace::recover_create(v, ctx, t, &j, &mut io, w, d, a)?;
                 j.recover(&mut io, &plan, b)?;
             } else {
                 check_volume_info(v.record(ctx, 3, d)?)?;

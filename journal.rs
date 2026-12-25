@@ -15,6 +15,7 @@ const PREPARED: u32 = 1;
 const COMMITTED: u32 = 2;
 pub(crate) const KIND_DATA: u32 = 1;
 pub(crate) const KIND_RESIDENT: u32 = 2;
+pub(crate) const KIND_CREATE: u32 = 3;
 const ENTRY_AT: usize = 128;
 const ENTRY_SIZE: usize = 16;
 const CRC_AT: usize = BLOCK - 4;
@@ -53,11 +54,11 @@ impl Desc {
         }
         self.base.checked_add(rel).ok_or(OVERFLOW)
     }
-    fn check_target(&self, target: u64) -> Res<()> {
+    fn check_target(&self, target: u64, min: u64) -> Res<()> {
         let end = target.checked_add(BLOCK as u64).ok_or(OVERFLOW)?;
         let journal_end = self.base.checked_add(self.bytes).ok_or(OVERFLOW)?;
         if target % BLOCK as u64 != 0
-            || target < 16 * 1024
+            || target < min
             || end > self.volume_bytes
             || (target < journal_end && self.base < end)
         {
@@ -182,12 +183,32 @@ impl Header {
                 if self.count != 2 || end > BLOCK as u64 {
                     return Err(EUCLEAN);
                 }
+            } else if self.kind == KIND_CREATE {
+                // offset/length carry parent record number/sequence for
+                // namespace operations. Four blocks: dirty, new MFT,
+                // MFT bitmap, resident I30 parent. Old+new images in log.
+                if self.count != 4
+                    || self.target_number < 24
+                    || self.offset < 16
+                    || self.offset == self.target_number
+                    || self.offset == d.number
+                    || self.length > u16::MAX as u64
+                {
+                    return Err(EUCLEAN);
+                }
             } else {
                 return Err(EUCLEAN);
             }
             let entries = self.items.get(..self.count).ok_or(EIO)?;
             for (i, e) in entries.iter().enumerate() {
-                d.check_target(e.target)?;
+                d.check_target(
+                    e.target,
+                    if self.kind == KIND_CREATE {
+                        8192
+                    } else {
+                        16 * 1024
+                    },
+                )?;
                 if entries
                     .get(..i)
                     .ok_or(EIO)?
@@ -410,6 +431,23 @@ impl Journal {
         }
         Ok(())
     }
+    pub(crate) fn read_new(&self, io: &mut impl Io, index: usize, scratch: &mut [u8]) -> Res<()> {
+        if self.header.kind != KIND_CREATE || scratch.len() != BLOCK || index >= self.header.count {
+            return Err(EINVAL);
+        }
+        let item = self.header.items.get(index).ok_or(EIO)?;
+        let slot = self
+            .header
+            .count
+            .checked_add(index)
+            .and_then(|n| n.checked_add(2))
+            .ok_or(OVERFLOW)?;
+        io.read(self.desc.block(slot)?, scratch)?;
+        if crc32c(scratch) != item.new_checksum {
+            return Err(EUCLEAN);
+        }
+        Ok(())
+    }
     pub(crate) fn recover(
         &mut self,
         io: &mut impl Io,
@@ -421,9 +459,12 @@ impl Journal {
         let items = h.items.get(..h.count).ok_or(EIO)?;
         for i in 0..h.count {
             self.read_old(io, i, scratch)?;
+            if h.kind == KIND_CREATE {
+                self.read_new(io, i, scratch)?;
+            }
         }
         if h.committed() {
-            if h.kind != KIND_RESIDENT {
+            if h.kind != KIND_RESIDENT && h.kind != KIND_CREATE {
                 return Err(EUCLEAN);
             }
             // COMMITTED proves new target blocks durable. Verify their exact
@@ -450,7 +491,7 @@ impl Journal {
             }
             io.flush()?;
         }
-        if h.kind == KIND_RESIDENT {
+        if h.kind != KIND_DATA {
             self.read_old(io, 0, scratch)?;
             io.write(items.first().ok_or(EIO)?.target, scratch)?;
             io.flush()?;
@@ -595,6 +636,90 @@ impl Journal {
             items.get(1).ok_or(EIO)?.target,
             new_data.get(BLOCK..).ok_or(EIO)?,
         )?;
+        io.flush()?;
+        let mut committed = h;
+        committed.generation = committed.generation.checked_add(1).ok_or(OVERFLOW)?;
+        committed.state = COMMITTED;
+        self.publish(io, committed, scratch)?;
+        self.read_old(io, 0, scratch)?;
+        io.write(items.first().ok_or(EIO)?.target, scratch)?;
+        io.flush()?;
+        self.clear(io, scratch)
+    }
+
+    /// Bounded namespace create: four verified distinct metadata blocks,
+    /// saved both old and new. New images let recovery independently
+    /// reconstruct the operation and validate exact old/new mixtures.
+    pub(crate) fn transact_create(
+        &mut self,
+        io: &mut impl Io,
+        number: u64,
+        seq: u16,
+        parent: u64,
+        parent_seq: u16,
+        plan: &[u64],
+        new_data: &[u8],
+        scratch: &mut [u8],
+    ) -> Res<()> {
+        if self.header.pending() {
+            return Err(EUCLEAN);
+        }
+        if plan.len() != 4 || new_data.len() != 4 * BLOCK || scratch.len() != BLOCK {
+            return Err(EINVAL);
+        }
+        let generation = self.header.generation.checked_add(1).ok_or(OVERFLOW)?;
+        generation.checked_add(2).ok_or(OVERFLOW)?;
+        let mut h = Header {
+            generation,
+            state: PREPARED,
+            kind: KIND_CREATE,
+            target_number: number,
+            target_sequence: seq,
+            offset: parent,
+            length: parent_seq as u64,
+            count: 4,
+            items: [EMPTY_ITEM; MAX_BLOCKS],
+        };
+        for ((item, target), new) in h
+            .items
+            .iter_mut()
+            .zip(plan)
+            .zip(new_data.chunks_exact(BLOCK))
+        {
+            item.target = *target;
+            item.new_checksum = crc32c(new);
+        }
+        h.validate(&self.desc)?;
+        for (i, (item, new)) in h
+            .items
+            .get_mut(..4)
+            .ok_or(EIO)?
+            .iter_mut()
+            .zip(new_data.chunks_exact(BLOCK))
+            .enumerate()
+        {
+            io.read(item.target, scratch)?;
+            item.checksum = crc32c(scratch);
+            io.write(self.desc.block(i.checked_add(2).ok_or(OVERFLOW)?)?, scratch)?;
+            io.write(self.desc.block(i.checked_add(6).ok_or(OVERFLOW)?)?, new)?;
+        }
+        io.flush()?;
+        self.publish(io, h, scratch)?;
+        let items = h.items.get(..4).ok_or(EIO)?;
+        io.write(
+            items.first().ok_or(EIO)?.target,
+            new_data.get(..BLOCK).ok_or(EIO)?,
+        )?;
+        io.flush()?;
+        for i in 1..4usize {
+            let at = i.checked_mul(BLOCK).ok_or(OVERFLOW)?;
+            io.write(
+                items.get(i).ok_or(EIO)?.target,
+                new_data
+                    .get(at..at.checked_add(BLOCK).ok_or(OVERFLOW)?)
+                    .ok_or(EIO)?,
+            )?;
+        }
         io.flush()?;
         let mut committed = h;
         committed.generation = committed.generation.checked_add(1).ok_or(OVERFLOW)?;
@@ -914,5 +1039,43 @@ mod tests {
         io.durable[target] ^= 1;
         j.recover(&mut io, &TARGET, &mut scratch).unwrap();
         assert_eq!(pair(&io), (old.0, vec![0xc7; BLOCK]));
+    }
+    #[test]
+    fn four_block_create_journal_all_cut_points() {
+        let plan = [64 * 1024u64, 128 * 1024, 8192, 192 * 1024];
+        for cut in [Cut::Before, Cut::After, Cut::Torn] {
+            for step in 1..=25 {
+                let mut io = seed();
+                let mut old = vec![0u8; 4 * BLOCK];
+                let mut new = vec![0u8; 4 * BLOCK];
+                for (i, p) in plan.iter().enumerate() {
+                    let v = *p as usize;
+                    old[i * BLOCK..(i + 1) * BLOCK].copy_from_slice(&io.durable[v..v + BLOCK]);
+                    new[i * BLOCK..(i + 1) * BLOCK].fill(0xa0 + i as u8);
+                }
+                let mut scratch = [0; BLOCK];
+                let mut j = Journal::open(&mut io, desc(), false, &mut scratch).unwrap();
+                io.step = 0;
+                io.fail = Some((step, cut));
+                let result = j.transact_create(&mut io, 64, 7, 70, 2, &plan, &new, &mut scratch);
+                io.crash();
+                let mut j = Journal::open(&mut io, desc(), false, &mut scratch).unwrap();
+                let committed = j.header.committed();
+                if j.header.pending() {
+                    j.recover(&mut io, &plan, &mut scratch).unwrap();
+                }
+                let mut got = vec![0u8; 4 * BLOCK];
+                for (i, p) in plan.iter().enumerate() {
+                    let v = *p as usize;
+                    got[i * BLOCK..(i + 1) * BLOCK].copy_from_slice(&io.durable[v..v + BLOCK]);
+                }
+                assert_eq!(&got[..BLOCK], &old[..BLOCK], "dirty restore {cut:?} {step}");
+                assert!(got[BLOCK..] == old[BLOCK..] || got[BLOCK..] == new[BLOCK..]);
+                if committed || result.is_ok() {
+                    assert_eq!(got[BLOCK..], new[BLOCK..]);
+                }
+                assert!(!j.header.pending());
+            }
+        }
     }
 }

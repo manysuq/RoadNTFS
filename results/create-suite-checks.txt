@@ -1,0 +1,281 @@
+PASS: devtmpfs
+PASS: stock module
+PASS: stock RW seed
+PASS: empty resident I30 directory
+PASS: native temporary reserve directory
+PASS: native journal allocation
+PASS: preallocated clean journal zeros
+PASS: native highest-record sentinel
+PASS: stock allocated and freed initialized MFT entries
+PASS: stock clean unmount
+PASS: native unload
+NS_PREP=PASS
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: create empty zeta
+PASS: create sorted alpha before zeta
+PASS: open resident I30 directory
+PASS: directory index exact
+PASS: lookup created empty resident file
+PASS: empty resident file exact
+PASS: lookup created empty resident file
+PASS: empty resident file exact
+PASS: no incomplete create visible
+PASS: lookup created empty resident file
+PASS: empty resident file exact
+PASS: duplicate folded create refused
+PASS: reserved device name refused
+PASS: more restrictive unsupported mode refused
+PASS: root create refused
+PASS: clean create unmount
+PASS: explicit journal mount
+PASS: open resident I30 directory
+PASS: directory index exact
+PASS: lookup created empty resident file
+PASS: empty resident file exact
+PASS: lookup created empty resident file
+PASS: empty resident file exact
+PASS: no incomplete create visible
+PASS: clean journal reopen
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 after metadata create
+PASS: open resident I30 directory
+PASS: directory index exact
+PASS: lookup created empty resident file
+PASS: empty resident file exact
+PASS: lookup created empty resident file
+PASS: empty resident file exact
+PASS: no incomplete create visible
+PASS: native unmount
+PASS: native unload
+CREATE_GUEST=PASS
+Independent header parse: volume.img (8, 0, 1)
+Abrupt QEMU power-cut after marker: JOURNAL_POWER_CUT_READY
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open resident I30 directory
+PASS: directory index exact
+PASS: lookup created empty resident file
+PASS: empty resident file exact
+PASS: lookup created empty resident file
+PASS: empty resident file exact
+PASS: no incomplete create visible
+[    1.652123][    C0] I/O error, dev vda, sector 16 op 0x1:(WRITE) flags 0x800800 phys_seg 1 prio class 2
+[    1.652240][    C0] Buffer I/O error on dev vda, logical block 2, lost sync page write
+PASS: injected create transaction failure returned EIO
+PASS: further create refused until recovery
+Independent header parse: volume.img (9, 1, 0)
+Independent MFT record, resident I30 order, bitmap single-bit and dirty oracle all correct.
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open resident I30 directory
+PASS: directory index exact
+PASS: lookup created empty resident file
+PASS: empty resident file exact
+PASS: lookup created empty resident file
+PASS: empty resident file exact
+PASS: no incomplete create visible
+PASS: recovered create journal clean
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 after metadata create
+PASS: open resident I30 directory
+PASS: directory index exact
+PASS: lookup created empty resident file
+PASS: empty resident file exact
+PASS: lookup created empty resident file
+PASS: empty resident file exact
+PASS: no incomplete create visible
+PASS: native unmount
+PASS: native unload
+CREATE_GUEST=PASS
+Independent header parse: volume.img (10, 0, 1)
+Exact whole-volume bounded create rollback/finalization after bitmap interruption.
+Abrupt QEMU power-cut after marker: JOURNAL_POWER_CUT_READY
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open resident I30 directory
+PASS: directory index exact
+PASS: lookup created empty resident file
+PASS: empty resident file exact
+PASS: lookup created empty resident file
+PASS: empty resident file exact
+PASS: no incomplete create visible
+[    1.744873][    C1] I/O error, dev vda, sector 464 op 0x1:(WRITE) flags 0x800800 phys_seg 1 prio class 2
+[    1.744984][    C1] Buffer I/O error on dev vda, logical block 58, lost sync page write
+PASS: injected create transaction failure returned EIO
+PASS: further create refused until recovery
+Independent header parse: volume.img (9, 1, 0)
+Independent MFT record, resident I30 order, bitmap single-bit and dirty oracle all correct.
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open resident I30 directory
+PASS: directory index exact
+PASS: lookup created empty resident file
+PASS: empty resident file exact
+PASS: lookup created empty resident file
+PASS: empty resident file exact
+PASS: no incomplete create visible
+PASS: recovered create journal clean
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 after metadata create
+PASS: open resident I30 directory
+PASS: directory index exact
+PASS: lookup created empty resident file
+PASS: empty resident file exact
+PASS: lookup created empty resident file
+PASS: empty resident file exact
+PASS: no incomplete create visible
+PASS: native unmount
+PASS: native unload
+CREATE_GUEST=PASS
+Independent header parse: volume.img (10, 0, 1)
+Exact whole-volume bounded create rollback/finalization after parent interruption.
+Abrupt QEMU power-cut after marker: JOURNAL_POWER_CUT_READY
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open resident I30 directory
+PASS: directory index exact
+PASS: lookup created empty resident file
+PASS: empty resident file exact
+PASS: lookup created empty resident file
+PASS: empty resident file exact
+PASS: no incomplete create visible
+PASS: injected create transaction failure returned EIO
+[    1.671454][    C1] I/O error, dev vda, sector 67032 op 0x1:(WRITE) flags 0x800800 phys_seg 1 prio class 2
+[    1.671560][    C1] Buffer I/O error on dev vda, logical block 8379, lost sync page write
+PASS: further create refused until recovery
+Independent header parse: volume.img (9, 1, 0)
+Independent MFT record, resident I30 order, bitmap single-bit and dirty oracle all correct.
+Abrupt QEMU power-cut after marker: JOURNAL_POWER_CUT_READY
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+[    1.668622][    C1] I/O error, dev vda, sector 16 op 0x1:(WRITE) flags 0x800800 phys_seg 1 prio class 2
+[    1.668727][    C1] Buffer I/O error on dev vda, logical block 2, lost sync page write
+PASS: injected create recovery mount refused
+Independent header parse: volume.img (9, 1, 0)
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open resident I30 directory
+PASS: directory index exact
+PASS: lookup created empty resident file
+PASS: empty resident file exact
+PASS: lookup created empty resident file
+PASS: empty resident file exact
+PASS: no incomplete create visible
+PASS: recovered create journal clean
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 after metadata create
+PASS: open resident I30 directory
+PASS: directory index exact
+PASS: lookup created empty resident file
+PASS: empty resident file exact
+PASS: lookup created empty resident file
+PASS: empty resident file exact
+PASS: no incomplete create visible
+PASS: native unmount
+PASS: native unload
+CREATE_GUEST=PASS
+Independent header parse: volume.img (10, 0, 1)
+Exact whole-volume bounded create rollback/finalization after commit interruption.
+Abrupt QEMU power-cut after marker: JOURNAL_POWER_CUT_READY
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open resident I30 directory
+PASS: directory index exact
+PASS: lookup created empty resident file
+PASS: empty resident file exact
+PASS: lookup created empty resident file
+PASS: empty resident file exact
+PASS: no incomplete create visible
+[    1.753249][    C0] I/O error, dev vda, sector 32 op 0x1:(WRITE) flags 0x800800 phys_seg 1 prio class 2
+[    1.753358][    C0] Buffer I/O error on dev vda, logical block 4, lost sync page write
+PASS: injected create transaction failure returned EIO
+PASS: further create refused until recovery
+Independent header parse: volume.img (10, 2, 1)
+Independent MFT record, resident I30 order, bitmap single-bit and dirty oracle all correct.
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open resident I30 directory
+PASS: directory index exact
+PASS: lookup created empty resident file
+PASS: empty resident file exact
+PASS: lookup created empty resident file
+PASS: empty resident file exact
+PASS: lookup created empty resident file
+PASS: empty resident file exact
+PASS: recovered create journal clean
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 after metadata create
+PASS: open resident I30 directory
+PASS: directory index exact
+PASS: lookup created empty resident file
+PASS: empty resident file exact
+PASS: lookup created empty resident file
+PASS: empty resident file exact
+PASS: lookup created empty resident file
+PASS: empty resident file exact
+PASS: native unmount
+PASS: native unload
+CREATE_GUEST=PASS
+Independent header parse: volume.img (11, 0, 0)
+Exact whole-volume bounded create rollback/finalization after dirty-clear interruption.
+Abrupt QEMU power-cut after marker: JOURNAL_POWER_CUT_READY
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open resident I30 directory
+PASS: directory index exact
+PASS: lookup created empty resident file
+PASS: empty resident file exact
+PASS: lookup created empty resident file
+PASS: empty resident file exact
+PASS: no incomplete create visible
+[    1.709568][    C0] I/O error, dev vda, sector 67024 op 0x1:(WRITE) flags 0x800800 phys_seg 1 prio class 2
+[    1.709675][    C0] Buffer I/O error on dev vda, logical block 8378, lost sync page write
+PASS: injected create transaction failure returned EIO
+PASS: further create refused until recovery
+Independent header parse: volume.img (10, 2, 1)
+Independent MFT record, resident I30 order, bitmap single-bit and dirty oracle all correct.
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open resident I30 directory
+PASS: directory index exact
+PASS: lookup created empty resident file
+PASS: empty resident file exact
+PASS: lookup created empty resident file
+PASS: empty resident file exact
+PASS: lookup created empty resident file
+PASS: empty resident file exact
+PASS: recovered create journal clean
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 after metadata create
+PASS: open resident I30 directory
+PASS: directory index exact
+PASS: lookup created empty resident file
+PASS: empty resident file exact
+PASS: lookup created empty resident file
+PASS: empty resident file exact
+PASS: lookup created empty resident file
+PASS: empty resident file exact
+PASS: native unmount
+PASS: native unload
+CREATE_GUEST=PASS
+Independent header parse: volume.img (11, 0, 0)
+Exact whole-volume bounded create rollback/finalization after clean-header interruption.
+CREATE_SUITE=PASS: original synthetic seed unchanged.
