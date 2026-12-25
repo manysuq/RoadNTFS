@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 //! Listed WOF subset: all identity metadata and the unnamed VCN0 header
-//! remain in their base FILE. Data extents alone may be in extension FILEs.
+//! remain in their base FILE. DATA extents and the single resident WOF
+//! reparse tag may be in extension FILEs.
 use super::*;
 
 pub(super) struct Base<'a> {
@@ -46,6 +47,12 @@ pub(super) fn base(record: &[u8]) -> Res<Option<Base<'_>>> {
         Ok(())
     })?;
     let Some(list) = list else { return Ok(None) };
+    // A non-WOF point in the base is never a candidate for the listed
+    // extension-only WOF path. Likewise only an ordinary base file can
+    // enter this reader, not a directory or extension record itself.
+    if (unit.is_none() && has_point) || u16_at(record, 22)? & 2 != 0 || u64_at(record, 32)? != 0 {
+        return Ok(None);
+    }
     let mut standard = None;
     visit(record, |a| {
         if a.kind == 0x10 {
@@ -99,7 +106,8 @@ pub(super) fn base(record: &[u8]) -> Res<Option<Base<'_>>> {
 }
 // Verify every actual non-list attribute in each traversed record has one
 // and only one corresponding entry. Named attrs are limited to DATA here;
-// extensions are limited to DATA and cannot own identity or reparse tags.
+// extensions are limited to DATA and the single verified REPARSE_POINT,
+// and cannot own file identity metadata.
 #[inline(never)]
 fn verify_record(record: &[u8], list: &[u8], reference: u64, base_ref: u64) -> Res<()> {
     visit(record, |a| {
@@ -387,4 +395,46 @@ pub(crate) fn mapping<T: AsRef<[Run]> + AsMut<[Run]>>(
         listed: true,
         wof: Some(packed),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn candidate(flags: u16, base_ref: u64, point: bool) -> Vec<u8> {
+        let mut r = vec![0u8; 256];
+        r[..4].copy_from_slice(b"FILE");
+        r[20..22].copy_from_slice(&48u16.to_le_bytes());
+        r[22..24].copy_from_slice(&flags.to_le_bytes());
+        r[32..40].copy_from_slice(&base_ref.to_le_bytes());
+        fn attr(r: &mut [u8], p: usize, kind: u32, value: &[u8]) -> usize {
+            let len = (24 + value.len() + 7) & !7;
+            r[p..p + 4].copy_from_slice(&kind.to_le_bytes());
+            r[p + 4..p + 8].copy_from_slice(&(len as u32).to_le_bytes());
+            r[p + 16..p + 20].copy_from_slice(&(value.len() as u32).to_le_bytes());
+            r[p + 20..p + 22].copy_from_slice(&24u16.to_le_bytes());
+            r[p + 24..p + 24 + value.len()].copy_from_slice(value);
+            p + len
+        }
+        let mut std = [0u8; 40];
+        std[32..36].copy_from_slice(&0x400u32.to_le_bytes());
+        let p = attr(&mut r, 48, 0x10, &std);
+        let mut p = attr(&mut r, p, ATTR_LIST, &[]);
+        if point {
+            p = attr(&mut r, p, REPARSE_POINT, &[0x0c, 0, 0, 0xa0, 0, 0, 0, 0]);
+        }
+        r[p..p + 4].copy_from_slice(&END_ATTR.to_le_bytes());
+        r[24..28].copy_from_slice(&((p + 4) as u32).to_le_bytes());
+        r
+    }
+    #[test]
+    fn unrelated_base_points_directories_and_extensions_are_not_wof_candidates() {
+        assert!(base(&candidate(1, 0, true)).unwrap().is_none());
+        assert!(base(&candidate(3, 0, false)).unwrap().is_none());
+        assert!(base(&candidate(1, 24 | (1u64 << 48), false))
+            .unwrap()
+            .is_none());
+        // An ordinary base file marked reparse but missing its sparse VCN0
+        // header is an unsupported candidate, not an ordinary zero stream.
+        assert!(base(&candidate(1, 0, false)).is_err());
+    }
 }

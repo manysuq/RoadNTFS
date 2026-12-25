@@ -419,6 +419,10 @@ pub(crate) fn validate_table<T: AsRef<[Run]>>(
     }
     meta.valid_len(index, meta.payload.checked_sub(previous).ok_or(EIO)?)
 }
+const _: () = {
+    assert!(core::mem::size_of::<xpress::Workspace>() <= 4096);
+    assert!(core::mem::size_of::<lzx::Workspace>() <= 4096);
+};
 pub(crate) enum CodecWorkspace<'a> {
     Xpress(&'a mut xpress::Workspace),
     Lzx(&'a mut lzx::Workspace),
@@ -441,6 +445,7 @@ pub(crate) struct TableCache {
     valid: usize,
     bytes: [u8; 4096],
 }
+const _: () = assert!(core::mem::size_of::<TableCache>() <= 8192);
 fn boundary<T: AsRef<[Run]>>(
     v: &Volume,
     ctx: *mut c_void,
@@ -692,6 +697,17 @@ pub(crate) fn prefetch<T: AsRef<[Run]>>(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn exact_backing_name_and_conservative_alias_refusal() {
+        fn utf(s: &str) -> Vec<u8> {
+            s.encode_utf16().flat_map(u16::to_le_bytes).collect()
+        }
+        assert_eq!(backing_name(STREAM), Ok(true));
+        assert_eq!(backing_name(&utf("Zone.Identifier")), Ok(false));
+        assert_eq!(backing_name(&utf("Notes")), Ok(false));
+        assert!(backing_name(&utf("wofCompressedData")).is_err());
+        assert!(backing_name(&utf("WofCompreſsedData")).is_err());
+    }
     #[test]
     fn bounded_wof_table_geometry_and_lengths() {
         let small = Meta::new(1, 4096, 1).unwrap();
