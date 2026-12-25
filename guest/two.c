@@ -80,7 +80,7 @@ int main(void){
  ck(pwrite(fd,"SPAN123",7,4093)==7,"ordinary overwrite crosses both allocated clusters");memcpy(expected+4093,"SPAN123",7);verify_fd(fd);
  ck(!fstat(fd,&st)&&st.st_ino==ino,"same open inode/cache after second allocation");
  ck(ftruncate(fd,8193)<0,"larger than two-cluster ceiling refused");verify_fd(fd);
- ck(ftruncate(fd,300)<0,"multi-cluster shrink explicitly refused");verify_fd(fd);
+ ck(ftruncate(fd,0)<0,"multi-cluster deallocation explicitly refused");verify_fd(fd);
  ck(!fsync(fd),"fsync two clusters");close(fd);ck(!umount("/mnt"),"clean Rust unmount");
  mountjournal();verify();ck(!umount("/mnt"),"Rust reopen");ck(!syscall(SYS_delete_module,"rust_ntfs",0),"unload Rust");
  unsigned long long after=native();ck(after+1==before,"stock statfs exactly one additional cluster");stop(1);

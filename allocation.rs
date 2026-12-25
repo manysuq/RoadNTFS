@@ -208,6 +208,17 @@ impl<'a> AuditOverlay<'a> {
             bitmap: Some((p.bitmap.disk, 3)),
         }
     }
+    fn mapped(p: AllocationPlacement, blocks: &'a [u8], n: usize) -> Self {
+        Self {
+            blocks,
+            mft: [
+                (p.dirty.disk, 0),
+                (p.target.disk, n + 1),
+                (p.parent.disk, n + 2),
+            ],
+            bitmap: None,
+        }
+    }
 }
 // During recovery use logged OLD MFT block images for the three affected
 // blocks: the live target may already contain the new run, or a torn record.
@@ -323,9 +334,9 @@ struct DataClaim {
     owner: Option<u64>,
 }
 
-// Check the old run and the new free candidate in one complete MFT scan.
-// Each existing claim is still exactly one plain 4 KiB run; no relaxation
-// for fragmented multi-run old files or unsupported attribute lists.
+// Check all bounded existing logical physical clusters and any one new
+// free candidate in one complete MFT scan. Exactly one existing owner,
+// exact old logical map, no aliases, no attribute lists or extensions.
 fn audit_claims(
     v: &Volume,
     ctx: *mut c_void,
@@ -335,7 +346,19 @@ fn audit_claims(
     old: Option<AuditOverlay<'_>>,
     scratch: &mut [u8],
 ) -> Res<()> {
-    if claims.is_empty() || claims.len() > 2 || !claims.iter().any(|c| c.disk == p.data) {
+    if claims.is_empty()
+        || claims.len() > mapped::MAX_CLUSTERS_MAPPED
+        || !claims.iter().any(|c| c.disk == p.data)
+    {
+        return Err(EUCLEAN);
+    }
+    let expected_owner = claims.iter().find_map(|c| c.owner);
+    let old_count = claims.iter().filter(|c| c.owner.is_some()).count();
+    if claims.iter().filter(|c| c.owner.is_none()).count() > 1
+        || claims
+            .iter()
+            .any(|c| c.owner.is_some() && c.owner != expected_owner)
+    {
         return Err(EUCLEAN);
     }
     for (i, c) in claims.iter().enumerate() {
@@ -375,7 +398,7 @@ fn audit_claims(
     let mut bits = [0u8; 1];
     let mut bit_at = u64::MAX;
     let mut found_bitmap = false;
-    let mut found_data_owner = [false; 2];
+    let mut found_data_owner = false;
     for n in 0..v.records {
         if n / 8 != bit_at {
             bit_at = n / 8;
@@ -437,28 +460,36 @@ fn audit_claims(
                 }
                 found_mft_data = true;
             }
-            for (claim, found) in claims.iter().zip(found_data_owner.iter_mut()) {
+            let data_owner = expected_owner == Some(n) && a.kind == DATA && !a.named;
+            if data_owner {
+                if found_data_owner || a.flags != 0 || count != old_count as u64 {
+                    return Err(EUCLEAN);
+                }
+                let (actual, actual_count) = mapped::expand_runs(&runs)?;
+                if actual_count != old_count
+                    || !actual
+                        .get(..actual_count)
+                        .ok_or(EIO)?
+                        .iter()
+                        .copied()
+                        .eq(claims.iter().filter(|c| c.owner.is_some()).map(|c| c.disk))
+                {
+                    return Err(EUCLEAN);
+                }
+                found_data_owner = true;
+            }
+            for claim in claims {
                 let target = Run {
                     logical: 0,
                     bytes: CLUSTER,
                     disk: claim.disk,
                 };
-                let data_owner = claim.owner == Some(n) && a.kind == DATA && !a.named;
-                if data_owner {
-                    if *found
-                        || a.flags != 0
-                        || count != 1
-                        || runs.count != 1
-                        || runs.values.first().ok_or(EIO)? != &target
-                    {
+                if data_owner && claim.owner == Some(n) {
+                    continue;
+                }
+                for r in runs.values.get(..runs.count).ok_or(EIO)? {
+                    if overlap(*r, target)? {
                         return Err(EUCLEAN);
-                    }
-                    *found = true;
-                } else {
-                    for r in runs.values.get(..runs.count).ok_or(EIO)? {
-                        if overlap(*r, target)? {
-                            return Err(EUCLEAN);
-                        }
                     }
                 }
             }
@@ -486,10 +517,7 @@ fn audit_claims(
     if !found_bitmap
         || !found_mft_data
         || !found_mft_blocks.iter().all(|x| *x)
-        || claims
-            .iter()
-            .zip(found_data_owner.iter())
-            .any(|(c, found)| c.owner.is_some() != *found)
+        || found_data_owner != expected_owner.is_some()
     {
         return Err(EUCLEAN);
     }
@@ -1011,3 +1039,6 @@ pub(crate) mod free_one;
 
 #[path = "grow_two.rs"]
 pub(crate) mod grow_two;
+
+#[path = "mapped.rs"]
+pub(crate) mod mapped;
