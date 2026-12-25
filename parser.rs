@@ -7,6 +7,7 @@ use core::{ffi::c_void, mem::size_of, slice};
 mod journal;
 mod lznt1;
 mod namespace;
+mod security;
 
 const EIO: i32 = -5;
 const E2BIG: i32 = -7;

@@ -25,6 +25,7 @@
 #include <linux/rcupdate.h>
 #include <linux/unaligned.h>
 #include <linux/delayed_call.h>
+#include <linux/capability.h>
 
 #define RNTFS_NAME "rustntfs"
 #define RNTFS_MAGIC 0x52544e46
@@ -117,6 +118,8 @@ extern int rntfs_info(void *, const void *, u64, u8 *, size_t, struct rntfs_info
 extern int rntfs_readlink(void *, const void *, u64, u16, u8 *, u8 *);
 extern size_t rntfs_stream_workspace_size(int);
 extern size_t rntfs_stream_scratch_size(void);
+extern size_t rntfs_security_workspace_size(void);
+extern int rntfs_security_get(void *, const void *, u64, u16, u32, u8 *, u8 *, size_t, u8 *, size_t);
 extern int rntfs_stream_list(void *, const void *, u64, u16, u8 *, u8 *, size_t);
 extern int rntfs_stream_get(void *, const void *, u64, u16, const u8 *, size_t, u8 *, u8 *, size_t, void *, size_t);
 extern size_t rntfs_index_workspace_size(void);
@@ -2196,8 +2199,48 @@ static const struct xattr_handler rntfs_stream_handler = {
     .prefix = "user.ntfs.stream.",
     .get = rntfs_get_stream,
 };
+/* Native virtual query names; deliberately not advertised in listxattr,
+ * matching stock ntfs3. Raw Windows ACL bytes are administrator-only and
+ * informational, never mapped to POSIX permissions. */
+static int rntfs_get_security(const struct xattr_handler *handler,
+    struct dentry *dentry, struct inode *inode, const char *name,
+    void *out, size_t size)
+{
+    const struct rntfs_sb *mnt = inode->i_sb->s_fs_info;
+    size_t work_len = 0;
+    u8 *record, *work = NULL;
+    int rc;
+    if (!sb_rdonly(inode->i_sb)) return -EOPNOTSUPP;
+    if (size > XATTR_SIZE_MAX) return -E2BIG;
+    if (handler->flags == 2) {
+        if (!capable(CAP_SYS_ADMIN)) return -EACCES;
+        work_len = rntfs_security_workspace_size();
+        if (work_len != XATTR_SIZE_MAX + 20) return -EIO;
+        work = kvzalloc(work_len,GFP_NOFS);
+        if (!work) return -ENOMEM;
+    }
+    record = kmalloc(RNTFS_SCRATCH,GFP_NOFS);
+    if (!record) { kvfree(work); return -ENOMEM; }
+    rc = rntfs_security_get(inode->i_sb,mnt->parser,inode->i_ino,
+        inode->i_generation,handler->flags,record,out,size,work,work_len);
+    kfree(record);
+    kvfree(work);
+    return rc;
+}
+static const struct xattr_handler rntfs_attrib_handler = {
+    .name = "system.ntfs_attrib", .flags = 0, .get = rntfs_get_security,
+};
+static const struct xattr_handler rntfs_attrib_be_handler = {
+    .name = "system.ntfs_attrib_be", .flags = 1, .get = rntfs_get_security,
+};
+static const struct xattr_handler rntfs_security_handler = {
+    .name = "system.ntfs_security", .flags = 2, .get = rntfs_get_security,
+};
 static const struct xattr_handler *const rntfs_xattr_handlers[] = {
     &rntfs_stream_handler,
+    &rntfs_attrib_handler,
+    &rntfs_attrib_be_handler,
+    &rntfs_security_handler,
     NULL,
 };
 

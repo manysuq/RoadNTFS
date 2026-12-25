@@ -97,6 +97,8 @@ directories and validated relative Microsoft symlinks are
 verified with native fixtures. See COMPRESSION.md, ATTRLIST.md, I30BITMAP.md,
 MFTLIST.md, SECTORS.md, DIRLIST.md, REPARSE.md and scripts/*-test.py. Directory
 snapshot cache falls back to full list resolution when needed.
+Read-only virtual NTFS DOS flags and validated raw legacy/modern Windows
+security descriptors are exposed with the explicit limits in SECURITY_METADATA.md.
 
 The compressed synthetic true-sparse fixture in `tests/fixtures/` is
 independent of user data and prior checkouts. Its 32 MiB NTFS volume
