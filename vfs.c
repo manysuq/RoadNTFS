@@ -26,6 +26,7 @@
 #define RNTFS_SCRATCH 4096
 #define RNTFS_BATCH (128 * 1024)
 #define UPCASE_BYTES 131072
+#define RNTFS_RETIRED_BYTES 8192
 struct rntfs_file_data {
 	void *parser;
 	u8 *resident;
@@ -35,6 +36,7 @@ struct rntfs_file_data {
 	u64 compression_cached;
 	struct mutex compression_lock;
 	bool write_verified; /* protected by inode lock */
+	atomic_t opens; /* journal-only open handles */
 };
 /* Snapshot ownership follows its directory inode (and thus VFS reclaim).
  * A mount-wide budget prevents adversarial directories consuming unbounded
@@ -55,6 +57,7 @@ struct rntfs_sb {
 	bool write_failed;
 	void *journal;
 	u64 journal_number;
+	u8 *retired; /* freed MFT slots not reused until remount */
 	struct mutex write_lock;
 	atomic_long_t dir_cache_bytes;
 };
@@ -107,11 +110,12 @@ extern int rntfs_journal_attach(void *, const void *, const u8 *, u8 *, u8 *, u8
 extern int rntfs_journal_transact(void *, const void *, const void *, void *, u64, u16, u64, size_t, const u64 *, size_t, const u8 *, u8 *);
 extern int rntfs_resident_prepare(void *, const void *, const void *, u64, u16, u64, size_t, const u8 *, u8 *, u64 *);
 extern int rntfs_resident_commit(void *, const void *, void *, u64, u16, u64, size_t, const u8 *, const u64 *, u8 *);
-extern int rntfs_create_prepare(void *, const void *, const void *, const u8 *, u64, u16, const u8 *, size_t, u64, u8 *, u8 *, u64 *, u16 *, u64 *);
+extern int rntfs_create_prepare(void *, const void *, const void *, const u8 *, u64, u16, const u8 *, size_t, u64, const u8 *, u8 *, u8 *, u64 *, u16 *, u64 *);
 extern int rntfs_create_commit(void *, const void *, void *, u64, u16, u64, u16, const u8 *, const u64 *, u8 *);
 extern int rntfs_resize_prepare(void *, const void *, const void *, u64, u16, u64, u64, size_t, const u8 *, u64, u8 *, u8 *, u64 *, u16 *, u64 *);
 extern int rntfs_resize_commit(void *, const void *, void *, u64, u16, u64, u16, u64, u64, size_t, const u8 *, const u64 *, u8 *);
 extern int rntfs_resident_resize_cache(void *, u64);
+extern int rntfs_namespace_change(void *, const void *, void *, const u8 *, u64, u16, u64, u16, const u8 *, size_t, u64, u8, u8 *, u8 *, u8 *);
 int rntfs_write_disk_raw(void *, u64, const u8 *, size_t);
 int rntfs_flush_disk(void *);
 extern int rntfs_cached_read(void *, const void *, const void *, const u8 *, u64, u8 *, size_t);
@@ -353,6 +357,7 @@ static int rntfs_init_file(struct inode *inode, const struct rntfs_info *info,
 		data->compression_cached = U64_MAX;
 		mutex_init(&data->compression_lock);
 	}
+	atomic_set(&data->opens, 0);
 	inode->i_private = data;
 	kfree(scratch);
 	return 0;
@@ -1227,7 +1232,7 @@ static int rntfs_create(struct mnt_idmap *idmap, struct inode *parent,
 	rc = rntfs_create_prepare(sb, mnt->parser, mnt->journal, mnt->upcase,
 				    parent->i_ino, parent->i_generation,
 				    dentry->d_name.name, dentry->d_name.len, time100ns,
-				    blocks, scratch, &number, &sequence, plan);
+				    mnt->retired, blocks, scratch, &number, &sequence, plan);
 	if (rc)
 		goto unlock;
 	rc = rntfs_create_commit(sb, mnt->parser, mnt->journal, parent->i_ino,
@@ -1259,9 +1264,85 @@ out:
 	return rc;
 }
 
+/* Journal namespace edits only within a single resident-leaf directory.
+ * No replacement, hardlinks, open-unlink, or reuse of retired inode numbers.
+ * VFS holds parent/victim locks; mount mutex serializes open and journal I/O. */
+static int rntfs_namespace_edit(struct inode *parent, struct dentry *source,
+                                struct dentry *dest, bool unlink)
+{
+    struct super_block *sb = parent->i_sb;
+    struct rntfs_sb *mnt = sb->s_fs_info;
+    struct inode *inode = d_inode(source);
+    struct rntfs_file_data *data;
+    u8 *blocks = NULL, *scratch = NULL, attempted = 0;
+    u64 time100ns = 0;
+    int rc = -ENOMEM;
+
+    if (!mnt->journal || sb_rdonly(sb) || !inode || !S_ISREG(inode->i_mode) ||
+        inode->i_ino < 24 || inode->i_ino >= RNTFS_RETIRED_BYTES * 8 ||
+        parent->i_ino < 16 || (!unlink && (!dest || d_inode(dest))))
+        return -EOPNOTSUPP;
+    data = inode->i_private;
+    if (!data || !data->resident)
+        return -EOPNOTSUPP;
+    if (!unlink) {
+        rc = rntfs_time100ns(&time100ns);
+        if (rc)
+            return rc;
+    }
+    rc = -ENOMEM;
+    blocks = kvmalloc((unlink ? 4 : 3) * RNTFS_SCRATCH, GFP_NOFS);
+    scratch = kmalloc(RNTFS_SCRATCH, GFP_NOFS);
+    if (!blocks || !scratch)
+        goto out;
+    mutex_lock(&mnt->write_lock);
+    if (mnt->write_failed) {
+        rc = -EIO;
+        goto unlock;
+    }
+    if (!inode->i_nlink || (unlink && atomic_read(&data->opens))) {
+        rc = -EBUSY;
+        goto unlock;
+    }
+    rc = rntfs_namespace_change(sb, mnt->parser, mnt->journal, mnt->upcase,
+             parent->i_ino, parent->i_generation, inode->i_ino, inode->i_generation,
+             unlink ? NULL : dest->d_name.name, unlink ? 0 : dest->d_name.len,
+             time100ns, unlink, blocks, scratch, &attempted);
+    if (rc) {
+        if (attempted)
+            mnt->write_failed = true;
+        goto unlock;
+    }
+    if (unlink) {
+        mnt->retired[inode->i_ino / 8] |= 1U << (inode->i_ino % 8);
+        clear_nlink(inode);
+    }
+unlock:
+    mutex_unlock(&mnt->write_lock);
+out:
+    kvfree(blocks);
+    kfree(scratch);
+    return rc;
+}
+
+static int rntfs_unlink(struct inode *parent, struct dentry *source)
+{
+    return rntfs_namespace_edit(parent, source, NULL, true);
+}
+static int rntfs_rename(struct mnt_idmap *idmap, struct inode *old_parent,
+                         struct dentry *source, struct inode *new_parent,
+                         struct dentry *dest, unsigned int flags)
+{
+    if (old_parent != new_parent || flags & ~RENAME_NOREPLACE || d_inode(dest))
+        return -EOPNOTSUPP;
+    return rntfs_namespace_edit(old_parent, source, dest, false);
+}
+
 static const struct inode_operations rntfs_dir_iops = {
 	.lookup = rntfs_lookup,
 	.create = rntfs_create,
+	.unlink = rntfs_unlink,
+	.rename = rntfs_rename,
 	.setattr = rntfs_deny_setattr,
 };
 static const struct inode_operations rntfs_file_iops = {
@@ -1277,6 +1358,8 @@ static const struct file_operations rntfs_dir_fops = {
 
 static int rntfs_open_file(struct inode *inode, struct file *file)
 {
+	struct rntfs_sb *mnt = inode->i_sb->s_fs_info;
+	struct rntfs_file_data *data = inode->i_private;
 	int rc = generic_file_open(inode, file);
 	if (rc)
 		return rc;
@@ -1285,7 +1368,23 @@ static int rntfs_open_file(struct inode *inode, struct file *file)
 	if (file->f_ra.ra_pages)
 		file->f_ra.ra_pages = max_t(unsigned int, file->f_ra.ra_pages,
 					 RNTFS_READ_VECS);
-	return 0;
+    if (mnt->journal) {
+        mutex_lock(&mnt->write_lock);
+        if (mnt->write_failed || !inode->i_nlink)
+            rc = mnt->write_failed ? -EIO : -ESTALE;
+        else
+            atomic_inc(&data->opens);
+        mutex_unlock(&mnt->write_lock);
+    }
+	return rc;
+}
+static int rntfs_release_file(struct inode *inode, struct file *file)
+{
+    const struct rntfs_sb *mnt = inode->i_sb->s_fs_info;
+    struct rntfs_file_data *data = inode->i_private;
+    if (mnt->journal)
+        atomic_dec(&data->opens);
+    return 0;
 }
 
 static ssize_t rntfs_read_iter(struct kiocb *iocb, struct iov_iter *to)
@@ -1324,6 +1423,7 @@ static int rntfs_mmap_prepare(struct vm_area_desc *desc)
 static const struct file_operations rntfs_file_fops = {
 	.owner = THIS_MODULE,
 	.open = rntfs_open_file,
+	.release = rntfs_release_file,
 	.llseek = generic_file_llseek,
 	.read_iter = rntfs_read_iter,
 	.splice_read = rntfs_splice_read,
@@ -1339,6 +1439,7 @@ static void rntfs_put_super(struct super_block *sb)
 	if (mount) {
 		kvfree(mount->upcase);
 		kfree(mount->journal);
+		kfree(mount->retired);
 		kfree(mount->parser);
 		kfree(mount);
 	}
@@ -1392,7 +1493,8 @@ static int rntfs_setup_journal(struct super_block *sb, struct rntfs_sb *mnt,
 	aux = kmalloc(RNTFS_SCRATCH, GFP_NOFS);
 	block = kmalloc(RNTFS_SCRATCH, GFP_NOFS);
 	mnt->journal = kzalloc(state_size, GFP_NOFS);
-	if (!aux || !block || !mnt->journal)
+	mnt->retired = kzalloc(RNTFS_RETIRED_BYTES, GFP_NOFS);
+	if (!aux || !block || !mnt->journal || !mnt->retired)
 		goto out;
 	rc = rntfs_journal_attach(sb, mnt->parser, mnt->upcase, dir, file, work,
 				  aux, block, mnt->journal, opt->initialize_journal, &mnt->journal_number);
@@ -1400,6 +1502,8 @@ out:
 	if (rc) {
 		kfree(mnt->journal);
 		mnt->journal = NULL;
+		kfree(mnt->retired);
+		mnt->retired = NULL;
 	}
 	kfree(dir);
 	kfree(file);
@@ -1506,8 +1610,10 @@ fail:
 	kfree(scratch);
 	kfree(state);
 	kvfree(table);
-	if (mount)
+	if (mount) {
 		kfree(mount->journal);
+		kfree(mount->retired);
+	}
 	kfree(mount);
 	return rc;
 }

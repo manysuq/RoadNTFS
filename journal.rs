@@ -2,7 +2,7 @@
 //! Experimental undo log for preallocated ordinary-data overwrites.
 //! NOT the native NTFS $LogFile format. All participants must use explicit
 //! rustntfs recovery until the journal is clean. No namespace/metadata txns yet.
-use super::{bytes, u16_at, u32_at, u64_at, Res, EINVAL, EIO, EUCLEAN, OVERFLOW};
+use super::{EINVAL, EIO, EUCLEAN, OVERFLOW, Res, bytes, u16_at, u32_at, u64_at};
 use core::mem::size_of;
 
 pub(crate) const BLOCK: usize = 4096;
@@ -17,6 +17,8 @@ pub(crate) const KIND_DATA: u32 = 1;
 pub(crate) const KIND_RESIDENT: u32 = 2;
 pub(crate) const KIND_CREATE: u32 = 3;
 pub(crate) const KIND_RESIZE: u32 = 4;
+pub(crate) const KIND_RENAME: u32 = 5;
+pub(crate) const KIND_UNLINK: u32 = 6;
 const ENTRY_AT: usize = 128;
 const ENTRY_SIZE: usize = 16;
 const CRC_AT: usize = BLOCK - 4;
@@ -198,7 +200,7 @@ impl Header {
                 if self.count != 2 || end > BLOCK as u64 {
                     return Err(EUCLEAN);
                 }
-            } else if self.kind == KIND_CREATE {
+            } else if matches!(self.kind, KIND_CREATE | KIND_UNLINK) {
                 // offset/length carry parent record number/sequence for
                 // namespace operations. Four blocks: dirty, new MFT,
                 // MFT bitmap, resident I30 parent. Old+new images in log.
@@ -211,7 +213,7 @@ impl Header {
                 {
                     return Err(EUCLEAN);
                 }
-            } else if self.kind == KIND_RESIZE {
+            } else if matches!(self.kind, KIND_RESIZE | KIND_RENAME) {
                 if self.count != 3
                     || self.offset < 16
                     || self.offset == self.target_number
@@ -234,7 +236,7 @@ impl Header {
             for (i, e) in entries.iter().enumerate() {
                 d.check_target(
                     e.target,
-                    if self.kind == KIND_CREATE {
+                    if matches!(self.kind, KIND_CREATE | KIND_UNLINK) {
                         8192
                     } else {
                         16 * 1024
@@ -325,13 +327,13 @@ impl Header {
             if u32_at(b, 104)? != 0 {
                 return Err(EUCLEAN);
             }
-            if state == CLEAN {
-                0
-            } else {
-                KIND_DATA
-            }
+            if state == CLEAN { 0 } else { KIND_DATA }
         } else {
-            u32_at(b, 104)?
+            let k = u32_at(b, 104)?;
+            if version == 2 && k > KIND_CREATE {
+                return Err(EUCLEAN);
+            }
+            k
         };
         let mut h = Self {
             kind,
@@ -471,8 +473,10 @@ impl Journal {
         Ok(())
     }
     pub(crate) fn read_new(&self, io: &mut impl Io, index: usize, scratch: &mut [u8]) -> Res<()> {
-        if !matches!(self.header.kind, KIND_CREATE | KIND_RESIZE)
-            || scratch.len() != BLOCK
+        if !matches!(
+            self.header.kind,
+            KIND_CREATE | KIND_RESIZE | KIND_RENAME | KIND_UNLINK
+        ) || scratch.len() != BLOCK
             || index >= self.header.count
         {
             return Err(EINVAL);
@@ -501,12 +505,18 @@ impl Journal {
         let items = h.items.get(..h.count).ok_or(EIO)?;
         for i in 0..h.count {
             self.read_old(io, i, scratch)?;
-            if matches!(h.kind, KIND_CREATE | KIND_RESIZE) {
+            if matches!(
+                h.kind,
+                KIND_CREATE | KIND_RESIZE | KIND_RENAME | KIND_UNLINK
+            ) {
                 self.read_new(io, i, scratch)?;
             }
         }
         if h.committed() {
-            if !matches!(h.kind, KIND_RESIDENT | KIND_CREATE | KIND_RESIZE) {
+            if !matches!(
+                h.kind,
+                KIND_RESIDENT | KIND_CREATE | KIND_RESIZE | KIND_RENAME | KIND_UNLINK
+            ) {
                 return Err(EUCLEAN);
             }
             // COMMITTED proves new target blocks durable. Verify their exact
@@ -753,7 +763,7 @@ impl Journal {
             scratch,
         )
     }
-    fn transact_namespace(
+    pub(crate) fn transact_namespace(
         &mut self,
         io: &mut impl Io,
         kind: u32,
@@ -769,8 +779,8 @@ impl Journal {
         scratch: &mut [u8],
     ) -> Res<()> {
         let count = match kind {
-            KIND_CREATE => 4,
-            KIND_RESIZE => 3,
+            KIND_CREATE | KIND_UNLINK => 4,
+            KIND_RESIZE | KIND_RENAME => 3,
             _ => return Err(EINVAL),
         };
         if self.header.pending() {
@@ -1009,8 +1019,8 @@ mod tests {
                 // Error after the first target write persisted.
                 io.fail = Some((6, Cut::After));
                 io.step = 0;
-                assert!(j
-                    .transact(
+                assert!(
+                    j.transact(
                         &mut io,
                         17,
                         1,
@@ -1020,7 +1030,8 @@ mod tests {
                         &vec![0xee; BLOCK * 2],
                         &mut scratch
                     )
-                    .is_err());
+                    .is_err()
+                );
                 io.crash();
                 let mut j = Journal::open(&mut io, desc(), false, &mut scratch).unwrap();
                 assert!(j.header.pending());
@@ -1043,8 +1054,8 @@ mod tests {
         let mut j = Journal::open(&mut io, desc(), false, &mut scratch).unwrap();
         io.fail = Some((6, Cut::After));
         io.step = 0;
-        assert!(j
-            .transact(
+        assert!(
+            j.transact(
                 &mut io,
                 17,
                 1,
@@ -1054,7 +1065,8 @@ mod tests {
                 &vec![0xee; BLOCK * 2],
                 &mut scratch
             )
-            .is_err());
+            .is_err()
+        );
         io.crash();
         let before = pair(&io);
         let mut j = Journal::open(&mut io, desc(), false, &mut scratch).unwrap();
@@ -1079,8 +1091,8 @@ mod tests {
         let mut io = seed();
         let before = io.durable.clone();
         let mut j = Journal::open(&mut io, d, false, &mut scratch).unwrap();
-        assert!(j
-            .transact(
+        assert!(
+            j.transact(
                 &mut io,
                 17,
                 1,
@@ -1090,9 +1102,10 @@ mod tests {
                 &vec![1; BLOCK * 2],
                 &mut scratch
             )
-            .is_err());
-        assert!(j
-            .transact(
+            .is_err()
+        );
+        assert!(
+            j.transact(
                 &mut io,
                 17,
                 1,
@@ -1102,7 +1115,8 @@ mod tests {
                 &vec![1; BLOCK * 2],
                 &mut scratch
             )
-            .is_err());
+            .is_err()
+        );
         assert_eq!(io.durable, before);
     }
     #[test]
@@ -1146,9 +1160,10 @@ mod tests {
         // Interrupt *after* COMMITTED, before restoring the dirty flag.
         io.fail = Some((12, Cut::Before));
         io.step = 0;
-        assert!(j
-            .transact_resident(&mut io, 17, 1, 13, 37, &TARGET, &new, &mut scratch)
-            .is_err());
+        assert!(
+            j.transact_resident(&mut io, 17, 1, 13, 37, &TARGET, &new, &mut scratch)
+                .is_err()
+        );
         io.crash();
         let mut j = Journal::open(&mut io, desc(), false, &mut scratch).unwrap();
         assert!(j.header.committed());
@@ -1247,6 +1262,60 @@ mod tests {
                     assert_eq!(got[BLOCK..], new[BLOCK..]);
                 }
                 assert!(!j.header.pending());
+            }
+        }
+    }
+    #[test]
+    fn rename_unlink_journal_all_cut_points() {
+        for (kind, count) in [(KIND_RENAME, 3usize), (KIND_UNLINK, 4usize)] {
+            let addresses = [64 * 1024u64, 128 * 1024, 192 * 1024, 256 * 1024];
+            let plan = &addresses[..count];
+            for cut in [Cut::Before, Cut::After, Cut::Torn] {
+                for step in 1..=28 {
+                    let mut io = seed();
+                    let mut old = vec![0; count * BLOCK];
+                    let mut new = old.clone();
+                    for (i, p) in plan.iter().enumerate() {
+                        let v = *p as usize;
+                        old[i * BLOCK..(i + 1) * BLOCK].copy_from_slice(&io.durable[v..v + BLOCK]);
+                        new[i * BLOCK..(i + 1) * BLOCK].fill(0xc0 + i as u8);
+                    }
+                    let mut scratch = [0; BLOCK];
+                    let mut j = Journal::open(&mut io, desc(), false, &mut scratch).unwrap();
+                    io.step = 0;
+                    io.fail = Some((step, cut));
+                    let result = j.transact_namespace(
+                        &mut io,
+                        kind,
+                        63,
+                        7,
+                        70,
+                        2,
+                        0,
+                        0,
+                        0,
+                        plan,
+                        &new,
+                        &mut scratch,
+                    );
+                    io.crash();
+                    let mut j = Journal::open(&mut io, desc(), false, &mut scratch).unwrap();
+                    let committed = j.header.committed();
+                    if j.header.pending() {
+                        j.recover(&mut io, plan, &mut scratch).unwrap();
+                    }
+                    let mut got = vec![0; count * BLOCK];
+                    for (i, p) in plan.iter().enumerate() {
+                        let v = *p as usize;
+                        got[i * BLOCK..(i + 1) * BLOCK].copy_from_slice(&io.durable[v..v + BLOCK]);
+                    }
+                    assert_eq!(&got[..BLOCK], &old[..BLOCK]);
+                    assert!(got[BLOCK..] == old[BLOCK..] || got[BLOCK..] == new[BLOCK..]);
+                    if committed || result.is_ok() {
+                        assert_eq!(got[BLOCK..], new[BLOCK..]);
+                    }
+                    assert!(!j.header.pending());
+                }
             }
         }
     }

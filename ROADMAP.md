@@ -39,16 +39,17 @@
   CREATE→write→size changes and four QEMU metadata cuts + recovery
   interruption, exact raw proof and stock remount PASS.
 
+- Bounded same-directory rename and closed resident unlink, MFT generation
+  advancement and mount-local retirement: 9 actual QEMU fault cuts, 2
+  interrupted recovery cases, independent exact raw/native oracle PASS.
+
 Next work, in order:
 1. Broader RO compatibility, especially native LZNT1 compressed data and
    attribute lists, test independently with stock ntfs3 and real fixtures.
-2. Bounded same-directory rename/unlink with correct namespace record/bitmap
-   ordering, no replacement, open-handle restrictions for unlink, retired
-   MFT slots avoided until remount. Then mkdir/rmdir and larger allocation.
-3. After the transaction engine is proven, add resident overwrite, then
-   bounded resident create/unlink/rename/truncate via exact NTFS MFT and
-   resident I30 mutations. Verify with stock ntfs3, ntfscat and independent
-   bytes/metadata/bitmap checks; unsupported layouts remain refused.
+2. Bounded mkdir/rmdir and larger allocation, with full independent
+   metadata and crash consistency verification.
+3. Expand nonresident allocation/truncation and index layouts without
+   weakening writer ownership and replay proof.
 4. Optimize actual workloads against same-VM stock ntfs3, repeat trials and
    report all workloads. Prioritize correctness over a single faster number.
 

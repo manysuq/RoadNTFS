@@ -32,7 +32,8 @@ The test workflow never loads this module into the host kernel.
 - RW requires the explicit experimental_overwrite mount flag. The normal
   path is read-only. Reconfigure cannot toggle mode; dirty volumes are refused.
   Bounded resident file creation, extending write, grow/shrink and truncate
-  exist only in custom journal mode. Rename/delete still unsupported.
+  exist only in custom journal mode. Bounded same-directory rename and
+  closed resident-file unlink are also available there.
 - On the experimental path, the Rust verifier proves a plain fully
   initialized nonresident file's physical mapping, checks every active
   MFT record for crosslinks and verifies NTFS allocation bitmap bits.
@@ -53,6 +54,7 @@ RNTFS_CPUSET=0-3 make journal-test
 RNTFS_CPUSET=0-3 make resident-test
 RNTFS_CPUSET=0-3 make create-test
 RNTFS_CPUSET=0-3 make resize-test
+RNTFS_CPUSET=0-3 make nameedit-test
 RNTFS_CPUSET=0-3 make readstress
 ```
 
@@ -175,7 +177,7 @@ in sparse files and the final incomplete allocated block are supported;
 any request touching an unallocated hole is refused entirely before I/O.
 Partial blocks are read/modified/written, preserving other bytes and slack.
 No append, extend, shrink, resident write (except explicit journal mode below), metadata change,
-O_DIRECT, shared writable mmap, named stream write, create (except bounded journal mode below) or delete.
+O_DIRECT, shared writable mmap, named stream write, create or delete (except bounded journal mode below).
 Attribute-list layout on the volume prevents the conservative ownership
 audit. Before first write per inode, Rust scans all initialized active
 MFT records, including extension records, refuses any attribute list,
@@ -344,8 +346,8 @@ scenarios also passed. No source volumes modified. See
 `results/create-suite-checks.txt`.
 
 Creation produces an empty resident file. Its bounded growth/resize is
-supported by the journal path below. Rename/unlink, directory creation,
-MFT/index growth and general extent allocation are still unsupported;
+supported by the journal path below. Bounded rename/unlink is described
+below. Directory creation, MFT/index growth and general extent allocation are still unsupported;
 incorrect layouts fail closed.
 
 ### Bounded resident write extension / truncate
@@ -374,7 +376,34 @@ duplicate key and dirty marker. All original fixtures unchanged.
 66 additional pure journal cut cases and full previous regressions pass.
 See `results/resize-suite-checks.txt`.
 
-The next stage is supporting rename/unlink, directory creation/removal and general allocation only after proving
+### Bounded rename and unlink
+
+Journal mode supports same-parent rename (no replacement, no cross-parent
+move) of plain, singly linked resident files in an existing resident leaf
+I30 directory. The FILE_NAME attribute is resized, its duplicate key is
+removed and reinserted in exact volume-UpCase order; data and sequence
+remain unchanged. The inode stays valid across rename, including open file
+handles. A closed file may be unlinked: parent key removed, FILE_FLAGS
+in-use and link count cleared, MFT sequence advanced and its allocation
+bitmap bit cleared. All other attributes, link layouts, names and index
+geometries fail closed. No general POSIX deferred deletion: open-unlink
+returns EBUSY, and retired MFT numbers are not reused until remount so no
+stale VFS inode may alias newly created data. Case-only renames may be a
+VFS no-op because dentries are case-insensitive. No full ACL inheritance,
+parent timestamps or native $LogFile semantics.
+
+The 3-block rename and 4-block unlink each use old/new logged images,
+dirty→target metadata→COMMITTED→dirty-clear→CLEAN. Recovery independently
+reconstructs the exact edit and checks all current bytes against old/new
+payload before writes. `make nameedit-test`: actual VFS rename with open
+fd, longer/shorter names, closed unlink, refusal of replacement/cross-dir/
+reserved/open-unlink, same-mount inode retirement, and stock ntfs3 remount.
+Nine real injected transaction failures and two interrupted-recovery cases
+passed exact whole-image raw verification; independent MFT/FILENAME/I30/
+bitmap checks and native remount succeeded. 168 pure cut/tear scenarios,
+31/31 host Rust tests. See `results/nameedit-suite-checks.txt`.
+
+The next stage is bounded directory creation/removal and general allocation only after proving
 allocation/bitmap and MFT/index updates, NTFS durability ordering,
 journaling/recovery semantics, crash injection and independent cross-driver
 verification. The current restriction protects data; exposing these

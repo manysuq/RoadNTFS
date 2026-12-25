@@ -3240,6 +3240,12 @@ pub unsafe extern "C" fn rntfs_journal_attach(
             } else if j.header.kind == journal::KIND_RESIZE {
                 let plan = namespace::recover_resize(v, &j, &mut io, w, d, a)?;
                 j.recover(&mut io, &plan, b)?;
+            } else if j.header.kind == journal::KIND_RENAME {
+                let plan = namespace::recover_rename(v, t, &j, &mut io, w, d, a)?;
+                j.recover(&mut io, &plan, b)?;
+            } else if j.header.kind == journal::KIND_UNLINK {
+                let plan = namespace::recover_unlink(v, ctx, t, &j, &mut io, w, d, a)?;
+                j.recover(&mut io, &plan, b)?;
             } else {
                 check_volume_info(v.record(ctx, 3, d)?)?;
                 verify_write_mapping(v, ctx, n, i.sequence, &map, d, a)?;
