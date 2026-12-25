@@ -45,7 +45,11 @@ int main(void){
  #endif
  journal();verify(bytes,n);ck(!umount("/mnt"),"recovered clean");native(bytes,n);stop(1);
 #elif defined(IR_REFUSE)
- journal();verify("base",4);int fd=open(FILEPATH,O_RDWR);ck(fd>=0,"open mismatched duplicate key file");
+
+ if(mount("/dev/vda","/mnt","rustntfs",0,"experimental_journal")<0){
+   ck(errno==EUCLEAN||errno==EIO||errno==EOPNOTSUPP,"corrupt metadata refused at stronger mount preflight");stop(1);
+ }
+ verify("base",4);int fd=open(FILEPATH,O_RDWR);ck(fd>=0,"open mismatched duplicate key file");
  ck(ftruncate(fd,12)<0,"mismatched old I30 key refused");checkfd(fd,"base",4);close(fd);ck(!umount("/mnt"),"clean refusal unmount");stop(1);
 #else
 #error variant required

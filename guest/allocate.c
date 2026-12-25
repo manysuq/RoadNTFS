@@ -87,7 +87,11 @@ int main(void){
 #endif
  stop(1);
 #elif defined(ALLOCATE_REFUSE)
- baseline();mountjournal("experimental_journal");verify_path(PATH);
+
+ if(mount("/dev/vda","/mnt","rustntfs",0,"experimental_journal")<0){
+   ck(errno==EUCLEAN||errno==EIO||errno==EOPNOTSUPP,"corrupt metadata refused at stronger mount preflight");stop(1);
+ }
+ baseline();verify_path(PATH);
  int fd=open(PATH,O_RDWR);ck(fd>=0,"open refusal fixture");
  ck(pwrite(fd,"NEWDATA!",8,OFFSET)<0,"candidate ownership refusal");
  ck(errno==EUCLEAN||errno==EOPNOTSUPP,"unsafe allocation rejected before write");verify_fd(fd);

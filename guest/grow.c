@@ -76,7 +76,11 @@ int main(void){
 #endif
  mountjournal();verify();ck(!umount("/mnt"),"recovery clean unmount");native();stop(1);
 #elif defined(GROW_REFUSE)
- baseline();mountjournal();verify();int fd=open(PATH,O_RDWR);ck(fd>=0,"open corrupt ownership fixture");
+
+ if(mount("/dev/vda","/mnt","rustntfs",0,"experimental_journal")<0){
+   ck(errno==EUCLEAN||errno==EIO||errno==EOPNOTSUPP,"corrupt metadata refused at stronger mount preflight");stop(1);
+ }
+ baseline();verify();int fd=open(PATH,O_RDWR);ck(fd>=0,"open corrupt ownership fixture");
  ck(pwrite(fd,"MORE",4,900)<0&&(errno==EUCLEAN||errno==EOPNOTSUPP),"unsafe one-cluster owner refused");
  verify_fd(fd);ck(!fsync(fd),"preflight refusal not poisoned");close(fd);ck(!umount("/mnt"),"refused clean unmount");stop(1);
 #elif defined(GROW_RECOVERY_REFUSE)

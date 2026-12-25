@@ -3907,6 +3907,21 @@ pub extern "C" fn rntfs_journal_state_size() -> usize {
     size_of::<journal::Journal>()
 }
 
+// Specific recovery validators first prove the exact old/new mutation; then
+// establish exclusive metadata ownership from the entire original logical
+// volume view (including old bitmap and torn FILE blocks). No replay write
+// is allowed before both proofs pass.
+#[cfg(not(test))]
+#[inline(never)]
+fn recover_checked_metadata(v: &Volume,ctx:*mut c_void,j:&mut journal::Journal,
+    io:&mut KernelJournalIo,plan:&[u64],work:&mut [u8],d:&mut [u8],f:&mut [u8],
+    a:&mut [u8],b:&mut [u8])->Res<()> {
+    let old=work.get_mut(..plan.len().checked_mul(journal::BLOCK).ok_or(OVERFLOW)?).ok_or(EIO)?;
+    for (i,p) in old.chunks_exact_mut(journal::BLOCK).enumerate() {j.read_old(io,i,p)?;}
+    namespace::metadata_audit::prove(v,ctx,Some(namespace::metadata_audit::Overlay{plan,old}),d,f,a)?;
+    j.recover(io,plan,b)
+}
+
 #[cfg(not(test))]
 #[no_mangle]
 pub unsafe extern "C" fn rntfs_journal_attach(
@@ -3967,6 +3982,7 @@ pub unsafe extern "C" fn rntfs_journal_attach(
         if initialize != 0 {
             check_volume_info(v.record(ctx, 3, d)?)?;
             verify_write_mapping(v, ctx, n, i.sequence, &map, d, a)?;
+            namespace::metadata_audit::prove(v,ctx,None,d,f,a)?;
         }
         let desc = journal::Desc {
             base: r.disk,
@@ -3985,43 +4001,43 @@ pub unsafe extern "C" fn rntfs_journal_attach(
         if j.header.pending() {
             if j.header.kind == journal::KIND_RESIDENT {
                 let plan = resident_recovery_validate(v, &mut io, &j, d, f, a)?;
-                j.recover(&mut io, &plan, b)?;
+                recover_checked_metadata(v,ctx,&mut j,&mut io,&plan,w,d,f,a,b)?;
             } else if matches!(j.header.kind, journal::KIND_CREATE | journal::KIND_MKDIR) {
                 let plan = namespace::recover_create(v, ctx, t, &j, &mut io, w, d, a)?;
-                j.recover(&mut io, &plan, b)?;
+                recover_checked_metadata(v,ctx,&mut j,&mut io,&plan,w,d,f,a,b)?;
             } else if j.header.kind == journal::KIND_RESIZE {
                 let plan = namespace::recover_resize(v, &j, &mut io, w, d, a)?;
-                j.recover(&mut io, &plan, b)?;
+                recover_checked_metadata(v,ctx,&mut j,&mut io,&plan,w,d,f,a,b)?;
             } else if j.header.kind == journal::KIND_RENAME {
                 let plan = namespace::recover_rename(v, t, &j, &mut io, w, d, a)?;
-                j.recover(&mut io, &plan, b)?;
+                recover_checked_metadata(v,ctx,&mut j,&mut io,&plan,w,d,f,a,b)?;
             } else if j.header.kind == journal::KIND_INDEX_RENAME {
                 let plan=namespace::indexwrite::recover_rename(v,ctx,t,&j,&mut io,w,d,a)?;
-                j.recover(&mut io,&plan,b)?;
+                recover_checked_metadata(v,ctx,&mut j,&mut io,&plan,w,d,f,a,b)?;
             } else if j.header.kind == journal::KIND_INDEX_UNLINK {
                 let plan=namespace::indexwrite::recover_unlink(v,ctx,t,&j,&mut io,w,d,a)?;
-                j.recover(&mut io,&plan,b)?;
+                recover_checked_metadata(v,ctx,&mut j,&mut io,&plan,w,d,f,a,b)?;
             } else if j.header.kind == journal::KIND_INDEX_RESIZE {
                 let plan=namespace::indexwrite::recover_resize(v,ctx,t,&j,&mut io,w,d,a)?;
-                j.recover(&mut io,&plan,b)?;
+                recover_checked_metadata(v,ctx,&mut j,&mut io,&plan,w,d,f,a,b)?;
             } else if j.header.kind == journal::KIND_INDEX_CREATE {
                 let plan=namespace::indexwrite::recover(v,ctx,t,&j,&mut io,w,d,a)?;
-                j.recover(&mut io,&plan,b)?;
+                recover_checked_metadata(v,ctx,&mut j,&mut io,&plan,w,d,f,a,b)?;
             } else if matches!(j.header.kind, journal::KIND_UNLINK | journal::KIND_RMDIR) {
                 let plan = namespace::recover_unlink(v, ctx, t, &j, &mut io, w, d, a)?;
-                j.recover(&mut io, &plan, b)?;
+                recover_checked_metadata(v,ctx,&mut j,&mut io,&plan,w,d,f,a,b)?;
             } else if j.header.kind == journal::KIND_ALLOCATE {
                 let plan = namespace::allocation::recover_allocate(v, ctx, &j, &mut io, w, d, a)?;
-                j.recover(&mut io, &plan, b)?;
+                recover_checked_metadata(v,ctx,&mut j,&mut io,&plan,w,d,f,a,b)?;
             } else if j.header.kind == journal::KIND_MOVE {
                 let plan = namespace::recover_move(v, t, &j, &mut io, w, d, a)?;
-                j.recover(&mut io, &plan, b)?;
+                recover_checked_metadata(v,ctx,&mut j,&mut io,&plan,w,d,f,a,b)?;
             } else if j.header.kind == journal::KIND_GROW_ONE {
                 let plan = namespace::allocation::grow_one::recover_grow(v, ctx, &j, &mut io, w, d, a)?;
-                j.recover(&mut io, &plan, b)?;
+                recover_checked_metadata(v,ctx,&mut j,&mut io,&plan,w,d,f,a,b)?;
             } else if j.header.kind == journal::KIND_FREE_ONE {
                 let plan = namespace::allocation::free_one::recover_free(v, ctx, &j, &mut io, w, d, a)?;
-                j.recover(&mut io, &plan, b)?;
+                recover_checked_metadata(v,ctx,&mut j,&mut io,&plan,w,d,f,a,b)?;
             } else {
                 check_volume_info(v.record(ctx, 3, d)?)?;
                 verify_write_mapping(v, ctx, n, i.sequence, &map, d, a)?;
@@ -4046,6 +4062,7 @@ pub unsafe extern "C" fn rntfs_journal_attach(
         // and audit the reserved file's ownership after metadata recovery.
         check_volume_info(v.record(ctx, 3, d)?)?;
         verify_write_mapping(v, ctx, n, i.sequence, &map, d, a)?;
+        namespace::metadata_audit::prove(v,ctx,None,d,f,a)?;
         Ok(j)
     };
     match attach() {
