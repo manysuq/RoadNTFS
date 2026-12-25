@@ -16,12 +16,17 @@
 static void stop(int good){printf("WOF_GUEST=%s\n",good?"PASS":"FAIL");fflush(stdout);sync();reboot(LINUX_REBOOT_CMD_POWER_OFF);for(;;)pause();}
 static void ck(int x,const char*what){if(!x){fprintf(stderr,"FAIL %s (%m)\n",what);stop(0);}printf("PASS: %s\n",what);}
 static void module(const char*p){int fd=open(p,O_RDONLY);ck(fd>=0&&!syscall(SYS_finit_module,fd,"",0),p);close(fd);}
-static unsigned char expected(size_t i,size_t unit,int mode){size_t n=i/unit,off=i%unit;if(mode==2)return 'A';if(mode==3)return (off*37+19)%251;switch(n){case 0:return 'A';case 1:return (off*37+19)%251;case 2:return mode==1?((off%73)*17+23)%251:'B';default:return (off*13+3)%251;}}
-static void check_file(size_t unit,int mode){size_t len=mode>=2?unit:3*unit+123;struct stat st;ck(!stat("/mnt/wof.bin",&st)&&S_ISREG(st.st_mode)&&st.st_size==(off_t)len,"WOF regular file size");int fd=open("/mnt/wof.bin",O_RDONLY);ck(fd>=0,"WOF open");unsigned char *p=mmap(NULL,len,PROT_READ,MAP_PRIVATE,fd,0);ck(p!=MAP_FAILED,"WOF mmap");for(size_t i=0;i<len;i++)if(p[i]!=expected(i,unit,mode)){fprintf(stderr,"WOF mismatch offset%zu: got%u expected%u\n",i,p[i],expected(i,unit,mode));stop(0);}ck(1,"WOF exact mmap data");ck(!munmap(p,len),"unmap");unsigned char b[257];size_t start=mode>=2?unit-300:unit-97;ck(pread(fd,b,sizeof(b),start)==sizeof(b),"WOF crossing chunk random read");for(size_t i=0;i<sizeof(b);i++)if(b[i]!=expected(start+i,unit,mode))stop(0);
+static unsigned char expected(size_t i,size_t unit,int mode){size_t n=i/unit,off=i%unit;if(mode==2)return 'A';if(mode==3)return (off*37+19)%251;if(mode==5)return (off&1)?'B':'A';
+ if((mode==4||mode==6)&&n==2){static const unsigned char v[]={0xe8,0x32,0,0,0,0xe8,0xea,0xff,0xff,0xff,'A','B','C'};return v[off%sizeof(v)];}
+ if(mode==6&&n==3)return 'C';
+ switch(n){case 0:return 'A';case 1:return (off*37+19)%251;case 2:return mode==1?((off%73)*17+23)%251:'B';default:return (off*13+3)%251;}}
+static void check_file(size_t unit,int mode){size_t len=(mode==2||mode==3||mode==5)?unit:3*unit+123;struct stat st;ck(!stat("/mnt/wof.bin",&st)&&S_ISREG(st.st_mode)&&st.st_size==(off_t)len,"WOF regular file size");int fd=open("/mnt/wof.bin",O_RDONLY);ck(fd>=0,"WOF open");unsigned char *p=mmap(NULL,len,PROT_READ,MAP_PRIVATE,fd,0);ck(p!=MAP_FAILED,"WOF mmap");for(size_t i=0;i<len;i++)if(p[i]!=expected(i,unit,mode)){fprintf(stderr,"WOF mismatch offset%zu: got%u expected%u\n",i,p[i],expected(i,unit,mode));stop(0);}ck(1,"WOF exact mmap data");ck(!munmap(p,len),"unmap");unsigned char b[257];size_t start=(mode==2||mode==3||mode==5)?unit-300:unit-97;ck(pread(fd,b,sizeof(b),start)==sizeof(b),"WOF crossing chunk random read");for(size_t i=0;i<sizeof(b);i++)if(b[i]!=expected(start+i,unit,mode))stop(0);
  for(size_t k=0;k<37;k++){size_t off=(k*1777+91)%(len-31);ck(pread(fd,b,31,off)==31,"random WOF pread");for(size_t i=0;i<31;i++)if(b[i]!=expected(off+i,unit,mode))stop(0);}
  ck(pread(fd,b,sizeof(b),len-17)==17&&pread(fd,b,sizeof(b),len)==0,"WOF partial EOF exact");for(size_t i=0;i<17;i++)if(b[i]!=expected(len-17+i,unit,mode))stop(0);close(fd);}
-static void check_all(const char *driver){
- #ifdef WOF_ALL
+static void __attribute__((unused)) check_all(const char *driver){
+ #ifdef WOF_LZX
+ const size_t units[]={32768,32768,32768,32768,32768};const int modes[]={4,2,4,5,6};const int count=5;
+ #elif defined(WOF_ALL)
  const size_t units[]={4096,8192,16384,4096,4096,8192};const int modes[]={1,1,1,2,3,1};const int count=6;
  #else
  const size_t units[]={4096};const int modes[]={0};const int count=1;
@@ -38,6 +43,8 @@ int main(void){if(getpid()!=1)return 125;setvbuf(stdout,NULL,_IONBF,0);setvbuf(s
  module("/ntfs3.ko");check_large("ntfs3");ck(!syscall(SYS_delete_module,"ntfs3",0),"unload stock");module("/rust_ntfs.ko");check_large("rustntfs");stop(1);
 #elif defined(WOF_BAD_META)
  module("/rust_ntfs.ko");for(char c='a';c<='p';c++){char dev[]="/dev/vda";dev[7]=c;if(access(dev,F_OK))break;ck(!mount(dev,"/mnt","rustntfs",MS_RDONLY,NULL),"malformed WOF image RO mount");errno=0;int fd=open("/mnt/wof.bin",O_RDONLY);ck(fd<0&&(errno==EIO||errno==EOPNOTSUPP||errno==EINVAL),"invalid WOF metadata refuses inode");ck(!umount("/mnt"),"malformed unmount");}stop(1);
+#elif defined(WOF_LZX_BAD)
+ module("/rust_ntfs.ko");for(char c='a';c<='d';c++){char dev[]="/dev/vda";dev[7]=c;if(access(dev,F_OK))break;ck(!mount(dev,"/mnt","rustntfs",MS_RDONLY,NULL),"malformed LZX mount");int fd=open("/mnt/wof.bin",O_RDONLY);ck(fd>=0,"validated LZX map");unsigned char b[128];errno=0;ck(pread(fd,b,sizeof(b),0)<0&&errno==EIO,"invalid LZX chunk read EIO");ck(pread(fd,b,sizeof(b),32768)==sizeof(b),"raw LZX chunk readable");for(size_t i=0;i<sizeof(b);i++)if(b[i]!=(i*37+19)%251)stop(0);errno=0;ck(pread(fd,b,sizeof(b),0)<0&&errno==EIO,"no stale decoded LZX bytes");close(fd);ck(!umount("/mnt"),"malformed LZX unmount");}stop(1);
 #elif defined(WOF_BAD_DATA)
  module("/rust_ntfs.ko");for(char c='a';c<='d';c++){char dev[]="/dev/vda";dev[7]=c;if(access(dev,F_OK))break;ck(!mount(dev,"/mnt","rustntfs",MS_RDONLY,NULL),"malformed compressed WOF mount");int fd=open("/mnt/wof.bin",O_RDONLY);ck(fd>=0,"valid WOF map open");unsigned char b[128];errno=0;ck(pread(fd,b,sizeof(b),0)<0&&errno==EIO,"invalid compressed chunk refuses read");ck(pread(fd,b,sizeof(b),4096)==sizeof(b),"unaffected raw chunk still readable");for(size_t i=0;i<sizeof(b);i++)if(b[i]!=(i*37+19)%251)stop(0);errno=0;ck(pread(fd,b,sizeof(b),0)<0&&errno==EIO,"no stale cached bytes after decode failure");close(fd);ck(!umount("/mnt"),"malformed data unmount");}stop(1);
 #elif defined(WOF_RW)

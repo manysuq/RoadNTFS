@@ -49,6 +49,7 @@ fn parts(record: &[u8]) -> Res<Option<Parts<'_>>> {
     }
     let unit = match u32_at(point, 20)? {
         0 => 4096,
+        1 => 32768,
         2 => 8192,
         3 => 16384,
         _ => return Err(EOPNOTSUPP),
@@ -224,7 +225,7 @@ struct Meta {
 }
 impl Meta {
     fn new(logical: u64, unit: u64, packed: u64) -> Res<Self> {
-        if !matches!(unit, 4096 | 8192 | 16384) || logical == 0 {
+        if !matches!(unit, 4096 | 8192 | 16384 | 32768) || logical == 0 {
             return Err(EOPNOTSUPP);
         }
         let chunks = logical
@@ -263,7 +264,10 @@ impl Meta {
     }
     fn valid_len(self, index: u64, len: u64) -> Res<()> {
         let required = self.required(index)?;
-        if len == 0 || len > required || (len < required && len < 258) {
+        if len == 0
+            || len > required
+            || (len < required && len < if self.unit == 32768 { 2 } else { 258 })
+        {
             return Err(EIO);
         }
         Ok(())
@@ -382,6 +386,7 @@ pub(crate) fn read<T: AsRef<[Run]>>(
     unit_buf: &mut [u8],
     cached: &mut u64,
     resident: Option<&[u8]>,
+    mut workspace: Option<&mut lzx::Workspace>,
 ) -> Res<usize> {
     let m = Meta::new(map.size, map.compression_unit, map.wof.ok_or(EIO)?)?;
     if scratch.len() != m.unit as usize || unit_buf.len() != m.unit as usize {
@@ -415,7 +420,11 @@ pub(crate) fn read<T: AsRef<[Run]>>(
             } else {
                 let input = scratch.get_mut(..len as usize).ok_or(EIO)?;
                 read_source(v, ctx, map, m, physical, input, resident)?;
-                xpress::decode(input, output)?;
+                if m.unit == 32768 {
+                    lzx::decode(input, output, workspace.as_deref_mut().ok_or(EINVAL)?)?;
+                } else {
+                    xpress::decode(input, output)?;
+                }
             }
             *cached = base;
         }
@@ -465,7 +474,7 @@ mod tests {
         for (size, unit, packed) in [
             (0, 4096, 1),
             (u64::MAX, 4096, 1),
-            (4096, 32768, 1),
+            (4096, 65536, 1),
             (4097, 4096, 3),
             (4096, 4096, 4097),
             ((MAX_CHUNKS + 1) * 4096, 4096, 1),

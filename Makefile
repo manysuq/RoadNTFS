@@ -62,3 +62,7 @@ endif
 .PHONY: wof-large-test
 wof-large-test:
 	python3 scripts/wof-large-test.py
+
+.PHONY: wof-lzx-test
+wof-lzx-test:
+	python3 scripts/wof-lzx-test.py --wimlib "$(WIMLIB)"

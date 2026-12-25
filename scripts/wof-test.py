@@ -64,9 +64,9 @@ def make_sparse(seed,out,logical_override=None):
   kind=at.u32(a,0)
   if kind in (0x10,0x30):off=at.u16(a,20)+(32 if kind==0x10 else 56);at.p32(a,off,at.u32(a,off)|0x200)
  raw[loc:loc+rs]=at.install(rec,attrs);vm.exclusive(out,data=raw)
-def fixture(d,unit=4096,mode='complex'):
- d.mkdir();p=d/'seed.img';vm.format_image(p,32*1024**2);compressed,expected=payload(unit,mode);st.put(p,d,'/wof.bin',None,bytes(len(expected)));st.put(p,d,'/wof.bin','WofCompressedData',compressed);q=d/'volume.img';make_sparse(p,q)
- helper=d/'wof-tag';vm.run('cc','-Wall','-Wextra','-O2',vm.ROOT/'scripts/fixtures-src/wof-tag.c','-lntfs-3g','-o',helper);vm.run(helper,q,{4096:0,8192:2,16384:3}[unit]);assert vm.run('ntfscat','-n','WofCompressedData',q,'/wof.bin',capture_output=True).stdout==compressed
+def fixture(d,unit=4096,mode='complex',encoded=None):
+ d.mkdir();p=d/'seed.img';vm.format_image(p,32*1024**2);compressed,expected=payload(unit,mode) if encoded is None else encoded;st.put(p,d,'/wof.bin',None,bytes(len(expected)));st.put(p,d,'/wof.bin','WofCompressedData',compressed);q=d/'volume.img';make_sparse(p,q)
+ helper=d/'wof-tag';vm.run('cc','-Wall','-Wextra','-O2',vm.ROOT/'scripts/fixtures-src/wof-tag.c','-lntfs-3g','-o',helper);vm.run(helper,q,{4096:0,8192:2,16384:3,32768:1}[unit]);assert vm.run('ntfscat','-n','WofCompressedData',q,'/wof.bin',capture_output=True).stdout==compressed
  print(vm.run('ntfsinfo','-F','/wof.bin',q,capture_output=True,text=True).stdout);before=vm.sha(q);vm.run('ntfsfix','-n',q);assert vm.sha(q)==before;return q,expected
 
 
@@ -118,7 +118,7 @@ def main():
   f=d/'fragmented';f.mkdir();frag=f/'volume.img';mutate(paths[1],frag,fragmented);before=vm.sha(frag);vm.run('ntfsfix','-n',frag);assert vm.sha(frag)==before;assert vm.run('ntfscat','-n','WofCompressedData',frag,'/wof.bin',capture_output=True).stdout==payload(8192)[0];paths.append(frag)
   guest('wof-all',paths);print('WOF_ALL_NATIVE_AND_RUST_PASS')
   if not args.smoke_only:
-   bad=d/'bad-meta';bad.mkdir();ops=[lambda r,a,v:rp_field(a,12,1),lambda r,a,v:rp_field(a,20,1),lambda r,a,v:rp_field(a,24,1),lambda r,a,v:rp_field(a,8,2),lambda r,a,v:table(r,a,0,0),lambda r,a,v:table(r,a,0,0xffffffff),lambda r,a,v:table(r,a,1,1),lambda r,a,v:table(r,a,0,4097),bad_unnamed,alias_map,bad_fn,bad_si,bad_init,lambda r,a,v:a.remove(named(a))]
+   bad=d/'bad-meta';bad.mkdir();ops=[lambda r,a,v:rp_field(a,12,1),lambda r,a,v:rp_field(a,20,99),lambda r,a,v:rp_field(a,24,1),lambda r,a,v:rp_field(a,8,2),lambda r,a,v:table(r,a,0,0),lambda r,a,v:table(r,a,0,0xffffffff),lambda r,a,v:table(r,a,1,1),lambda r,a,v:table(r,a,0,4097),bad_unnamed,alias_map,bad_fn,bad_si,bad_init,lambda r,a,v:a.remove(named(a))]
    malformed=[]
    for i,op in enumerate(ops):q=bad/(str(i)+'.img');mutate(paths[0],q,op);malformed.append(q)
    guest('wof-bad-meta',malformed)

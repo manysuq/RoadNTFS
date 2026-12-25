@@ -1,11 +1,11 @@
-# Read-only WOF file-provider system compression (XPRESS)
+# Read-only WOF file-provider system compression (XPRESS and LZX)
 
 WOF here means ordinary embedded file-provider data only: reparse tag
 0x80000017, WOF version 1/provider 2, file-provider version 1 and reserved
-flags zero; 4 KiB, 8 KiB and 16 KiB XPRESS Huffman chunks. This does **not**
+flags zero; 4 KiB, 8 KiB and 16 KiB XPRESS Huffman chunks plus 32 KiB LZX. This does **not**
 open an external WIM file, interpret an arbitrary reparse path/device,
 execute anything or make a symlink. Provider WIM, unknown versions/flags,
-unknown codecs and LZX are refused in this version. No writes or automatic
+unknown codecs are refused in this version. No writes or automatic
 conversion/uncompression on writes are supported. WOF inodes are refused
 on mutable experimental mounts.
 
@@ -29,7 +29,7 @@ length. Entire offset table is checked before inode publication, bounded to
 1 Mi chunks and read in ordinary 4 KiB scratch increments. Every chunk's
 compressed size is positive and no larger than the exact expected
 uncompressed chunk size; equal size means raw stored chunk, shorter size
-uses checked XPRESS decode. Last partial chunk is bounded by exact file size.
+uses checked XPRESS or LZX decode. Last partial chunk is bounded by exact file size.
 Offsets and compressed source reads are checked again at read. Resident
 compressed data are retained in the already-owned inode resident buffer;
 nonresident reads use existing run storage and per-inode compressed unit
@@ -78,3 +78,49 @@ image with logical size 4 GiB + 123, 71,041,147 packed bytes and a 2 MiB
 offset table. Native ntfs3 and Rust x86-64 kernel read exact high offsets,
 cross the 4 GiB boundary, mmap near 4 GiB and read the final partial chunk;
 original image hashes unchanged.
+
+
+## LZX (32 KiB, file-provider algorithm 1)
+
+The independent no_std Rust decoder handles verbatim, aligned-offset and
+internally uncompressed LZX blocks in an independent WIM-format chunk.
+Canonical codebooks use checked differential lengths, bounded RLE,
+complete nonempty codes, explicit empty unused codes, validated repeated
+and explicit match distances, exact block lengths, checked overlapping
+copy and fixed-size E8 postprocessing. Raw, odd-length padding and word
+alignment are checked before access. Mutable WOF policy remains unchanged.
+The per-inode integer-only codebook workspace is zero-initialized by C,
+size queried through the FFI and bounded to 4096 bytes; it is reused
+exclusively under the compression mutex and freed with the inode. Kernel
+objdump shows the LZX decode entry frame is 136 bytes (plus saved registers),
+not the 2792-byte stack implementation initially tested. The linked parser
+object has no undefined panic/bounds/unwrap symbols.
+
+Format references: GPL Linux ntfs3 LZX implementation by Eric Biggers
+([lzx_decompress.c](https://github.com/torvalds/linux/blob/master/fs/ntfs3/lib/lzx_decompress.c))
+and LGPL wimlib WIM LZX format reference
+([lzx_decompress.c](https://github.com/ebiggers/wimlib/blob/master/src/lzx_decompress.c)).
+The Rust parser is an independent implementation, not a C-library wrapper.
+
+Run `make wof-lzx-test WIMLIB=/trusted/local/path/libwim.so.15`. The external
+wimlib is only an independent *host fixture encoder/oracle*, never linked into
+the kernel module. In this Arch test the official 1.14.5-5 package was
+downloaded and extracted in the project temp folder without installation;
+SHA256 ce427ff1c914a25b985c4b76da3f2701dfd0a774c1ac6c4c8bbe9f59c5d4da47
+matched the local package index and gpgv verified the official package
+signature. Neither library nor downloaded sources are committed.
+
+352 independent wimlib-compressed inputs over four compression levels,
+multiple sizes up to 32768 and ten content classes, plus four manually
+encoded internal raw blocks and one manually encoded multi-block
+raw/aligned-offset compressed chunk, are cross-checked against wimlib's
+decoder and Rust byte-for-byte (357 cases). Native QEMU ntfs3 and Rust
+mount actual synthetic regular NTFS images with the compressed chunks:
+mixed compressed/raw + E8 translation, resident backing, fragmented
+backing, internal raw + aligned match block, and compressed final partial
+chunk. Exact mmap, random preads, cross-chunk and EOF checks. Four malformed
+block headers return EIO without stale-cache publication and independent
+raw chunks remain readable. Original image hashes unchanged. Two focused
+host tests cover raw alignment/padding truncation, invalid repeat offsets,
+canonical table over/under-subscription, empty tree refusal and 10,000
+random malformed buffers.

@@ -11,6 +11,7 @@ mod security;
 mod mft_init;
 mod ea;
 mod xpress;
+mod lzx;
 mod wof;
 
 const EIO: i32 = -5;
@@ -3237,8 +3238,9 @@ impl<T: AsRef<[Run]>> FileMapping<T> {
         unit_buf: &mut [u8],
         cached: &mut u64,
         resident:Option<&[u8]>,
+        workspace:Option<&mut lzx::Workspace>,
     ) -> Res<usize> {
-        if self.wof.is_some(){return wof::read(v,ctx,self,off,out,scratch,unit_buf,cached,resident);}
+        if self.wof.is_some(){return wof::read(v,ctx,self,off,out,scratch,unit_buf,cached,resident,workspace);}
         let unit = self.compression_unit;
         if unit == 0
             || unit > 65536
@@ -4822,6 +4824,10 @@ pub unsafe extern "C" fn rntfs_compression_unit(file_state: *const c_void) -> us
     unsafe { cached_mapping(file_state) }.map_or(0, |f| f.compression_unit as usize)
 }
 #[no_mangle]
+pub unsafe extern "C" fn rntfs_lzx_workspace_size(file_state:*const c_void)->usize {
+    unsafe{cached_mapping(file_state)}.map_or(0, |f| if f.wof.is_some() && f.compression_unit==32768 {core::mem::size_of::<lzx::Workspace>()} else {0})
+}
+#[no_mangle]
 pub unsafe extern "C" fn rntfs_read_compressed(
     ctx: *mut c_void,
     state: *const c_void,
@@ -4834,6 +4840,7 @@ pub unsafe extern "C" fn rntfs_read_compressed(
     unit_buf: *mut u8,
     unit: usize,
     cached: *mut u64,
+    workspace:*mut c_void,
 ) -> i32 {
     if ctx.is_null()
         || out.is_null()
@@ -4860,7 +4867,14 @@ pub unsafe extern "C" fn rntfs_read_compressed(
     let unit_buf = unsafe { slice::from_raw_parts_mut(unit_buf, unit) };
     let cache = unsafe { &mut *cached };
     let resident=if resident.is_null(){None}else{Some(unsafe{slice::from_raw_parts(resident,MAX_RECORD)})};
-    match f.compressed_read(v, ctx, off, out, scratch, unit_buf, cache,resident) {
+    let workspace=if f.wof.is_some() && f.compression_unit==32768{
+        if workspace.is_null() || !workspace.cast::<lzx::Workspace>().is_aligned(){return EINVAL;}
+        // SAFETY: C allocated zeroed storage of rntfs_lzx_workspace_size()
+        // bytes, exclusively held by the per-inode compression mutex. The
+        // workspace contains only integer arrays with all-bit valid fields.
+        Some(unsafe {&mut *workspace.cast::<lzx::Workspace>()})
+    }else if workspace.is_null(){None}else{return EINVAL};
+    match f.compressed_read(v, ctx, off, out, scratch, unit_buf, cache,resident,workspace) {
         Ok(n) => n as i32,
         Err(e) => e,
     }
@@ -5331,7 +5345,7 @@ fn read_stream_map<T: AsRef<[Run]>>(
         .ok_or(ENOBUFS)?;
     let (scratch, decoded) = work.split_at_mut(unit);
     let mut cached = u64::MAX;
-    map.compressed_read(v, ctx, 0, out, scratch, decoded, &mut cached,None)
+    map.compressed_read(v, ctx, 0, out, scratch, decoded, &mut cached,None,None)
 }
 fn listed_stream_get(
     v: &Volume,

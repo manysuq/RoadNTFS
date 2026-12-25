@@ -51,6 +51,7 @@ struct rntfs_file_data {
 	size_t compression_unit;
 	u8 *compression_scratch;
 	u8 *compression_output;
+	void *compression_workspace;
 	u64 compression_cached;
 	struct mutex compression_lock;
 	bool write_verified; /* protected by inode lock */
@@ -111,7 +112,8 @@ struct rntfs_info {
 static_assert(sizeof(struct rntfs_info) == 48);
 extern size_t rntfs_compression_unit(const void *);
 extern int rntfs_is_wof(const void *);
-extern int rntfs_read_compressed(void *, const void *, const void *, const u8 *, u64, u8 *, size_t, u8 *, u8 *, size_t, u64 *);
+extern size_t rntfs_lzx_workspace_size(const void *);
+extern int rntfs_read_compressed(void *, const void *, const void *, const u8 *, u64, u8 *, size_t, u8 *, u8 *, size_t, u64 *, void *);
 extern size_t rntfs_state_size(void);
 extern int rntfs_open(void *, void *, u64, u8 *, size_t);
 extern int rntfs_open_recovery(void *, void *, u64, u8 *, size_t);
@@ -374,6 +376,7 @@ static void rntfs_free_file(struct rntfs_file_data *data)
 	if (data) {
 		kvfree(data->compression_scratch);
 		kvfree(data->compression_output);
+		kvfree(data->compression_workspace);
 		kfree(data->resident);
 		kvfree(data->parser);
 		if (data->parser_charge)
@@ -523,6 +526,12 @@ static int rntfs_init_file(struct inode *inode, const struct rntfs_info *info,
 	if (!sb_rdonly(sb) && rntfs_is_wof(data->parser)) { rc=-EOPNOTSUPP; goto fail; }
 	data->compression_unit = rntfs_compression_unit(data->parser);
 	if (data->compression_unit) {
+		size_t workspace = rntfs_lzx_workspace_size(data->parser);
+		if (workspace > 4096) { rc=-EIO; goto fail; }
+		if (workspace) {
+			data->compression_workspace = kvzalloc(workspace, GFP_NOFS);
+			if (!data->compression_workspace) { rc=-ENOMEM; goto fail; }
+		}
 		if (data->compression_unit > 65536) {
 			rc = -EIO;
 			goto fail;
@@ -898,7 +907,7 @@ static int rntfs_fill_folio(struct folio *folio, u8 *buffer)
 			rc = rntfs_read_compressed(sb, mount->parser, data->parser,
 					data->resident, pos, buffer, n, data->compression_scratch,
 					data->compression_output, data->compression_unit,
-					&data->compression_cached);
+					&data->compression_cached, data->compression_workspace);
 			mutex_unlock(&data->compression_lock);
 		} else {
 			rc = rntfs_cached_read(sb, mount->parser, data->parser,
