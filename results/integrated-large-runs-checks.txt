@@ -1,0 +1,880 @@
+=== large-integrated-bench.log ===
+PASS: nested case-fold and Unicode
+PASS: non-ASCII UpCase lookup
+PASS: page-cache mmap
+PASS: rust module unload
+PASS: native module unload
+All attached read-only images unchanged.
+=== large-integrated-build.log ===
+=== large-integrated-compression.log ===
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: ro mount
+PASS: open compressed data
+PASS: full compressed read
+PASS: cross-unit unaligned
+PASS: sparse to uncompressed unit
+PASS: EOF tail
+PASS: mmap compressed
+PASS: open partial compressed
+PASS: partial initialized CU EOF
+PASS: open resident compressed-flag data
+PASS: resident compressed flag stores plain bytes
+PASS: unmount
+PASS: malformed fixture mount
+PASS: open malformed data
+PASS: bad chunk header read fails closed
+PASS: malformed fixture unmount
+PASS: bad token fixture mount
+PASS: open bad token data
+PASS: invalid backreference fails closed
+PASS: bad token unmount
+PASS: bad metadata mount
+PASS: bad compressed mapping refused
+PASS: bad metadata unmount
+PASS: bad metadata mount
+PASS: bad compressed mapping refused
+PASS: bad metadata unmount
+PASS: bad metadata mount
+PASS: bad compressed mapping refused
+PASS: bad metadata unmount
+PASS: initialized-tail mount
+PASS: open initialized-tail file
+PASS: initialized-tail full read
+PASS: initialized prefix preserved
+PASS: all uninitialized tail is zero despite backing data
+PASS: tail unmount
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: ro mount
+PASS: open compressed data
+PASS: full compressed read
+PASS: cross-unit unaligned
+PASS: sparse to uncompressed unit
+PASS: EOF tail
+PASS: mmap compressed
+PASS: open partial compressed
+PASS: partial initialized CU EOF
+PASS: open resident compressed-flag data
+PASS: resident compressed flag stores plain bytes
+PASS: unmount
+PASS: stock initialized-tail mount
+PASS: stock initialized-tail open
+PASS: stock initialized prefix
+STOCK_INIT_TAIL_NONZERO=57925 FIRST=204000 (independent ntfscat/Rust require zero)
+PASS: stock tail unmount
+COMPRESSION_GUEST=PASS
+=== large-integrated-dirperf.log ===
+DIRPERF_SUITE=PASS: all synthetic images unchanged.
+=== large-integrated-journal.log ===
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: ordinary overwrite cannot bypass reserved journal
+PASS: ordinary RO cannot bypass reserved journal
+PASS: zero header requires explicit init
+PASS: mount explicit journal
+PASS: journal lookup hidden
+PASS: open root directory
+PASS: journal readdir hidden
+PASS: journal readdir hidden
+PASS: journal readdir hidden
+PASS: journal readdir hidden
+PASS: journal readdir hidden
+PASS: open existing data
+PASS: journal phase mmap refused
+PASS: undo-logged partial data transaction committed
+PASS: fsync committed
+PASS: open verification file
+PASS: entire ordinary payload correct
+PASS: size preserved
+PASS: unmount committed journal
+PASS: mount explicit journal
+PASS: open verification file
+PASS: entire ordinary payload correct
+PASS: size preserved
+PASS: clean reopen
+PASS: unload rust
+PASS: /ntfs3.ko
+PASS: independent NTFS3 reopen
+PASS: open verification file
+PASS: entire ordinary payload correct
+PASS: size preserved
+PASS: native unmount
+PASS: native unload
+Independent header parse: volume.img (4, 0, 1)
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: mount explicit journal
+PASS: open old-data capture target
+PASS: old-data capture EIO
+PASS: journal failure latch
+PASS: further writes refused
+PASS: reads refused until recovery
+Independent header parse: volume.img (4, 0, 1)
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: mount explicit journal
+PASS: open verification file
+PASS: entire ordinary payload correct
+PASS: size preserved
+PASS: journal rollback/clean mount unmount
+PASS: unload rust
+PASS: /ntfs3.ko
+PASS: stock NTFS3 after recovery
+PASS: open verification file
+PASS: entire ordinary payload correct
+PASS: size preserved
+PASS: stock unmount
+PASS: native unload
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: mount explicit journal
+PASS: open verification file
+PASS: entire ordinary payload correct
+PASS: size preserved
+PASS: open transaction target
+PASS: failed transaction reports EIO not short committed prefix
+PASS: journal failure latch
+PASS: further writes refused
+PASS: reads refused until recovery
+Independent header parse: volume.img (4, 0, 1)
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: mount explicit journal
+PASS: open verification file
+PASS: entire ordinary payload correct
+PASS: size preserved
+PASS: journal rollback/clean mount unmount
+PASS: unload rust
+PASS: /ntfs3.ko
+PASS: stock NTFS3 after recovery
+PASS: open verification file
+PASS: entire ordinary payload correct
+PASS: size preserved
+PASS: stock unmount
+PASS: native unload
+Independent header parse: volume.img (4, 0, 1)
+Exact whole-volume rollback after payload interruption.
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: mount explicit journal
+PASS: open verification file
+PASS: entire ordinary payload correct
+PASS: size preserved
+PASS: open transaction target
+PASS: failed transaction reports EIO not short committed prefix
+PASS: journal failure latch
+PASS: further writes refused
+PASS: reads refused until recovery
+Independent header parse: volume.img (4, 0, 1)
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: mount explicit journal
+PASS: open verification file
+PASS: entire ordinary payload correct
+PASS: size preserved
+PASS: journal rollback/clean mount unmount
+PASS: unload rust
+PASS: /ntfs3.ko
+PASS: stock NTFS3 after recovery
+PASS: open verification file
+PASS: entire ordinary payload correct
+PASS: size preserved
+PASS: stock unmount
+PASS: native unload
+Independent header parse: volume.img (4, 0, 1)
+Exact whole-volume rollback after prepare interruption.
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: mount explicit journal
+PASS: open verification file
+PASS: entire ordinary payload correct
+PASS: size preserved
+PASS: open transaction target
+PASS: failed tra[    1.739321][    C1] Buffer I/O error on dev vda, logical block 4610, lost sync page write
+PASS: journal failure latch
+PASS: further writes refused
+PASS: reads refused until recovery
+Independent header parse: volume.img (5, 1, 0)
+Independent header parse: volume.img (5, 1, 0)
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: injected rollback I/O failure refuses mount
+Independent header parse: volume.img (5, 1, 0)
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: mount explicit journal
+PASS: open verification file
+PASS: entire ordinary payload correct
+PASS: size preserved
+PASS: journal rollback/clean mount unmount
+PASS: unload rust
+PASS: /ntfs3.ko
+PASS: stock NTFS3 after recovery
+PASS: open verification file
+PASS: entire ordinary payload correct
+PASS: size preserved
+PASS: stock unmount
+PASS: native unload
+Independent header parse: volume.img (6, 0, 1)
+Exact whole-volume rollback after target interruption.
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: mount explicit journal
+PASS: open verification file
+PASS: entire ordinary payload correct
+PASS: size preserved
+PASS: open transaction target
+PASS: failed transaction reports EIO not short committed prefix
+PASS: journal failure latch
+PASS: further writes refused
+PASS: reads refused until recovery
+Independent header parse: volume.img (5, 1, 0)
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: mount explicit journal
+PASS: open verification file
+PASS: entire ordinary payload correct
+PASS: size preserved
+PASS: journal rollback/clean mount unmount
+PASS: unload rust
+PASS: /ntfs3.ko
+PASS: stock NTFS3 after recovery
+PASS: open verification file
+PASS: entire ordinary payload correct
+PASS: size preserved
+PASS: stock unmount
+PASS: native unload
+Independent header parse: volume.img (6, 0, 1)
+Exact whole-volume rollback after commit interruption.
+JOURNAL_SUITE=PASS: all original fixtures unchanged.
+=== large-integrated-resize.log ===
+PASS: devtmpfs
+PASS: stock module
+PASS: stock RW seed
+PASS: empty resident I30 directory
+PASS: native temporary reserve directory
+PASS: native journal allocation
+PASS: preallocated clean journal zeros
+PASS: native highest-record sentinel
+PASS: stock allocated and freed initialized MFT entries
+PASS: stock clean unmount
+PASS: native unload
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: create empty file
+PASS: resident size exact
+PASS: resident contents exact incl zero fill
+PASS: EOF exact
+PASS: ordinary write extends empty resident file
+PASS: resident size exact
+PASS: resident contents exact incl zero fill
+PASS: EOF exact
+PASS: past EOF write creates initialized zero gap
+PASS: resident size exact
+PASS: resident contents exact incl zero fill
+PASS: EOF exact
+PASS: same-length resident overwrite
+PASS: resident size exact
+PASS: resident contents exact incl zero fill
+PASS: EOF exact
+PASS: truncate shrinks
+PASS: resident size exact
+PASS: resident contents exact incl zero fill
+PASS: EOF exact
+PASS: truncate grows with zeros
+PASS: resident size exact
+PASS: resident contents exact incl zero fill
+PASS: EOF exact
+PASS: oversize resident truncate refused
+PASS: resident size exact
+PASS: resident contents exact incl zero fill
+PASS: EOF exact
+PASS: oversize extending write refused
+PASS: resident size exact
+PASS: resident contents exact incl zero fill
+PASS: EOF exact
+PASS: O_TRUNC to zero
+PASS: resident size exact
+PASS: resident contents exact incl zero fill
+PASS: EOF exact
+PASS: ordinary write after O_TRUNC
+PASS: resident size exact
+PASS: resident contents exact incl zero fill
+PASS: EOF exact
+PASS: resident resize fsync
+PASS: open verification file
+PASS: resident size exact
+PASS: resident contents exact incl zero fill
+PASS: EOF exact
+PASS: resize clean unmount
+PASS: explicit journal mount
+PASS: open verification file
+PASS: resident size exact
+PASS: resident contents exact incl zero fill
+PASS: EOF exact
+PASS: resize clean reopen
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount
+PASS: open verification file
+PASS: resident size exact
+PASS: resident contents exact incl zero fill
+PASS: EOF exact
+PASS: native unmount
+PASS: native unload
+Independent header parse: volume.img (26, 0, 1)
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open verification file
+PASS: resident size exact
+PASS: resident contents exact incl zero fill
+PASS: EOF exact
+PASS: open resize transaction
+PASS: injected extending-write transaction EIO
+PASS: resize failure latch
+PASS: further writes refused
+PASS: reads refused until recovery
+Independent header parse: volume.img (27, 1, 0)
+Independent header parse: volume.img (27, 1, 0)
+Independent resident DATA, zero gap, FILE_NAME sizes, parent I30 duplicate key and dirty oracle all correct.
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open verification file
+PASS: resident size exact
+PASS: resident contents exact incl zero fill
+PASS: EOF exact
+PASS: resize recovery clean unmount
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount
+PASS: open verification file
+PASS: resident size exact
+PASS: resident contents exact incl zero fill
+PASS: EOF exact
+PASS: native unmount
+PASS: native unload
+Independent header parse: volume.img (28, 0, 1)
+Exact whole-volume resident resize rollback/finalization after parent interruption.
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open verification file
+PASS: resident size exact
+PASS: resident contents exact incl zero fill
+PASS: EOF exact
+PASS: open resize transaction
+PASS: injected extending-write transaction EIO
+PASS: resize failure latch
+PASS: further writes refused
+PASS: reads refused until recovery
+Independent header parse: volume.img (27, 1, 0)
+Independent header parse: volume.img (27, 1, 0)
+Independent resident DATA, zero gap, FILE_NAME sizes, parent I30 duplicate key and dirty oracle all correct.
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: injected resize rollback failure refuses mount
+Independent header parse: volume.img (27, 1, 0)
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open verification file
+PASS: resident size exact
+PASS: resident contents exact incl zero fill
+PASS: EOF exact
+PASS: resize recovery clean unmount
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount
+PASS: open verification file
+PASS: resident size exact
+PASS: resident contents exact incl zero fill
+PASS: EOF exact
+PASS: native unmount
+PASS: native unload
+Independent header parse: volume.img (28, 0, 1)
+Exact whole-volume resident resize rollback/finalization after commit interruption.
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open verification file
+PASS: resident size exact
+PASS: resident contents exact incl zero fill
+PASS: EOF exact
+PASS: open resize transaction
+PASS: injected extending-write transaction EIO
+PASS: resize failure latch
+PASS: further writes refused
+PASS: reads refused until recovery
+Independent header parse: volume.img (28, 2, 1)
+Independent header parse: volume.img (28, 2, 1)
+Independent resident DATA, zero gap, FILE_NAME sizes, parent I30 duplicate key and dirty oracle all correct.
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open verification file
+PASS: resident size exact
+PASS: resident contents exact incl zero fill
+PASS: EOF exact
+PASS: resize recovery clean unmount
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount
+PASS: open verification file
+PASS: resident size exact
+PASS: resident contents exact incl zero fill
+PASS: EOF exact
+PASS: native unmount
+PASS: native unload
+Independent header parse: volume.img (29, 0, 0)
+Exact whole-volume resident resize rollback/finalization after dirty-clear interruption.
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open verification file
+PASS: resident size exact
+PASS: resident contents exact incl zero fill
+PASS: EOF exact
+PASS: open resize transaction
+PASS: injected extending-write transaction EIO
+PASS: resize failure latch
+PASS: further writes refused
+PASS: reads refused until recovery
+Independent header parse: volume.img (28, 2, 1)
+Independent header parse: volume.img (28, 2, 1)
+Independent resident DATA, zero gap, FILE_NAME sizes, parent I30 duplicate key and dirty oracle all correct.
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open verification file
+PASS: resident size exact
+PASS: resident contents exact incl zero fill
+PASS: EOF exact
+PASS: resize recovery clean unmount
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount
+PASS: open verification file
+PASS: resident size exact
+PASS: resident contents exact incl zero fill
+PASS: EOF exact
+PASS: native unmount
+PASS: native unload
+Independent header parse: volume.img (29, 0, 0)
+Exact whole-volume resident resize rollback/finalization after clean-header interruption.
+RESIZE_SUITE=PASS: original synthetic seed unchanged.
+=== large-integrated-ro.log ===
+test result: ok. 37 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.80s
+PASS: all disposable virtio devices present
+PASS: RW mount refused
+PASS: real read-only mount
+PASS: /usr/bin/ls
+PASS: /usr/bin/cat
+PASS: /usr/bin/sha256sum
+PASS: cross-cluster pread length
+PASS: EOF
+PASS: Unicode UpCase lookup
+PASS: write existing refused
+PASS: create refused
+PASS: RW remount refused
+PASS: clean unmount
+PASS: bad boot signature refused
+PASS: bad MFT USA refused
+PASS: bad MFT runlist refused
+PASS: dirty volume refused
+PASS: module unloaded
+RNTFS_GUEST_RESULT=PASS
+All attached read-only images unchanged.
+=== large-integrated-runs.log ===
+LARGE_RUN_PREP=PASS
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: mount readonly
+PASS: open mapped data
+PASS: logical size
+PASS: all 17,203,200 file bytes verified
+PASS: 113 unaligned multi-run reads verified
+PASS: mmap
+PASS: mmap exact bytes
+PASS: EOF short read
+PASS: unmount
+PASS: mount readonly
+PASS: open mapped data
+PASS: logical size
+PASS: all 17,203,200 file bytes verified
+PASS: 113 unaligned multi-run reads verified
+PASS: mmap
+PASS: mmap exact bytes
+PASS: EOF short read
+PASS: unmount
+PASS: mount readonly
+PASS: open mapped data
+PASS: logical size
+PASS: all 17,203,200 file bytes verified
+PASS: 113 unaligned multi-run reads verified
+PASS: mmap
+PASS: mmap exact bytes
+PASS: EOF short read
+PASS: unmount
+PASS: mount readonly
+PASS: open mapped data
+PASS: logical size
+PASS: all 17,203,200 file bytes verified
+PASS: 113 unaligned multi-run reads verified
+PASS: mmap
+PASS: mmap exact bytes
+PASS: EOF short read
+PASS: unmount
+PASS: bad large mapping mount
+PASS: bad mapping open refused
+PASS: over 4096 cap refused
+PASS: malformed inode not published
+PASS: unmount invalid
+PASS: bad large mapping mount
+PASS: bad mapping open refused
+PASS: malformed inode not published
+PASS: unmount invalid
+PASS: bad large mapping mount
+PASS: bad mapping open refused
+PASS: malformed inode not published
+PASS: unmount invalid
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: mount readonly
+PASS: open mapped data
+PASS: logical size
+PASS: all 17,203,200 file bytes verified
+PASS: 113 unaligned multi-run reads verified
+PASS: mmap
+PASS: mmap exact bytes
+PASS: EOF short read
+PASS: unmount
+PASS: mount readonly
+PASS: open mapped data
+PASS: logical size
+PASS: all 17,203,200 file bytes verified
+PASS: 113 unaligned multi-run reads verified
+PASS: mmap
+PASS: mmap exact bytes
+PASS: EOF short read
+PASS: unmount
+PASS: mount readonly
+PASS: open mapped data
+PASS: logical size
+PASS: all 17,203,200 file bytes verified
+PASS: 113 unaligned multi-run reads verified
+PASS: mmap
+PASS: mmap exact bytes
+PASS: EOF short read
+PASS: unmount
+PASS: mount readonly
+PASS: open mapped data
+PASS: logical size
+PASS: all 17,203,200 file bytes verified
+PASS: 113 unaligned multi-run reads verified
+PASS: mmap
+PASS: mmap exact bytes
+PASS: EOF short read
+PASS: unmount
+PASS: mount readonly
+PASS: open mapped data
+PASS: logical size
+PASS: all 17,203,200 file bytes verified
+PASS: 113 unaligned multi-run reads verified
+PASS: mmap
+PASS: mmap exact bytes
+PASS: EOF short read
+PASS: unmount
+LARGE_RUN_GUEST=PASS
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: experimental RW mount
+PASS: open large mapping on RW mount
+PASS: large mapping remains readable
+PASS: writer explicitly refuses >32 runs
+PASS: unmount RW clone
+LARGE_RUN_GUEST=PASS
+=== large-integrated-stress.log ===
+PASS: guest proc
+PASS: devtmpfs
+PASS: load module
+PASS: mount read-only
+PASS: open small-getdents directory
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: all 180 cached names and cookies exact
+PASS: seek to saved readdir cookie
+PASS: resume at exact next entry
+PASS: large folio file
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: map sequentially populated data
+PASS: guest pagemap and kpageflags available
+PASS: actual file page-cache compound folios observed
+PASS: spawn reader
+PASS: spawn reader
+PASS: spawn reader
+PASS: spawn reader
+PASS: reader complete exact data and metadata
+PASS: reader complete exact data and metadata
+PASS: reader complete exact data and metadata
+PASS: reader complete exact data and metadata
+PASS: mmap fd
+PASS: mmap fault data exact
+PASS: unmount and drain read-ahead
+PASS: module unload
+PASS: load module
+PASS: mount read-only
+PASS: spawn reader
+PASS: spawn reader
+PASS: spawn reader
+PASS: spawn reader
+PASS: reader complete exact data and metadata
+PASS: reader complete exact data and metadata
+PASS: reader complete exact data and metadata
+PASS: reader complete exact data and metadata
+PASS: mmap fd
+PASS: mmap fault data exact
+PASS: unmount and drain read-ahead
+PASS: module unload
+PASS: load module
+PASS: mount read-only
+PASS: spawn reader
+PASS: spawn reader
+PASS: spawn reader
+PASS: spawn reader
+PASS: reader complete exact data and metadata
+PASS: reader complete exact data and metadata
+PASS: reader complete exact data and metadata
+PASS: reader complete exact data and metadata
+PASS: mmap fd
+PASS: mmap fault data exact
+PASS: unmount and drain read-ahead
+PASS: module unload
+PASS: load module
+PASS: mount read-only
+PASS: spawn reader
+PASS: spawn reader
+PASS: spawn reader
+PASS: spawn reader
+PASS: reader complete exact data and metadata
+PASS: reader complete exact data and metadata
+PASS: reader complete exact data and metadata
+PASS: reader complete exact data and metadata
+PASS: mmap fd
+PASS: mmap fault data exact
+PASS: unmount and drain read-ahead
+PASS: module unload
+PASS: load module
+PASS: mount read-only
+PASS: spawn reader
+PASS: spawn reader
+PASS: spawn reader
+PASS: spawn reader
+PASS: reader complete exact data and metadata
+PASS: reader complete exact data and metadata
+PASS: reader complete exact data and metadata
+PASS: reader complete exact data and metadata
+PASS: mmap fd
+PASS: mmap fault data exact
+PASS: unmount and drain read-ahead
+PASS: module unload
+PASS: load module
+PASS: mount read-only
+PASS: spawn reader
+PASS: spawn reader
+PASS: spawn reader
+PASS: spawn reader
+PASS: reader complete exact data and metadata
+PASS: reader complete exact data and metadata
+PASS: reader complete exact data and metadata
+PASS: reader complete exact data and metadata
+PASS: mmap fd
+PASS: mmap fault data exact
+PASS: unmount and drain read-ahead
+PASS: module unload
+PASS: devtmpfs
+PASS: load module
+PASS: mount read-only
+PASS: open file with read fault
+PASS: persistent read fault reaches syscall
+PASS: failed folio never uptodate
+PASS: fork mmap fault
+PASS: fork mmap fault
+PASS: failed mmap page signals SIGBUS
+PASS: unaffected data readable exactly
+PASS: unmount and drain read-ahead
+PASS: module unload
+PASS: devtmpfs
+PASS: load module
+PASS: mount read-only
+PASS: open file with read fault
+PASS: one-shot readahead error or verified demand retry
+PASS: failed speculative folio retried exactly
+PASS: unaffected data readable exactly
+PASS: unmount and drain read-ahead
+PASS: module unload
+PASS: devtmpfs
+PASS: load module
+PASS: mount read-only
+PASS: persistent MFT buffer fault rejects lookup
+PASS: repeated MFT fault not cached as valid inode
+PASS: unaffected directory lookup after MFT fault
+PASS: unmount and drain read-ahead
+PASS: module unload
+READSTRESS_SUITE=PASS: all original/read-only clones unchanged.
