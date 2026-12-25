@@ -124,9 +124,10 @@ def get_native(dst):
 def initramfs(kind, guest):
     root=guest/"root"
     root.mkdir()
-    source="sector" if kind=="sector-rw-refuse" else ("mftlist" if kind=="mftlist-rw-refuse" else ("fault" if kind=="faultpart" else ("journal" if kind.startswith("journal-") else ("resident" if kind.startswith("resident-") else ("create" if kind.startswith("create-") else ("resize" if kind.startswith("resize-") else kind))))))
+    source="dirlist" if kind=="dirlist-rw-refuse" else ("sector" if kind=="sector-rw-refuse" else ("mftlist" if kind=="mftlist-rw-refuse" else ("fault" if kind=="faultpart" else ("journal" if kind.startswith("journal-") else ("resident" if kind.startswith("resident-") else ("create" if kind.startswith("create-") else ("resize" if kind.startswith("resize-") else kind)))))))
     extra=["-DRNTFS_FAULT_PARTIAL=1"] if kind=="faultpart" else (["-DMFTLIST_RW_REFUSE=1"] if kind=="mftlist-rw-refuse" else [])
     if kind=="sector-rw-refuse":extra.append("-DSECTOR_RW_REFUSE=1")
+    if kind=="dirlist-rw-refuse":extra.append("-DDIRLIST_RW_REFUSE=1")
     if kind.startswith("journal-"):
         mode=kind.removeprefix("journal-").replace("-","_").upper()
         extra.append("-DJOURNAL_"+mode+"=1")
@@ -168,7 +169,7 @@ def initramfs(kind, guest):
                     if lib.is_file():
                         shutil.copyfile(lib,out)
                         out.chmod(0o755)
-    if kind in ("prepare","bench","rw","journal-init","journal-recover","resident-init","resident-recover-old","resident-recover-new","ns-prep","create-init","create-recover-old","create-recover-new","resize-init","resize-recover-old","resize-recover-new","nameedit-init","nameedit-recover-old","nameedit-rename-new","nameedit-unlink-new","compression","attrlist","attrlist-prepare","i30bitmap","mftlist","sector"):
+    if kind in ("prepare","bench","rw","journal-init","journal-recover","resident-init","resident-recover-old","resident-recover-new","ns-prep","create-init","create-recover-old","create-recover-new","resize-init","resize-recover-old","resize-recover-new","nameedit-init","nameedit-recover-old","nameedit-rename-new","nameedit-unlink-new","compression","attrlist","attrlist-prepare","i30bitmap","mftlist","sector","dirlist"):
         get_native(root/"ntfs3.ko")
     # Python only orchestrates cpio; no host filesystem mounts or device nodes.
     listing=b"".join(os.fsencode(str(p.relative_to(root)))+b"\0"
@@ -190,7 +191,7 @@ def qemu(archive, paths, log, writable=False, fault_config=None, cut_marker=None
             raise RuntimeError("Image must be inside this experimental checkout")
     # RW is confined to fresh regular clones in the same private temporary
     # directory as the purpose-built guest archive. Never take a device path.
-    expected={"prepare.cpio.gz":1,"attrlist-prepare.cpio.gz":1,"mftlist-rw-refuse.cpio.gz":1,"sector-rw-refuse.cpio.gz":1,"rw.cpio.gz":4,"fault.cpio.gz":1,"faultpart.cpio.gz":1,
+    expected={"prepare.cpio.gz":1,"attrlist-prepare.cpio.gz":1,"mftlist-rw-refuse.cpio.gz":1,"sector-rw-refuse.cpio.gz":1,"dirlist-rw-refuse.cpio.gz":1,"rw.cpio.gz":4,"fault.cpio.gz":1,"faultpart.cpio.gz":1,
               "journal-init.cpio.gz":1,"journal-fail.cpio.gz":1,
               "journal-recovery-fail.cpio.gz":1,"journal-recover.cpio.gz":1,
               "resident-init.cpio.gz":1,"resident-fail.cpio.gz":1,

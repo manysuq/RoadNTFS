@@ -1938,6 +1938,7 @@ mod tests {
             },
             records: 128,
             mft_listed: false,
+            root_listed: false,
         }
     }
     fn table() -> Vec<u8> {
