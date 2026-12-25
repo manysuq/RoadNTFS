@@ -1924,6 +1924,7 @@ mod tests {
     fn volume() -> Volume {
         Volume {
             geometry: Geometry {
+                sector: 512,
                 volume_bytes: 1024 * 1024,
                 cluster: 4096,
                 record_size: 1024,
