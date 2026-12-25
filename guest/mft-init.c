@@ -39,7 +39,14 @@ int main(void){
 #elif defined(MFT_INIT_REFUSE)
  errno=0;ck(mount("/dev/vda","/mnt","rustntfs",0,"experimental_mft_init")<0&&(errno==EUCLEAN||errno==EOPNOTSUPP||errno==EIO||errno==EINVAL),"unsupported spare initialization refuses without mounting");stop(1);
 #elif defined(MFT_INIT_CONFLICT)
- errno=0;ck(mount("/dev/vda","/mnt","rustntfs",0,"experimental_journal_init,experimental_mft_init")<0&&errno==EINVAL,"journal creation and MFT growth must be separate mounts");stop(1);
+ errno=0;ck(mount("/dev/vda","/mnt","rustntfs",0,"experimental_journal_init,experimental_mft_init")<0&&errno==EINVAL,"journal creation and MFT growth must be separate mounts");
+ errno=0;ck(mount("/dev/vda","/mnt","rustntfs",0,"experimental_mft_init,experimental_deferred_data")<0&&errno==EINVAL,"MFT initialization separate from staged mode");
+ ck(!mkdir("/mnt2",0755),"second mount point");
+ ck(!mount("/dev/vda","/mnt","rustntfs",0,"experimental_journal"),"existing ordinary journal mount");
+ struct statfs before,after;ck(!statfs("/mnt",&before),"count before shared mount refusal");
+ errno=0;ck(mount("/dev/vda","/mnt2","rustntfs",0,"experimental_mft_init")<0&&errno==EBUSY,"active superblock cannot be reused for MFT initialization");
+ ck(!statfs("/mnt",&after)&&before.f_files==after.f_files&&before.f_ffree==after.f_ffree,"existing mount counts unchanged");
+ verify();ck(!umount("/mnt"),"ordinary journal unmount");stop(1);
 #elif defined(MFT_INIT_FALLBACK_REFUSE)
  errno=0;ck(mount("/dev/vda","/mnt","rustntfs",MS_RDONLY,NULL)<0,"ordinary RO must not use mirror fallback");
  errno=0;ck(mount("/dev/vda","/mnt","rustntfs",0,"experimental_journal")<0,"mirror candidate without pending kind36 refuses");stop(1);
