@@ -119,6 +119,8 @@ extern int rntfs_cache_file(void *, const void *, u64, u16, u8 *, void *, size_t
 extern int rntfs_cache_file_checked_record(const void *, u16, const u8 *, void *, size_t, u8 *);
 extern int rntfs_verify_overwrite(void *, const void *, const void *, u64, u16, u8 *, u8 *);
 extern int rntfs_map_direct_read(const void *, const void *, u64, size_t, u64 *);
+extern int rntfs_map_direct_span(const void *, const void *, u64, size_t, u64 *, u64 *);
+extern u32 rntfs_preferred_folio_order(const void *, size_t, u32);
 extern int rntfs_plan_overwrite(const void *, const void *, u64, u64, size_t, u64 *, size_t);
 extern size_t rntfs_journal_state_size(void);
 extern size_t rntfs_metadata_workspace_size(size_t);
@@ -480,7 +482,7 @@ static struct inode *rntfs_iget(struct super_block *sb, u64 number,
 		if (sb_rdonly(sb) && !((struct rntfs_file_data *)inode->i_private)->resident &&
 		    !((struct rntfs_file_data *)inode->i_private)->compression_unit)
 			mapping_set_folio_order_range(inode->i_mapping, 0,
-						     min_t(unsigned int, MAX_PAGECACHE_ORDER, 4));
+						     rntfs_preferred_folio_order(((struct rntfs_file_data *)inode->i_private)->parser, PAGE_SIZE, min_t(unsigned int, MAX_PAGECACHE_ORDER, 4)));
 	}
 	unlock_new_inode(inode);
 	return inode;
@@ -745,7 +747,7 @@ static int rntfs_fill_folio(struct folio *folio, u8 *buffer)
  * Read directly into locked pagecache folios; sparse/EOF/fragment boundaries
  * use the existing checked reader. BIO completion owns no Rust pointer.
  */
-static bool rntfs_folio_phys(struct folio *folio, u64 *phys)
+static bool rntfs_folio_phys(struct folio *folio, u64 *phys, u64 *span)
 {
 	struct inode *inode = folio->mapping->host;
 	struct super_block *sb = inode->i_sb;
@@ -754,7 +756,8 @@ static bool rntfs_folio_phys(struct folio *folio, u64 *phys)
 	size_t len = folio_size(folio);
 	u64 end;
 	unsigned int align = bdev_logical_block_size(sb->s_bdev);
-	return rntfs_map_direct_read(mnt->parser, data->parser, folio_pos(folio), len, phys) == 1 &&
+	return rntfs_map_direct_span(mnt->parser, data->parser, folio_pos(folio), len, phys, span) == 1 &&
+	       *span >= len &&
 	       IS_ALIGNED(*phys, align) && IS_ALIGNED(len, align) &&
 	       !check_add_overflow(*phys, (u64)len, &end) &&
 	       end <= bdev_nr_bytes(sb->s_bdev);
@@ -764,10 +767,10 @@ static int rntfs_read_folio(struct file *file, struct folio *folio)
 {
 	struct super_block *sb = folio->mapping->host->i_sb;
 	struct bio *bio;
-	u64 phys;
+	u64 phys, span;
 	u8 *scratch;
 	int rc;
-	if (rntfs_folio_phys(folio, &phys)) {
+	if (rntfs_folio_phys(folio, &phys, &span)) {
 		bio = bio_alloc(sb->s_bdev, folio_nr_pages(folio), REQ_OP_READ, GFP_NOFS);
 		if (bio) {
 			bio->bi_iter.bi_sector = phys >> 9;
@@ -825,55 +828,50 @@ static void rntfs_readahead(struct readahead_control *rac)
 	struct super_block *sb = rac->mapping->host->i_sb;
 	struct folio *folio;
 	struct bio *bio = NULL;
+	struct blk_plug plug;
+	bool plugging = false;
 	u8 *scratch = NULL;
 	size_t bytes = 0;
 	unsigned int n = 0;
-	u64 prev_end = 0, phys, end;
+	u64 prev_end = 0, phys, end, span;
 
 	while ((folio = readahead_folio(rac)) != NULL) {
 		size_t len = folio_size(folio);
-		bool direct = rntfs_folio_phys(folio, &phys) &&
+		bool direct = rntfs_folio_phys(folio, &phys, &span) &&
 			!check_add_overflow(phys, (u64)len, &end);
 		if (bio && (!direct || phys != prev_end || n == RNTFS_READ_VECS ||
-			    len > RNTFS_READ_BATCH - bytes)) {
+					len > RNTFS_READ_BATCH - bytes)) {
 			rntfs_finish_read(bio);
-			bio = NULL;
-			n = 0;
-			bytes = 0;
+			bio = NULL; n = 0; bytes = 0;
 		}
 		if (direct) {
-			if (!bio) {
-				bio = bio_alloc(sb->s_bdev, RNTFS_READ_VECS, REQ_OP_READ | REQ_RAHEAD, GFP_NOFS);
-				if (bio)
-					bio->bi_iter.bi_sector = phys >> 9;
-			}
+			if (!plugging) { blk_start_plug(&plug); plugging = true; }
+			// Try extending current physical BIO, then start a correctly
+			// sized BIO for this run. Discontinuous 4K spans no longer
+			// reserve 128 bvecs or synchronously copy an oversized folio.
 			if (bio && bio_add_folio(bio, folio, len, 0)) {
-				n++;
-				prev_end = end;
-				bytes += len;
-				continue;
+				n++; prev_end = end; bytes += len; continue;
 			}
-			/* A queue limit can prevent adding another segment. Keep
-			 * already queued folios, then fill this folio separately. */
+			if (bio) { rntfs_finish_read(bio); bio = NULL; n = 0; bytes = 0; }
+			span = min_t(u64, span, RNTFS_READ_BATCH);
+			bio = bio_alloc(sb->s_bdev, DIV_ROUND_UP(span, PAGE_SIZE), REQ_OP_READ | REQ_RAHEAD, GFP_NOFS);
 			if (bio) {
-				if (n)
-					rntfs_finish_read(bio);
-				else
-					bio_put(bio);
-				bio = NULL;
-				n = 0;
-				bytes = 0;
+				bio->bi_iter.bi_sector = phys >> 9;
+				if (bio_add_folio(bio, folio, len, 0)) {
+					n = 1; prev_end = end; bytes = len; continue;
+				}
+				bio_put(bio); bio = NULL;
 			}
 		}
-		if (!scratch)
-			scratch = kmalloc(RNTFS_SCRATCH, GFP_NOFS);
-		if (scratch)
-			rntfs_fill_folio(folio, scratch);
-		else
-			folio_unlock(folio);
+		// Synchronous sparse/partial/compressed fallback must not wait
+		// behind our own queued plug. Dispatch previous async work first.
+		if (plugging) { blk_finish_plug(&plug); plugging = false; }
+		if (!scratch) scratch = kmalloc(RNTFS_SCRATCH, GFP_NOFS);
+		if (scratch) rntfs_fill_folio(folio, scratch);
+		else folio_unlock(folio);
 	}
-	if (bio)
-		rntfs_finish_read(bio);
+	if (bio) rntfs_finish_read(bio);
+	if (plugging) blk_finish_plug(&plug);
 	kfree(scratch);
 }
 

@@ -3342,12 +3342,12 @@ pub unsafe extern "C" fn rntfs_plan_overwrite(
 // Direct pagecache fill is possible only for a complete initialized range
 // within one allocated run. Sparse/resident/EOF/cross-run cases retain the
 // existing checked copy-and-zero implementation.
-fn map_direct_read<T: AsRef<[Run]>>(
+fn map_direct_span<T: AsRef<[Run]>>(
     v: &Volume,
     f: &FileMapping<T>,
     off: u64,
     len: usize,
-) -> Res<Option<u64>> {
+) -> Res<Option<(u64,u64)>> {
     if f.compression_unit != 0
         || len == 0
         || len > MAX_BULK_IO
@@ -3371,13 +3371,18 @@ fn map_direct_read<T: AsRef<[Run]>>(
                 .disk
                 .checked_add(off.checked_sub(r.logical).ok_or(EIO)?)
                 .ok_or(OVERFLOW)?;
-            if phys.checked_add(len as u64).ok_or(OVERFLOW)? > v.geometry.volume_bytes {
+            let span = run_end.min(f.initialized).min(f.size).checked_sub(off).ok_or(EIO)?;
+            if span < len as u64 || phys.checked_add(span).ok_or(OVERFLOW)? > v.geometry.volume_bytes {
                 return Err(EIO);
             }
-            return Ok(Some(phys));
+            return Ok(Some((phys,span)));
         }
     }
     Ok(None)
+}
+
+fn map_direct_read<T: AsRef<[Run]>>(v:&Volume,f:&FileMapping<T>,off:u64,len:usize)->Res<Option<u64>> {
+    Ok(map_direct_span(v,f,off,len)?.map(|(physical,_)|physical))
 }
 
 #[no_mangle]
@@ -3406,6 +3411,35 @@ pub unsafe extern "C" fn rntfs_map_direct_read(
         Ok(None) => 0,
         Err(e) => e,
     }
+}
+
+// Preferred immutable folio order: each interior logical run boundary
+// must align to the folio size. Highly fragmented files then get order-0
+// async direct reads instead of blocking per-subfolio copy fallback. EOF
+// and initialized tail can still use the checked slow path for one folio.
+fn preferred_folio_order<T:AsRef<[Run]>>(f:&FileMapping<T>,page:u64,maximum:u32)->Res<u32> {
+    if f.resident_len.is_some()||f.compression_unit!=0||page<512||!page.is_power_of_two() {return Ok(0);}
+    let mut order=maximum.min(4);
+    for r in f.runs.all()? {
+        if r.logical==0 {continue;}
+        if r.logical>=f.size.min(f.initialized) {break;}
+        if r.logical%page!=0 {return Ok(0);}
+        order=order.min(r.logical.checked_div(page).ok_or(EIO)?.trailing_zeros());
+        if order==0 {break;}
+    }
+    Ok(order)
+}
+#[no_mangle]
+pub unsafe extern "C" fn rntfs_preferred_folio_order(file_state:*const c_void,page:usize,maximum:u32)->u32 {
+    unsafe{cached_mapping(file_state)}.and_then(|f|preferred_folio_order(&f,page as u64,maximum)).unwrap_or(0)
+}
+#[no_mangle]
+pub unsafe extern "C" fn rntfs_map_direct_span(state:*const c_void,file_state:*const c_void,off:u64,len:usize,
+    physical:*mut u64,remaining:*mut u64)->i32 {
+    if physical.is_null()||remaining.is_null(){return EINVAL;}
+    let Some(v)=(unsafe{state.cast::<Volume>().as_ref()})else{return EINVAL;};
+    let f=match unsafe{cached_mapping(file_state)}{Ok(f)=>f,Err(e)=>return e};
+    match map_direct_span(v,&f,off,len){Ok(Some((p,span)))=>{unsafe{physical.write(p);remaining.write(span);}1},Ok(None)=>0,Err(e)=>e}
 }
 
 // A resident overwrite updates exactly one MFT record inside one physical
@@ -5909,6 +5943,20 @@ mod tests {
         .is_err());
     }
 
+    #[test]
+    fn folio_order_tracks_interior_mapping_boundaries() {
+        let mut values=[EMPTY_RUN;MAX_RUNS];
+        values[0]=Run{logical:0,bytes:4096,disk:100*4096};
+        values[1]=Run{logical:4096,bytes:65536,disk:200*4096};
+        let mut f=FileMapping{size:69632,initialized:69632,resident_len:None,
+            runs:Runs{values,count:2,covered:69632},compression_unit:0,listed:false};
+        assert_eq!(preferred_folio_order(&f,4096,4),Ok(0));
+        f.runs.values[0].bytes=16384;f.runs.values[1].logical=16384;
+        f.runs.covered=81920;f.size=81920;f.initialized=81920;
+        assert_eq!(preferred_folio_order(&f,4096,4),Ok(2));
+        f.runs.count=1;f.runs.values[0].bytes=81920;assert_eq!(preferred_folio_order(&f,4096,4),Ok(4));
+        f.compression_unit=65536;assert_eq!(preferred_folio_order(&f,4096,4),Ok(0));
+    }
     #[test]
     fn cached_fragmented_and_true_sparse_runs() {
         let mut image = fs::read("images/complex.img").unwrap();
