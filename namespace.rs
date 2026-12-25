@@ -800,7 +800,7 @@ fn derive(
     let rec = block_record(v, p.target, scratch)?;
     fixup(rec)?;
     if info(rec)?.sequence != header.target_sequence
-        || info(rec)?.directory != (header.kind == journal::KIND_MKDIR) as u8
+        || info(rec)?.directory != matches!(header.kind, journal::KIND_MKDIR | journal::KIND_INDEX_MKDIR) as u8
         || info(rec)?.size != 0
     {
         return Err(EUCLEAN);

@@ -1065,6 +1065,7 @@ fn mutate(
     p: Placement,
     spec: Spec<'_>,
     r: Route,
+    directory: bool,
     blocks: &mut [u8],
 ) -> Res<()> {
     if blocks.len() != CREATE_BYTES || spec.seq == 0 || spec.parent_seq == 0 {
@@ -1075,13 +1076,15 @@ fn mutate(
     let (bitmap, leaf) = rest.split_at_mut(BLOCK);
     let mut key = [0u8; MAX_FN];
     let n = make_filename(&mut key, spec.parent, spec.parent_seq, spec.name, spec.time)?;
+    if directory { p32(&mut key,56,0x10000020)?; }
     let key = bytes(&key, 0, n)?;
     let rec = block_record(v, p.target, target)?;
     let (seq, marker) = free_sequence(rec)?;
     if seq != spec.seq {
         return Err(EUCLEAN);
     }
-    new_file_record(rec, spec.number, seq, marker, r.security, spec.time, key)?;
+    if directory { new_dir_record(v,rec,spec,marker,r.security,key)?; }
+    else { new_file_record(rec,spec.number,seq,marker,r.security,spec.time,key)?; }
     let b = bitmap.get_mut(p.bitmap.inner).ok_or(EIO)?;
     if *b & p.bitmap.mask != 0 {
         return Err(EUCLEAN);
@@ -1153,7 +1156,7 @@ pub(crate) fn recover(
         scratch,
         overlay,
     )?;
-    mutate(v, table, p, spec, r, old)?;
+    mutate(v, table, p, spec, r, h.kind==journal::KIND_INDEX_MKDIR, old)?;
     if old != new {
         return Err(EUCLEAN);
     }
@@ -1182,6 +1185,7 @@ pub(crate) unsafe extern "C" fn rntfs_index_create(
     len: usize,
     time: u64,
     retired: *const u8,
+    directory: u8,
     blocks: *mut u8,
     scratch: *mut u8,
     work: *mut u8,
@@ -1199,6 +1203,7 @@ pub(crate) unsafe extern "C" fn rntfs_index_create(
         || number.is_null()
         || sequence.is_null()
         || attempted.is_null()
+        || directory>1
         || len == 0
         || len > MAX_NAME
     {
@@ -1260,6 +1265,7 @@ pub(crate) unsafe extern "C" fn rntfs_index_create(
                 time,
             },
             r,
+            directory!=0,
             b,
         )?;
         let mut io = KernelJournalIo {
@@ -1271,7 +1277,7 @@ pub(crate) unsafe extern "C" fn rntfs_index_create(
         }
         j.transact_namespace(
             &mut io,
-            journal::KIND_INDEX_CREATE,
+            if directory!=0 {journal::KIND_INDEX_MKDIR}else{journal::KIND_INDEX_CREATE},
             num,
             seq,
             parent,
@@ -1314,16 +1320,17 @@ impl Existing {
         bytes(&self.key, 0, self.key_len)
     }
 }
-fn existing(
+fn existing_kind(
     v: &Volume,
     ctx: *mut c_void,
     number: u64,
     seq: u16,
     scratch: &mut [u8],
     old: Option<Overlay<'_>>,
+    directory: bool,
 ) -> Res<Existing> {
     let rec = old_record(v, ctx, number, scratch, old)?;
-    let id = identity(rec, seq)?;
+    let id = if directory {identity_common(rec,seq,true,false)?}else{identity(rec,seq)?};
     let mut key = [0; MAX_FN];
     let mut name = [0; MAX_NAME];
     let k = bytes(rec, id.key_at, id.key_len)?;
@@ -1341,6 +1348,10 @@ fn existing(
         name,
         name_len: n,
     })
+}
+
+fn existing(v:&Volume,ctx:*mut c_void,number:u64,seq:u16,scratch:&mut [u8],old:Option<Overlay<'_>>)->Res<Existing>{
+    existing_kind(v,ctx,number,seq,scratch,old,false)
 }
 
 fn replace_indx_key(
@@ -1717,6 +1728,7 @@ fn mutate_rename_leaf(
     p: ResizePlacement,
     spec: Spec<'_>,
     r: Route,
+    directory: bool,
     blocks: &mut [u8],
 ) -> Res<()> {
     if blocks.len() != RESIZE_BYTES || spec.number < 24 {
@@ -1727,7 +1739,7 @@ fn mutate_rename_leaf(
     let (target, leaf) = rest.split_at_mut(BLOCK);
     let rec = block_record(v, p.target, target)?;
     fixup(rec)?;
-    let id = identity(rec, spec.seq)?;
+    let id=if directory {identity_common(rec,spec.seq,true,false)?}else{identity(rec,spec.seq)?};
     if id.parent != spec.parent || id.parent_seq != spec.parent_seq {
         return Err(EUCLEAN);
     }
@@ -1790,6 +1802,7 @@ fn mutate_unlink_leaf(
     p: Placement,
     spec: Spec<'_>,
     r: Route,
+    directory: bool,
     blocks: &mut [u8],
 ) -> Res<()> {
     if blocks.len() != CREATE_BYTES || spec.number < 24 {
@@ -1800,7 +1813,7 @@ fn mutate_unlink_leaf(
     let (target, bitmap) = rest.split_at_mut(BLOCK);
     let rec = block_record(v, p.target, target)?;
     fixup(rec)?;
-    let id = identity(rec, spec.seq)?;
+    let id=if directory {empty_directory_identity(v,rec,spec.seq)?}else{identity(rec,spec.seq)?};
     if id.parent != spec.parent || id.parent_seq != spec.parent_seq {
         return Err(EUCLEAN);
     }
@@ -1810,7 +1823,7 @@ fn mutate_unlink_leaf(
     }
     remove_indx_decoded(v, spec, leaf, bytes(rec, id.key_at, id.key_len)?, true)?;
     seal_indx(leaf)?;
-    if u16_at(rec, 22)? != 1 {
+    if u16_at(rec, 22)? != if directory {3}else{1} {
         return Err(EOPNOTSUPP);
     }
     p16(rec, 22, 0)?;
@@ -1923,6 +1936,7 @@ pub(crate) fn recover_rename(
     current: &mut [u8],
 ) -> Res<[u64; 3]> {
     let h = &j.header;
+    let directory=h.kind==journal::KIND_INDEX_DIR_RENAME;
     let p = resize_placement(v, &j.desc, h.offset, h.target_number)?;
     let disk = h.items.get(2).ok_or(EIO)?.target;
     let plan = index_resize_plan(v, &j.desc, p, disk)?;
@@ -1931,7 +1945,7 @@ pub(crate) fn recover_rename(
     load_namespace_recovery(j, io, &plan, payloads, current)?;
     let (old, new) = payloads.split_at_mut(RESIZE_BYTES);
     let overlay = Some(Overlay { plan: &plan, old });
-    let e = existing(v, ctx, h.target_number, h.target_sequence, scratch, overlay)?;
+    let e = existing_kind(v,ctx,h.target_number,h.target_sequence,scratch,overlay,directory)?;
     if e.parent != h.offset || e.pseq as u64 != h.length {
         return Err(EUCLEAN);
     }
@@ -1939,19 +1953,20 @@ pub(crate) fn recover_rename(
         plan: &plan,
         old: new,
     });
-    let dest = existing(
+    let dest = existing_kind(
         v,
         ctx,
         h.target_number,
         h.target_sequence,
         scratch,
         new_overlay,
+        directory,
     )?;
     if dest.parent != e.parent || dest.pseq != e.pseq {
         return Err(EUCLEAN);
     }
     let rec = old_record(v, ctx, h.target_number, scratch, new_overlay)?;
-    let id = identity(rec, h.target_sequence)?;
+    let id=if directory {identity_common(rec,h.target_sequence,true,false)?}else{identity(rec,h.target_sequence)?};
     let time = u64_at(rec, id.si_at.checked_add(16).ok_or(OVERFLOW)?)?;
     let r = rename_route(
         v,
@@ -1983,6 +1998,7 @@ pub(crate) fn recover_rename(
             time,
         },
         r,
+        directory,
         old,
     )?;
     if old != new {
@@ -2003,6 +2019,7 @@ pub(crate) fn recover_unlink(
     current: &mut [u8],
 ) -> Res<[u64; 4]> {
     let h = &j.header;
+    let directory=h.kind==journal::KIND_INDEX_RMDIR;
     let bm = mft_bitmap(v, ctx, scratch)?;
     let p = placement(v, &j.desc, &bm, h.offset, h.target_number)?;
     let disk = h.items.get(1).ok_or(EIO)?.target;
@@ -2012,7 +2029,7 @@ pub(crate) fn recover_unlink(
     load_namespace_recovery(j, io, &plan, payloads, current)?;
     let (old, new) = payloads.split_at_mut(CREATE_BYTES);
     let overlay = Some(Overlay { plan: &plan, old });
-    let e = existing(v, ctx, h.target_number, h.target_sequence, scratch, overlay)?;
+    let e=existing_kind(v,ctx,h.target_number,h.target_sequence,scratch,overlay,directory)?;
     if e.parent != h.offset || e.pseq as u64 != h.length {
         return Err(EUCLEAN);
     }
@@ -2043,6 +2060,7 @@ pub(crate) fn recover_unlink(
             time: 0,
         },
         r,
+        directory,
         old,
     )?;
     if old != new {
@@ -2066,6 +2084,7 @@ pub(crate) unsafe extern "C" fn rntfs_index_name_edit(
     len: usize,
     time: u64,
     unlink: u8,
+    directory: u8,
     blocks: *mut u8,
     scratch: *mut u8,
     work: *mut u8,
@@ -2077,7 +2096,7 @@ pub(crate) unsafe extern "C" fn rntfs_index_name_edit(
         || scratch.is_null()
         || work.is_null()
         || attempted.is_null()
-        || unlink > 1
+        || unlink > 1 || directory > 1
         || (unlink == 0 && (name.is_null() || len == 0 || len > MAX_NAME))
         || (unlink == 1 && len != 0)
         || number < 24
@@ -2112,7 +2131,7 @@ pub(crate) unsafe extern "C" fn rntfs_index_name_edit(
         unsafe { slice::from_raw_parts(name, len) }
     };
     let mut exec = || -> Res<()> {
-        let e = existing(v, ctx, number, seq, s, None)?;
+        let e=existing_kind(v,ctx,number,seq,s,None,directory!=0)?;
         if e.parent != parent || e.pseq != pseq {
             return Err(EUCLEAN);
         }
@@ -2141,13 +2160,13 @@ pub(crate) unsafe extern "C" fn rntfs_index_name_edit(
                 old: b,
             });
             prove_ownership(v, ctx, &bm, parent, &plan, 1, Some(3), s, overlay)?;
-            mutate_unlink_leaf(v, p, spec, r, b)?;
+            mutate_unlink_leaf(v,p,spec,r,directory!=0,b)?;
             unsafe {
                 attempted.write(1);
             }
             j.transact_namespace(
                 &mut io,
-                journal::KIND_INDEX_UNLINK,
+                if directory!=0 {journal::KIND_INDEX_RMDIR}else{journal::KIND_INDEX_UNLINK},
                 number,
                 seq,
                 parent,
@@ -2172,13 +2191,13 @@ pub(crate) unsafe extern "C" fn rntfs_index_name_edit(
                 old: b,
             });
             prove_ownership(v, ctx, &bm, parent, &plan, 2, None, s, overlay)?;
-            mutate_rename_leaf(v, t, p, spec, r, b)?;
+            mutate_rename_leaf(v,t,p,spec,r,directory!=0,b)?;
             unsafe {
                 attempted.write(1);
             }
             j.transact_namespace(
                 &mut io,
-                journal::KIND_INDEX_RENAME,
+                if directory!=0 {journal::KIND_INDEX_DIR_RENAME}else{journal::KIND_INDEX_RENAME},
                 number,
                 seq,
                 parent,

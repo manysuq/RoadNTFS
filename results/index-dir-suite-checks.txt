@@ -1,0 +1,57 @@
+Nonempty directory refusal entire image and journal unchanged.
+Exact raw index-dir mkdir rollback/finalization after write ordinal 1
+Exact raw index-dir mkdir rollback/finalization after write ordinal 2
+Exact raw index-dir mkdir rollback/finalization after write ordinal 3
+Exact raw index-dir mkdir rollback/finalization after write ordinal 4
+Exact raw index-dir mkdir rollback/finalization after write ordinal 5
+Exact raw index-dir mkdir rollback/finalization after write ordinal 6
+Exact raw index-dir mkdir rollback/finalization after write ordinal 7
+Exact raw index-dir mkdir rollback/finalization after write ordinal 8
+Exact raw index-dir mkdir rollback/finalization after write ordinal 9
+Exact raw index-dir mkdir rollback/finalization after write ordinal 10
+Exact raw index-dir mkdir rollback/finalization after write ordinal 11
+Exact raw index-dir mkdir rollback/finalization after write ordinal 12
+Exact raw index-dir mkdir rollback/finalization after write ordinal 13
+Exact mkdir mixed-sector old-overlay rollback.
+CRC-valid file-kind forgery targeting directory payload refused unchanged.
+Exact raw index-dir mkdir rollback/finalization after write ordinal 14
+Exact raw index-dir mkdir rollback/finalization after write ordinal 15
+Exact raw index-dir mkdir rollback/finalization after write ordinal 16
+Exact raw index-dir rename rollback/finalization after write ordinal 1
+Exact raw index-dir rename rollback/finalization after write ordinal 2
+Exact raw index-dir rename rollback/finalization after write ordinal 3
+Exact raw index-dir rename rollback/finalization after write ordinal 4
+Exact raw index-dir rename rollback/finalization after write ordinal 5
+Exact raw index-dir rename rollback/finalization after write ordinal 6
+Exact raw index-dir rename rollback/finalization after write ordinal 7
+Exact raw index-dir rename rollback/finalization after write ordinal 8
+Exact raw index-dir rename rollback/finalization after write ordinal 9
+Exact raw index-dir rename rollback/finalization after write ordinal 10
+Exact rename mixed-sector old-overlay rollback.
+Exact raw index-dir rename rollback/finalization after write ordinal 11
+Exact raw index-dir rename rollback/finalization after write ordinal 12
+Exact raw index-dir rename rollback/finalization after write ordinal 13
+Exact raw index-dir rmdir rollback/finalization after write ordinal 1
+Exact raw index-dir rmdir rollback/finalization after write ordinal 2
+Exact raw index-dir rmdir rollback/finalization after write ordinal 3
+Exact raw index-dir rmdir rollback/finalization after write ordinal 4
+Exact raw index-dir rmdir rollback/finalization after write ordinal 5
+Exact raw index-dir rmdir rollback/finalization after write ordinal 6
+Exact raw index-dir rmdir rollback/finalization after write ordinal 7
+Exact raw index-dir rmdir rollback/finalization after write ordinal 8
+Exact raw index-dir rmdir rollback/finalization after write ordinal 9
+Exact raw index-dir rmdir rollback/finalization after write ordinal 10
+Exact raw index-dir rmdir rollback/finalization after write ordinal 11
+Exact raw index-dir rmdir rollback/finalization after write ordinal 12
+Exact raw index-dir rmdir rollback/finalization after write ordinal 13
+Exact rmdir mixed-sector old-overlay rollback.
+Exact raw index-dir rmdir rollback/finalization after write ordinal 14
+Exact raw index-dir rmdir rollback/finalization after write ordinal 15
+Exact raw index-dir rmdir rollback/finalization after write ordinal 16
+INDEX_DIR_SUITE=PASS
+INDEX_DIR_GROW=PASS: mkdir-triggered promotion + split, 38 surviving directories native, source unchanged.
+test result: ok. 58 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.29s
+RNTFS_GUEST_RESULT=PASS
+All attached read-only images unchanged.
+
+Undefined panic symbols: none

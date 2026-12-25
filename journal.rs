@@ -43,6 +43,9 @@ pub(crate) const KIND_INDEX_RENAME: u32 = 15;
 pub(crate) const KIND_INDEX_UNLINK: u32 = 16;
 pub(crate) const KIND_INDEX_PROMOTE: u32 = 17;
 pub(crate) const KIND_INDEX_SPLIT: u32 = 18;
+pub(crate) const KIND_INDEX_MKDIR: u32 = 22;
+pub(crate) const KIND_INDEX_RMDIR: u32 = 23;
+pub(crate) const KIND_INDEX_DIR_RENAME: u32 = 24;
 const ENTRY_AT: usize = 128;
 const ENTRY_SIZE: usize = 16;
 const CRC_AT: usize = BLOCK - 4;
@@ -249,7 +252,7 @@ impl Header {
                 }
             } else if matches!(
                 self.kind,
-                KIND_CREATE | KIND_UNLINK | KIND_MKDIR | KIND_RMDIR | KIND_INDEX_CREATE | KIND_INDEX_UNLINK
+                KIND_CREATE | KIND_UNLINK | KIND_MKDIR | KIND_RMDIR | KIND_INDEX_CREATE | KIND_INDEX_UNLINK | KIND_INDEX_MKDIR | KIND_INDEX_RMDIR
             ) {
                 // offset/length carry parent record number/sequence for
                 // namespace operations. Four blocks: dirty, new MFT,
@@ -274,7 +277,7 @@ impl Header {
                 {
                     return Err(EUCLEAN);
                 }
-            } else if matches!(self.kind, KIND_RESIZE | KIND_RENAME | KIND_ALLOCATE | KIND_GROW_ONE | KIND_INDEX_RESIZE | KIND_INDEX_RENAME) {
+            } else if matches!(self.kind, KIND_RESIZE | KIND_RENAME | KIND_ALLOCATE | KIND_GROW_ONE | KIND_INDEX_RESIZE | KIND_INDEX_RENAME | KIND_INDEX_DIR_RENAME) {
                 let allocation = self.kind == KIND_ALLOCATE;
                 let grow = self.kind == KIND_GROW_ONE;
                 if self.count
@@ -329,7 +332,7 @@ impl Header {
                     e.target,
                     if matches!(
                         self.kind,
-                        KIND_CREATE | KIND_UNLINK | KIND_MKDIR | KIND_RMDIR | KIND_INDEX_CREATE | KIND_INDEX_UNLINK
+                        KIND_CREATE | KIND_UNLINK | KIND_MKDIR | KIND_RMDIR | KIND_INDEX_CREATE | KIND_INDEX_UNLINK | KIND_INDEX_MKDIR | KIND_INDEX_RMDIR
                     ) {
                         8192
                     } else {
@@ -615,7 +618,7 @@ impl Journal {
             KIND_CREATE
                 | KIND_RESIZE
                 | KIND_RENAME
-                | KIND_INDEX_RENAME
+                | KIND_INDEX_RENAME | KIND_INDEX_DIR_RENAME
                 | KIND_UNLINK
                 | KIND_MKDIR
                 | KIND_RMDIR
@@ -625,7 +628,7 @@ impl Journal {
                 | KIND_FREE_ONE
                 | KIND_INDEX_RESIZE
                 | KIND_INDEX_CREATE
-                | KIND_INDEX_UNLINK
+                | KIND_INDEX_UNLINK | KIND_INDEX_MKDIR | KIND_INDEX_RMDIR
                 | KIND_INDEX_PROMOTE | KIND_INDEX_SPLIT
         ) || scratch.len() != BLOCK
             || index >= self.header.count
@@ -661,7 +664,7 @@ impl Journal {
                 KIND_CREATE
                     | KIND_RESIZE
                     | KIND_RENAME
-                    | KIND_INDEX_RENAME
+                    | KIND_INDEX_RENAME | KIND_INDEX_DIR_RENAME
                     | KIND_UNLINK
                     | KIND_MKDIR
                     | KIND_RMDIR
@@ -671,7 +674,7 @@ impl Journal {
                     | KIND_FREE_ONE
                     | KIND_INDEX_RESIZE
                     | KIND_INDEX_CREATE
-                    | KIND_INDEX_UNLINK
+                    | KIND_INDEX_UNLINK | KIND_INDEX_MKDIR | KIND_INDEX_RMDIR
                     | KIND_INDEX_PROMOTE | KIND_INDEX_SPLIT
             ) {
                 self.read_new(io, i, scratch)?;
@@ -705,10 +708,10 @@ impl Journal {
                     | KIND_GROW_ONE
                     | KIND_FREE_ONE
                     | KIND_INDEX_CREATE
-                    | KIND_INDEX_UNLINK
+                    | KIND_INDEX_UNLINK | KIND_INDEX_MKDIR | KIND_INDEX_RMDIR
                     | KIND_INDEX_PROMOTE | KIND_INDEX_SPLIT
                     | KIND_INDEX_RESIZE
-                    | KIND_INDEX_RENAME
+                    | KIND_INDEX_RENAME | KIND_INDEX_DIR_RENAME
             ) {
                 return Err(EUCLEAN);
             }
@@ -760,10 +763,11 @@ impl Journal {
                     io.flush()?;
                 }
             }
-        } else if matches!(h.kind,KIND_INDEX_PROMOTE | KIND_INDEX_SPLIT) {
-            // Undo pointer publication first, then free the cluster bit,
-            // then restore the old bytes of previously free storage.
-            // Flush each phase before proceeding to the next dependency.
+        } else if matches!(h.kind,KIND_INDEX_PROMOTE | KIND_INDEX_SPLIT | KIND_INDEX_MKDIR | KIND_INDEX_RMDIR | KIND_INDEX_DIR_RENAME) {
+            // Undo publication in reverse dependency order. For allocation,
+            // remove pointers before freeing storage; for namespace edits
+            // restore name/FILE/bitmap ownership in reverse order.
+            // Flush each phase before the next dependency.
             for i in (1..h.count).rev() {
                 let item = items.get(i).ok_or(EIO)?;
                 self.read_old(io, i, scratch)?;
@@ -1105,9 +1109,9 @@ impl Journal {
         scratch: &mut [u8],
     ) -> Res<()> {
         let count = match kind {
-            KIND_CREATE | KIND_UNLINK | KIND_MKDIR | KIND_RMDIR | KIND_MOVE | KIND_INDEX_CREATE | KIND_INDEX_UNLINK | KIND_INDEX_PROMOTE => 4,
+            KIND_CREATE | KIND_UNLINK | KIND_MKDIR | KIND_RMDIR | KIND_MOVE | KIND_INDEX_CREATE | KIND_INDEX_UNLINK | KIND_INDEX_MKDIR | KIND_INDEX_RMDIR | KIND_INDEX_PROMOTE => 4,
             KIND_INDEX_SPLIT => 5,
-            KIND_RESIZE | KIND_RENAME | KIND_INDEX_RESIZE | KIND_INDEX_RENAME => 3,
+            KIND_RESIZE | KIND_RENAME | KIND_INDEX_RESIZE | KIND_INDEX_RENAME | KIND_INDEX_DIR_RENAME => 3,
             KIND_ALLOCATE => 5,
             KIND_GROW_ONE => 4,
             KIND_FREE_ONE => 5,
@@ -1236,7 +1240,7 @@ impl Journal {
         io.flush()?;
         let targets = plan.get(1..).ok_or(EIO)?;
         let data = new_data.get(BLOCK..).ok_or(EIO)?;
-        if matches!(h.kind, KIND_ALLOCATE | KIND_GROW_ONE | KIND_FREE_ONE | KIND_INDEX_PROMOTE | KIND_INDEX_SPLIT) {
+        if matches!(h.kind, KIND_ALLOCATE | KIND_GROW_ONE | KIND_FREE_ONE | KIND_INDEX_PROMOTE | KIND_INDEX_SPLIT | KIND_INDEX_MKDIR | KIND_INDEX_RMDIR | KIND_INDEX_DIR_RENAME) {
             // Allocation data and bitmap reservation must each be durable
             // before publishing any MFT/index mapping. Never batch across
             // these barriers, even if a future caller uses large workspace.
@@ -1249,7 +1253,7 @@ impl Journal {
                         .get(at..at.checked_add(BLOCK).ok_or(OVERFLOW)?)
                         .ok_or(EIO)?,
                 )?;
-                if matches!(h.kind,KIND_INDEX_PROMOTE | KIND_INDEX_SPLIT) || (h.kind == KIND_ALLOCATE && (i == 1 || i == 2)) || (h.kind == KIND_GROW_ONE && i == 1) || (h.kind == KIND_FREE_ONE && i == 2) {
+                if matches!(h.kind,KIND_INDEX_PROMOTE | KIND_INDEX_SPLIT | KIND_INDEX_MKDIR | KIND_INDEX_RMDIR | KIND_INDEX_DIR_RENAME) || (h.kind == KIND_ALLOCATE && (i == 1 || i == 2)) || (h.kind == KIND_GROW_ONE && i == 1) || (h.kind == KIND_FREE_ONE && i == 2) {
                     io.flush()?;
                 }
             }
@@ -1260,7 +1264,7 @@ impl Journal {
                 io.write(*off, block)?;
             }
         }
-        if !matches!(h.kind,KIND_INDEX_PROMOTE | KIND_INDEX_SPLIT) { io.flush()?; }
+        if !matches!(h.kind,KIND_INDEX_PROMOTE | KIND_INDEX_SPLIT | KIND_INDEX_MKDIR | KIND_INDEX_RMDIR | KIND_INDEX_DIR_RENAME) { io.flush()?; }
         let mut committed = h;
         committed.generation = committed.generation.checked_add(1).ok_or(OVERFLOW)?;
         committed.state = COMMITTED;
@@ -2007,6 +2011,9 @@ mod tests {
             (KIND_INDEX_CREATE, 4usize),
             (KIND_INDEX_RENAME, 3usize),
             (KIND_INDEX_UNLINK, 4usize),
+            (KIND_INDEX_MKDIR,4usize),
+            (KIND_INDEX_RMDIR,4usize),
+            (KIND_INDEX_DIR_RENAME,3usize),
         ] {
             let addresses = [64 * 1024u64, 128 * 1024, 192 * 1024, 256 * 1024];
             let plan = &addresses[..count];
