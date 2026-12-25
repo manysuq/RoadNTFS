@@ -2,6 +2,8 @@
 //! Experimental insertion into an already allocated, unsplit I30 leaf.
 //! No index growth, split, balance, allocation or parent-record mutation.
 use super::*;
+#[path = "separator_delete.rs"]
+pub(crate) mod separator_delete;
 #[path = "allocated_separator.rs"]
 pub(crate) mod allocated_separator;
 #[path = "separator.rs"]

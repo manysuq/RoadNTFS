@@ -53,7 +53,7 @@ int main(void){
  ck(rename(NEW,ROOT "item-000-new.txt")<0,"rename below left subtree refused");
  ck(rename(NEW,ROOT "item-099-new.txt")<0,"rename above right subtree refused");
  ck(rename(NEW,ROOT "item-016.txt")<0,"replacement refused");
- ck(unlink(NEW)<0,"separator deletion refused");
+ ck(unlink(NEW)<0&&errno==EBUSY,"open separator deletion refused");
  ck(!rename(NEW,OWN),"shorter in-bound separator rename");checkfd(fd,"base",4);
  ck(!rename(OWN,NEW),"final longer separator rename");close(fd);verify(1,0);
  ck(!umount("/mnt"),"clean separator edit");journal();verify(1,0);ck(!umount("/mnt"),"clean reopen");native(1,0);stop(1);
@@ -81,7 +81,7 @@ int main(void){
  journal();verify(0,0);
  ck(rename(OWN,ROOT "item-000-new.txt")<0,"below predecessor refused");
  ck(rename(OWN,ROOT "item-099-new.txt")<0,"above successor refused");
- ck(unlink(OWN)<0,"separator deletion refused");verify(0,0);ck(!umount("/mnt"),"clean no-op");stop(1);
+ int hold=open(OWN,O_RDONLY);ck(hold>=0,"open separator");ck(unlink(OWN)<0&&errno==EBUSY,"open separator deletion refused");close(hold);verify(0,0);ck(!umount("/mnt"),"clean no-op");stop(1);
 #elif defined(IAS_KEY_REFUSE)
  journal();verify(0,0);int fd=open(OWN,O_RDWR);ck(fd>=0,"open independently live file");
  ck(pwrite(fd,"NEWDATA!",8,12)<0,"duplicate separator FILE_NAME mismatch refuses resize");checkfd(fd,"base",4);close(fd);
