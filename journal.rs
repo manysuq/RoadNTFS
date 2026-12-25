@@ -48,6 +48,8 @@ pub(crate) const KIND_INDEX_MKDIR: u32 = 22;
 pub(crate) const KIND_INDEX_RMDIR: u32 = 23;
 pub(crate) const KIND_INDEX_DIR_RENAME: u32 = 24;
 pub(crate) const KIND_INDEX_CROSSLEAF_RENAME: u32 = 25;
+pub(crate) const KIND_LINK_ADD: u32 = 33;
+pub(crate) const KIND_LINK_REMOVE: u32 = 34;
 const ENTRY_AT: usize = 128;
 const ENTRY_SIZE: usize = 16;
 const CRC_AT: usize = BLOCK - 4;
@@ -283,7 +285,7 @@ impl Header {
                 {
                     return Err(EUCLEAN);
                 }
-            } else if matches!(self.kind, KIND_RESIZE | KIND_RENAME | KIND_ALLOCATE | KIND_GROW_ONE | KIND_INDEX_RESIZE | KIND_INDEX_RENAME | KIND_INDEX_DIR_RENAME) {
+            } else if matches!(self.kind, KIND_RESIZE | KIND_RENAME | KIND_ALLOCATE | KIND_GROW_ONE | KIND_INDEX_RESIZE | KIND_INDEX_RENAME | KIND_INDEX_DIR_RENAME | KIND_LINK_ADD | KIND_LINK_REMOVE) {
                 let allocation = self.kind == KIND_ALLOCATE;
                 let grow = self.kind == KIND_GROW_ONE;
                 if self.count
@@ -636,7 +638,7 @@ impl Journal {
                 | KIND_INDEX_RESIZE
                 | KIND_INDEX_CREATE
                 | KIND_INDEX_UNLINK | KIND_INDEX_MKDIR | KIND_INDEX_RMDIR | KIND_INDEX_CROSSLEAF_RENAME
-                | KIND_INDEX_PROMOTE | KIND_INDEX_SPLIT
+                | KIND_INDEX_PROMOTE | KIND_INDEX_SPLIT | KIND_LINK_ADD | KIND_LINK_REMOVE
         ) || scratch.len() != BLOCK
             || index >= self.header.count
         {
@@ -683,7 +685,7 @@ impl Journal {
                     | KIND_INDEX_RESIZE
                     | KIND_INDEX_CREATE
                     | KIND_INDEX_UNLINK | KIND_INDEX_MKDIR | KIND_INDEX_RMDIR | KIND_INDEX_CROSSLEAF_RENAME
-                    | KIND_INDEX_PROMOTE | KIND_INDEX_SPLIT
+                    | KIND_INDEX_PROMOTE | KIND_INDEX_SPLIT | KIND_LINK_ADD | KIND_LINK_REMOVE
             ) {
                 self.read_new(io, i, scratch)?;
             }
@@ -717,7 +719,7 @@ impl Journal {
                     | KIND_FREE_ONE
                     | KIND_INDEX_CREATE
                     | KIND_INDEX_UNLINK | KIND_INDEX_MKDIR | KIND_INDEX_RMDIR | KIND_INDEX_CROSSLEAF_RENAME
-                    | KIND_INDEX_PROMOTE | KIND_INDEX_SPLIT
+                    | KIND_INDEX_PROMOTE | KIND_INDEX_SPLIT | KIND_LINK_ADD | KIND_LINK_REMOVE
                     | KIND_INDEX_RESIZE
                     | KIND_INDEX_RENAME | KIND_INDEX_DIR_RENAME
                     | KIND_TIMES
@@ -1121,7 +1123,7 @@ impl Journal {
             KIND_TIMES => 2,
             KIND_CREATE | KIND_UNLINK | KIND_MKDIR | KIND_RMDIR | KIND_MOVE | KIND_INDEX_CREATE | KIND_INDEX_UNLINK | KIND_INDEX_MKDIR | KIND_INDEX_RMDIR | KIND_INDEX_PROMOTE | KIND_INDEX_CROSSLEAF_RENAME => 4,
             KIND_INDEX_SPLIT => 5,
-            KIND_RESIZE | KIND_RENAME | KIND_INDEX_RESIZE | KIND_INDEX_RENAME | KIND_INDEX_DIR_RENAME => 3,
+            KIND_RESIZE | KIND_RENAME | KIND_INDEX_RESIZE | KIND_INDEX_RENAME | KIND_INDEX_DIR_RENAME | KIND_LINK_ADD | KIND_LINK_REMOVE => 3,
             KIND_ALLOCATE => 5,
             KIND_GROW_ONE => 4,
             KIND_FREE_ONE => 5,
@@ -2014,6 +2016,8 @@ mod tests {
     fn rename_unlink_journal_all_cut_points() {
         for (kind, count) in [
             (KIND_RENAME, 3usize),
+            (KIND_LINK_ADD, 3usize),
+            (KIND_LINK_REMOVE, 3usize),
             (KIND_UNLINK, 4usize),
             (KIND_MKDIR, 4usize),
             (KIND_RMDIR, 4usize),

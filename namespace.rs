@@ -11,6 +11,8 @@ pub(crate) mod allocation;
 pub(crate) mod metadata_audit;
 #[path = "times_write.rs"]
 pub(crate) mod times_write;
+#[path = "hardlink_write.rs"]
+pub(crate) mod hardlink_write;
 #[path = "indexwrite.rs"] pub(crate) mod indexwrite;
 
 pub(crate) const CREATE_BLOCKS: usize = 4;
