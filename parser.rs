@@ -572,6 +572,9 @@ fn visit<'a>(record: &'a [u8], mut f: impl FnMut(Attr<'a>) -> Res<()>) -> Res<()
 }
 
 fn data_attr(record: &[u8]) -> Res<Option<Attr<'_>>> {
+    data_attr_observe(record, |_| Ok(()))
+}
+fn data_attr_observe<'a>(record: &'a [u8], mut observe: impl FnMut(Attr<'a>) -> Res<()>) -> Res<Option<Attr<'a>>> {
     let mut result = None;
     visit(record, |a| {
         if a.kind == ATTR_LIST || a.kind == REPARSE_POINT {
@@ -583,7 +586,7 @@ fn data_attr(record: &[u8]) -> Res<Option<Attr<'_>>> {
             }
             result = Some(a);
         }
-        Ok(())
+        observe(a)
     })?;
     Ok(result)
 }
@@ -1164,7 +1167,8 @@ pub struct FileInfo {
     size: u64,
     sequence: u16,
     directory: u8,
-    reserved: [u8; 5],
+    reserved: [u8; 5], // [0]: reparse; [1]: valid SI timestamp bit mask
+    times: [u64; 4], // creation, last data change, last MFT change, last access
 }
 #[cfg(test)]
 #[repr(C)]
@@ -1173,9 +1177,9 @@ pub struct DirectoryEntry {
     name_len: u16,
     name: [u8; 255],
 }
-const _: () = assert!(size_of::<FileInfo>() == 16);
+const _: () = assert!(size_of::<FileInfo>() == 48);
 #[cfg(test)]
-const _: () = assert!(size_of::<DirectoryEntry>() == 280);
+const _: () = assert!(size_of::<DirectoryEntry>() == 312);
 
 /// Native Microsoft relative symlink tag, deliberately readlink-only.
 /// Both names must describe the same relative path; no drives, namespaces,
@@ -1265,9 +1269,51 @@ fn reparse_target(record: &[u8], out: &mut [u8]) -> Res<Option<usize>> {
     relative_link(value, out).map(Some)
 }
 
+// NTFS STANDARD_INFORMATION stores four signed, nonnegative 100ns ticks
+// since 1601. Unknown or invalid timestamps are not synthesized from now.
+// A malformed/ambiguous SI affects only time reporting, not otherwise valid
+// ordinary file data. Preserve raw valid ticks for exact VFS conversion.
+#[derive(Default)]
+struct StandardTimes {
+    ticks: [u64; 4],
+    valid: u8,
+    seen: bool,
+}
+impl StandardTimes {
+    fn observe(&mut self, a: Attr<'_>) -> Res<()> {
+        if a.kind != 0x10 { return Ok(()); }
+        if self.seen {
+            self.ticks = [0; 4];
+            self.valid = 0;
+            return Ok(());
+        }
+        self.seen = true;
+        if a.named || !a.resident || a.flags != 0 { return Ok(()); }
+        let value = a.value()?;
+        // Both NTFS 1.2 (48 bytes) and NTFS 3.x (72 bytes) SI.
+        if value.len() < 48 { return Ok(()); }
+        self.ticks = [u64_at(value,0)?,u64_at(value,8)?,u64_at(value,16)?,u64_at(value,24)?];
+        for (i,tick) in self.ticks.iter_mut().enumerate() {
+            if *tick <= i64::MAX as u64 {
+                self.valid |= 1u8.checked_shl(i as u32).ok_or(EIO)?;
+            } else {
+                *tick = 0;
+            }
+        }
+        Ok(())
+    }
+}
+fn standard_times(record: &[u8]) -> Res<StandardTimes> {
+    let mut times = StandardTimes::default();
+    visit(record, |a| times.observe(a))?;
+    Ok(times)
+}
 fn info(record: &[u8]) -> Res<FileInfo> {
     let directory = ((u16_at(record, 22)? & 2) != 0) as u8;
-    let attr = data_attr(record)?;
+    let mut times = StandardTimes::default();
+    // Observe SI during the already-required strict DATA walk; no extra MFT
+    // read, no separate pass on ordinary and cached lookups.
+    let attr = data_attr_observe(record, |a| times.observe(a))?;
     let size = if directory != 0 {
         0
     } else if let Some(a) = attr {
@@ -1289,7 +1335,8 @@ fn info(record: &[u8]) -> Res<FileInfo> {
         size,
         sequence: u16_at(record, 16)?,
         directory,
-        reserved: [0; 5],
+        reserved: [0, times.valid, 0, 0, 0],
+        times: times.ticks,
     })
 }
 
@@ -2030,11 +2077,13 @@ fn index_lookup(
                 if !record_has_link_name(record, parent, seq, name)? {
                     return Err(EIO);
                 }
+                let times = standard_times(record)?;
                 FileInfo {
                     size: size as u64,
                     sequence: file_seq,
                     directory: 0,
-                    reserved: [1, 0, 0, 0, 0],
+                    reserved: [1, times.valid, 0, 0, 0],
+                    times: times.ticks,
                 }
             } else if attr_list(record)?.is_some() {
                 if !listed_record_has_name(
@@ -2057,12 +2106,14 @@ fn index_lookup(
                     listed_file_size(v, ctx, number, file_seq, file_record, list_scratch)?
                 };
                 // Restore the verified base record for inode cache initialization.
-                let _ = v.record(ctx, number, file_record)?;
+                let record = v.record(ctx, number, file_record)?;
+                let times = standard_times(record)?;
                 FileInfo {
                     size,
                     sequence: file_seq,
                     directory: dir as u8,
-                    reserved: [0; 5],
+                    reserved: [0, times.valid, 0, 0, 0],
+                    times: times.ticks,
                 }
             } else {
                 if !record_has_name(record, parent, seq, name)? {
@@ -5622,11 +5673,13 @@ pub unsafe extern "C" fn rntfs_info(
             if u16_at(record, 22)? & 2 == 0 || attr_list(record)?.is_none() {
                 return Err(EIO);
             }
+            let times = standard_times(record)?;
             return Ok(FileInfo {
                 size: 0,
                 sequence: u16_at(record, 16)?,
                 directory: 1,
-                reserved: [0; 5],
+                reserved: [0, times.valid, 0, 0, 0],
+                times: times.ticks,
             });
         }
         info(record)
@@ -5984,6 +6037,26 @@ mod tests {
         assert_eq!(used_bitmap_bits(&[0xff], u64::MAX), Err(EIO));
     }
 
+    #[test]
+    fn standard_information_time_mask_and_duplicate_refusal() {
+        let mut raw = [0u8; 72];
+        raw[16..20].copy_from_slice(&48u32.to_le_bytes());
+        raw[20..22].copy_from_slice(&24u16.to_le_bytes());
+        for (i,tick) in [0u64, 116444736000000000, i64::MAX as u64, 1u64<<63].into_iter().enumerate() {
+            raw[24+8*i..32+8*i].copy_from_slice(&tick.to_le_bytes());
+        }
+        let a=Attr{kind:0x10,raw:&raw,resident:true,named:false,flags:0};
+        let mut times=StandardTimes::default();
+        times.observe(a).unwrap();
+        assert_eq!(times.valid,0b0111);
+        assert_eq!(times.ticks,[0,116444736000000000,i64::MAX as u64,0]);
+        times.observe(a).unwrap();
+        assert_eq!(times.valid,0);assert_eq!(times.ticks,[0;4]);
+        let mut no=StandardTimes::default();no.observe(Attr{named:true,..a}).unwrap();assert_eq!(no.valid,0);
+        let mut short=raw;short[16..20].copy_from_slice(&32u32.to_le_bytes());
+        let mut no=StandardTimes::default();no.observe(Attr{raw:&short,..a}).unwrap();assert_eq!(no.valid,0);
+    }
+
     fn geometry() -> Geometry {
         Geometry {
             volume_bytes: 4096 * 1000,
@@ -6170,6 +6243,7 @@ mod tests {
                     sequence: 0,
                     directory: 0,
                     reserved: [0; 5],
+                    times: [0; 4],
                 },
                 name_len: 0,
                 name: [0; 255],

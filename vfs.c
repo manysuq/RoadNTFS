@@ -21,6 +21,7 @@
 #include <linux/sched/signal.h>
 #include <linux/resource.h>
 #include <linux/timekeeping.h>
+#include <linux/math64.h>
 #include <linux/rcupdate.h>
 #include <linux/unaligned.h>
 
@@ -32,8 +33,15 @@
 #define RNTFS_RETIRED_BYTES 8192
 #define RNTFS_LARGE_MAP_BUDGET (32UL * 1024 * 1024)
 #define RNTFS_MAP_SIZE_LIMIT (128UL * 1024)
+#define RNTFS_NT_EPOCH 11644473600LL
+#define RNTFS_TICK_HZ 10000000ULL
 struct rntfs_sb;
+struct rntfs_inode_times {
+	struct timespec64 birth;
+	u8 valid_mask;
+};
 struct rntfs_file_data {
+	struct rntfs_inode_times times;
 	struct rntfs_sb *mount;
 	size_t parser_charge;
 	void *parser;
@@ -54,6 +62,7 @@ struct rntfs_file_data {
 #define RNTFS_DIR_CACHE_LIMIT 4096
 #define RNTFS_DIR_CACHE_NAMES (1024 * 1024)
 struct rntfs_dir_data {
+	struct rntfs_inode_times times;
 	struct mutex lock;
 	void *entries;
 	u8 *names;
@@ -89,9 +98,10 @@ struct rntfs_info {
 	u64 size;
 	u16 sequence;
 	u8 directory;
-	u8 reserved[5];
+	u8 reserved[5]; /* [0] reparse; [1] SI time-valid bits */
+	u64 times[4]; /* creation, data change, MFT change, access */
 };
-static_assert(sizeof(struct rntfs_info) == 16);
+static_assert(sizeof(struct rntfs_info) == 48);
 extern size_t rntfs_compression_unit(const void *);
 extern int rntfs_read_compressed(void *, const void *, const void *, u64, u8 *, size_t, u8 *, u8 *, size_t, u64 *);
 extern size_t rntfs_state_size(void);
@@ -350,6 +360,81 @@ static void rntfs_free_file(struct rntfs_file_data *data)
 	}
 }
 
+/* Divide the nonnegative NTFS tick count before subtracting the epoch.
+ * This preserves a normalized positive nanosecond remainder for pre-1970
+ * dates and avoids underflow/overflow even at the signed NTFS time limit. */
+static struct timespec64 rntfs_ntfs_timestamp(u64 ticks)
+{
+	u32 remainder;
+	u64 seconds = div_u64_rem(ticks, RNTFS_TICK_HZ, &remainder);
+
+	return (struct timespec64) {
+		.tv_sec = (s64)seconds - RNTFS_NT_EPOCH,
+		.tv_nsec = (long)remainder * 100,
+	};
+}
+static bool rntfs_time_valid(const struct rntfs_info *info, unsigned int i)
+{
+	return i < ARRAY_SIZE(info->times) && (info->reserved[1] & BIT(i)) &&
+	       info->times[i] <= S64_MAX;
+}
+static struct timespec64 rntfs_time_or_unknown(const struct rntfs_info *info,
+					     unsigned int i)
+{
+	if (!rntfs_time_valid(info, i))
+		return (struct timespec64) {};
+	return rntfs_ntfs_timestamp(info->times[i]);
+}
+static void rntfs_init_inode_times(struct inode *inode, const struct rntfs_info *info)
+{
+	inode_set_atime_to_ts(inode, rntfs_time_or_unknown(info, 3));
+	inode_set_mtime_to_ts(inode, rntfs_time_or_unknown(info, 1));
+	inode_set_ctime_to_ts(inode, rntfs_time_or_unknown(info, 2));
+}
+static void rntfs_save_birth(struct rntfs_inode_times *times, const struct rntfs_info *info)
+{
+	unsigned int i;
+
+	times->valid_mask = 0;
+	for (i = 0; i < ARRAY_SIZE(info->times); i++)
+		if (rntfs_time_valid(info, i))
+			times->valid_mask |= BIT(i);
+	times->birth = rntfs_time_or_unknown(info, 0);
+}
+/* Birth time is immutable and stored in existing private inode state; statx
+ * never issues a disk read or allocates metadata scratch. POSIX stat receives
+ * epoch zero for unknown times, while statx marks known-invalid fields absent. */
+static int rntfs_getattr(struct mnt_idmap *idmap, const struct path *path,
+			struct kstat *stat, u32 request_mask, unsigned int flags)
+{
+	struct inode *inode = d_inode(path->dentry);
+	const struct rntfs_inode_times *times = NULL;
+
+	generic_fillattr(idmap, request_mask, inode, stat);
+	if (inode->i_private) {
+		if (S_ISREG(inode->i_mode))
+			times = &((struct rntfs_file_data *)inode->i_private)->times;
+		else if (S_ISDIR(inode->i_mode))
+			times = &((struct rntfs_dir_data *)inode->i_private)->times;
+		else if (S_ISLNK(inode->i_mode))
+			times = inode->i_private;
+	}
+	stat->result_mask &= ~STATX_BTIME;
+	if (times) {
+		if (!(times->valid_mask & BIT(1)))
+			stat->result_mask &= ~STATX_MTIME;
+		if (!(times->valid_mask & BIT(2)))
+			stat->result_mask &= ~STATX_CTIME;
+		if (!(times->valid_mask & BIT(3)))
+			stat->result_mask &= ~STATX_ATIME;
+		if ((request_mask & STATX_BTIME) && (times->valid_mask & BIT(0))) {
+			stat->btime = times->birth;
+			stat->result_mask |= STATX_BTIME;
+		}
+	}
+	return 0;
+}
+
 static int rntfs_init_file(struct inode *inode, const struct rntfs_info *info,
 			   const u8 *checked_record)
 {
@@ -368,6 +453,7 @@ static int rntfs_init_file(struct inode *inode, const struct rntfs_info *info,
 	if (!data || (!checked_record && !scratch))
 		goto fail;
 	data->mount = mount;
+	rntfs_save_birth(&data->times, info);
 	data->resident = kmalloc(RNTFS_SCRATCH, GFP_NOFS);
 	if (!data->resident)
 		goto fail;
@@ -460,9 +546,15 @@ static struct inode *rntfs_iget(struct super_block *sb, u64 number,
 	inode->i_generation = info->sequence;
 	i_size_write(inode, info->size);
 	inode->i_blocks = DIV_ROUND_UP_ULL(info->size, 512);
-	simple_inode_init_ts(inode);
+	rntfs_init_inode_times(inode, info);
 	if (info->reserved[0]) {
+		struct rntfs_inode_times *times;
 		if (!sb_rdonly(sb)) { iget_failed(inode); return ERR_PTR(-EOPNOTSUPP); }
+		times = kzalloc(sizeof(*times), GFP_NOFS);
+		if (times) {
+			rntfs_save_birth(times, info);
+			inode->i_private = times;
+		}
 		set_nlink(inode, 1);
 		inode->i_op = &rntfs_link_iops;
 	} else if (info->directory) {
@@ -474,6 +566,7 @@ static struct inode *rntfs_iget(struct super_block *sb, u64 number,
 			return ERR_PTR(-ENOMEM);
 		}
 		if (data) {
+			rntfs_save_birth(&data->times, info);
 			atomic_set(&data->opens, 0);
 			mutex_init(&data->lock);
 			inode->i_private = data;
@@ -1813,6 +1906,7 @@ done:
     return rc;
 }
 static const struct inode_operations rntfs_link_iops = {
+    .getattr = rntfs_getattr,
     .get_link = rntfs_get_link,
     .readlink = rntfs_readlink_user,
 };
@@ -1886,6 +1980,7 @@ static const struct xattr_handler *const rntfs_xattr_handlers[] = {
 };
 
 static const struct inode_operations rntfs_dir_iops = {
+	.getattr = rntfs_getattr,
 	.lookup = rntfs_lookup,
 	.create = rntfs_create,
 	.mkdir = rntfs_mkdir,
@@ -1895,6 +1990,7 @@ static const struct inode_operations rntfs_dir_iops = {
 	.setattr = rntfs_deny_setattr,
 };
 static const struct inode_operations rntfs_file_iops = {
+	.getattr = rntfs_getattr,
 	.listxattr = rntfs_list_streams,
 	.setattr = rntfs_file_setattr,
 };
@@ -2031,6 +2127,8 @@ static void rntfs_evict_inode(struct inode *inode)
 			atomic_long_sub(data->bytes, &mount->dir_cache_bytes);
 			kfree(data);
 		}
+	} else if (S_ISLNK(inode->i_mode)) {
+		kfree(inode->i_private);
 	} else {
 		rntfs_free_file(inode->i_private);
 	}
@@ -2208,7 +2306,9 @@ static int rntfs_fill_super(struct super_block *sb, struct fs_context *fc)
 	atomic_long_set(&mount->dir_cache_bytes, 0);
 	atomic_long_set(&mount->large_maps, 0);
 	sb->s_magic = RNTFS_MAGIC;
-	sb->s_time_gran = 1;
+	sb->s_time_gran = 100;
+	sb->s_time_min = -RNTFS_NT_EPOCH;
+	sb->s_time_max = S64_MAX / RNTFS_TICK_HZ - RNTFS_NT_EPOCH;
 	sb->s_maxbytes = MAX_LFS_FILESIZE;
 	sb->s_op = &rntfs_super_ops;
 	sb->s_xattr = rntfs_xattr_handlers;
