@@ -91,7 +91,15 @@ int main(void){
 #endif
  mountjournal();verify();ck(!umount("/mnt"),"recovery clean unmount");ck(!syscall(SYS_delete_module,"rust_ntfs",0),"unload Rust");native();stop(1);
 #elif defined(REL_REFUSE_ZERO) || defined(REL_REFUSE_TAIL) || defined(REL_REFUSE_WIDE_ZERO) || defined(REL_REFUSE_WIDE_TAIL)
- module("/rust_ntfs.ko");baseline();mountjournal();verify();int fd=open(PATH,O_RDWR);ck(fd>=0,"open corrupt or unsupported allocation fixture");
+ module("/rust_ntfs.ko");baseline();
+#if defined(REL_REFUSE_ZERO) || defined(REL_REFUSE_TAIL)
+ if(mount("/dev/vda","/mnt","rustntfs",0,"experimental_journal")<0){
+  ck(errno==EUCLEAN||errno==EIO||errno==EOPNOTSUPP,"corrupt metadata refused by global mount audit");stop(1);
+ }
+#else
+ mountjournal();
+#endif
+ verify();int fd=open(PATH,O_RDWR);ck(fd>=0,"open corrupt or unsupported allocation fixture");
 #if defined(REL_REFUSE_WIDE_ZERO) || defined(REL_REFUSE_WIDE_TAIL)
 #ifdef REL_REFUSE_WIDE_TAIL
  ck(ftruncate(fd,300)<0&&errno==EOPNOTSUPP,"multiple changed bitmap blocks refused, no retained fallback");

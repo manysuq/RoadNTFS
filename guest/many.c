@@ -111,7 +111,7 @@ int main(void){
 #endif
  mountjournal();verify();ck(!umount("/mnt"),"recovery clean unmount");ck(!syscall(SYS_delete_module,"rust_ntfs",0),"unload Rust");native();stop(1);
 #elif defined(MANY_REFUSE)
- module("/rust_ntfs.ko");base2();mountjournal();verify();int fd=open(PATH,O_RDWR);ck(fd>=0,"open corrupt ownership fixture");
+ module("/rust_ntfs.ko");base2();if(mount("/dev/vda","/mnt","rustntfs",0,"experimental_journal")<0){ck(errno==EUCLEAN||errno==EIO||errno==EOPNOTSUPP,"corruption refused by stronger mount audit");stop(1);}verify();int fd=open(PATH,O_RDWR);ck(fd>=0,"open corrupt ownership fixture");
  ck(pwrite(fd,payload,sizeof(payload)-1,8190)<0&&(errno==EUCLEAN||errno==EOPNOTSUPP),"unsafe multi-cluster allocation refused");verify_fd(fd);ck(!fsync(fd),"preflight not poisoned");close(fd);ck(!umount("/mnt"),"clean refusal unmount");stop(1);
 #elif defined(MANY_RECOVERY_REFUSE)
  module("/rust_ntfs.ko");ck(mount("/dev/vda","/mnt","rustntfs",0,"experimental_journal")<0,"dishonest many allocation log or owner alias refused");stop(1);

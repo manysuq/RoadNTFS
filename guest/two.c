@@ -112,7 +112,7 @@ int main(void){
  mountjournal();verify();ck(!umount("/mnt"),"recovery clean unmount");
  ck(!syscall(SYS_delete_module,"rust_ntfs",0),"unload Rust");native();stop(1);
 #elif defined(TWO_REFUSE)
- module("/rust_ntfs.ko");baseline();mountjournal();verify();int fd=open(PATH,O_RDWR);ck(fd>=0,"open malformed ownership fixture");
+ module("/rust_ntfs.ko");baseline();if(mount("/dev/vda","/mnt","rustntfs",0,"experimental_journal")<0){ck(errno==EUCLEAN||errno==EIO||errno==EOPNOTSUPP,"corruption refused by stronger mount audit");stop(1);}verify();int fd=open(PATH,O_RDWR);ck(fd>=0,"open malformed ownership fixture");
  ck(pwrite(fd,payload,sizeof(payload)-1,4090)<0&&(errno==EUCLEAN||errno==EOPNOTSUPP),"unsafe second-cluster allocation refused");
  verify_fd(fd);ck(!fsync(fd),"preflight refusal not poisoned");close(fd);ck(!umount("/mnt"),"clean refusal unmount");stop(1);
 #elif defined(TWO_RECOVERY_REFUSE)
