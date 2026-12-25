@@ -676,6 +676,17 @@ fn immutable_item(kind:u32, count:usize, argument:u64, i: usize) -> Res<bool> {
 
 pub(crate) trait Io {
     fn read(&mut self, off: u64, buf: &mut [u8]) -> Res<()>;
+    /// Exact old DATA blocks. On any failure contents are not usable and
+    /// the caller must never publish an undo picture from this buffer.
+    fn read_blocks(&mut self, plan: &[u64], buf: &mut [u8]) -> Res<()> {
+        if plan.is_empty() || plan.len().checked_mul(BLOCK).ok_or(OVERFLOW)? != buf.len() {
+            return Err(EINVAL);
+        }
+        for (off, block) in plan.iter().zip(buf.chunks_exact_mut(BLOCK)) {
+            self.read(*off, block)?;
+        }
+        Ok(())
+    }
     fn write(&mut self, off: u64, buf: &[u8]) -> Res<()>;
     /// Write one contiguous run of complete blocks. Failure may leave any
     /// subset written; callers must retain PREPARED until undo is possible.
@@ -1142,6 +1153,7 @@ impl Journal {
     /// The optional grouping changes only submission within the one
     /// already-durable PREPARED data phase. The old payload, target plan,
     /// checksums, target flush, CLEAN publication and undo are identical.
+    #[cfg(test)]
     pub(crate) fn transact_with_target_groups(
         &mut self,
         io: &mut impl Io,
@@ -1154,6 +1166,27 @@ impl Journal {
         old_data: &mut [u8],
         scratch: &mut [u8],
         group_fragmented: bool,
+    ) -> Res<()> {
+        self.transact_with_groups(io, number, seq, offset, length, plan, new_data,
+                                  old_data, scratch, group_fragmented, false)
+    }
+
+    /// The read policy is independent of the target write policy.
+    /// Exact old data must be captured successfully before any log write,
+    /// with the same checked physical plan and checksum as serial capture.
+    pub(crate) fn transact_with_groups(
+        &mut self,
+        io: &mut impl Io,
+        number: u64,
+        seq: u16,
+        offset: u64,
+        length: u64,
+        plan: &[u64],
+        new_data: &[u8],
+        old_data: &mut [u8],
+        scratch: &mut [u8],
+        group_fragmented: bool,
+        group_old_data: bool,
     ) -> Res<()> {
         if self.header.pending() {
             return Err(EUCLEAN);
@@ -1193,17 +1226,21 @@ impl Journal {
             item.new_checksum = crc32c(new);
         }
         h.validate(&self.desc)?;
-        let mut start = 0;
-        while start < plan.len() {
-            let end = Self::consecutive_end(plan, start)?;
-            let bytes = old_data
-                .get_mut(
-                    start.checked_mul(BLOCK).ok_or(OVERFLOW)?
-                        ..end.checked_mul(BLOCK).ok_or(OVERFLOW)?,
-                )
-                .ok_or(EIO)?;
-            io.read(*plan.get(start).ok_or(EIO)?, bytes)?;
-            start = end;
+        if group_old_data && plan.len() > 1 {
+            io.read_blocks(plan, old_data)?;
+        } else {
+            let mut start = 0;
+            while start < plan.len() {
+                let end = Self::consecutive_end(plan, start)?;
+                let bytes = old_data
+                    .get_mut(
+                        start.checked_mul(BLOCK).ok_or(OVERFLOW)?
+                            ..end.checked_mul(BLOCK).ok_or(OVERFLOW)?,
+                    )
+                    .ok_or(EIO)?;
+                io.read(*plan.get(start).ok_or(EIO)?, bytes)?;
+                start = end;
+            }
         }
         for (item, old) in h
             .items
@@ -2085,6 +2122,8 @@ mod tests {
         old: Vec<u8>,
         new: Vec<u8>,
         fail: Option<(u32, bool)>,
+        fail_old: Option<usize>,
+        old_groups: usize,
         target_runs: usize,
         groups: usize,
         flushes: usize,
@@ -2111,8 +2150,8 @@ mod tests {
                     .copy_from_slice(&old[i * BLOCK..(i + 1) * BLOCK]);
             }
             io.durable.clone_from(&io.live);
-            Self { io, plan, old, new, fail: None, target_runs: 0,
-                   groups: 0, flushes: 0, active: false }
+            Self { io, plan, old, new, fail: None, fail_old: None, old_groups: 0,
+                   target_runs: 0, groups: 0, flushes: 0, active: false }
         }
         fn durable_header(&self) -> Header {
             let d = desc();
@@ -2140,6 +2179,23 @@ mod tests {
     impl Io for FragmentData {
         fn read(&mut self, off: u64, buf: &mut [u8]) -> Res<()> {
             self.io.read(off, buf)
+        }
+        fn read_blocks(&mut self, plan: &[u64], buf: &mut [u8]) -> Res<()> {
+            self.old_groups += 1;
+            assert_eq!(plan, &self.plan);
+            assert_eq!(buf.len(), self.old.len());
+            assert!(!self.durable_header().pending());
+            assert_eq!(self.io.step, 0, "capture must precede every journal write/flush");
+            // Independent completion order, including all other targets
+            // completing despite a selected read failure. Partial scratch
+            // must never become an old undo picture.
+            for (i, (off, block)) in plan.iter().zip(buf.chunks_exact_mut(BLOCK)).enumerate().rev() {
+                if self.fail_old == Some(i) { block.fill(0xde); continue; }
+                self.io.read(*off, block)?;
+            }
+            if self.fail_old.is_some() { return Err(EIO); }
+            assert_eq!(buf, &self.old);
+            Ok(())
         }
         fn write(&mut self, off: u64, buf: &[u8]) -> Res<()> {
             if self.active && off >= desc().base && off < desc().base + 2 * BLOCK as u64 {
@@ -2198,12 +2254,16 @@ mod tests {
     }
 
     fn fragment_data_run(io: &mut FragmentData, grouped: bool) -> Res<()> {
+        fragment_data_run_policies(io, grouped, false)
+    }
+
+    fn fragment_data_run_policies(io: &mut FragmentData, grouped: bool, group_old: bool) -> Res<()> {
         let mut scratch = [0; BLOCK];
         let mut j = Journal::open(io, desc(), false, &mut scratch).unwrap();
         let (plan, new) = (io.plan.clone(), io.new.clone());
         io.active = true;
-        let result = j.transact_with_target_groups(io, 17, 1, 0, new.len() as u64,
-            &plan, &new, &mut vec![0; new.len()], &mut scratch, grouped);
+        let result = j.transact_with_groups(io, 17, 1, 0, new.len() as u64,
+            &plan, &new, &mut vec![0; new.len()], &mut scratch, grouped, group_old);
         io.active = false;
         result
     }
@@ -2284,6 +2344,48 @@ mod tests {
                 if pending { assert_eq!(data, old); }
                 assert_eq!(&io.io.durable[hi..], &original[hi..]);
                 assert!(!j.header.pending());
+            }
+        }
+    }
+
+    #[test]
+    fn exact_old_data_capture_changes_neither_picture_nor_barriers() {
+        for count in [1, 4, 8, 32] {
+            for fragmented in [false, true] {
+                for group_write in [false, true] {
+                    let mut serial = FragmentData::setup(count, fragmented);
+                    let mut grouped = FragmentData::setup(count, fragmented);
+                    fragment_data_run_policies(&mut serial, group_write, false).unwrap();
+                    fragment_data_run_policies(&mut grouped, group_write, true).unwrap();
+                    assert_eq!(grouped.old_groups, usize::from(count > 1));
+                    assert_eq!(serial.old_groups, 0);
+                    assert_eq!(grouped.groups, serial.groups);
+                    assert_eq!(grouped.target_runs, serial.target_runs);
+                    assert_eq!(grouped.flushes, serial.flushes);
+                    assert_eq!(grouped.io.durable, serial.io.durable);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn every_old_data_read_failure_precedes_any_log_or_target_write() {
+        for count in [4usize, 8, 32] {
+            for fragmented in [false, true] {
+                for index in 0..count {
+                    let mut io = FragmentData::setup(count, fragmented);
+                    io.fail_old = Some(index);
+                    let original = io.io.durable.clone();
+                    assert_eq!(fragment_data_run_policies(&mut io, true, true), Err(EIO));
+                    assert_eq!(io.old_groups, 1);
+                    assert_eq!(io.groups, 0);
+                    assert_eq!(io.target_runs, 0);
+                    assert_eq!(io.flushes, 0);
+                    assert_eq!(io.io.step, 0);
+                    assert_eq!(io.io.live, original);
+                    assert_eq!(io.io.durable, original);
+                    assert!(!io.durable_header().pending());
+                }
             }
         }
     }

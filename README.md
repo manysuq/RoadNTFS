@@ -527,3 +527,5 @@ See [INDEX_LARGE_UNLINK.md](INDEX_LARGE_UNLINK.md) for the separately bounded lo
 See [INDEX_UNLINK_BENCH.md](INDEX_UNLINK_BENCH.md) for the honest same-guest durable unlink comparison, and [NIGHT_KERNEL_SUMMARY.md](NIGHT_KERNEL_SUMMARY.md) for the local branch checkpoint.
 
 Optional ordinary fragmented same-size DATA grouping, correctness tests and preliminary native comparison: [FRAGMENT_WRITE_GROUP.md](FRAGMENT_WRITE_GROUP.md).
+
+Optional exact old-image DATA capture grouping, fail-before-PREPARED tests and measured first-write comparison: [DATA_READ_BATCH.md](DATA_READ_BATCH.md).

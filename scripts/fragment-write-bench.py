@@ -77,15 +77,15 @@ def independent(seed,img,layout,jbase,variant):
  vm.run('ntfsfix','-n',img);print('INDEPENDENT_FRAGMENT_VERIFIED',layout,variant,'exact full initialized same-size data, unchanged map and volume bitmap',flush=True)
 
 def sample(root,seed,layout,jbase,variant,r,prior):
- guard();_,img=jt.new_guest_dir(root,f'bench-{r}-{layout}-{variant}',seed);kind=f'fragment-write-bench-{variant}-{layout}';s=guest(kind,img,prior if variant=='prior' else None)
+ guard();_,img=jt.new_guest_dir(root,f'bench-{r}-{layout}-{variant}',seed);kind=f'fragment-write-bench-{variant}-{layout}';s=guest(kind,img,prior if variant in ('prior','readprior') else None)
  row={k:int(re.search(r'^'+k+r'=(\d+)\s*$',s,re.M).group(1)) for k in FIELDS}
  for p in ('FIRST','WARM'):assert row[p+'_TOTAL_NS']==sum(row[p+'_'+k] for k in ('PWRITE_NS','FSYNC_NS','SYNCFS_NS'))
  independent(seed,img,layout,jbase,variant);print('BENCH',r,layout,variant,row,flush=True);shutil.rmtree(img.parent);return {'round':r,'runs':layout,'variant':variant,**row}
 
 def main():
- p=argparse.ArgumentParser();p.add_argument('--rounds',type=int,default=6);p.add_argument('--layouts',nargs='+',type=int,choices=LAYOUTS,default=list(LAYOUTS));p.add_argument('--variants',nargs='+',choices=('prior','serial','grouped','native'),default=['prior','grouped','native']);p.add_argument('--baseline-sha',required=True);p.add_argument('--output',default='fragment-write-compare.csv');o=p.parse_args()
- if os.geteuid()==0 or not 1<=o.rounds<=6 or len(set(o.layouts))!=len(o.layouts) or len(set(o.variants))!=len(o.variants) or not re.fullmatch(r'[A-Za-z0-9_-]+\.csv',o.output):raise RuntimeError('No unsafe arguments')
- os.chdir(vm.ROOT);os.environ.setdefault('RNTFS_CPUSET','8-9');guard();prior=vm.regular(vm.TMP/'fragment-write-baseline.ko');assert vm.sha(prior)==o.baseline_sha
+ p=argparse.ArgumentParser();p.add_argument('--rounds',type=int,default=6);p.add_argument('--layouts',nargs='+',type=int,choices=LAYOUTS,default=list(LAYOUTS));p.add_argument('--variants',nargs='+',choices=('prior','serial','grouped','native','readprior','readgroup'),default=['prior','grouped','native']);p.add_argument('--baseline-sha',required=True);p.add_argument('--output',default='fragment-write-compare.csv');o=p.parse_args()
+ if os.geteuid()==0 or not 1<=o.rounds<=6 or len(set(o.layouts))!=len(o.layouts) or len(set(o.variants))!=len(o.variants) or ('prior' in o.variants and 'readprior' in o.variants) or not re.fullmatch(r'[A-Za-z0-9_-]+\.csv',o.output):raise RuntimeError('No unsafe arguments')
+ os.chdir(vm.ROOT);os.environ.setdefault('RNTFS_CPUSET','8-9');guard();prior=vm.regular(vm.TMP/('data-read-baseline.ko' if 'readprior' in o.variants else 'fragment-write-baseline.ko'));assert vm.sha(prior)==o.baseline_sha
  vm.run('taskset','-c',os.environ['RNTFS_CPUSET'],'make','-j2');print('Prior module SHA',vm.sha(prior),'current',vm.sha(vm.ROOT/'rust_ntfs.ko'),'kernel',vm.KVER,vm.sha(vm.KERNEL),flush=True)
  root=pathlib.Path(tempfile.mkdtemp(prefix='fragment-write-bench-',dir=vm.TMP));passed=False
  try:

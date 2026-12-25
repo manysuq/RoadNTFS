@@ -1,0 +1,54 @@
+make -C /lib/modules/7.3.8-arch1-1/build M=/workspace/roadntfs-home/projects/rust-ntfs-kernel-dataread RUSTC=/usr/bin/rustc modules
+make[1]: Entering directory '/usr/lib/modules/7.3.8-arch1-1/build'
+make[2]: Entering directory '/workspace/roadntfs-home/projects/rust-ntfs-kernel-dataread'
+  CC [M]  vfs.o
+  RUSTC [M] parser.o
+  LD [M]  rust_ntfs.o
+  MODPOST Module.symvers
+  CC [M]  rust_ntfs.mod.o
+  CC [M]  .module-common.o
+  LD [M]  rust_ntfs.ko
+  BTF [M] rust_ntfs.ko
+make[2]: Leaving directory '/workspace/roadntfs-home/projects/rust-ntfs-kernel-dataread'
+make[1]: Leaving directory '/usr/lib/modules/7.3.8-arch1-1/build'
+Prior module SHA ac38bb6fc43a76841083befb5d6b2cba7589869d925e896eec7b619ded6b678a current f7b6ad6776f1d78a6ad1479c192f044bbd23cfddbeb9345d8cd3642b7acc0a84 kernel 7.3.8-arch1-1 bd29bdc2a71924ae76a60fc7fc5eb1794fb224e6dd8c70bc0b0811c351a79f7c
+Exact seed 1 7f2b323a0882e03c74d9f0648c6ade0a66bf5ca10a707c8714bd8e04fef26c50 LCNs [8769, 8770, 8771, 8772, 8773, 8774, 8775, 8776, 8777, 8778, 8779, 8780, 8781, 8782, 8783, 8784, 8785, 8786, 8787, 8788, 8789, 8790, 8791, 8792, 8793, 8794, 8795, 8796, 8797, 8798, 8799, 8800]
+Valid independently relocated layout 4 LCNs [292, 293, 294, 295, 296, 297, 298, 299, 319, 320, 321, 322, 323, 324, 325, 326, 301, 302, 303, 304, 305, 306, 307, 308, 310, 311, 312, 313, 314, 315, 316, 317] runs [(0, 292, 8), (8, 319, 8), (16, 301, 8), (24, 310, 8)]
+Exact seed 4 7c6b519fde71c09437d1fc8687b88a09dae88e1b1abb18cac825b96d016ad1d9 LCNs [292, 293, 294, 295, 296, 297, 298, 299, 319, 320, 321, 322, 323, 324, 325, 326, 301, 302, 303, 304, 305, 306, 307, 308, 310, 311, 312, 313, 314, 315, 316, 317]
+Valid independently relocated layout 16 LCNs [292, 293, 337, 338, 295, 296, 334, 335, 298, 299, 331, 332, 301, 302, 328, 329, 304, 305, 325, 326, 307, 308, 322, 323, 310, 311, 319, 320, 313, 314, 316, 317] runs [(0, 292, 2), (2, 337, 2), (4, 295, 2), (6, 334, 2), (8, 298, 2), (10, 331, 2), (12, 301, 2), (14, 328, 2), (16, 304, 2), (18, 325, 2), (20, 307, 2), (22, 322, 2), (24, 310, 2), (26, 319, 2), (28, 313, 2), (30, 316, 2)]
+Exact seed 16 4112cb9633211a2109c4d1d3af296de5c17639db7214e7cd697dc628b71bd788 LCNs [292, 293, 337, 338, 295, 296, 334, 335, 298, 299, 331, 332, 301, 302, 328, 329, 304, 305, 325, 326, 307, 308, 322, 323, 310, 311, 319, 320, 313, 314, 316, 317]
+Valid independently relocated layout 32 LCNs [292, 354, 294, 352, 296, 350, 298, 348, 300, 346, 302, 344, 304, 342, 306, 340, 308, 338, 310, 336, 312, 334, 314, 332, 316, 330, 318, 328, 320, 326, 322, 324] runs [(0, 292, 1), (1, 354, 1), (2, 294, 1), (3, 352, 1), (4, 296, 1), (5, 350, 1), (6, 298, 1), (7, 348, 1), (8, 300, 1), (9, 346, 1), (10, 302, 1), (11, 344, 1), (12, 304, 1), (13, 342, 1), (14, 306, 1), (15, 340, 1), (16, 308, 1), (17, 338, 1), (18, 310, 1), (19, 336, 1), (20, 312, 1), (21, 334, 1), (22, 314, 1), (23, 332, 1), (24, 316, 1), (25, 330, 1), (26, 318, 1), (27, 328, 1), (28, 320, 1), (29, 326, 1), (30, 322, 1), (31, 324, 1)]
+Exact seed 32 a6d7cb0096d75b7704bddc69b4a4082afa7e6ca884f4eb86c724b8ac9ba3a455 LCNs [292, 354, 294, 352, 296, 350, 298, 348, 300, 346, 302, 344, 304, 342, 306, 340, 308, 338, 310, 336, 312, 334, 314, 332, 316, 330, 318, 328, 320, 326, 322, 324]
+INDEPENDENT_FRAGMENT_VERIFIED 4 readprior exact full initialized same-size data, unchanged map and volume bitmap
+INDEPENDENT_FRAGMENT_VERIFIED 16 readprior exact full initialized same-size data, unchanged map and volume bitmap
+INDEPENDENT_FRAGMENT_VERIFIED 32 readprior exact full initialized same-size data, unchanged map and volume bitmap
+INDEPENDENT_FRAGMENT_VERIFIED 4 readgroup exact full initialized same-size data, unchanged map and volume bitmap
+INDEPENDENT_FRAGMENT_VERIFIED 1 readprior exact full initialized same-size data, unchanged map and volume bitmap
+INDEPENDENT_FRAGMENT_VERIFIED 16 readgroup exact full initialized same-size data, unchanged map and volume bitmap
+INDEPENDENT_FRAGMENT_VERIFIED 1 readgroup exact full initialized same-size data, unchanged map and volume bitmap
+INDEPENDENT_FRAGMENT_VERIFIED 32 readgroup exact full initialized same-size data, unchanged map and volume bitmap
+INDEPENDENT_FRAGMENT_VERIFIED 32 readprior exact full initialized same-size data, unchanged map and volume bitmap
+INDEPENDENT_FRAGMENT_VERIFIED 16 readgroup exact full initialized same-size data, unchanged map and volume bitmap
+INDEPENDENT_FRAGMENT_VERIFIED 32 readgroup exact full initialized same-size data, unchanged map and volume bitmap
+INDEPENDENT_FRAGMENT_VERIFIED 4 readgroup exact full initialized same-size data, unchanged map and volume bitmap
+INDEPENDENT_FRAGMENT_VERIFIED 1 readgroup exact full initialized same-size data, unchanged map and volume bitmap
+INDEPENDENT_FRAGMENT_VERIFIED 16 readprior exact full initialized same-size data, unchanged map and volume bitmap
+INDEPENDENT_FRAGMENT_VERIFIED 1 readprior exact full initialized same-size data, unchanged map and volume bitmap
+INDEPENDENT_FRAGMENT_VERIFIED 4 readprior exact full initialized same-size data, unchanged map and volume bitmap
+SUMMARY 1 readprior FIRST n 2 median_ms 28.3818775 range_ms 28.301671 28.462084 median_pwrite_ms 24.7952735 median_reads 32.0 median_writes 9.0 median_sectors 528.0 median_flush 5.0 median_write_io_ms 11.0 median_flush_io_ms 9.0
+SUMMARY 1 readprior WARM n 2 median_ms 10.9855775 range_ms 10.932967 11.038188 median_pwrite_ms 10.5635955 median_reads 0.0 median_writes 9.0 median_sectors 528.0 median_flush 5.0 median_write_io_ms 8.0 median_flush_io_ms 7.0
+SUMMARY 1 readgroup FIRST n 2 median_ms 25.884035 range_ms 25.738956 26.029114 median_pwrite_ms 22.3324085 median_reads 32.0 median_writes 9.0 median_sectors 528.0 median_flush 5.0 median_write_io_ms 11.0 median_flush_io_ms 8.5
+SUMMARY 1 readgroup WARM n 2 median_ms 10.807620499999999 range_ms 10.685853 10.929388 median_pwrite_ms 10.352319999999999 median_reads 0.0 median_writes 9.0 median_sectors 528.0 median_flush 5.0 median_write_io_ms 8.5 median_flush_io_ms 7.5
+SUMMARY 4 readprior FIRST n 2 median_ms 30.8274585 range_ms 30.419441 31.235476 median_pwrite_ms 27.0071515 median_reads 32.0 median_writes 12.0 median_sectors 528.0 median_flush 5.0 median_write_io_ms 13.0 median_flush_io_ms 8.5
+SUMMARY 4 readprior WARM n 2 median_ms 11.330479 range_ms 11.123086 11.537872 median_pwrite_ms 10.8237885 median_reads 0.0 median_writes 12.0 median_sectors 528.0 median_flush 5.0 median_write_io_ms 9.5 median_flush_io_ms 8.0
+SUMMARY 4 readgroup FIRST n 2 median_ms 26.997936 range_ms 26.3939 27.601972 median_pwrite_ms 23.30771 median_reads 32.0 median_writes 12.0 median_sectors 528.0 median_flush 5.0 median_write_io_ms 13.5 median_flush_io_ms 9.0
+SUMMARY 4 readgroup WARM n 2 median_ms 11.2805225 range_ms 11.163517 11.397528 median_pwrite_ms 10.796790999999999 median_reads 0.0 median_writes 12.0 median_sectors 528.0 median_flush 5.0 median_write_io_ms 9.5 median_flush_io_ms 8.0
+SUMMARY 16 readprior FIRST n 2 median_ms 31.939487 range_ms 31.724236 32.154738 median_pwrite_ms 28.127222 median_reads 32.0 median_writes 24.0 median_sectors 528.0 median_flush 5.0 median_write_io_ms 24.0 median_flush_io_ms 9.0
+SUMMARY 16 readprior WARM n 2 median_ms 11.467929000000002 range_ms 11.294206 11.641652 median_pwrite_ms 10.985409 median_reads 0.0 median_writes 24.0 median_sectors 528.0 median_flush 5.0 median_write_io_ms 15.0 median_flush_io_ms 8.0
+SUMMARY 16 readgroup FIRST n 2 median_ms 27.431395000000002 range_ms 27.228329 27.634461 median_pwrite_ms 23.591555 median_reads 32.0 median_writes 24.0 median_sectors 528.0 median_flush 5.0 median_write_io_ms 21.0 median_flush_io_ms 9.0
+SUMMARY 16 readgroup WARM n 2 median_ms 11.362012499999999 range_ms 11.309489 11.414536 median_pwrite_ms 10.866976999999999 median_reads 0.0 median_writes 24.0 median_sectors 528.0 median_flush 5.0 median_write_io_ms 13.5 median_flush_io_ms 8.0
+SUMMARY 32 readprior FIRST n 2 median_ms 32.897272 range_ms 32.407824 33.38672 median_pwrite_ms 29.1704195 median_reads 32.0 median_writes 40.0 median_sectors 528.0 median_flush 5.0 median_write_io_ms 41.5 median_flush_io_ms 9.0
+SUMMARY 32 readprior WARM n 2 median_ms 12.0745085 range_ms 11.469403 12.679614 median_pwrite_ms 11.4750655 median_reads 0.0 median_writes 40.0 median_sectors 528.0 median_flush 5.0 median_write_io_ms 18.5 median_flush_io_ms 8.5
+SUMMARY 32 readgroup FIRST n 2 median_ms 28.703730999999998 range_ms 28.265461 29.142001 median_pwrite_ms 25.037862500000003 median_reads 32.0 median_writes 40.0 median_sectors 528.0 median_flush 5.0 median_write_io_ms 35.0 median_flush_io_ms 9.0
+SUMMARY 32 readgroup WARM n 2 median_ms 11.63583 range_ms 11.535052 11.736608 median_pwrite_ms 11.1436665 median_reads 0.0 median_writes 40.0 median_sectors 528.0 median_flush 5.0 median_write_io_ms 17.5 median_flush_io_ms 7.5
+FRAGMENT_WRITE_BENCH_SUITE=PASS /workspace/roadntfs-home/projects/rust-ntfs-kernel-dataread/tmp/data-read-smoke.csv

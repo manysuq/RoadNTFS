@@ -14,7 +14,11 @@
 #include <unistd.h>
 #define B 4096
 #define SIZE (32*B)
-#ifdef FRAG_GROUP
+#if defined(FRAG_READ_GROUP) && defined(FRAG_GROUP)
+#define JOURNAL_OPTIONS "experimental_journal,experimental_batch_data,experimental_batch_old_data"
+#elif defined(FRAG_READ_GROUP)
+#define JOURNAL_OPTIONS "experimental_journal,experimental_batch_old_data"
+#elif defined(FRAG_GROUP)
 #define JOURNAL_OPTIONS "experimental_journal,experimental_batch_data"
 #else
 #define JOURNAL_OPTIONS "experimental_journal"
@@ -59,6 +63,23 @@ int main(void){setvbuf(stdout,NULL,_IONBF,0);setvbuf(stderr,NULL,_IONBF,0);if(ge
  ck(!syscall(SYS_delete_module,"rust_ntfs",0),"unload Rust writer");
 #endif
  native(second);stop(1);
+#elif defined(FRAG_OLD_READ_FAIL)
+ module("/rust_ntfs.ko");ck(!mount("/dev/vda","/mnt","rustntfs",0,JOURNAL_OPTIONS),"grouped old-read mount");
+ int fd=open(path,O_RDWR|O_DSYNC);struct stat st;ck(fd>=0&&!fstat(fd,&st)&&st.st_size==SIZE&&st.st_blocks==SIZE/512,"ordinary target without pre-read");
+ /* No target read before pwrite: inject the actual old capture, not a
+  * verification/read-ahead of the same physical sector. */
+ ck(pwrite(fd,first,SIZE,0)<0&&errno==EIO,"actual old DATA read EIO");
+ ck(pwrite(fd,first,1,0)<0&&errno==EIO,"write failure latched before journal");
+ cut();
+#elif defined(FRAG_READ_OPTIONS)
+ module("/rust_ntfs.ko");
+ ck(mount("/dev/vda","/mnt","rustntfs",0,"experimental_batch_old_data")<0&&(errno==EINVAL||errno==EROFS),"old-data batch requires explicit journal");
+ ck(mount("/dev/vda","/mnt","rustntfs",0,"experimental_overwrite,experimental_batch_old_data")<0&&(errno==EINVAL||errno==EROFS),"old-data batch not accepted unlogged");
+ ck(mount("/dev/vda","/mnt","rustntfs",MS_RDONLY,"experimental_journal,experimental_batch_old_data")<0&&(errno==EINVAL||errno==EROFS),"old-data batch not accepted RO");
+ ck(mount("/dev/vda","/mnt","rustntfs",0,"experimental_journal,experimental_batch_old_data=1")<0&&errno==EINVAL,"valued old-data flag refused");
+ ck(!mount("/dev/vda","/mnt","rustntfs",0,"experimental_journal,experimental_batch_old_data"),"independent old-data group explicit mount accepted");verify_path(expected);
+ ck(!umount("/mnt"),"old-data group clean unmount");
+ ck(!syscall(SYS_delete_module,"rust_ntfs",0),"unload Rust");native(expected);stop(1);
 #elif defined(FRAG_PARTIAL)
  module("/rust_ntfs.ko");ck(!mount("/dev/vda","/mnt","rustntfs",0,JOURNAL_OPTIONS),"grouped ordinary partial mount");
  int fd=open(path,O_RDWR|O_SYNC);ck(fd>=0,"O_SYNC ordinary FD");verify_fd(fd,expected);

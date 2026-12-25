@@ -1,0 +1,499 @@
+PASS: devtmpfs
+PASS: stock module
+PASS: stock RW seed
+PASS: empty resident I30 directory
+PASS: native temporary reserve directory
+PASS: native journal allocation
+PASS: preallocated clean journal zeros
+PASS: native independent occupied cluster
+PASS: occupied cluster payload
+PASS: occupied sync
+PASS: plain native 128 KiB overwrite target
+PASS: full native initialized target
+PASS: native highest-record sentinel
+PASS: stock allocated and freed initialized MFT entries
+PASS: stock clean unmount
+PASS: native unload
+PASS: disk statistics proc
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: initialize explicit journal
+PASS: open ordinary native file
+PASS: same exact logical/allocated size
+PASS: complete exact logical payload
+PASS: EOF exact
+PASS: clean initialization
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: fresh stock native RO remount
+PASS: open ordinary native file
+PASS: same exact logical/allocated size
+PASS: complete exact logical payload
+PASS: EOF exact
+PASS: native unmount
+PASS: native unload
+Independent header parse: volume.img (2, 0, 1)
+Exact seed 1 290c5e602370091e4b044ecd2313979ced1c90aa62d4bece87c834d5ce1ba61a LCNs [8769, 8770, 8771, 8772, 8773, 8774, 8775, 8776, 8777, 8778, 8779, 8780, 8781, 8782, 8783, 8784, 8785, 8786, 8787, 8788, 8789, 8790, 8791, 8792, 8793, 8794, 8795, 8796, 8797, 8798, 8799, 8800]
+PASS: disk statistics proc
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: initialize explicit journal
+PASS: open ordinary native file
+PASS: same exact logical/allocated size
+PASS: complete exact logical payload
+PASS: EOF exact
+PASS: clean initialization
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: fresh stock native RO remount
+PASS: open ordinary native file
+PASS: same exact logical/allocated size
+PASS: complete exact logical payload
+PASS: EOF exact
+PASS: native unmount
+PASS: native unload
+Independent header parse: volume.img (2, 0, 1)
+Exact seed 4 f3ac5d1e5ad3d8bfdda6966bdf2e7eb9bb093817da47e31d59dfb679cc2db37d LCNs [292, 293, 294, 295, 296, 297, 298, 299, 319, 320, 321, 322, 323, 324, 325, 326, 301, 302, 303, 304, 305, 306, 307, 308, 310, 311, 312, 313, 314, 315, 316, 317]
+PASS: disk statistics proc
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: initialize explicit journal
+PASS: open ordinary native file
+PASS: same exact logical/allocated size
+PASS: complete exact logical payload
+PASS: EOF exact
+PASS: clean initialization
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: fresh stock native RO remount
+PASS: open ordinary native file
+PASS: same exact logical/allocated size
+PASS: complete exact logical payload
+PASS: EOF exact
+PASS: native unmount
+PASS: native unload
+Independent header parse: volume.img (2, 0, 1)
+Exact seed 32 aa769dc52d42ad4ef20e196ab2b84027f5df15fb6970cf47f6758a80257b8c5e LCNs [292, 354, 294, 352, 296, 350, 298, 348, 300, 346, 302, 344, 304, 342, 306, 340, 308, 338, 310, 336, 312, 334, 314, 332, 316, 330, 318, 328, 320, 326, 322, 324]
+PASS: disk statistics proc
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: old-data batch requires explicit journal
+PASS: old-data batch not accepted unlogged
+PASS: old-data batch not accepted RO
+PASS: valued old-data flag refused
+PASS: independent old-data group explicit mount accepted
+PASS: open ordinary native file
+PASS: same exact logical/allocated size
+PASS: complete exact logical payload
+PASS: EOF exact
+PASS: old-data group clean unmount
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: fresh stock native RO remount
+PASS: open ordinary native file
+PASS: same exact logical/allocated size
+PASS: complete exact logical payload
+PASS: EOF exact
+PASS: native unmount
+PASS: native unload
+DATA_READ_OPTION_GUARDS=PASS unchanged image SHA
+PASS: disk statistics proc
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: grouped ordinary partial mount
+PASS: O_SYNC ordinary FD
+PASS: same exact logical/allocated size
+PASS: complete exact logical payload
+PASS: EOF exact
+PASS: exact partial same-size write
+PASS: partial durable fsync/syncfs
+PASS: same exact logical/allocated size
+PASS: complete exact logical payload
+PASS: EOF exact
+PASS: exact partial same-size write
+PASS: partial durable fsync/syncfs
+PASS: same exact logical/allocated size
+PASS: complete exact logical payload
+PASS: EOF exact
+PASS: exact partial same-size write
+PASS: partial durable fsync/syncfs
+PASS: same exact logical/allocated size
+PASS: complete exact logical payload
+PASS: EOF exact
+PASS: exact partial same-size write
+PASS: partial durable fsync/syncfs
+PASS: same exact logical/allocated size
+PASS: complete exact logical payload
+PASS: EOF exact
+PASS: zero-byte write unchanged
+PASS: same exact logical/allocated size
+PASS: complete exact logical payload
+PASS: EOF exact
+PASS: partial clean unmount
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: fresh stock native RO remount
+PASS: open ordinary native file
+PASS: same exact logical/allocated size
+PASS: complete exact logical payload
+PASS: EOF exact
+PASS: native unmount
+PASS: native unload
+Independent header parse: volume.img (10, 0, 1)
+DATA_READ_PARTIAL_O_SYNC=PASS exact untouched bytes and original allocation
+Abrupt QEMU power-cut after marker: JOURNAL_POWER_CUT_READY
+PASS: disk statistics proc
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: grouped old-read mount
+PASS: ordinary target without pre-read
+PASS: actual old DATA read EIO
+PASS: write failure latched before journal
+Independent header parse: volume.img (2, 0, 1)
+Independent header parse: volume.img (2, 0, 1)
+PASS: disk statistics proc
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: serial journal recovery
+PASS: open ordinary native file
+PASS: same exact logical/allocated size
+PASS: complete exact logical payload
+PASS: EOF exact
+PASS: clean recovery unmount
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: fresh stock native RO remount
+PASS: open ordinary native file
+PASS: same exact logical/allocated size
+PASS: complete exact logical payload
+PASS: EOF exact
+PASS: native unmount
+PASS: native unload
+Independent header parse: volume.img (2, 0, 1)
+Independent header parse: volume.img (2, 0, 1)
+Independent header parse: volume.img (2, 0, 1)
+DATA_OLD_CAPTURE_FAIL=PASS 1 0 exact whole-volume SHA unchanged before and after serial mount, native reader
+Abrupt QEMU power-cut after marker: JOURNAL_POWER_CUT_READY
+PASS: disk statistics proc
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: grouped old-read mount
+PASS: ordinary target without pre-read
+PASS: actual old DATA read EIO
+PASS: write failure latched before journal
+Independent header parse: volume.img (2, 0, 1)
+Independent header parse: volume.img (2, 0, 1)
+PASS: disk statistics proc
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: serial journal recovery
+PASS: open ordinary native file
+PASS: same exact logical/allocated size
+PASS: complete exact logical payload
+PASS: EOF exact
+PASS: clean recovery unmount
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: fresh stock native RO remount
+PASS: open ordinary native file
+PASS: same exact logical/allocated size
+PASS: complete exact logical payload
+PASS: EOF exact
+PASS: native unmount
+PASS: native unload
+Independent header parse: volume.img (2, 0, 1)
+Independent header parse: volume.img (2, 0, 1)
+Independent header parse: volume.img (2, 0, 1)
+DATA_OLD_CAPTURE_FAIL=PASS 4 0 exact whole-volume SHA unchanged before and after serial mount, native reader
+Abrupt QEMU power-cut after marker: JOURNAL_POWER_CUT_READY
+PASS: disk statistics proc
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: grouped old-read mount
+PASS: ordinary target without pre-read
+PASS: actual old[    1.843289][    C1] I/O error, dev vda, sector 2424 op 0x0:(READ) flags 0x800000 phys_seg 1 prio class 2
+PASS: write fail[    1.843308][    C1] I/O error, dev vda, sector 2448 op 0x0:(READ) flags 0x800000 phys_seg 1 prio class 2
+Independent header parse: volume.img (2, 0, 1)
+Independent header parse: volume.img (2, 0, 1)
+PASS: disk statistics proc
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: serial journal recovery
+PASS: open ordinary native file
+PASS: same exact logical/allocated size
+PASS: complete exact logical payload
+PASS: EOF exact
+PASS: clean recovery unmount
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: fresh stock native RO remount
+PASS: open ordinary native file
+PASS: same exact logical/allocated size
+PASS: complete exact logical payload
+PASS: EOF exact
+PASS: native unmount
+PASS: native unload
+Independent header parse: volume.img (2, 0, 1)
+Independent header parse: volume.img (2, 0, 1)
+Independent header parse: volume.img (2, 0, 1)
+DATA_OLD_CAPTURE_FAIL=PASS 4 16 exact whole-volume SHA unchanged before and after serial mount, native reader
+Abrupt QEMU power-cut after marker: JOURNAL_POWER_CUT_READY
+PASS: disk statistics proc
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: grouped old-read mount
+PASS: ordinary target without pre-read
+PASS: actual old[    1.758209][    C1] I/O error, dev vda, sector 2496 op 0x0:(READ) flags 0x800000 phys_seg 1 prio class 2
+PASS: write fail[    1.758233][    C1] I/O error, dev vda, sector 2520 op 0x0:(READ) flags 0x800000 phys_seg 1 prio class 2
+Independent header parse: volume.img (2, 0, 1)
+Independent header parse: volume.img (2, 0, 1)
+PASS: disk statistics proc
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: serial journal recovery
+PASS: open ordinary native file
+PASS: same exact logical/allocated size
+PASS: complete exact logical payload
+PASS: EOF exact
+PASS: clean recovery unmount
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: fresh stock native RO remount
+PASS: open ordinary native file
+PASS: same exact logical/allocated size
+PASS: complete exact logical payload
+PASS: EOF exact
+PASS: native unmount
+PASS: native unload
+Independent header parse: volume.img (2, 0, 1)
+Independent header parse: volume.img (2, 0, 1)
+Independent header parse: volume.img (2, 0, 1)
+DATA_OLD_CAPTURE_FAIL=PASS 4 24 exact whole-volume SHA unchanged before and after serial mount, native reader
+Abrupt QEMU power-cut after marker: JOURNAL_POWER_CUT_READY
+PASS: disk statistics proc
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: grouped old-read mount
+PASS: ordinary target without pre-read
+PASS: actual old DATA read EIO
+PASS: write failure latched before journal
+Independent header parse: volume.img (2, 0, 1)
+Independent header parse: volume.img (2, 0, 1)
+PASS: disk statistics proc
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: serial journal recovery
+PASS: open ordinary native file
+PASS: same exact logical/allocated size
+PASS: complete exact logical payload
+PASS: EOF exact
+PASS: clean recovery unmount
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: fresh stock native RO remount
+PASS: open ordinary native file
+PASS: same exact logical/allocated size
+PASS: complete exact logical payload
+PASS: EOF exact
+PASS: native unmount
+PASS: native unload
+Independent header parse: volume.img (2, 0, 1)
+Independent header parse: volume.img (2, 0, 1)
+Independent header parse: volume.img (2, 0, 1)
+DATA_OLD_CAPTURE_FAIL=PASS 32 0 exact whole-volume SHA unchanged before and after serial mount, native reader
+Abrupt QEMU power-cut after marker: JOURNAL_POWER_CUT_READY
+PASS: disk statistics proc
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: grouped old-read mount
+PASS: ordinary target without pre-read
+PASS: actual old DATA read EIO
+PASS: write failure latched before journal
+Independent header parse: volume.img (2, 0, 1)
+Independent header parse: volume.img (2, 0, 1)
+PASS: disk statistics proc
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: serial journal recovery
+PASS: open ordinary native file
+PASS: same exact logical/allocated size
+PASS: complete exact logical payload
+PASS: EOF exact
+PASS: clean recovery unmount
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: fresh stock native RO remount
+PASS: open ordinary native file
+PASS: same exact logical/allocated size
+PASS: complete exact logical payload
+PASS: EOF exact
+PASS: native unmount
+PASS: native unload
+Independent header parse: volume.img (2, 0, 1)
+Independent header parse: volume.img (2, 0, 1)
+Independent header parse: volume.img (2, 0, 1)
+DATA_OLD_CAPTURE_FAIL=PASS 32 16 exact whole-volume SHA unchanged before and after serial mount, native reader
+Abrupt QEMU power-cut after marker: JOURNAL_POWER_CUT_READY
+PASS: disk statistics proc
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: grouped old-read mount
+PASS: ordinary target without pre-read
+PASS: actual old DATA read EIO
+PASS: write failure latched before journal
+Independent header parse: volume.img (2, 0, 1)
+Independent header parse: volume.img (2, 0, 1)
+PASS: disk statistics proc
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: serial journal recovery
+PASS: open ordinary native file
+PASS: same exact logical/allocated size
+PASS: complete exact logical payload
+PASS: EOF exact
+PASS: clean recovery unmount
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: fresh stock native RO remount
+PASS: open ordinary native file
+PASS: same exact logical/allocated size
+PASS: complete exact logical payload
+PASS: EOF exact
+PASS: native unmount
+PASS: native unload
+Independent header parse: volume.img (2, 0, 1)
+Independent header parse: volume.img (2, 0, 1)
+Independent header parse: volume.img (2, 0, 1)
+DATA_OLD_CAPTURE_FAIL=PASS 32 31 exact whole-volume SHA unchanged before and after serial mount, native reader
+Independent header parse: volume.img (2, 0, 1)
+Abrupt QEMU power-cut after marker: JOURNAL_POWER_CUT_READY
+PASS: disk statistics proc
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount experimental_journal,experimental_batch_data,experimental_batch_old_data
+PASS: fault test ordinary FD
+PASS: same exact logical/allocated size
+PASS: complete exact logical payload
+PASS: EOF exact
+PASS: actual inj[    1.899282][    C0] Buffer I/O error on dev vda, logical block 8709, lost sync page write
+PASS: write failure latched
+Independent header parse: volume.img (2, 0, 1)
+PASS: disk statistics proc
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: serial journal recovery
+PASS: open ordinary native file
+PASS: same exact logical/allocated size
+PASS: complete exact logical payload
+PASS: EOF exact
+PASS: clean recovery unmount
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: fresh stock native RO remount
+PASS: open ordinary native file
+PASS: same exact logical/allocated size
+PASS: complete exact logical payload
+PASS: EOF exact
+PASS: native unmount
+PASS: native unload
+Independent header parse: volume.img (2, 0, 1)
+DATA_READ_AND_WRITE_FAULT=PASS old-log exact old payload, prior serial recovery
+Abrupt QEMU power-cut after marker: JOURNAL_POWER_CUT_READY
+PASS: disk statistics proc
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount experimental_journal,experimental_batch_data,experimental_batch_old_data
+PASS: fault test ordinary FD
+PASS: same exact logical/allocated size
+PASS: complete exact logical payload
+PASS: EOF exact
+PASS: actual injected full-write EIO
+PASS: write failure latched
+Independent header parse: volume.img (2, 0, 1)
+PASS: disk statistics proc
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: serial journal recovery
+PASS: open ordinary native file
+PASS: same exact logical/allocated size
+PASS: complete exact logical payload
+PASS: EOF exact
+PASS: clean recovery unmount
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: fresh stock native RO remount
+PASS: open ordinary native file
+PASS: same exact logical/allocated size
+PASS: complete exact logical payload
+PASS: EOF exact
+PASS: native unmount
+PASS: native unload
+Independent header parse: volume.img (2, 0, 1)
+DATA_READ_AND_WRITE_FAULT=PASS prepared exact old payload, prior serial recovery
+Abrupt QEMU power-cut after marker: JOURNAL_POWER_CUT_READY
+PASS: disk statistics proc
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount experimental_journal,experimental_batch_data,experimental_batch_old_data
+PASS: fault test ordinary FD
+PASS: same exact logical/allocated size
+PASS: complete exact logical payload
+PASS: EOF exact
+PASS: actual injected full-write EIO
+PASS: write failure latched
+Independent header parse: volume.img (2, 0, 1)
+Independent header parse: volume.img (3, 1, 0)
+PASS: disk statistics proc
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: serial journal recovery
+PASS: open ordinary native file
+PASS: same exact logical/allocated size
+PASS: complete exact logical payload
+PASS: EOF exact
+PASS: clean recovery unmount
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: fresh stock native RO remount
+PASS: open ordinary native file
+PASS: same exact logical/allocated size
+PASS: complete exact logical payload
+PASS: EOF exact
+PASS: native unmount
+PASS: native unload
+Independent header parse: volume.img (4, 0, 1)
+DATA_READ_AND_WRITE_FAULT=PASS target exact old payload, prior serial recovery
+Abrupt QEMU power-cut after marker: JOURNAL_POWER_CUT_READY
+PASS: disk statistics proc
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount experimental_journal,experimental_batch_data,experimental_batch_old_data
+PASS: fault test ordinary FD
+PASS: same exact logical/allocated size
+PASS: complete exact logical payload
+PASS: EOF exact
+PASS: actual injected full-write EIO
+PASS: write failure latched
+Independent header parse: volume.img (2, 0, 1)
+Independent header parse: volume.img (3, 1, 0)
+PASS: disk statistics proc
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: serial journal recovery
+PASS: open ordinary native file
+PASS: same exact logical/allocated size
+PASS: complete exact logical payload
+PASS: EOF exact
+PASS: clean recovery unmount
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: fresh stock native RO remount
+PASS: open ordinary native file
+PASS: same exact logical/allocated size
+PASS: complete exact logical payload
+PASS: EOF exact
+PASS: native unmount
+PASS: native unload
+Independent header parse: volume.img (4, 0, 1)
+DATA_READ_AND_WRITE_FAULT=PASS clean exact old payload, prior serial recovery
+DATA_READ_FAULT_SUITE=PASS 7 old read failures, 4 combined post-read log/target failures, option/partial controls

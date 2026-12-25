@@ -43,6 +43,13 @@ extern "C" {
     fn rntfs_read_disk(ctx: *mut c_void, offset: u64, buf: *mut u8, len: usize) -> i32;
     fn rntfs_read_disk_bulk(ctx: *mut c_void, offset: u64, buf: *mut u8, len: usize) -> i32;
     #[cfg(not(test))]
+    fn rntfs_read_disk_blocks(
+        ctx: *mut c_void,
+        plan: *const u64,
+        count: usize,
+        buf: *mut u8,
+    ) -> i32;
+    #[cfg(not(test))]
     fn rntfs_write_disk_blocks(
         ctx: *mut c_void,
         plan: *const u64,
@@ -4055,6 +4062,27 @@ impl journal::Io for KernelJournalIo {
     fn read(&mut self, off: u64, buf: &mut [u8]) -> Res<()> {
         disk_read(self.ctx, self.limit, off, buf)
     }
+    fn read_blocks(&mut self, plan: &[u64], buf: &mut [u8]) -> Res<()> {
+        if plan.is_empty()
+            || plan.len() > journal::MAX_BLOCKS
+            || plan.len().checked_mul(journal::BLOCK).ok_or(OVERFLOW)? != buf.len()
+        {
+            return Err(EIO);
+        }
+        for off in plan {
+            if off % journal::BLOCK as u64 != 0
+                || off.checked_add(journal::BLOCK as u64).ok_or(OVERFLOW)? > self.limit
+            {
+                return Err(EIO);
+            }
+        }
+        // SAFETY: checked complete block plan, exclusive kernel-owned
+        // destination. C checks distinctness, refs and complete reads.
+        let rc = unsafe {
+            rntfs_read_disk_blocks(self.ctx, plan.as_ptr(), plan.len(), buf.as_mut_ptr())
+        };
+        if rc == 0 { Ok(()) } else { Err(if rc < 0 { rc } else { EIO }) }
+    }
     fn write(&mut self, off: u64, buf: &[u8]) -> Res<()> {
         if buf.len() != journal::BLOCK
             || off.checked_add(buf.len() as u64).ok_or(OVERFLOW)? > self.limit
@@ -4415,6 +4443,7 @@ pub unsafe extern "C" fn rntfs_journal_transact(
     old_data: *mut u8,
     scratch: *mut u8,
     group_fragmented: u8,
+    group_old_data: u8,
 ) -> i32 {
     if ctx.is_null()
         || caller_plan.is_null()
@@ -4425,6 +4454,7 @@ pub unsafe extern "C" fn rntfs_journal_transact(
         || slots == 0
         || slots > journal::MAX_BLOCKS
         || group_fragmented > 1
+        || group_old_data > 1
     {
         return EINVAL;
     }
@@ -4461,7 +4491,8 @@ pub unsafe extern "C" fn rntfs_journal_transact(
         ctx,
         limit: v.geometry.volume_bytes,
     };
-    match j.transact_with_target_groups(&mut io, number, seq, off, len as u64, p, new, old, b, group_fragmented == 1) {
+    match j.transact_with_groups(&mut io, number, seq, off, len as u64, p, new, old, b,
+        group_fragmented == 1, group_old_data == 1) {
         Ok(()) => 0,
         Err(e) => e,
     }
