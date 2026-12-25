@@ -484,3 +484,5 @@ No speed claim for writes against stock. Actual independent fragmented
 write and pre-PREPARED read failure verified full raw image.
 
 Integrated one-cluster allocation: [ALLOCATION.md](ALLOCATION.md).
+
+Existing one-cluster positive resize and append: [GROW_ONE.md](GROW_ONE.md).

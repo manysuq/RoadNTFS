@@ -4004,6 +4004,9 @@ pub unsafe extern "C" fn rntfs_journal_attach(
             } else if j.header.kind == journal::KIND_MOVE {
                 let plan = namespace::recover_move(v, t, &j, &mut io, w, d, a)?;
                 j.recover(&mut io, &plan, b)?;
+            } else if j.header.kind == journal::KIND_GROW_ONE {
+                let plan = namespace::allocation::grow_one::recover_grow(v, ctx, &j, &mut io, w, d, a)?;
+                j.recover(&mut io, &plan, b)?;
             } else {
                 check_volume_info(v.record(ctx, 3, d)?)?;
                 verify_write_mapping(v, ctx, n, i.sequence, &map, d, a)?;

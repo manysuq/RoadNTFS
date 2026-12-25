@@ -1,0 +1,598 @@
+PASS: devtmpfs
+PASS: stock module
+PASS: stock RW seed
+PASS: empty resident I30 directory
+PASS: native temporary reserve directory
+PASS: native journal allocation
+PASS: preallocated clean journal zeros
+PASS: native independent occupied cluster
+PASS: occupied cluster payload
+PASS: occupied sync
+PASS: native highest-record sentinel
+PASS: stock allocated and freed initialized MFT entries
+PASS: stock clean unmount
+PASS: native unload
+ALLOC_PREP=PASS
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: create resident target
+PASS: resident base bytes
+PASS: logical size exact
+PASS: file bytes incl zero gap exact
+PASS: EOF exact
+PASS: initial fsync
+PASS: create independent truncate target
+PASS: resident truncate base
+PASS: logical size exact
+PASS: file bytes incl zero gap exact
+PASS: EOF exact
+PASS: initial second fsync
+PASS: initial clean unmount
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount
+PASS: open verification file
+PASS: logical size exact
+PASS: file bytes incl zero gap exact
+PASS: EOF exact
+PASS: open verification file
+PASS: logical size exact
+PASS: file bytes incl zero gap exact
+PASS: EOF exact
+PASS: native unmount
+PASS: native unload
+ALLOC_GUEST=PASS
+Independent header parse: volume.img (14, 0, 1)
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open existing resident file
+PASS: logical size exact
+PASS: file bytes incl zero gap exact
+PASS: EOF exact
+PASS: oversize ftruncate refused before allocation
+PASS: oversize write refused before allocation
+PASS: logical size exact
+PASS: file bytes incl zero gap exact
+PASS: EOF exact
+PASS: resident promotion extending write
+PASS: logical size exact
+PASS: allocated size exactly one 4KiB cluster
+PASS: file bytes incl zero gap exact
+PASS: EOF exact
+PASS: open verification file
+PASS: logical size exact
+PASS: allocated size exactly one 4KiB cluster
+PASS: file bytes incl zero gap exact
+PASS: EOF exact
+PASS: existing FD uses refreshed nonresident mapping
+PASS: logical size exact
+PASS: allocated size exactly one 4KiB cluster
+PASS: file bytes incl zero gap exact
+PASS: EOF exact
+PASS: post-promotion extension past cluster refused
+PASS: nonresident deallocation refused
+PASS: nonresident extension past cluster refused
+PASS: logical size exact
+PASS: allocated size exactly one 4KiB cluster
+PASS: file bytes incl zero gap exact
+PASS: EOF exact
+PASS: post-promotion overwrite fsync
+PASS: second resident fd
+PASS: logical size exact
+PASS: file bytes incl zero gap exact
+PASS: EOF exact
+PASS: resident ftruncate promotes to full cluster
+PASS: logical size exact
+PASS: allocated size exactly one 4KiB cluster
+PASS: file bytes incl zero gap exact
+PASS: EOF exact
+PASS: overwrite at end of allocated cluster
+PASS: logical size exact
+PASS: allocated size exactly one 4KiB cluster
+PASS: file bytes incl zero gap exact
+PASS: EOF exact
+PASS: full cluster fsync
+PASS: allocation clean unmount
+PASS: explicit journal mount
+PASS: open verification file
+PASS: logical size exact
+PASS: allocated size exactly one 4KiB cluster
+PASS: file bytes incl zero gap exact
+PASS: EOF exact
+PASS: open verification file
+PASS: logical size exact
+PASS: allocated size exactly one 4KiB cluster
+PASS: file bytes incl zero gap exact
+PASS: EOF exact
+PASS: Rust clean reopen
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount
+PASS: open verification file
+PASS: logical size exact
+PASS: allocated size exactly one 4KiB cluster
+PASS: file bytes incl zero gap exact
+PASS: EOF exact
+PASS: open verification file
+PASS: logical size exact
+PASS: allocated size exactly one 4KiB cluster
+PASS: file bytes incl zero gap exact
+PASS: EOF exact
+PASS: native unmount
+PASS: native unload
+ALLOC_GUEST=PASS
+Independent success proof: exactly two chosen free bitmap bits set; each new 1-cluster mapping has one owner and complete initialized/zero slack bytes.
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open converted file
+PASS: size exact and same one allocated cluster
+PASS: all byte contents including zero gap exact
+PASS: EOF exact
+PASS: positive shrink retains full cluster
+PASS: size exact and same one allocated cluster
+PASS: all byte contents including zero gap exact
+PASS: EOF exact
+PASS: grow after shrink initializes zero bytes
+PASS: size exact and same one allocated cluster
+PASS: all byte contents including zero gap exact
+PASS: EOF exact
+PASS: append barrier init
+PASS: concurrent O_APPEND open
+PASS: start concurrent appenders
+PASS: concurrent O_APPEND open
+PASS: append barrier
+PASS: append barrier
+PASS: actual atomic O_APPEND write
+PASS: actual atomic O_APPEND write
+PASS: append fsync
+PASS: append fsync
+PASS: join appenders
+PASS: read appended suffix
+PASS: both appenders occupy unique EOF ranges
+PASS: size exact and same one allocated cluster
+PASS: all byte contents including zero gap exact
+PASS: EOF exact
+PASS: extending pwrite into retained cluster
+PASS: size exact and same one allocated cluster
+PASS: all byte contents including zero gap exact
+PASS: EOF exact
+PASS: positive growth to cluster limit
+PASS: size exact and same one allocated cluster
+PASS: all byte contents including zero gap exact
+PASS: EOF exact
+PASS: overwriting end of full cluster
+PASS: size exact and same one allocated cluster
+PASS: all byte contents including zero gap exact
+PASS: EOF exact
+PASS: deallocation to zero refused in bounded-grow mode
+PASS: more than one cluster refused
+PASS: open full append
+PASS: append beyond cluster refused
+PASS: size exact and same one allocated cluster
+PASS: all byte contents including zero gap exact
+PASS: EOF exact
+PASS: final fsync
+PASS: resize clean unmount
+PASS: explicit journal mount
+PASS: open verification file
+PASS: size exact and same one allocated cluster
+PASS: all byte contents including zero gap exact
+PASS: EOF exact
+PASS: Rust reopen
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount
+PASS: open verification file
+PASS: size exact and same one allocated cluster
+PASS: all byte contents including zero gap exact
+PASS: EOF exact
+PASS: native unmount
+PASS: native unload
+GROW_GUEST=PASS
+Independent smoke: physical cluster and entire bitmap unchanged, exact bytes, cleared truncated tail, unique append ranges.
+GROW_SMOKE=PASS with actual O_APPEND and native remount.
+Abrupt QEMU power-cut after marker: JOURNAL_POWER_CUT_READY
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open verification file
+PASS: size exact and same one allocated cluster
+PASS: all byte contents including zero gap exact
+PASS: EOF exact
+PASS: open grow transaction
+PASS: injected growth transaction EIO
+PASS: failure latch
+PASS: subsequent write refused
+PASS: read refused pending recovery
+Independent header parse: volume.img (24, 0, 1)
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open verification file
+PASS: size exact and same one allocated cluster
+PASS: all byte contents including zero gap exact
+PASS: EOF exact
+PASS: recovery clean unmount
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount
+PASS: open verification file
+PASS: size exact and same one allocated cluster
+PASS: all byte contents including zero gap exact
+PASS: EOF exact
+PASS: native unmount
+PASS: native unload
+GROW_GUEST=PASS
+Independent header parse: volume.img (24, 0, 1)
+Prepared publication failure leaves original image intact.
+Abrupt QEMU power-cut after marker: JOURNAL_POWER_CUT_READY
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open verification file
+PASS: size exact and same one allocated cluster
+PASS: all byte contents including zero gap exact
+PASS: EOF exact
+PASS: open grow transaction
+PASS: injected growth transaction EIO
+PASS: failure latch
+PASS: subsequent write refused
+PASS: read refused pending recovery
+Independent header parse: volume.img (25, 1, 0)
+Independent header parse: volume.img (25, 1, 0)
+Independent oracle: exact one existing owner, unchanged mapping/volume bitmap, initialized/zero tail, duplicate FN/I30 + SI and dirty.
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open verification file
+PASS: size exact and same one allocated cluster
+PASS: all byte contents including zero gap exact
+PASS: EOF exact
+PASS: recovery clean unmount
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount
+PASS: open verification file
+PASS: size exact and same one allocated cluster
+PASS: all byte contents including zero gap exact
+PASS: EOF exact
+PASS: native unmount
+PASS: native unload
+GROW_GUEST=PASS
+Independent header parse: volume.img (26, 0, 1)
+Exact whole-volume rollback after dirty interruption.
+Abrupt QEMU power-cut after marker: JOURNAL_POWER_CUT_READY
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open verification file
+PASS: size exact and same one allocated cluster
+PASS: all byte contents including zero gap exact
+PASS: EOF exact
+PASS: open grow transaction
+PASS: injected growth transaction EIO
+PASS: failure latch
+PASS: subsequent write refused
+PASS: read refused pending recovery
+Independent header parse: volume.img (25, 1, 0)
+Independent header parse: volume.img (25, 1, 0)
+Independent oracle: exact one existing owner, unchanged mapping/volume bitmap, initialized/zero tail, duplicate FN/I30 + SI and dirty.
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open verification file
+PASS: size exact and same one allocated cluster
+PASS: all byte contents including zero gap exact
+PASS: EOF exact
+PASS: recovery clean unmount
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount
+PASS: open verification file
+PASS: size exact and same one allocated cluster
+PASS: all byte contents including zero gap exact
+PASS: EOF exact
+PASS: native unmount
+PASS: native unload
+GROW_GUEST=PASS
+Independent header parse: volume.img (26, 0, 1)
+Exact whole-volume rollback after data interruption.
+Abrupt QEMU power-cut after marker: JOURNAL_POWER_CUT_READY
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open verification file
+PASS: size exact and same one allocated cluster
+PASS: all byte contents including zero gap exact
+PASS: EOF exact
+PASS: open grow transaction
+PASS: injected growth transaction EIO
+PASS: failure latch
+PASS: subsequent write refused
+PASS: read refused pending recovery
+Independent header parse: volume.img (25, 1, 0)
+Independent header parse: volume.img (25, 1, 0)
+Independent oracle: exact one existing owner, unchanged mapping/volume bitmap, initialized/zero tail, duplicate FN/I30 + SI and dirty.
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open verification file
+PASS: size exact and same one allocated cluster
+PASS: all byte contents including zero gap exact
+PASS: EOF exact
+PASS: recovery clean unmount
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount
+PASS: open verification file
+PASS: size exact and same one allocated cluster
+PASS: all byte contents including zero gap exact
+PASS: EOF exact
+PASS: native unmount
+PASS: native unload
+GROW_GUEST=PASS
+Independent header parse: volume.img (26, 0, 1)
+Exact whole-volume rollback after target interruption.
+Abrupt QEMU power-cut after marker: JOURNAL_POWER_CUT_READY
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open verification file
+PASS: size exact and same one allocated cluster
+PASS: all byte contents including zero gap exact
+PASS: EOF exact
+PASS: open grow transaction
+PASS: injected growth transaction EIO
+PASS: failure latch
+PASS: subsequent write refused
+PASS: read refused pending recovery
+Independent header parse: volume.img (25, 1, 0)
+Independent header parse: volume.img (25, 1, 0)
+Independent oracle: exact one existing owner, unchanged mapping/volume bitmap, initialized/zero tail, duplicate FN/I30 + SI and dirty.
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open verification file
+PASS: size exact and same one allocated cluster
+PASS: all byte contents including zero gap exact
+PASS: EOF exact
+PASS: recovery clean unmount
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount
+PASS: open verification file
+PASS: size exact and same one allocated cluster
+PASS: all byte contents including zero gap exact
+PASS: EOF exact
+PASS: native unmount
+PASS: native unload
+GROW_GUEST=PASS
+Independent header parse: volume.img (26, 0, 1)
+Exact whole-volume rollback after parent interruption.
+Abrupt QEMU power-cut after marker: JOURNAL_POWER_CUT_READY
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open verification file
+PASS: size exact and same one allocated cluster
+PASS: all byte contents including zero gap exact
+PASS: EOF exact
+PASS: open grow transaction
+PASS: injected growth transaction EIO
+PASS: failure latch
+PASS: subsequent write refused
+PASS: read refused pending recovery
+Independent header parse: volume.img (25, 1, 0)
+Independent header parse: volume.img (25, 1, 0)
+Independent oracle: exact one existing owner, unchanged mapping/volume bitmap, initialized/zero tail, duplicate FN/I30 + SI and dirty.
+Abrupt QEMU power-cut after marker: JOURNAL_POWER_CUT_READY
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: interrupted rollback refuses mount
+Independent header parse: volume.img (25, 1, 0)
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open verification file
+PASS: size exact and same one allocated cluster
+PASS: all byte contents including zero gap exact
+PASS: EOF exact
+PASS: recovery clean unmount
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount
+PASS: open verification file
+PASS: size exact and same one allocated cluster
+PASS: all byte contents including zero gap exact
+PASS: EOF exact
+PASS: native unmount
+PASS: native unload
+GROW_GUEST=PASS
+Independent header parse: volume.img (26, 0, 1)
+Exact whole-volume rollback after commit interruption.
+Abrupt QEMU power-cut after marker: JOURNAL_POWER_CUT_READY
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open verification file
+PASS: size exact and same one allocated cluster
+PASS: all byte contents including zero gap exact
+PASS: EOF exact
+PASS: open grow transaction
+PASS: injected growth transaction EIO
+PASS: failure latch
+PASS: subsequent write refused
+PASS: read refused pending recovery
+Independent header parse: volume.img (26, 2, 1)
+Independent header parse: volume.img (26, 2, 1)
+Independent oracle: exact one existing owner, unchanged mapping/volume bitmap, initialized/zero tail, duplicate FN/I30 + SI and dirty.
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open verification file
+PASS: size exact and same one allocated cluster
+PASS: all byte contents including zero gap exact
+PASS: EOF exact
+PASS: recovery clean unmount
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount
+PASS: open verification file
+PASS: size exact and same one allocated cluster
+PASS: all byte contents including zero gap exact
+PASS: EOF exact
+PASS: native unmount
+PASS: native unload
+GROW_GUEST=PASS
+Independent header parse: volume.img (27, 0, 0)
+Exact whole-volume finalization after dirty-clear interruption.
+Abrupt QEMU power-cut after marker: JOURNAL_POWER_CUT_READY
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open verification file
+PASS: size exact and same one allocated cluster
+PASS: all byte contents including zero gap exact
+PASS: EOF exact
+PASS: open grow transaction
+PASS: injected growth transaction EIO
+PASS: failure latch
+PASS: subsequent write refused
+PASS: read refused pending recovery
+Independent header parse: volume.img (26, 2, 1)
+Independent header parse: volume.img (26, 2, 1)
+Independent oracle: exact one existing owner, unchanged mapping/volume bitmap, initialized/zero tail, duplicate FN/I30 + SI and dirty.
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open verification file
+PASS: size exact and same one allocated cluster
+PASS: all byte contents including zero gap exact
+PASS: EOF exact
+PASS: recovery clean unmount
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount
+PASS: open verification file
+PASS: size exact and same one allocated cluster
+PASS: all byte contents including zero gap exact
+PASS: EOF exact
+PASS: native unmount
+PASS: native unload
+GROW_GUEST=PASS
+Independent header parse: volume.img (27, 0, 0)
+Exact whole-volume finalization after clean-header interruption.
+Abrupt QEMU power-cut after marker: JOURNAL_POWER_CUT_READY
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open verification file
+PASS: size exact and same one allocated cluster
+PASS: all byte contents including zero gap exact
+PASS: EOF exact
+PASS: open grow transaction
+PASS: injected shrinking transaction EIO
+PASS: failure latch
+PASS: subsequent write refused
+PASS: read refused pending recovery
+Independent header parse: volume.img (25, 1, 0)
+Independent header parse: volume.img (25, 1, 0)
+Independent oracle: exact one existing owner, unchanged mapping/volume bitmap, initialized/zero tail, duplicate FN/I30 + SI and dirty.
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open verification file
+PASS: size exact and same one allocated cluster
+PASS: all byte contents including zero gap exact
+PASS: EOF exact
+PASS: recovery clean unmount
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount
+PASS: open verification file
+PASS: size exact and same one allocated cluster
+PASS: all byte contents including zero gap exact
+PASS: EOF exact
+PASS: native unmount
+PASS: native unload
+GROW_GUEST=PASS
+Independent header parse: volume.img (26, 0, 1)
+Exact whole-volume rollback after shrink-commit interruption.
+Abrupt QEMU power-cut after marker: JOURNAL_POWER_CUT_READY
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open verification file
+PASS: size exact and same one allocated cluster
+PASS: all byte contents including zero gap exact
+PASS: EOF exact
+PASS: open grow transaction
+PASS: injected shrinking transaction EIO
+PASS: failure latch
+PASS: subsequent write refused
+PASS: read refused pending recovery
+Independent header parse: volume.img (26, 2, 1)
+Independent header parse: volume.img (26, 2, 1)
+Independent oracle: exact one existing owner, unchanged mapping/volume bitmap, initialized/zero tail, duplicate FN/I30 + SI and dirty.
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open verification file
+PASS: size exact and same one allocated cluster
+PASS: all byte contents including zero gap exact
+PASS: EOF exact
+PASS: recovery clean unmount
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount
+PASS: open verification file
+PASS: size exact and same one allocated cluster
+PASS: all byte contents including zero gap exact
+PASS: EOF exact
+PASS: native unmount
+PASS: native unload
+GROW_GUEST=PASS
+Independent header parse: volume.img (27, 0, 0)
+Exact whole-volume finalization after shrink-dirty-clear interruption.
+Independent header parse: volume.img (25, 1, 0)
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: dishonest checksum-valid log refused before replay
+GROW_GUEST=PASS
+Checksum-consistent dishonest NEW data/slack refused before any recovery write.
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open verification file
+PASS: size exact and same one allocated cluster
+PASS: all byte contents including zero gap exact
+PASS: EOF exact
+PASS: open corrupt ownership fixture
+PASS: unsafe one-cluster owner refused
+PASS: size exact and same one allocated cluster
+PASS: all byte contents including zero gap exact
+PASS: EOF exact
+PASS: preflight refusal not poisoned
+PASS: refused clean unmount
+GROW_GUEST=PASS
+Existing mapping with clear volume bitmap bit refused byte-identically.
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open verification file
+PASS: size exact and same one allocated cluster
+PASS: all byte contents including zero gap exact
+PASS: EOF exact
+PASS: open corrupt ownership fixture
+PASS: unsafe one-cluster owner refused
+PASS: size exact and same one allocated cluster
+PASS: all byte contents including zero gap exact
+PASS: EOF exact
+PASS: preflight refusal not poisoned
+PASS: refused clean unmount
+GROW_GUEST=PASS
+Existing cross-linked data cluster refused byte-identically.
+GROW_FAULT_SUITE=PASS including shrink replay, owner and CRC-valid dishonest-log refusal.
