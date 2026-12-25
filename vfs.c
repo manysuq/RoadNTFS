@@ -17,6 +17,7 @@
 #include <linux/mutex.h>
 #include <linux/atomic.h>
 #include <linux/xattr.h>
+#include <linux/statfs.h>
 #include <linux/sched/signal.h>
 #include <linux/resource.h>
 #include <linux/timekeeping.h>
@@ -60,7 +61,13 @@ struct rntfs_dir_data {
 	bool disabled;
 	atomic_t opens;
 };
+struct rntfs_fs_stats {
+    u64 cluster_size, clusters, free_clusters, records, free_records, serial;
+};
+static_assert(sizeof(struct rntfs_fs_stats) == 48);
 struct rntfs_sb {
+	struct rntfs_fs_stats ro_stats;
+	bool ro_stats_valid;
 	atomic_long_t large_maps;
 	void *parser;
 	u8 *upcase;
@@ -92,6 +99,8 @@ extern int rntfs_open(void *, void *, u64, u8 *, size_t);
 extern int rntfs_open_recovery(void *, void *, u64, u8 *, size_t);
 extern u64 rntfs_record_count(const void *);
 extern int rntfs_requires_ro(const void *);
+extern size_t rntfs_statfs_workspace_size(void);
+extern int rntfs_statfs_values(void *, const void *, u8 *, size_t, u8 *, size_t, int, struct rntfs_fs_stats *);
 extern int rntfs_info(void *, const void *, u64, u8 *, size_t, struct rntfs_info *);
 extern int rntfs_readlink(void *, const void *, u64, u16, u8 *, u8 *);
 extern size_t rntfs_stream_workspace_size(int);
@@ -1792,10 +1801,63 @@ static void rntfs_evict_inode(struct inode *inode)
 	}
 	inode->i_private = NULL;
 }
+/* Real allocation counts from checked metadata. Immutable RO mounts cache
+ * only a successful scan; mutable mounts rescan under the transaction mutex
+ * using the coherent buffer-head read path. No fabricated zero-space stats. */
+static int rntfs_statfs(struct dentry *dentry, struct kstatfs *buf)
+{
+    struct super_block *sb = dentry->d_sb;
+    struct rntfs_sb *mnt = sb->s_fs_info;
+    struct rntfs_fs_stats stats;
+    size_t work_size = rntfs_statfs_workspace_size();
+    u8 *record = NULL, *bitmap = NULL;
+    bool immutable = sb_rdonly(sb) && !mnt->experimental_overwrite;
+    int rc = 0;
+
+    if (!work_size || work_size > RNTFS_BATCH)
+        return -EINVAL;
+    mutex_lock(&mnt->write_lock);
+    if (mnt->write_failed) {
+        rc = -EIO;
+        goto unlock;
+    }
+    if (immutable && mnt->ro_stats_valid) {
+        stats = mnt->ro_stats;
+    } else {
+        record = kmalloc(RNTFS_SCRATCH, GFP_NOFS);
+        bitmap = kvmalloc(work_size, GFP_NOFS);
+        if (!record || !bitmap) { rc = -ENOMEM; goto unlock; }
+        rc = rntfs_statfs_values(sb, mnt->parser, record, RNTFS_SCRATCH,
+                                 bitmap, work_size, immutable, &stats);
+        if (rc)
+            goto unlock;
+        if (immutable) {
+            mnt->ro_stats = stats;
+            mnt->ro_stats_valid = true;
+        }
+    }
+unlock:
+    mutex_unlock(&mnt->write_lock);
+    kvfree(bitmap);
+    kfree(record);
+    if (rc)
+        return rc;
+    buf->f_type = RNTFS_MAGIC;
+    buf->f_bsize = stats.cluster_size;
+    buf->f_frsize = stats.cluster_size;
+    buf->f_blocks = stats.clusters;
+    buf->f_bfree = stats.free_clusters;
+    buf->f_bavail = stats.free_clusters;
+    buf->f_files = stats.records;
+    buf->f_ffree = stats.free_records;
+    buf->f_fsid = u64_to_fsid(stats.serial);
+    buf->f_namelen = 255;
+    return 0;
+}
 static const struct super_operations rntfs_super_ops = {
 	.evict_inode = rntfs_evict_inode,
 	.put_super = rntfs_put_super,
-	.statfs = simple_statfs,
+	.statfs = rntfs_statfs,
 };
 
 static int rntfs_setup_journal(struct super_block *sb, struct rntfs_sb *mnt,

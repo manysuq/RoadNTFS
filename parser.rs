@@ -4925,6 +4925,180 @@ pub unsafe extern "C" fn rntfs_name_equal(
 // FFI boundary: C allocates an aligned state of the returned size and separate
 // 4096-byte scratch/output buffers. Calls are synchronous. Once initialized,
 // the state is immutable; every concurrent call receives fresh scratch.
+// statfs counts exactly the valid bits of the two authoritative on-disk
+// bitmaps. Files means initialized MFT slots (including system records), not
+// an estimate of potential future records. Bounded scratch and scan size.
+const STAT_BITMAP_WINDOW: usize = 64 * 1024;
+const STAT_BITMAP_MAX: u64 = 128 * 1024 * 1024;
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct FsStats {
+    cluster_size: u64,
+    clusters: u64,
+    free_clusters: u64,
+    records: u64,
+    free_records: u64,
+    serial: u64,
+}
+const _: () = assert!(size_of::<FsStats>() == 48);
+fn used_bitmap_bits(data: &[u8], bits: u64) -> Res<u64> {
+    let whole = usize::try_from(bits / 8).map_err(|_| OVERFLOW)?;
+    let mut used = 0u64;
+    for &b in data.get(..whole).ok_or(EIO)? {
+        used = used.checked_add(b.count_ones() as u64).ok_or(OVERFLOW)?;
+    }
+    let tail = (bits % 8) as u32;
+    if tail != 0 {
+        // Tail is strictly 1..7; do not count bitmap padding bits.
+        let mask = 1u8
+            .checked_shl(tail)
+            .ok_or(EIO)?
+            .checked_sub(1)
+            .ok_or(EIO)?;
+        let b = *data.get(whole).ok_or(EIO)? & mask;
+        used = used.checked_add(b.count_ones() as u64).ok_or(OVERFLOW)?;
+    }
+    Ok(used)
+}
+fn free_bitmap_bits(
+    v: &Volume,
+    ctx: *mut c_void,
+    a: Attr<'_>,
+    bits: u64,
+    scratch: &mut [u8],
+    bulk: bool,
+) -> Res<u64> {
+    if a.named || a.flags != 0 || bits == 0 || scratch.len() != STAT_BITMAP_WINDOW {
+        return Err(EOPNOTSUPP);
+    }
+    let required = bits.checked_add(7).ok_or(OVERFLOW)? / 8;
+    if required > STAT_BITMAP_MAX {
+        return Err(EOPNOTSUPP);
+    }
+    if a.resident {
+        let value = a.value()?;
+        return bits.checked_sub(used_bitmap_bits(value, bits)?).ok_or(EIO);
+    }
+    let (runs, size, initialized) = a.nonresident(v.geometry, false)?;
+    if size > STAT_BITMAP_MAX {
+        return Err(EOPNOTSUPP);
+    }
+    if initialized < required || size < required || runs.covered != u64_at(a.raw, 40)? {
+        return Err(EIO);
+    }
+    let all = runs.all()?;
+    for (i, r) in all.iter().enumerate() {
+        for previous in all.get(..i).ok_or(EIO)? {
+            if overlap(*r, *previous)? {
+                return Err(EIO);
+            }
+        }
+    }
+    let mut at = 0u64;
+    let mut used = 0u64;
+    while at < required {
+        let n = required
+            .checked_sub(at)
+            .ok_or(EIO)?
+            .min(scratch.len() as u64) as usize;
+        let data = scratch.get_mut(..n).ok_or(EIO)?;
+        runs.read_mode(ctx, v.geometry, at, data, bulk)?;
+        let bit_at = at.checked_mul(8).ok_or(OVERFLOW)?;
+        let this_bits = bits
+            .checked_sub(bit_at)
+            .ok_or(EIO)?
+            .min((n as u64).checked_mul(8).ok_or(OVERFLOW)?);
+        used = used
+            .checked_add(used_bitmap_bits(data, this_bits)?)
+            .ok_or(OVERFLOW)?;
+        at = at.checked_add(n as u64).ok_or(OVERFLOW)?;
+    }
+    bits.checked_sub(used).ok_or(EIO)
+}
+fn fs_stats(
+    v: &Volume,
+    ctx: *mut c_void,
+    record: &mut [u8],
+    bitmap: &mut [u8],
+    bulk: bool,
+) -> Res<FsStats> {
+    // $MFT extension layouts are readable, but the bitmap may be listed too;
+    // never report a partial or guessed free-record count in that case.
+    if v.mft_listed {
+        return Err(EOPNOTSUPP);
+    }
+    let clusters = v
+        .geometry
+        .volume_bytes
+        .checked_div(v.geometry.cluster)
+        .ok_or(EIO)?;
+    let volume_bitmap = v.record(ctx, 6, record)?;
+    let a = data_attr(volume_bitmap)?.ok_or(EIO)?;
+    let free_clusters = free_bitmap_bits(v, ctx, a, clusters, bitmap, bulk)?;
+    let mft = v.record(ctx, 0, record)?;
+    if attr_list(mft)?.is_some() {
+        return Err(EOPNOTSUPP);
+    }
+    let mut selected = None;
+    visit(mft, |a| {
+        if a.kind == BITMAP && !a.named {
+            if selected.is_some() {
+                return Err(EIO);
+            }
+            selected = Some(a);
+        }
+        Ok(())
+    })?;
+    let free_records = free_bitmap_bits(v, ctx, selected.ok_or(EIO)?, v.records, bitmap, bulk)?;
+    Ok(FsStats {
+        cluster_size: v.geometry.cluster,
+        clusters,
+        free_clusters,
+        records: v.records,
+        free_records,
+        serial: v.geometry.serial,
+    })
+}
+#[no_mangle]
+pub extern "C" fn rntfs_statfs_workspace_size() -> usize {
+    STAT_BITMAP_WINDOW
+}
+#[no_mangle]
+pub unsafe extern "C" fn rntfs_statfs_values(
+    ctx: *mut c_void,
+    state: *const c_void,
+    record: *mut u8,
+    record_len: usize,
+    bitmap: *mut u8,
+    bitmap_len: usize,
+    bulk: i32,
+    out: *mut FsStats,
+) -> i32 {
+    if ctx.is_null()
+        || record.is_null()
+        || bitmap.is_null()
+        || out.is_null()
+        || record_len != MAX_RECORD
+        || bitmap_len != STAT_BITMAP_WINDOW
+        || !matches!(bulk, 0 | 1)
+    {
+        return EINVAL;
+    }
+    let Some(v) = (unsafe { state.cast::<Volume>().as_ref() }) else {
+        return EINVAL;
+    };
+    // C owns separately allocated scratch; bitmap reads are synchronous.
+    let record = unsafe { slice::from_raw_parts_mut(record, record_len) };
+    let bitmap = unsafe { slice::from_raw_parts_mut(bitmap, bitmap_len) };
+    match fs_stats(v, ctx, record, bitmap, bulk != 0) {
+        Ok(stats) => {
+            unsafe { out.write(stats) };
+            0
+        }
+        Err(e) => e,
+    }
+}
+
 #[no_mangle]
 pub extern "C" fn rntfs_state_size() -> usize {
     size_of::<Volume>()
@@ -5355,6 +5529,18 @@ mod tests {
                 assert_eq!(original, &raw[..(i % 128) * 2]);
             }
         }
+    }
+
+    #[test]
+    fn statfs_counts_only_valid_bitmap_bits() {
+        assert_eq!(used_bitmap_bits(&[], 0), Ok(0));
+        assert_eq!(used_bitmap_bits(&[0xff], 1), Ok(1));
+        assert_eq!(used_bitmap_bits(&[0x01, 0xff], 9), Ok(2));
+        assert_eq!(used_bitmap_bits(&[0x01, 0x01], 9), Ok(2));
+        assert_eq!(used_bitmap_bits(&[0x01, 0xfe], 9), Ok(1));
+        assert_eq!(used_bitmap_bits(&[0xff], 9), Err(EIO));
+        assert_eq!(used_bitmap_bits(&[0x55, 0xaa], 16), Ok(8));
+        assert_eq!(used_bitmap_bits(&[0xff], u64::MAX), Err(EIO));
     }
 
     fn geometry() -> Geometry {
