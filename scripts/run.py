@@ -124,9 +124,10 @@ def get_native(dst):
 def initramfs(kind, guest):
     root=guest/"root"
     root.mkdir()
-    source="dirlist" if kind=="dirlist-rw-refuse" else ("sector" if kind=="sector-rw-refuse" else ("mftlist" if kind=="mftlist-rw-refuse" else ("fault" if kind=="faultpart" else ("journal" if kind.startswith("journal-") else ("resident" if kind.startswith("resident-") else ("create" if kind.startswith("create-") else ("resize" if kind.startswith("resize-") else kind)))))))
+    source="compression" if kind=="compression-small" else "dirlist" if kind=="dirlist-rw-refuse" else ("sector" if kind=="sector-rw-refuse" else ("mftlist" if kind=="mftlist-rw-refuse" else ("fault" if kind=="faultpart" else ("journal" if kind.startswith("journal-") else ("resident" if kind.startswith("resident-") else ("create" if kind.startswith("create-") else ("resize" if kind.startswith("resize-") else kind)))))))
     extra=["-DRNTFS_FAULT_PARTIAL=1"] if kind=="faultpart" else (["-DMFTLIST_RW_REFUSE=1"] if kind=="mftlist-rw-refuse" else [])
     if kind=="sector-rw-refuse":extra.append("-DSECTOR_RW_REFUSE=1")
+    if kind=="compression-small":extra.append("-DCOMPRESSION_SMALL=1")
     if kind=="dirlist-rw-refuse":extra.append("-DDIRLIST_RW_REFUSE=1")
     if kind.startswith("journal-"):
         mode=kind.removeprefix("journal-").replace("-","_").upper()
@@ -169,7 +170,7 @@ def initramfs(kind, guest):
                     if lib.is_file():
                         shutil.copyfile(lib,out)
                         out.chmod(0o755)
-    if kind in ("prepare","bench","rw","journal-init","journal-recover","resident-init","resident-recover-old","resident-recover-new","ns-prep","create-init","create-recover-old","create-recover-new","resize-init","resize-recover-old","resize-recover-new","nameedit-init","nameedit-recover-old","nameedit-rename-new","nameedit-unlink-new","compression","attrlist","attrlist-prepare","i30bitmap","mftlist","sector","dirlist","link-prepare","link"):
+    if kind in ("prepare","bench","rw","journal-init","journal-recover","resident-init","resident-recover-old","resident-recover-new","ns-prep","create-init","create-recover-old","create-recover-new","resize-init","resize-recover-old","resize-recover-new","nameedit-init","nameedit-recover-old","nameedit-rename-new","nameedit-unlink-new","compression","compression-small","attrlist","attrlist-prepare","i30bitmap","mftlist","sector","dirlist","link-prepare","link"):
         get_native(root/"ntfs3.ko")
     # Python only orchestrates cpio; no host filesystem mounts or device nodes.
     listing=b"".join(os.fsencode(str(p.relative_to(root)))+b"\0"

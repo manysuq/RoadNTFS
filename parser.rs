@@ -443,7 +443,8 @@ impl<'a> Attr<'a> {
         }
         let mut allocated = 0u64;
         let mut sparse = false;
-        for r in runs.values.get(..runs.count).ok_or(EIO)? {
+        let parsed = runs.values.get(..runs.count).ok_or(EIO)?;
+        for (i, r) in parsed.iter().enumerate() {
             if r.disk == SPARSE {
                 sparse = true;
             } else {
@@ -451,6 +452,11 @@ impl<'a> Attr<'a> {
                     return Err(EIO);
                 }
                 sparse = false;
+                for previous in parsed.get(..i).ok_or(EIO)? {
+                    if overlap(*r, *previous)? {
+                        return Err(EIO);
+                    }
+                }
                 allocated = allocated.checked_add(r.bytes).ok_or(OVERFLOW)?;
             }
         }

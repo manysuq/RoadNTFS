@@ -29,3 +29,11 @@ both image SHA256 hashes unchanged. Original normal RO suite also passed.
 Decoder unit tests include overlapping phrase and 2048 deterministic malformed
 streams. No parser.o panic symbols. No host insmod/sudo. This is native LZNT1,
 not WOF XPRESS/LZX, encryption, or compressed writing.
+
+## Expanded geometry and malformed matrix
+
+All four 512/1024/2048/4096-byte cluster sizes passed real QEMU Rust/stock comparisons on native mkntfs/ntfscp compressed fixtures. With 512-byte clusters the compact mixed fixture stays within the 32-run parser limit; a separately generated larger same-pattern fixture exceeds it and Rust explicitly refuses EOPNOTSUPP rather than enlarging kernel stack allocations. The three other geometries use the original 256 KiB workload.
+
+Added physical-overlap rejection for compressed single-attribute mapping pairs (listed mapping already rejects overlaps), with guest regressions for invalid LZ backreference, compression exponent, physical allocation size and overlapping runs. All malformed images and valid tests are read-only and hash unchanged.
+
+An independently synthesized initialized-size case lowers only DATA initialized size to 204000 (file size 262144) and preserves allocated backing bytes. ntfscat and Rust read the entire 58144-byte uninitialized tail as zero. Stock ntfs3 7.3.8 matches the initialized prefix but in this synthetic case returns nonzero bytes beginning at 204000: 797 (512B cluster), 8953 (1K), 25278 (2K), 57925 (4K). The harness reports this divergence instead of treating stock as the oracle: independent ntfscat agrees with NTFS initialized-size semantics. This is a crafted-image correctness observation, not a claim about a Windows-generated file or a disclosed security vulnerability. No private data is involved.
