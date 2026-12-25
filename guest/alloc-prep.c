@@ -52,6 +52,15 @@ int main(void){
    fd=open(p,O_CREAT|O_EXCL|O_WRONLY,0644);if(fd<0)stop(0);close(fd);}
  ck(!mkdir("/mnt/sandbox/sibling",0755),"destination sharing the old parent as ancestor");
 #endif
+#ifdef RNTFS_NR_LINK_NATIVE_PREP
+ ck(!mkdir("/mnt/linkdst",0755),"native independent destination parent");
+ for(unsigned i=0;i<4;i++){char p[96];snprintf(p,sizeof(p),"/mnt/reserve/nrl-pad-%u",i);
+   fd=open(p,O_CREAT|O_EXCL|O_WRONLY,0644);if(fd<0)stop(0);close(fd);}
+ fd=open("/mnt/sandbox/native.bin",O_CREAT|O_EXCL|O_WRONLY,0644);
+ ck(fd>=0,"native nonresident source");
+ for(unsigned i=0;i<8192;i+=sizeof(b)){for(unsigned k=0;k<sizeof(b);k++)b[k]=((i+k)*37)%251;ck(write(fd,b,sizeof(b))==sizeof(b),"native file bytes");}
+ ck(!fsync(fd),"native source fsync");close(fd);
+#endif
  sync();
  for(unsigned i=0;i<40;i++){char p[96];snprintf(p,sizeof(p),"/mnt/reserve/r-%03u",i);if(unlink(p))stop(0);}
  puts("PASS: stock allocated and freed initialized MFT entries");

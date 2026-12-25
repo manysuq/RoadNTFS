@@ -252,7 +252,7 @@ extern int rntfs_unlink_many(void *, const void *, void *, const u8 *, void *, u
 extern int rntfs_index_nr_unlink(void *, const void *, void *, const u8 *, void *, u64, u16, u64, u16, size_t, u8 *, u8 *, u8 *, u8 *);
 
 
-extern int rntfs_hardlink_change(void *, const void *, void *, const u8 *, u64, u16, u64, u16, const u8 *, size_t, u64, u8, u8 *, u8 *, u8 *);
+extern int rntfs_hardlink_change(void *, const void *, void *, const u8 *, u64, u16, u64, u16, const u8 *, size_t, u64, u8, u8 *, u8 *, u8 *, u8);
 extern int rntfs_namespace_move(void *, const void *, void *, const u8 *, u64, u16, u64, u16, u64, u16, const u8 *, size_t, u64, u8 *, u8 *, u8 *, u8);
 int rntfs_write_disk_raw(void *, u64, const u8 *, size_t);
 int rntfs_write_disk_run(void *, u64, const u8 *, size_t);
@@ -3250,15 +3250,18 @@ static int rntfs_hardlink_edit(struct inode *parent, struct dentry *source,
     mutex_lock(&mnt->write_lock);
     if(mnt->write_failed){rc=-EIO;goto unlock;}
     data=inode->i_private;
-    if(!data||!data->resident||!parent->i_nlink||
-       inode->i_nlink!=(unlink?2:1)){
+    if(!data||data->compression_unit||!parent->i_nlink||
+       inode->i_nlink!=(unlink?2:1)||
+       (!data->resident&&(!inode->i_blocks||inode->i_blocks>32||
+          inode->i_blocks%8||i_size_read(inode)<=0||
+          i_size_read(inode)>(u64)inode->i_blocks*512))){
         rc=-EOPNOTSUPP;goto unlock;
     }
     rc=rntfs_drain_locked(mnt,&released);
     if(rc)goto unlock;
     rc=rntfs_hardlink_change(sb,mnt->parser,mnt->journal,mnt->upcase,
         parent->i_ino,parent->i_generation,inode->i_ino,inode->i_generation,
-        name->name,name->len,time100ns,unlink,blocks,work,&attempted);
+        name->name,name->len,time100ns,unlink,blocks,work,&attempted,!data->resident);
     if(rc){if(attempted)WRITE_ONCE(mnt->write_failed,true);goto unlock;}
     inode_set_ctime_to_ts(inode,rntfs_ntfs_timestamp(time100ns));
     if(unlink)drop_nlink(inode);

@@ -1,0 +1,79 @@
+# tmp/nrlink-cross-full.log
+Independent exact nonresident FILE_NAME/I30, identical full DATA runs and native EA when present, no bitmap writes.
+Independent exact nonresident FILE_NAME/I30, identical full DATA runs and native EA when present, no bitmap writes.
+Independent exact nonresident FILE_NAME/I30, identical full DATA runs and native EA when present, no bitmap writes.
+Independent exact nonresident FILE_NAME/I30, identical full DATA runs and native EA when present, no bitmap writes.
+Independent exact nonresident FILE_NAME/I30, identical full DATA runs and native EA when present, no bitmap writes.
+Independent exact nonresident FILE_NAME/I30, identical full DATA runs and native EA when present, no bitmap writes.
+Independent exact nonresident FILE_NAME/I30, identical full DATA runs and native EA when present, no bitmap writes.
+nrlink-add: all actual write ordinals 1..9 exercised; ordinal 10 had no write to inject
+NRLINK-ADD_SWEEP=PASS: all observed write ordinals, exact independent recovery and torn fixture
+Independent exact nonresident FILE_NAME/I30, identical full DATA runs and native EA when present, no bitmap writes.
+Independent exact nonresident FILE_NAME/I30, identical full DATA runs and native EA when present, no bitmap writes.
+Independent exact nonresident FILE_NAME/I30, identical full DATA runs and native EA when present, no bitmap writes.
+Independent exact nonresident FILE_NAME/I30, identical full DATA runs and native EA when present, no bitmap writes.
+Independent exact nonresident FILE_NAME/I30, identical full DATA runs and native EA when present, no bitmap writes.
+Independent exact nonresident FILE_NAME/I30, identical full DATA runs and native EA when present, no bitmap writes.
+Independent exact nonresident FILE_NAME/I30, identical full DATA runs and native EA when present, no bitmap writes.
+nrlink-remove: all actual write ordinals 1..9 exercised; ordinal 10 had no write to inject
+NRLINK-REMOVE_SWEEP=PASS: all observed write ordinals, exact independent recovery and torn fixture
+Crosslinked physical file cluster refused byte-identically.
+Independent exact nonresident FILE_NAME/I30, identical full DATA runs and native EA when present, no bitmap writes.
+Pending exact log with corrupt external physical owner refused before any replay, SHA identical.
+CRC-consistent dishonest DATA allocation size refused SHA-identically.
+NRLINK_SUITE=PASS: all original synthetic images unchanged.
+# tmp/nrlink-same-full.log
+Independent exact nonresident FILE_NAME/I30, identical full DATA runs and native EA when present, no bitmap writes.
+Independent exact nonresident FILE_NAME/I30, identical full DATA runs and native EA when present, no bitmap writes.
+Independent exact nonresident FILE_NAME/I30, identical full DATA runs and native EA when present, no bitmap writes.
+Independent exact nonresident FILE_NAME/I30, identical full DATA runs and native EA when present, no bitmap writes.
+Independent exact nonresident FILE_NAME/I30, identical full DATA runs and native EA when present, no bitmap writes.
+Independent exact nonresident FILE_NAME/I30, identical full DATA runs and native EA when present, no bitmap writes.
+Independent exact nonresident FILE_NAME/I30, identical full DATA runs and native EA when present, no bitmap writes.
+nrlink-add: all actual write ordinals 1..9 exercised; ordinal 10 had no write to inject
+NRLINK-ADD_SWEEP=PASS: all observed write ordinals, exact independent recovery and torn fixture
+Independent exact nonresident FILE_NAME/I30, identical full DATA runs and native EA when present, no bitmap writes.
+Independent exact nonresident FILE_NAME/I30, identical full DATA runs and native EA when present, no bitmap writes.
+Independent exact nonresident FILE_NAME/I30, identical full DATA runs and native EA when present, no bitmap writes.
+Independent exact nonresident FILE_NAME/I30, identical full DATA runs and native EA when present, no bitmap writes.
+Independent exact nonresident FILE_NAME/I30, identical full DATA runs and native EA when present, no bitmap writes.
+Independent exact nonresident FILE_NAME/I30, identical full DATA runs and native EA when present, no bitmap writes.
+Independent exact nonresident FILE_NAME/I30, identical full DATA runs and native EA when present, no bitmap writes.
+nrlink-remove: all actual write ordinals 1..9 exercised; ordinal 10 had no write to inject
+NRLINK-REMOVE_SWEEP=PASS: all observed write ordinals, exact independent recovery and torn fixture
+Crosslinked physical file cluster refused byte-identically.
+Independent exact nonresident FILE_NAME/I30, identical full DATA runs and native EA when present, no bitmap writes.
+Pending exact log with corrupt external physical owner refused before any replay, SHA identical.
+CRC-consistent dishonest DATA allocation size refused SHA-identically.
+NRLINK_SUITE=PASS: all original synthetic images unchanged.
+# tmp/nrlink-native-full.log
+Independent exact nonresident FILE_NAME/I30, identical full DATA runs and native EA when present, no bitmap writes.
+Independent exact nonresident FILE_NAME/I30, identical full DATA runs and native EA when present, no bitmap writes.
+Independent exact nonresident FILE_NAME/I30, identical full DATA runs and native EA when present, no bitmap writes.
+Independent exact nonresident FILE_NAME/I30, identical full DATA runs and native EA when present, no bitmap writes.
+Independent exact nonresident FILE_NAME/I30, identical full DATA runs and native EA when present, no bitmap writes.
+Independent exact nonresident FILE_NAME/I30, identical full DATA runs and native EA when present, no bitmap writes.
+nrlink-add: all actual write ordinals 1..8 exercised; ordinal 9 had no write to inject
+NRLINK-ADD_SWEEP=PASS: all observed write ordinals, exact independent recovery and torn fixture
+Independent exact nonresident FILE_NAME/I30, identical full DATA runs and native EA when present, no bitmap writes.
+Independent exact nonresident FILE_NAME/I30, identical full DATA runs and native EA when present, no bitmap writes.
+Independent exact nonresident FILE_NAME/I30, identical full DATA runs and native EA when present, no bitmap writes.
+Independent exact nonresident FILE_NAME/I30, identical full DATA runs and native EA when present, no bitmap writes.
+Independent exact nonresident FILE_NAME/I30, identical full DATA runs and native EA when present, no bitmap writes.
+Independent exact nonresident FILE_NAME/I30, identical full DATA runs and native EA when present, no bitmap writes.
+nrlink-remove: all actual write ordinals 1..8 exercised; ordinal 9 had no write to inject
+NRLINK-REMOVE_SWEEP=PASS: all observed write ordinals, exact independent recovery and torn fixture
+Crosslinked physical file cluster refused byte-identically.
+Independent exact nonresident FILE_NAME/I30, identical full DATA runs and native EA when present, no bitmap writes.
+# tmp/nrlink-native-refusals.log
+Crosslinked physical file cluster refused byte-identically.
+Independent exact nonresident FILE_NAME/I30, identical full DATA runs and native EA when present, no bitmap writes.
+Pending exact log with corrupt external physical owner refused before any replay, SHA identical.
+CRC-consistent dishonest DATA allocation size refused SHA-identically.
+NRLINK_SUITE=PASS: all original synthetic images unchanged.
+# tmp/nrlink-c1-smoke.log
+NRLINK_SUITE=PASS: all original synthetic images unchanged.
+# tmp/nrlink-c4-final.log
+NRLINK_SUITE=PASS: all original synthetic images unchanged.
+# tmp/nrlink-resident-regression.log
+HARDLINK_WRITE_SUITE=PASS: all original synthetic images unchanged

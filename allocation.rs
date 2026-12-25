@@ -626,6 +626,27 @@ fn audit_claims_bound(v:&Volume,ctx:*mut c_void,b:&BitmapMap,p:AllocationPlaceme
     Ok(())
 }
 
+// Hardlink edits do not change DATA or either allocation bitmap. Reuse
+// the full joint ownership proof, with the three original FILE blocks
+// as its old overlay, so even a torn target is independently reconstructable.
+#[cfg(not(test))]
+#[inline(never)]
+pub(super) fn prove_link_mapping(v:&Volume,ctx:*mut c_void,j:&journal::Desc,parent:u64,number:u64,
+    disks:&[u64],old:&[u8],scratch:&mut [u8])->Res<()>{
+    if disks.is_empty()||disks.len()>4||old.len()!=3*4096{return Err(EOPNOTSUPP);}
+    let b=volume_bitmap(v,ctx,scratch)?;
+    let first=*disks.first().ok_or(EIO)?;
+    let p=allocation_placement(v,j,&b,parent,number,first.checked_div(CLUSTER).ok_or(EIO)?)?;
+    let mut claims=[DataClaim{disk:0,owner:None};4];
+    for (i,disk) in disks.iter().enumerate(){
+        if disk%CLUSTER!=0{return Err(EUCLEAN);}
+        let q=allocation_placement(v,j,&b,parent,number,disk.checked_div(CLUSTER).ok_or(EIO)?)?;
+        if q.data!=*disk||q.dirty.disk!=p.dirty.disk||q.target.disk!=p.target.disk||q.parent.disk!=p.parent.disk{return Err(EUCLEAN);}
+        *claims.get_mut(i).ok_or(EIO)?=DataClaim{disk:*disk,owner:Some(number)};
+    }
+    let overlay=AuditOverlay{blocks:old,mft:[(p.dirty.disk,0),(p.target.disk,1),(p.parent.disk,2)],bitmap:None,mft_bitmap:None};
+    audit_claims(v,ctx,&b,p,claims.get(..disks.len()).ok_or(EIO)?,Some(overlay),scratch)
+}
 fn strict_identity(record: &[u8], seq: u16) -> Res<Identity> {
     let id = identity(record, seq)?;
     let mut mask = 0u8;
