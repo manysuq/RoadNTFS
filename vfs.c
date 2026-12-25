@@ -175,6 +175,7 @@ extern int rntfs_free_commit(void *, const void *, void *, u64, u16, u64, u16, c
 extern int rntfs_free_refresh(void *, const void *, void *, u64, u16, u8 *, u8 *);
 
 
+extern int rntfs_hardlink_change(void *, const void *, void *, const u8 *, u64, u16, u64, u16, const u8 *, size_t, u64, u8, u8 *, u8 *, u8 *);
 extern int rntfs_namespace_move(void *, const void *, void *, const u8 *, u64, u16, u64, u16, u64, u16, const u8 *, size_t, u64, u8 *, u8 *, u8 *);
 int rntfs_write_disk_raw(void *, u64, const u8 *, size_t);
 int rntfs_write_disk_run(void *, u64, const u8 *, size_t);
@@ -1953,8 +1954,56 @@ out:
     return rc;
 }
 
+/* Same resident parent, two-link regular files only. Removing one of
+ * two links never deallocates an inode, so an open FD remains valid.
+ * All ordinary last-link and unsupported namespace paths are unchanged. */
+static int rntfs_hardlink_edit(struct inode *parent, struct dentry *source,
+                               struct dentry *dest, bool unlink)
+{
+    struct inode *inode=d_inode(source);
+    struct super_block *sb=parent->i_sb;
+    struct rntfs_sb *mnt=sb->s_fs_info;
+    struct rntfs_file_data *data;
+    const struct qstr *name;
+    u8 *blocks=NULL,*work=NULL,attempted=0;
+    u64 time100ns;
+    int rc;
+    if(!mnt->journal||sb_rdonly(sb)||!inode||!S_ISREG(inode->i_mode)||
+       inode->i_ino<24||parent->i_ino<16||d_inode(source->d_parent)!=parent||
+       (!unlink&&(!dest||d_inode(dest))))return -EOPNOTSUPP;
+    name=unlink?&source->d_name:&dest->d_name;
+    rc=rntfs_time100ns(&time100ns);if(rc)return rc;
+    blocks=kvmalloc(3*RNTFS_SCRATCH,GFP_NOFS);
+    work=kvmalloc(rntfs_metadata_workspace_size(3),GFP_NOFS);
+    if(!blocks||!work){rc=-ENOMEM;goto out;}
+    mutex_lock(&mnt->write_lock);
+    if(mnt->write_failed){rc=-EIO;goto unlock;}
+    data=inode->i_private;
+    if(!data||!data->resident||!parent->i_nlink||
+       inode->i_nlink!=(unlink?2:1)){
+        rc=-EOPNOTSUPP;goto unlock;
+    }
+    rc=rntfs_hardlink_change(sb,mnt->parser,mnt->journal,mnt->upcase,
+        parent->i_ino,parent->i_generation,inode->i_ino,inode->i_generation,
+        name->name,name->len,time100ns,unlink,blocks,work,&attempted);
+    if(rc){if(attempted)WRITE_ONCE(mnt->write_failed,true);goto unlock;}
+    inode_set_ctime_to_ts(inode,rntfs_ntfs_timestamp(time100ns));
+    if(unlink)drop_nlink(inode);
+    else{inc_nlink(inode);ihold(inode);d_instantiate(dest,inode);}
+unlock:
+    mutex_unlock(&mnt->write_lock);
+out:
+    kvfree(blocks);kvfree(work);return rc;
+}
+static int rntfs_link_entry(struct dentry *source, struct inode *parent,
+                            struct dentry *dest)
+{
+    return rntfs_hardlink_edit(parent,source,dest,false);
+}
 static int rntfs_unlink(struct inode *parent, struct dentry *source)
 {
+    if(d_inode(source)&&S_ISREG(d_inode(source)->i_mode)&&d_inode(source)->i_nlink>1)
+        return rntfs_hardlink_edit(parent,source,NULL,true);
     return rntfs_namespace_edit(parent, source, NULL, NULL, 1);
 }
 static int rntfs_rmdir(struct inode *parent, struct dentry *source)
@@ -2105,6 +2154,7 @@ static const struct inode_operations rntfs_dir_iops = {
 	.mkdir = rntfs_mkdir,
 	.rmdir = rntfs_rmdir,
 	.unlink = rntfs_unlink,
+	.link = rntfs_link_entry,
 	.rename = rntfs_rename,
 	.setattr = rntfs_deny_setattr,
 };
