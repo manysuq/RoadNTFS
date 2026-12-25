@@ -37,6 +37,13 @@ extern "C" {
     fn rntfs_read_disk(ctx: *mut c_void, offset: u64, buf: *mut u8, len: usize) -> i32;
     fn rntfs_read_disk_bulk(ctx: *mut c_void, offset: u64, buf: *mut u8, len: usize) -> i32;
     #[cfg(not(test))]
+    fn rntfs_write_disk_blocks(
+        ctx: *mut c_void,
+        plan: *const u64,
+        count: usize,
+        buf: *const u8,
+    ) -> i32;
+    #[cfg(not(test))]
     fn rntfs_write_disk_run(ctx: *mut c_void, offset: u64, buf: *const u8, len: usize) -> i32;
     #[cfg(not(test))]
     fn rntfs_write_disk_raw(ctx: *mut c_void, offset: u64, buf: *const u8, len: usize) -> i32;
@@ -3763,14 +3770,44 @@ impl journal::Io for KernelJournalIo {
         }
     }
     fn write_run(&mut self, off: u64, buf: &[u8]) -> Res<()> {
-        if buf.is_empty() || buf.len() % journal::BLOCK != 0
+        if buf.is_empty()
+            || buf.len() % journal::BLOCK != 0
             || buf.len() > journal::MAX_BLOCKS * journal::BLOCK
-            || off.checked_add(buf.len() as u64).ok_or(OVERFLOW)? > self.limit {
+            || off.checked_add(buf.len() as u64).ok_or(OVERFLOW)? > self.limit
+        {
             return Err(EIO);
         }
         // SAFETY: checked complete blocks; C owns references until all I/O completes.
         let rc = unsafe { rntfs_write_disk_run(self.ctx, off, buf.as_ptr(), buf.len()) };
-        if rc == 0 { Ok(()) } else { Err(if rc < 0 { rc } else { EIO }) }
+        if rc == 0 {
+            Ok(())
+        } else {
+            Err(if rc < 0 { rc } else { EIO })
+        }
+    }
+    fn write_blocks(&mut self, plan: &[u64], buf: &[u8]) -> Res<()> {
+        if plan.is_empty()
+            || plan.len() > journal::MAX_BLOCKS
+            || plan.len().checked_mul(journal::BLOCK).ok_or(OVERFLOW)? != buf.len()
+        {
+            return Err(EIO);
+        }
+        for off in plan {
+            if off % journal::BLOCK as u64 != 0
+                || off.checked_add(journal::BLOCK as u64).ok_or(OVERFLOW)? > self.limit
+            {
+                return Err(EIO);
+            }
+        }
+        // SAFETY: immutable validated plan and full kernel buffers; C
+        // validates bounds/distinctness again and waits all completions.
+        let rc =
+            unsafe { rntfs_write_disk_blocks(self.ctx, plan.as_ptr(), plan.len(), buf.as_ptr()) };
+        if rc == 0 {
+            Ok(())
+        } else {
+            Err(if rc < 0 { rc } else { EIO })
+        }
     }
     fn flush(&mut self) -> Res<()> {
         let rc = unsafe { rntfs_flush_disk(self.ctx) };
@@ -3818,6 +3855,12 @@ pub unsafe extern "C" fn rntfs_journal_reserved(
         Ok(None) => 0,
         Err(e) => e,
     }
+}
+
+// C allocates this exact bounded heap workspace before metadata preparation.
+#[no_mangle]
+pub extern "C" fn rntfs_metadata_workspace_size(count: usize) -> usize {
+    journal::metadata_workspace_bytes(count).unwrap_or(0)
 }
 
 #[no_mangle]
@@ -4101,7 +4144,7 @@ pub unsafe extern "C" fn rntfs_resident_commit(
         return EUCLEAN;
     }
     let new = unsafe { slice::from_raw_parts(new_blocks, 8192) };
-    let b = unsafe { slice::from_raw_parts_mut(scratch, journal::BLOCK) };
+    let b = unsafe { slice::from_raw_parts_mut(scratch, rntfs_metadata_workspace_size(2)) };
     let mut io = KernelJournalIo {
         ctx,
         limit: v.geometry.volume_bytes,

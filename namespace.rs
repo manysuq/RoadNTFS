@@ -1005,8 +1005,16 @@ pub(crate) unsafe extern "C" fn rntfs_create_commit(
     let Some(j) = (unsafe { storage.cast::<journal::Journal>().as_mut() }) else {
         return EINVAL;
     };
-    let s = unsafe { slice::from_raw_parts_mut(scratch, MAX_RECORD) };
-    let bitmap = match mft_bitmap(v, ctx, s) {
+    let s =
+        unsafe { slice::from_raw_parts_mut(scratch, rntfs_metadata_workspace_size(CREATE_BLOCKS)) };
+    let bitmap = match mft_bitmap(
+        v,
+        ctx,
+        match s.get_mut(..MAX_RECORD) {
+            Some(x) => x,
+            None => return EINVAL,
+        },
+    ) {
         Ok(x) => x,
         Err(e) => return e,
     };
@@ -1603,7 +1611,8 @@ pub(crate) unsafe extern "C" fn rntfs_resize_commit(
         return EUCLEAN;
     }
     let b = unsafe { slice::from_raw_parts(new_blocks, RESIZE_BYTES) };
-    let s = unsafe { slice::from_raw_parts_mut(scratch, MAX_RECORD) };
+    let s =
+        unsafe { slice::from_raw_parts_mut(scratch, rntfs_metadata_workspace_size(RESIZE_BLOCKS)) };
     let mut io = KernelJournalIo {
         ctx,
         limit: v.geometry.volume_bytes,
@@ -2034,7 +2043,16 @@ pub(crate) unsafe extern "C" fn rntfs_namespace_change(
             },
         )
     };
-    let scratch = unsafe { slice::from_raw_parts_mut(scratch, MAX_RECORD) };
+    let workspace = unsafe {
+        slice::from_raw_parts_mut(
+            scratch,
+            rntfs_metadata_workspace_size(if unlink != 0 {
+                CREATE_BLOCKS
+            } else {
+                RESIZE_BLOCKS
+            }),
+        )
+    };
     let name = if unlink != 0 {
         &[]
     } else {
@@ -2053,6 +2071,7 @@ pub(crate) unsafe extern "C" fn rntfs_namespace_change(
         limit: v.geometry.volume_bytes,
     };
     let mut transaction = || -> Res<()> {
+        let scratch = workspace.get_mut(..MAX_RECORD).ok_or(EINVAL)?;
         if unlink != 0 {
             let bm = mft_bitmap(v, ctx, scratch)?;
             let p = placement(v, &j.desc, &bm, parent, number)?;
@@ -2080,7 +2099,7 @@ pub(crate) unsafe extern "C" fn rntfs_namespace_change(
                 0,
                 &plan,
                 bytes,
-                scratch,
+                workspace,
             )
         } else {
             let p = resize_placement(v, &j.desc, parent, number)?;
@@ -2104,7 +2123,7 @@ pub(crate) unsafe extern "C" fn rntfs_namespace_change(
                 0,
                 &plan,
                 bytes,
-                scratch,
+                workspace,
             )
         }
     };

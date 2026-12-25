@@ -121,6 +121,7 @@ extern int rntfs_verify_overwrite(void *, const void *, const void *, u64, u16, 
 extern int rntfs_map_direct_read(const void *, const void *, u64, size_t, u64 *);
 extern int rntfs_plan_overwrite(const void *, const void *, u64, u64, size_t, u64 *, size_t);
 extern size_t rntfs_journal_state_size(void);
+extern size_t rntfs_metadata_workspace_size(size_t);
 extern int rntfs_journal_reserved(void *, const void *, const u8 *, u8 *, u8 *, u8 *);
 extern int rntfs_journal_attach(void *, const void *, const u8 *, u8 *, u8 *, u8 *, u8 *, u8 *, void *, u8, u64 *);
 extern int rntfs_journal_transact(void *, const void *, const void *, void *, u64, u16, u64, size_t, const u64 *, size_t, const u8 *, u8 *, u8 *);
@@ -134,6 +135,7 @@ extern int rntfs_resident_resize_cache(void *, u64);
 extern int rntfs_namespace_change(void *, const void *, void *, const u8 *, u64, u16, u64, u16, const u8 *, size_t, u64, u8, u8 *, u8 *, u8 *);
 int rntfs_write_disk_raw(void *, u64, const u8 *, size_t);
 int rntfs_write_disk_run(void *, u64, const u8 *, size_t);
+int rntfs_write_disk_blocks(void *, const u64 *, size_t, const u8 *);
 int rntfs_flush_disk(void *);
 extern int rntfs_cached_read(void *, const void *, const void *, const u8 *, u64, u8 *, size_t);
 extern void rntfs_cached_prefetch(void *, const void *, u64, size_t);
@@ -923,33 +925,54 @@ int rntfs_write_disk_raw(void *ctx, u64 off, const u8 *src, size_t len)
  * checks precede mutation; submit all under a plug, then wait EVERY buffer
  * (including failures) before returning. PREPARED covers arbitrary partial
  * completion; do not use this path for ordinary short-write semantics. */
-int rntfs_write_disk_run(void *ctx, u64 off, const u8 *src, size_t len)
+static int rntfs_write_disk_batch(void *ctx, u64 base, const u64 *plan,
+                                  size_t n, const u8 *src)
 {
     struct super_block *sb = ctx;
     const struct rntfs_sb *mnt = sb->s_fs_info;
     struct buffer_head *bhs[RNTFS_BATCH / RNTFS_SCRATCH];
+    u64 offsets[RNTFS_BATCH / RNTFS_SCRATCH];
+    u8 order[RNTFS_BATCH / RNTFS_SCRATCH];
     struct blk_plug plug;
-    size_t i, n, refs = 0, locked = 0;
+    size_t i, j, refs = 0, locked = 0;
     u64 end;
     int rc = -EIO;
     if (!mnt || !mnt->experimental_overwrite || sb_rdonly(sb) ||
         bdev_read_only(sb->s_bdev) || sb->s_blocksize != RNTFS_SCRATCH ||
-        !len || len > RNTFS_BATCH || !IS_ALIGNED(len, RNTFS_SCRATCH) ||
-        !IS_ALIGNED(off, RNTFS_SCRATCH) ||
-        check_add_overflow(off, (u64)len, &end) || end > bdev_nr_bytes(sb->s_bdev))
+        !src || !n || n > ARRAY_SIZE(bhs))
         return -EIO;
-    if (len == RNTFS_SCRATCH)
-        return rntfs_write_disk_raw(ctx, off, src, len);
-    n = len / RNTFS_SCRATCH;
+    /* Validate every physical target and sort lock order first. Plan order
+     * is preserved for source bytes, never used as a durability promise. */
     for (i = 0; i < n; i++) {
-        bhs[i] = sb_getblk(sb, (off >> sb->s_blocksize_bits) + i);
+        if (plan)
+            offsets[i] = plan[i];
+        else if (check_add_overflow(base, (u64)i * RNTFS_SCRATCH, &offsets[i]))
+            return -EIO;
+        if (!IS_ALIGNED(offsets[i], RNTFS_SCRATCH) ||
+            check_add_overflow(offsets[i], (u64)RNTFS_SCRATCH, &end) ||
+            end > bdev_nr_bytes(sb->s_bdev))
+            return -EIO;
+        j = i;
+        while (j && offsets[order[j - 1]] > offsets[i]) {
+            order[j] = order[j - 1];
+            j--;
+        }
+        if (j && offsets[order[j - 1]] == offsets[i])
+            return -EIO;
+        order[j] = i;
+    }
+    if (n == 1)
+        return rntfs_write_disk_raw(ctx, offsets[0], src, RNTFS_SCRATCH);
+    for (i = 0; i < n; i++) {
+        bhs[i] = sb_getblk(sb, offsets[i] >> sb->s_blocksize_bits);
         if (!bhs[i]) { rc = -ENOMEM; goto out; }
         refs++;
     }
     for (i = 0; i < n; i++) {
-        lock_buffer(bhs[i]);
+        struct buffer_head *bh = bhs[order[i]];
+        lock_buffer(bh);
         locked++;
-        if (buffer_dirty(bhs[i]))
+        if (buffer_dirty(bh))
             goto out;
     }
     for (i = 0; i < n; i++) {
@@ -959,7 +982,7 @@ int rntfs_write_disk_run(void *ctx, u64 off, const u8 *src, size_t len)
         mark_buffer_dirty(bhs[i]);
     }
     while (locked)
-        unlock_buffer(bhs[--locked]);
+        unlock_buffer(bhs[order[--locked]]);
     blk_start_plug(&plug);
     for (i = 0; i < n; i++)
         write_dirty_buffer(bhs[i], REQ_SYNC);
@@ -977,10 +1000,25 @@ int rntfs_write_disk_run(void *ctx, u64 off, const u8 *src, size_t len)
     }
 out:
     while (locked)
-        unlock_buffer(bhs[--locked]);
+        unlock_buffer(bhs[order[--locked]]);
     while (refs)
         brelse(bhs[--refs]);
     return rc;
+}
+
+int rntfs_write_disk_run(void *ctx, u64 off, const u8 *src, size_t len)
+{
+    if (!len || len > RNTFS_BATCH || !IS_ALIGNED(len, RNTFS_SCRATCH))
+        return -EIO;
+    return rntfs_write_disk_batch(ctx, off, NULL, len / RNTFS_SCRATCH, src);
+}
+
+int rntfs_write_disk_blocks(void *ctx, const u64 *plan, size_t count,
+                            const u8 *src)
+{
+    if (!plan)
+        return -EINVAL;
+    return rntfs_write_disk_batch(ctx, 0, plan, count, src);
 }
 
 int rntfs_flush_disk(void *ctx)
@@ -1029,7 +1067,7 @@ static int rntfs_resize_locked(struct inode *inode, u64 new_size, u64 off,
 	if (rc)
 		return rc;
 	blocks = kvmalloc(3 * RNTFS_SCRATCH, GFP_NOFS);
-	scratch = kmalloc(RNTFS_SCRATCH, GFP_NOFS);
+	scratch = kvmalloc(rntfs_metadata_workspace_size(3), GFP_NOFS);
 	if (!blocks || !scratch) { rc = -ENOMEM; goto out; }
 	rc = rntfs_resize_prepare(sb, mnt->parser, mnt->journal, inode->i_ino,
 				    inode->i_generation, new_size, off, count, input,
@@ -1069,7 +1107,7 @@ cache_unlock:
 	filemap_invalidate_unlock(mapping);
 out:
 	kvfree(blocks);
-	kfree(scratch);
+	kvfree(scratch);
 	return rc;
 }
 
@@ -1143,7 +1181,7 @@ static ssize_t rntfs_write_iter(struct kiocb *iocb, struct iov_iter *from)
 	if (resident) {
 		/* Separate journal-protected resident MFT path. It prepares the
 		 * dirty flag and one target block without touching storage. */
-		scratch = kmalloc(RNTFS_SCRATCH, GFP_NOFS);
+		scratch = kvmalloc(rntfs_metadata_workspace_size(2), GFP_NOFS);
 		new_blocks = kvmalloc(2 * RNTFS_SCRATCH, GFP_NOFS);
 		if (!scratch || !new_blocks) {
 			rc = -ENOMEM;
@@ -1268,7 +1306,7 @@ unlock:
 free:
 	if (consumed && done < count)
 		iov_iter_revert(from, count - done);
-	kfree(scratch);
+	kvfree(scratch);
 	kfree(bitmap);
 	kvfree(input);
 	kvfree(new_blocks);
@@ -1356,7 +1394,7 @@ static int rntfs_create_entry(struct inode *parent, struct dentry *dentry,
 		return rc;
 	rc = -ENOMEM;
 	blocks = kvmalloc(4 * RNTFS_SCRATCH, GFP_NOFS);
-	scratch = kmalloc(RNTFS_SCRATCH, GFP_NOFS);
+	scratch = kvmalloc(rntfs_metadata_workspace_size(4), GFP_NOFS);
 	if (!blocks || !scratch)
 		goto out;
 	mutex_lock(&mnt->write_lock);
@@ -1398,7 +1436,7 @@ unlock:
 	mutex_unlock(&mnt->write_lock);
 out:
 	kvfree(blocks);
-	kfree(scratch);
+	kvfree(scratch);
 	return rc;
 }
 
@@ -1451,7 +1489,7 @@ static int rntfs_namespace_edit(struct inode *parent, struct dentry *source,
     }
     rc = -ENOMEM;
     blocks = kvmalloc((unlink ? 4 : 3) * RNTFS_SCRATCH, GFP_NOFS);
-    scratch = kmalloc(RNTFS_SCRATCH, GFP_NOFS);
+    scratch = kvmalloc(rntfs_metadata_workspace_size(unlink ? 4 : 3), GFP_NOFS);
     if (!blocks || !scratch)
         goto out;
     mutex_lock(&mnt->write_lock);
@@ -1485,7 +1523,7 @@ unlock:
     mutex_unlock(&mnt->write_lock);
 out:
     kvfree(blocks);
-    kfree(scratch);
+    kvfree(scratch);
     return rc;
 }
 
