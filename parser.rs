@@ -4621,9 +4621,10 @@ pub unsafe extern "C" fn rntfs_resident_resize_cache(file_state: *mut c_void, si
 
 // C owns a variable-sized, aligned, zeroed allocation. Header and run tail
 // are written once by cache_file; no retained borrowed/FFI pointer in state.
-// The only allowed capacities are the small writer bound and three bounded
-// retry sizes. C retries on E2BIG and charges large allocations to a mount.
-const RUN_CAPACITIES: [usize; 4] = [MAX_RUNS, 256, 1024, 4096];
+// Immutable checked-record lookups start with one run (or none for resident
+// DATA), grow through four runs and then the original writer capacity. The
+// writable path still starts at MAX_RUNS; large retries remain mount-bounded.
+const RUN_CAPACITIES: [usize; 6] = [1, 4, MAX_RUNS, 256, 1024, 4096];
 #[repr(C)]
 struct CachedFile {
     size: u64,
@@ -4698,6 +4699,10 @@ pub unsafe extern "C" fn rntfs_file_allocated_blocks(file_state: *const c_void, 
 #[no_mangle]
 pub extern "C" fn rntfs_file_state_size() -> usize {
     map_bytes(MAX_RUNS)
+}
+#[no_mangle]
+pub extern "C" fn rntfs_file_state_ro_size() -> usize {
+    map_bytes(1)
 }
 #[no_mangle]
 pub extern "C" fn rntfs_file_state_grow(old_size: usize) -> usize {
@@ -4780,8 +4785,10 @@ pub unsafe extern "C" fn rntfs_cache_file_checked_record(
     file_state: *mut c_void,
     file_state_len: usize,
     resident: *mut u8,
+    resident_capacity: usize,
 ) -> i32 {
-    if record.is_null() || file_state.is_null() || resident.is_null() {
+    if record.is_null() || file_state.is_null() || resident.is_null()
+        || resident_capacity == 0 || resident_capacity > MAX_RECORD {
         return EINVAL;
     }
     let Some(v) = (unsafe { state.cast::<Volume>().as_ref() }) else {
@@ -4791,7 +4798,9 @@ pub unsafe extern "C" fn rntfs_cache_file_checked_record(
     if (file_state as usize) % core::mem::align_of::<CachedFile>() != 0 { return EINVAL; }
     let values = unsafe { slice::from_raw_parts_mut(file_state.cast::<u8>().add(size_of::<CachedFile>()).cast::<Run>(),capacity) };
     let record = unsafe { slice::from_raw_parts(record, v.geometry.record_size) };
-    let resident = unsafe { slice::from_raw_parts_mut(resident, MAX_RECORD) };
+    // SAFETY: immutable caller supplies exactly resident_capacity writable bytes,
+    // disjoint from the record and state. A short capacity fails before copying.
+    let resident = unsafe { slice::from_raw_parts_mut(resident, resident_capacity) };
     match FileMapping::from_record_with_storage(v, seq, record, resident, values, E2BIG) {
         Ok(data) => {
             let inline = data.resident_len.is_some();
@@ -4824,12 +4833,15 @@ pub unsafe extern "C" fn rntfs_cached_read(
         Ok(f) => f,
         Err(e) => return e,
     };
-    // SAFETY: file_state and optional resident buffer are immutable and
-    // owned by a live inode; out is exclusive for this synchronous read.
-    let resident = if resident.is_null() {
-        None
-    } else {
-        Some(unsafe { slice::from_raw_parts(resident, MAX_RECORD) })
+    // SAFETY: the live inode owns the initialized resident bytes. Checked
+    // immutable lookup copies only into a caller-provided capacity, while
+    // mutable files retain a full MAX_RECORD buffer. The validated cached
+    // resident_len is the exact initialized length (not a guessed allocation).
+    // Nonresident mappings never borrow this optional pointer at all.
+    let resident = match data.resident_len {
+        Some(n) if n > MAX_RECORD || (resident.is_null() && n != 0) => return EIO,
+        Some(n) if !resident.is_null() => Some(unsafe { slice::from_raw_parts(resident, n) }),
+        _ => None,
     };
     let output = unsafe { slice::from_raw_parts_mut(out, len) };
     match data.read_mode(v, ctx, off, output, resident, true) {
@@ -6211,7 +6223,9 @@ mod tests {
 
     #[test]
     fn bounded_map_growth_and_binary_range_selection() {
-        let mut size = rntfs_file_state_size();
+        assert_eq!(rntfs_file_state_size(), map_bytes(MAX_RUNS));
+        assert_eq!(rntfs_file_state_grow(rntfs_file_state_size()), map_bytes(256));
+        let mut size = rntfs_file_state_ro_size();
         for capacity in RUN_CAPACITIES {
             assert_eq!(capacity_for_bytes(size), Ok(capacity));
             assert_eq!(capacity_for_bytes(size - 1), Err(EINVAL));
@@ -6953,6 +6967,28 @@ mod tests {
                 &out[..read],
                 format!("Indexed directory record {i:03}\n").as_bytes()
             );
+            let capacity = usize::try_from(meta.size).unwrap();
+            assert!(capacity > 1 && capacity < MAX_RECORD);
+            let state_bytes = rntfs_file_state_ro_size();
+            let mut state = vec![0u64; state_bytes / size_of::<u64>()];
+            let mut compact = vec![0xa5; capacity + 8];
+            // Insufficient capacity cannot copy any byte. Exact capacity
+            // preserves the canary, and the read view uses only exact bytes.
+            let short = unsafe { rntfs_cache_file_checked_record(
+                (&v as *const Volume).cast(), meta.sequence, file.as_ptr(),
+                state.as_mut_ptr().cast(), state_bytes, compact.as_mut_ptr(), capacity - 1) };
+            assert_eq!(short, EIO);
+            assert!(compact.iter().all(|&b| b == 0xa5));
+            let exact = unsafe { rntfs_cache_file_checked_record(
+                (&v as *const Volume).cast(), meta.sequence, file.as_ptr(),
+                state.as_mut_ptr().cast(), state_bytes, compact.as_mut_ptr(), capacity) };
+            assert_eq!(exact, 1);
+            assert!(compact[capacity..].iter().all(|&b| b == 0xa5));
+            let mut compact_out = [0; 64];
+            let n = unsafe { rntfs_cached_read(ctx, (&v as *const Volume).cast(),
+                state.as_ptr().cast(), compact.as_ptr(), 0, compact_out.as_mut_ptr(), compact_out.len()) };
+            assert_eq!(n as usize, read);
+            assert_eq!(&compact_out[..read], &out[..read]);
         }
         for missing in [b"nonexistent".as_slice(), b"aaa", b"zzz"] {
             assert!(cached_dir_lookup(

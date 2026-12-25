@@ -187,7 +187,8 @@ extern int rntfs_file_read(void *, const void *, u64, u16, u64, u8 *, size_t,
 extern size_t rntfs_file_state_size(void);
 extern size_t rntfs_file_state_grow(size_t);
 extern int rntfs_cache_file(void *, const void *, u64, u16, u8 *, void *, size_t, u8 *);
-extern int rntfs_cache_file_checked_record(const void *, u16, const u8 *, void *, size_t, u8 *);
+extern size_t rntfs_file_state_ro_size(void);
+extern int rntfs_cache_file_checked_record(const void *, u16, const u8 *, void *, size_t, u8 *, size_t);
 extern int rntfs_verify_overwrite(void *, const void *, const void *, u64, u16, u8 *, u8 *);
 extern int rntfs_map_direct_read(const void *, const void *, u64, size_t, u64 *);
 extern int rntfs_map_direct_span(const void *, const void *, u64, size_t, u64 *, u64 *);
@@ -526,7 +527,9 @@ static int rntfs_init_file(struct inode *inode, const struct rntfs_info *info,
 {
 	struct super_block *sb = inode->i_sb;
 	struct rntfs_sb *mount = sb->s_fs_info;
-	size_t size = rntfs_file_state_size(), small = size;
+	size_t small = rntfs_file_state_size();
+	size_t size = checked_record ? rntfs_file_state_ro_size() : small;
+	size_t resident_capacity = RNTFS_SCRATCH;
 	struct rntfs_file_data *data = NULL;
 	u8 *scratch = NULL;
 	u64 blocks;
@@ -540,7 +543,14 @@ static int rntfs_init_file(struct inode *inode, const struct rntfs_info *info,
 		goto fail;
 	data->mount = mount;
 	rntfs_save_birth(&data->times, info);
-	data->resident = kmalloc(RNTFS_SCRATCH, GFP_NOFS);
+	/* A checked record is supplied only by immutable read-only lookup.
+	 * Resident DATA cannot exceed one record. Nonresident data needs no
+	 * inline bytes; a one-byte allocation preserves a nonnull pointer for
+	 * the checked parser without guessing its mapping type from size. */
+	if (checked_record)
+		resident_capacity = info->size <= RNTFS_SCRATCH ?
+			max_t(size_t, 1, (size_t)info->size) : 1;
+	data->resident = kmalloc(resident_capacity, GFP_NOFS);
 	if (!data->resident)
 		goto fail;
 	for (;;) {
@@ -557,11 +567,21 @@ static int rntfs_init_file(struct inode *inode, const struct rntfs_info *info,
 		if (!data->parser) { rc = -ENOMEM; goto fail; }
 		if (checked_record) {
             rc = rntfs_cache_file_checked_record(mount->parser, info->sequence, checked_record,
-                                                  data->parser, size, data->resident);
+                                                  data->parser, size, data->resident,
+                                                  resident_capacity);
             if (rc == -EOPNOTSUPP) {
+                /* Listed mappings need independent full-record scratch for
+                 * extension resolution; never pass a compact buffer there. */
                 checked_record = NULL;
                 scratch = kmalloc(RNTFS_SCRATCH, GFP_NOFS);
                 if (!scratch) { rc = -ENOMEM; goto fail; }
+                if (resident_capacity != RNTFS_SCRATCH) {
+                    u8 *full = kmalloc(RNTFS_SCRATCH, GFP_NOFS);
+                    if (!full) { rc = -ENOMEM; goto fail; }
+                    kfree(data->resident);
+                    data->resident = full;
+                    resident_capacity = RNTFS_SCRATCH;
+                }
             }
         }
         if (!checked_record)
