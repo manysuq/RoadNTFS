@@ -986,7 +986,7 @@ pub(crate) unsafe extern "C" fn rntfs_alloc_refresh(
             let h = CachedFile {
                 size: f.size,
                 initialized: f.initialized,
-                compression_unit: 0,
+                compression_unit: 0, wof: None,
                 covered: f.runs.covered,
                 count: f.runs.count,
                 capacity,

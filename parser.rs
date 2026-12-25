@@ -10,6 +10,8 @@ mod namespace;
 mod security;
 mod mft_init;
 mod ea;
+mod xpress;
+mod wof;
 
 const EIO: i32 = -5;
 const E2BIG: i32 = -7;
@@ -2289,7 +2291,15 @@ fn index_lookup(
             if file_seq != (reference >> 48) as u16 || dir != is_dir {
                 return Err(EIO);
             }
-            let metadata = if attributes & 0x400 != 0 {
+            let mut listed=false;let mut wof_info=None;
+            if attributes&0x400!=0 {wof_info=wof::file_info(record)?;} else {
+                match attr_list(record){Ok(x)=>listed=x.is_some(),Err(EOPNOTSUPP)=>{
+                    wof_info=Some(wof::file_info(record)?.ok_or(EOPNOTSUPP)?);
+                },Err(e)=>return Err(e)}
+            }
+            let metadata = if let Some(meta)=wof_info {
+                if !record_has_name(record,parent,seq,name,namespace)?{return Err(EIO);}meta
+            } else if attributes & 0x400 != 0 {
                 let size = reparse_target(record, list_scratch)?.ok_or(EIO)?;
                 if !record_has_link_name(record, parent, seq, name, namespace)? {
                     return Err(EIO);
@@ -2303,7 +2313,7 @@ fn index_lookup(
                     nlink: record_nlink(record)?,
                     times: times.ticks,
                 }
-            } else if attr_list(record)?.is_some() {
+            } else if listed {
                 let (found,nlink) = listed_record_has_name(
                     v,
                     ctx,
@@ -2853,6 +2863,7 @@ struct FileMapping<T = [Run; MAX_RUNS]> {
     runs: RunStorage<T>,
     compression_unit: u64,
     listed: bool,
+    wof: Option<u64>,
 }
 impl FileMapping {
     fn new(
@@ -2894,7 +2905,16 @@ impl<T: AsRef<[Run]> + AsMut<[Run]>> FileMapping<T> {
         if u16_at(record, 16)? != seq || u16_at(record, 22)? & 2 != 0 {
             return Err(EIO);
         }
-        if let Some(list) = attr_list(record)? {
+        let list=match attr_list(record){
+            Ok(x)=>x,
+            Err(EOPNOTSUPP)=>{
+                let f=wof::mapping(v,seq,record,resident,storage,capacity_error)?;
+                wof::validate_table(v,ctx,&f,Some(resident),scratch)?;
+                return Ok(f);
+            },
+            Err(e)=>return Err(e),
+        };
+        if let Some(list) = list {
             let n = load_attr_list(v, ctx, list, resident)?;
             return Self::from_list(
                 v,
@@ -2936,6 +2956,7 @@ impl<T: AsRef<[Run]> + AsMut<[Run]>> FileMapping<T> {
                     runs,
                     compression_unit: 0,
                     listed: false,
+                    wof: None,
                 })
             }
             Some(a) => {
@@ -2976,6 +2997,7 @@ impl<T: AsRef<[Run]> + AsMut<[Run]>> FileMapping<T> {
                     runs,
                     compression_unit,
                     listed: false,
+                    wof: None,
                 })
             }
             None => Ok(Self {
@@ -2985,6 +3007,7 @@ impl<T: AsRef<[Run]> + AsMut<[Run]>> FileMapping<T> {
                 runs,
                 compression_unit: 0,
                 listed: false,
+                wof: None,
             }),
         }
     }
@@ -3118,6 +3141,7 @@ impl<T: AsRef<[Run]> + AsMut<[Run]>> FileMapping<T> {
                 runs: all,
                 compression_unit: 0,
                 listed: true,
+                wof: None,
             });
         }
         let (flags, unit, alloc, size, initialized, compressed) = meta.ok_or(EIO)?;
@@ -3154,6 +3178,7 @@ impl<T: AsRef<[Run]> + AsMut<[Run]>> FileMapping<T> {
             runs: all,
             compression_unit: unit,
             listed: true,
+            wof: None,
         })
     }
 }
@@ -3211,7 +3236,9 @@ impl<T: AsRef<[Run]>> FileMapping<T> {
         scratch: &mut [u8],
         unit_buf: &mut [u8],
         cached: &mut u64,
+        resident:Option<&[u8]>,
     ) -> Res<usize> {
+        if self.wof.is_some(){return wof::read(v,ctx,self,off,out,scratch,unit_buf,cached,resident);}
         let unit = self.compression_unit;
         if unit == 0
             || unit > 65536
@@ -4576,6 +4603,7 @@ struct CachedFile {
     size: u64,
     initialized: u64,
     compression_unit: u64,
+    wof: Option<u64>,
     covered: u64,
     count: usize,
     capacity: usize,
@@ -4613,6 +4641,7 @@ unsafe fn cached_mapping<'a>(ptr: *const c_void) -> Res<FileMapping<&'a [Run]>> 
         size: h.size,
         initialized: h.initialized,
         compression_unit: h.compression_unit,
+        wof: h.wof,
         resident_len: h.resident_len,
         listed: h.listed,
         runs: RunStorage {
@@ -4700,6 +4729,7 @@ pub unsafe extern "C" fn rntfs_cache_file(
                 size: data.size,
                 initialized: data.initialized,
                 compression_unit: data.compression_unit,
+                wof:data.wof,
                 covered: data.runs.covered,
                 count: data.runs.count,
                 capacity,
@@ -4742,7 +4772,7 @@ pub unsafe extern "C" fn rntfs_cache_file_checked_record(
     match FileMapping::from_record_with_storage(v, seq, record, resident, values, E2BIG) {
         Ok(data) => {
             let inline = data.resident_len.is_some();
-            let h = CachedFile { size:data.size, initialized:data.initialized, compression_unit:data.compression_unit,
+            let h = CachedFile { size:data.size, initialized:data.initialized, compression_unit:data.compression_unit,wof:data.wof,
                 covered:data.runs.covered, count:data.runs.count, capacity, resident_len:data.resident_len, listed:data.listed };
             unsafe { file_state.cast::<CachedFile>().write(h) };
             inline as i32
@@ -4786,6 +4816,8 @@ pub unsafe extern "C" fn rntfs_cached_read(
 }
 
 #[no_mangle]
+pub unsafe extern "C" fn rntfs_is_wof(file_state:*const c_void)->i32 {unsafe{cached_mapping(file_state)}.map_or(0,|x|i32::from(x.wof.is_some()))}
+#[no_mangle]
 pub unsafe extern "C" fn rntfs_compression_unit(file_state: *const c_void) -> usize {
     unsafe { cached_mapping(file_state) }.map_or(0, |f| f.compression_unit as usize)
 }
@@ -4794,6 +4826,7 @@ pub unsafe extern "C" fn rntfs_read_compressed(
     ctx: *mut c_void,
     state: *const c_void,
     file_state: *const c_void,
+    resident:*const u8,
     off: u64,
     out: *mut u8,
     len: usize,
@@ -4826,7 +4859,8 @@ pub unsafe extern "C" fn rntfs_read_compressed(
     let scratch = unsafe { slice::from_raw_parts_mut(scratch, unit) };
     let unit_buf = unsafe { slice::from_raw_parts_mut(unit_buf, unit) };
     let cache = unsafe { &mut *cached };
-    match f.compressed_read(v, ctx, off, out, scratch, unit_buf, cache) {
+    let resident=if resident.is_null(){None}else{Some(unsafe{slice::from_raw_parts(resident,MAX_RECORD)})};
+    match f.compressed_read(v, ctx, off, out, scratch, unit_buf, cache,resident) {
         Ok(n) => n as i32,
         Err(e) => e,
     }
@@ -5267,6 +5301,7 @@ fn stream_get(
         size,
         initialized,
         compression_unit: unit,
+        wof: None,
         runs,
         resident_len: None,
         listed: false,
@@ -5296,7 +5331,7 @@ fn read_stream_map<T: AsRef<[Run]>>(
         .ok_or(ENOBUFS)?;
     let (scratch, decoded) = work.split_at_mut(unit);
     let mut cached = u64::MAX;
-    map.compressed_read(v, ctx, 0, out, scratch, decoded, &mut cached)
+    map.compressed_read(v, ctx, 0, out, scratch, decoded, &mut cached,None)
 }
 fn listed_stream_get(
     v: &Volume,
@@ -5442,6 +5477,7 @@ fn listed_stream_get(
         size,
         initialized: init,
         compression_unit: unit,
+        wof: None,
         runs: all,
         resident_len: None,
         listed: true,
@@ -5970,7 +6006,7 @@ pub unsafe extern "C" fn rntfs_info(
                 times: times.ticks,
             });
         }
-        info(record)
+        match info(record){Err(EOPNOTSUPP)=>wof::file_info(record)?.ok_or(EOPNOTSUPP),x=>x}
     }) {
         Ok(value) => {
             unsafe { out.write(value) };
@@ -6978,7 +7014,7 @@ mod tests {
         values[0]=Run{logical:0,bytes:4096,disk:100*4096};
         values[1]=Run{logical:4096,bytes:65536,disk:200*4096};
         let mut f=FileMapping{size:69632,initialized:69632,resident_len:None,
-            runs:Runs{values,count:2,covered:69632},compression_unit:0,listed:false};
+            runs:Runs{values,count:2,covered:69632},compression_unit:0,listed:false,wof:None};
         assert_eq!(preferred_folio_order(&f,4096,4),Ok(0));
         f.runs.values[0].bytes=16384;f.runs.values[1].logical=16384;
         f.runs.covered=81920;f.size=81920;f.initialized=81920;

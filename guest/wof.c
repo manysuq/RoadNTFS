@@ -1,0 +1,44 @@
+/* SPDX-License-Identifier: GPL-2.0-only */
+#define _GNU_SOURCE
+#include <errno.h>
+#include <fcntl.h>
+#include <linux/reboot.h>
+#include <stdio.h>
+#include <string.h>
+#include <sys/mman.h>
+#include <sys/mount.h>
+#include <sys/reboot.h>
+#include <sys/stat.h>
+#include <sys/syscall.h>
+#include <sys/xattr.h>
+#include <unistd.h>
+static void stop(int good){printf("WOF_GUEST=%s\n",good?"PASS":"FAIL");fflush(stdout);sync();reboot(LINUX_REBOOT_CMD_POWER_OFF);for(;;)pause();}
+static void ck(int x,const char*what){if(!x){fprintf(stderr,"FAIL %s (%m)\n",what);stop(0);}printf("PASS: %s\n",what);}
+static void module(const char*p){int fd=open(p,O_RDONLY);ck(fd>=0&&!syscall(SYS_finit_module,fd,"",0),p);close(fd);}
+static unsigned char expected(size_t i,size_t unit,int mode){size_t n=i/unit,off=i%unit;if(mode==2)return 'A';if(mode==3)return (off*37+19)%251;switch(n){case 0:return 'A';case 1:return (off*37+19)%251;case 2:return mode==1?((off%73)*17+23)%251:'B';default:return (off*13+3)%251;}}
+static void check_file(size_t unit,int mode){size_t len=mode>=2?unit:3*unit+123;struct stat st;ck(!stat("/mnt/wof.bin",&st)&&S_ISREG(st.st_mode)&&st.st_size==(off_t)len,"WOF regular file size");int fd=open("/mnt/wof.bin",O_RDONLY);ck(fd>=0,"WOF open");unsigned char *p=mmap(NULL,len,PROT_READ,MAP_PRIVATE,fd,0);ck(p!=MAP_FAILED,"WOF mmap");for(size_t i=0;i<len;i++)if(p[i]!=expected(i,unit,mode)){fprintf(stderr,"WOF mismatch offset%zu: got%u expected%u\n",i,p[i],expected(i,unit,mode));stop(0);}ck(1,"WOF exact mmap data");ck(!munmap(p,len),"unmap");unsigned char b[257];size_t start=mode>=2?unit-300:unit-97;ck(pread(fd,b,sizeof(b),start)==sizeof(b),"WOF crossing chunk random read");for(size_t i=0;i<sizeof(b);i++)if(b[i]!=expected(start+i,unit,mode))stop(0);
+ for(size_t k=0;k<37;k++){size_t off=(k*1777+91)%(len-31);ck(pread(fd,b,31,off)==31,"random WOF pread");for(size_t i=0;i<31;i++)if(b[i]!=expected(off+i,unit,mode))stop(0);}
+ ck(pread(fd,b,sizeof(b),len-17)==17&&pread(fd,b,sizeof(b),len)==0,"WOF partial EOF exact");for(size_t i=0;i<17;i++)if(b[i]!=expected(len-17+i,unit,mode))stop(0);close(fd);}
+static void check_all(const char *driver){
+ #ifdef WOF_ALL
+ const size_t units[]={4096,8192,16384,4096,4096,8192};const int modes[]={1,1,1,2,3,1};const int count=6;
+ #else
+ const size_t units[]={4096};const int modes[]={0};const int count=1;
+ #endif
+ for(int i=0;i<count;i++){char dev[]="/dev/vda";dev[7]+=i;ck(!mount(dev,"/mnt",driver,MS_RDONLY,NULL),"WOF mount");check_file(units[i],modes[i]);char b[8];errno=0;ck(readlink("/mnt/wof.bin",b,sizeof(b))<0&&errno==EINVAL,"WOF is not symlink");if(!strcmp(driver,"rustntfs")){errno=0;ck(getxattr("/mnt/wof.bin","user.ntfs.stream.576f66436f6d7072657373656444617461",NULL,0)<0,"no compressed backing ADS alias");}ck(!umount("/mnt"),"WOF unmount");}
+}
+int main(void){if(getpid()!=1)return 125;setvbuf(stdout,NULL,_IONBF,0);setvbuf(stderr,NULL,_IONBF,0);mkdir("/dev",0755);mkdir("/mnt",0755);ck(!mount("devtmpfs","/dev","devtmpfs",0,NULL)||errno==EBUSY,"devtmpfs");
+#if defined(WOF_BAD_META)
+ module("/rust_ntfs.ko");for(char c='a';c<='p';c++){char dev[]="/dev/vda";dev[7]=c;if(access(dev,F_OK))break;ck(!mount(dev,"/mnt","rustntfs",MS_RDONLY,NULL),"malformed WOF image RO mount");errno=0;int fd=open("/mnt/wof.bin",O_RDONLY);ck(fd<0&&(errno==EIO||errno==EOPNOTSUPP||errno==EINVAL),"invalid WOF metadata refuses inode");ck(!umount("/mnt"),"malformed unmount");}stop(1);
+#elif defined(WOF_BAD_DATA)
+ module("/rust_ntfs.ko");for(char c='a';c<='d';c++){char dev[]="/dev/vda";dev[7]=c;if(access(dev,F_OK))break;ck(!mount(dev,"/mnt","rustntfs",MS_RDONLY,NULL),"malformed compressed WOF mount");int fd=open("/mnt/wof.bin",O_RDONLY);ck(fd>=0,"valid WOF map open");unsigned char b[128];errno=0;ck(pread(fd,b,sizeof(b),0)<0&&errno==EIO,"invalid compressed chunk refuses read");ck(pread(fd,b,sizeof(b),4096)==sizeof(b),"unaffected raw chunk still readable");for(size_t i=0;i<sizeof(b);i++)if(b[i]!=(i*37+19)%251)stop(0);errno=0;ck(pread(fd,b,sizeof(b),0)<0&&errno==EIO,"no stale cached bytes after decode failure");close(fd);ck(!umount("/mnt"),"malformed data unmount");}stop(1);
+#elif defined(WOF_RW)
+ module("/rust_ntfs.ko");ck(!mount("/dev/vda","/mnt","rustntfs",0,"experimental_overwrite"),"mutable mount");errno=0;ck(open("/mnt/wof.bin",O_RDONLY)<0&&errno==EOPNOTSUPP,"WOF inode disabled on mutable mount");ck(open("/mnt/wof.bin",O_WRONLY)<0,"WOF write open refused");ck(!umount("/mnt"),"mutable unmount");stop(1);
+#else
+ module("/ntfs3.ko");check_all("ntfs3");
+ #ifdef WOF_CHECK
+ ck(!syscall(SYS_delete_module,"ntfs3",0),"unload stock");module("/rust_ntfs.ko");check_all("rustntfs");
+ #endif
+ stop(1);
+#endif
+}

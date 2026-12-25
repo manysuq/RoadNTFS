@@ -110,7 +110,8 @@ struct rntfs_info {
 };
 static_assert(sizeof(struct rntfs_info) == 48);
 extern size_t rntfs_compression_unit(const void *);
-extern int rntfs_read_compressed(void *, const void *, const void *, u64, u8 *, size_t, u8 *, u8 *, size_t, u64 *);
+extern int rntfs_is_wof(const void *);
+extern int rntfs_read_compressed(void *, const void *, const void *, const u8 *, u64, u8 *, size_t, u8 *, u8 *, size_t, u64 *);
 extern size_t rntfs_state_size(void);
 extern int rntfs_open(void *, void *, u64, u8 *, size_t);
 extern int rntfs_open_recovery(void *, void *, u64, u8 *, size_t);
@@ -519,6 +520,7 @@ static int rntfs_init_file(struct inode *inode, const struct rntfs_info *info,
 		kfree(data->resident);
 		data->resident = NULL;
 	}
+	if (!sb_rdonly(sb) && rntfs_is_wof(data->parser)) { rc=-EOPNOTSUPP; goto fail; }
 	data->compression_unit = rntfs_compression_unit(data->parser);
 	if (data->compression_unit) {
 		if (data->compression_unit > 65536) {
@@ -894,7 +896,7 @@ static int rntfs_fill_folio(struct folio *folio, u8 *buffer)
 		if (data->compression_unit) {
 			mutex_lock(&data->compression_lock);
 			rc = rntfs_read_compressed(sb, mount->parser, data->parser,
-					pos, buffer, n, data->compression_scratch,
+					data->resident, pos, buffer, n, data->compression_scratch,
 					data->compression_output, data->compression_unit,
 					&data->compression_cached);
 			mutex_unlock(&data->compression_lock);

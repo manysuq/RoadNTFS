@@ -386,7 +386,7 @@ pub(crate) unsafe extern "C" fn rntfs_free_refresh(
             let capacity = unsafe { file_state.cast::<CachedFile>().as_ref() }.map_or(0, |h| h.capacity);
             if capacity != MAX_RUNS { return EUCLEAN; }
             let h = CachedFile {
-                size: 0, initialized: 0, compression_unit: 0, covered: 0,
+                size: 0, initialized: 0, compression_unit: 0, wof: None, covered: 0,
                 count: 0, capacity, resident_len: Some(0), listed: false,
             };
             unsafe { file_state.cast::<CachedFile>().write(h) };

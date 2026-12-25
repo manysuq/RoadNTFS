@@ -518,3 +518,10 @@ Ordinary validated `$EA_INFORMATION`/`$EA` values are exposed as explicit
 including listed extension records and nonresident data. Privileged and WSL
 metadata are not projected. See [EA_METADATA.md](EA_METADATA.md) for precise
 format, limits and native stock compatibility tests.
+
+### Read-only WOF system-compressed regular files
+
+Embedded WOF file-provider XPRESS4K/8K/16K and raw chunks now use ordinary
+page-cache reads, including resident and fragmented backing streams. No WIM
+provider, external paths, mutable WOF or LZX decoding in this subset.
+See [WOF.md](WOF.md) for precise format, bounds and native stock tests.
