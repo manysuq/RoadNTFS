@@ -7,6 +7,18 @@ use core::mem::size_of;
 
 pub(crate) const BLOCK: usize = 4096;
 pub(crate) const MAX_BLOCKS: usize = 32;
+/// Caller-owned metadata workspace: one header block plus complete old
+/// images. Zero/one blocks aren't metadata transactions. New kinds may use
+/// this checked size when they opt into the shared batching protocol.
+pub(crate) fn metadata_workspace_bytes(count: usize) -> Res<usize> {
+    if count < 2 || count > MAX_BLOCKS {
+        return Err(EINVAL);
+    }
+    count
+        .checked_add(1)
+        .and_then(|n| n.checked_mul(BLOCK))
+        .ok_or(OVERFLOW)
+}
 pub(crate) const JOURNAL_BYTES: u64 = 256 * 1024;
 const MAGIC: &[u8; 8] = b"RNTFSU01";
 const VERSION: u32 = 3;
@@ -400,6 +412,17 @@ pub(crate) trait Io {
         }
         Ok(())
     }
+    /// Submit distinct complete targets in one batch. No ordering within
+    /// this batch is promised. On failure, PREPARED retains every old image.
+    fn write_blocks(&mut self, plan: &[u64], buf: &[u8]) -> Res<()> {
+        if plan.is_empty() || plan.len().checked_mul(BLOCK).ok_or(OVERFLOW)? != buf.len() {
+            return Err(EINVAL);
+        }
+        for (off, block) in plan.iter().zip(buf.chunks_exact(BLOCK)) {
+            self.write(*off, block)?;
+        }
+        Ok(())
+    }
     fn flush(&mut self) -> Res<()>;
 }
 
@@ -712,12 +735,12 @@ impl Journal {
         if self.header.pending() {
             return Err(EUCLEAN);
         }
-        if plan.len() != 2 || new_data.len() != 2 * BLOCK || scratch.len() != BLOCK {
+        if plan.len() != 2 || new_data.len() != 2 * BLOCK {
             return Err(EINVAL);
         }
         let generation = self.header.generation.checked_add(1).ok_or(OVERFLOW)?;
         generation.checked_add(2).ok_or(OVERFLOW)?;
-        let mut h = Header {
+        let h = Header {
             generation,
             state: PREPARED,
             kind: KIND_RESIDENT,
@@ -731,42 +754,7 @@ impl Journal {
             count: 2,
             items: [EMPTY_ITEM; MAX_BLOCKS],
         };
-        for ((item, target), new) in h
-            .items
-            .iter_mut()
-            .zip(plan)
-            .zip(new_data.chunks_exact(BLOCK))
-        {
-            item.target = *target;
-            item.new_checksum = crc32c(new);
-        }
-        h.validate(&self.desc)?;
-        for (i, item) in h.items.get_mut(..2).ok_or(EIO)?.iter_mut().enumerate() {
-            io.read(item.target, scratch)?;
-            item.checksum = crc32c(scratch);
-            io.write(self.desc.block(i.checked_add(2).ok_or(OVERFLOW)?)?, scratch)?;
-        }
-        io.flush()?;
-        self.publish(io, h, scratch)?;
-        let items = h.items.get(..2).ok_or(EIO)?;
-        io.write(
-            items.first().ok_or(EIO)?.target,
-            new_data.get(..BLOCK).ok_or(EIO)?,
-        )?;
-        io.flush()?;
-        io.write(
-            items.get(1).ok_or(EIO)?.target,
-            new_data.get(BLOCK..).ok_or(EIO)?,
-        )?;
-        io.flush()?;
-        let mut committed = h;
-        committed.generation = committed.generation.checked_add(1).ok_or(OVERFLOW)?;
-        committed.state = COMMITTED;
-        self.publish(io, committed, scratch)?;
-        self.read_old(io, 0, scratch)?;
-        io.write(items.first().ok_or(EIO)?.target, scratch)?;
-        io.flush()?;
-        self.clear(io, scratch)
+        self.transact_metadata(io, h, plan, new_data, scratch, false)
     }
 
     /// Bounded namespace create: four verified distinct metadata blocks,
@@ -850,12 +838,12 @@ impl Journal {
         if self.header.pending() {
             return Err(EUCLEAN);
         }
-        if plan.len() != count || new_data.len() != count * BLOCK || scratch.len() != BLOCK {
+        if plan.len() != count || new_data.len() != count * BLOCK {
             return Err(EINVAL);
         }
         let generation = self.header.generation.checked_add(1).ok_or(OVERFLOW)?;
         generation.checked_add(2).ok_or(OVERFLOW)?;
-        let mut h = Header {
+        let h = Header {
             generation,
             state: PREPARED,
             kind,
@@ -869,6 +857,36 @@ impl Journal {
             count,
             items: [EMPTY_ITEM; MAX_BLOCKS],
         };
+        self.transact_metadata(io, h, plan, new_data, scratch, true)
+    }
+
+    /// The common metadata protocol. A caller can supply either a legacy
+    /// one-block workspace (serial writes, for new operation kinds until
+    /// opted in), or exactly (count+1) blocks. The latter preserves old
+    /// images in caller-owned heap memory and batches payloads/targets.
+    /// Format, generation, durable dirty/COMMITTED/CLEAN ordering unchanged.
+    fn transact_metadata(
+        &mut self,
+        io: &mut impl Io,
+        mut h: Header,
+        plan: &[u64],
+        new_data: &[u8],
+        workspace: &mut [u8],
+        save_new: bool,
+    ) -> Res<()> {
+        let count = h.count;
+        let bytes = count.checked_mul(BLOCK).ok_or(OVERFLOW)?;
+        let batch_bytes = metadata_workspace_bytes(count)?;
+        if count < 2
+            || count > MAX_BLOCKS
+            || plan.len() != count
+            || new_data.len() != bytes
+            || !matches!(workspace.len(), n if n == BLOCK || n == batch_bytes)
+        {
+            return Err(EINVAL);
+        }
+        let batched = workspace.len() == batch_bytes;
+        let (scratch, old_data) = workspace.split_at_mut_checked(BLOCK).ok_or(EINVAL)?;
         for ((item, target), new) in h
             .items
             .iter_mut()
@@ -879,50 +897,75 @@ impl Journal {
             item.new_checksum = crc32c(new);
         }
         h.validate(&self.desc)?;
-        for (i, (item, new)) in h
-            .items
-            .get_mut(..count)
-            .ok_or(EIO)?
-            .iter_mut()
-            .zip(new_data.chunks_exact(BLOCK))
-            .enumerate()
-        {
-            io.read(item.target, scratch)?;
-            item.checksum = crc32c(scratch);
-            io.write(self.desc.block(i.checked_add(2).ok_or(OVERFLOW)?)?, scratch)?;
-            io.write(
-                self.desc.block(
-                    i.checked_add(count)
-                        .and_then(|n| n.checked_add(2))
-                        .ok_or(OVERFLOW)?,
-                )?,
-                new,
-            )?;
+        let old_last = count.checked_add(1).ok_or(OVERFLOW)?;
+        self.desc.block(old_last)?;
+        let new_slot = count.checked_add(2).ok_or(OVERFLOW)?;
+        if save_new {
+            self.desc
+                .block(old_last.checked_add(count).ok_or(OVERFLOW)?)?;
+        }
+        if batched {
+            // All old data captured and checksummed before any log mutation.
+            for (item, old) in h
+                .items
+                .get_mut(..count)
+                .ok_or(EIO)?
+                .iter_mut()
+                .zip(old_data.chunks_exact_mut(BLOCK))
+            {
+                io.read(item.target, old)?;
+                item.checksum = crc32c(old);
+            }
+            io.write_run(self.desc.block(2)?, old_data)?;
+            if save_new {
+                io.write_run(self.desc.block(new_slot)?, new_data)?;
+            }
+        } else {
+            // Legacy callers retain serial old/new payload ordering.
+            for (i, (item, new)) in h
+                .items
+                .get_mut(..count)
+                .ok_or(EIO)?
+                .iter_mut()
+                .zip(new_data.chunks_exact(BLOCK))
+                .enumerate()
+            {
+                io.read(item.target, scratch)?;
+                item.checksum = crc32c(scratch);
+                io.write(self.desc.block(i.checked_add(2).ok_or(OVERFLOW)?)?, scratch)?;
+                if save_new {
+                    io.write(
+                        self.desc.block(new_slot.checked_add(i).ok_or(OVERFLOW)?)?,
+                        new,
+                    )?;
+                }
+            }
         }
         io.flush()?;
         self.publish(io, h, scratch)?;
-        let items = h.items.get(..count).ok_or(EIO)?;
-        io.write(
-            items.first().ok_or(EIO)?.target,
-            new_data.get(..BLOCK).ok_or(EIO)?,
-        )?;
+        let dirty = *plan.first().ok_or(EIO)?;
+        // Do not batch the dirty marker with metadata. The marker must be
+        // durable before issuing ANY target write, and remains durable until
+        // COMMITTED is itself durably published.
+        io.write(dirty, new_data.get(..BLOCK).ok_or(EIO)?)?;
         io.flush()?;
-        for i in 1..count {
-            let at = i.checked_mul(BLOCK).ok_or(OVERFLOW)?;
-            io.write(
-                items.get(i).ok_or(EIO)?.target,
-                new_data
-                    .get(at..at.checked_add(BLOCK).ok_or(OVERFLOW)?)
-                    .ok_or(EIO)?,
-            )?;
+        let targets = plan.get(1..).ok_or(EIO)?;
+        let data = new_data.get(BLOCK..).ok_or(EIO)?;
+        if batched {
+            io.write_blocks(targets, data)?;
+        } else {
+            for (off, block) in targets.iter().zip(data.chunks_exact(BLOCK)) {
+                io.write(*off, block)?;
+            }
         }
         io.flush()?;
         let mut committed = h;
         committed.generation = committed.generation.checked_add(1).ok_or(OVERFLOW)?;
         committed.state = COMMITTED;
         self.publish(io, committed, scratch)?;
+        // Read old dirty block through the checksummed log as before.
         self.read_old(io, 0, scratch)?;
-        io.write(items.first().ok_or(EIO)?.target, scratch)?;
+        io.write(dirty, scratch)?;
         io.flush()?;
         self.clear(io, scratch)
     }
@@ -1139,6 +1182,205 @@ mod tests {
     }
 
     #[test]
+    fn metadata_workspace_sizes_fail_closed() {
+        assert_eq!(metadata_workspace_bytes(0), Err(EINVAL));
+        assert_eq!(metadata_workspace_bytes(1), Err(EINVAL));
+        assert_eq!(metadata_workspace_bytes(2), Ok(3 * BLOCK));
+        assert_eq!(
+            metadata_workspace_bytes(MAX_BLOCKS),
+            Ok((MAX_BLOCKS + 1) * BLOCK)
+        );
+        assert_eq!(metadata_workspace_bytes(MAX_BLOCKS + 1), Err(EINVAL));
+        assert_eq!(metadata_workspace_bytes(usize::MAX), Err(EINVAL));
+    }
+
+    #[test]
+    fn metadata_batches_preserve_barriers_and_every_completion_mask() {
+        struct MetaBatch {
+            io: Sim,
+            plan: Vec<u64>,
+            old: Vec<u8>,
+            new: Vec<u8>,
+            failure: Option<(usize, bool)>,
+            payload_runs: usize,
+            target_batches: usize,
+            active: bool,
+        }
+        impl MetaBatch {
+            fn durable_header(&self) -> Header {
+                let d = desc();
+                let mut heads = Vec::new();
+                for slot in 0..2 {
+                    let at = d.block(slot).unwrap() as usize;
+                    if let Ok(h) = Header::parse(&d, &self.io.durable[at..at + BLOCK]) {
+                        heads.push(h);
+                    }
+                }
+                *heads.iter().max_by_key(|h| h.generation).unwrap()
+            }
+        }
+        impl Io for MetaBatch {
+            fn read(&mut self, off: u64, buf: &mut [u8]) -> Res<()> {
+                self.io.read(off, buf)
+            }
+            fn write(&mut self, off: u64, buf: &[u8]) -> Res<()> {
+                if self.active && off == self.plan[0] && buf == &self.old[..BLOCK] {
+                    assert!(self.durable_header().committed());
+                    for (i, p) in self.plan.iter().enumerate().skip(1) {
+                        let at = *p as usize;
+                        assert_eq!(
+                            &self.io.durable[at..at + BLOCK],
+                            &self.new[i * BLOCK..(i + 1) * BLOCK]
+                        );
+                    }
+                }
+                self.io.write(off, buf)
+            }
+            fn flush(&mut self) -> Res<()> {
+                self.io.flush()
+            }
+            fn write_run(&mut self, off: u64, buf: &[u8]) -> Res<()> {
+                assert_ne!(self.plan[0], off);
+                assert!(off >= desc().base + 2 * BLOCK as u64);
+                self.payload_runs += 1;
+                for (i, b) in buf.chunks_exact(BLOCK).enumerate() {
+                    self.io.write(off + (i * BLOCK) as u64, b)?;
+                }
+                Ok(())
+            }
+            fn write_blocks(&mut self, plan: &[u64], buf: &[u8]) -> Res<()> {
+                self.target_batches += 1;
+                assert_eq!(plan, &self.plan[1..]);
+                assert_eq!(buf, &self.new[BLOCK..]);
+                let h = self.durable_header();
+                assert!(h.pending() && !h.committed());
+                let dirty = self.plan[0] as usize;
+                assert_eq!(&self.io.durable[dirty..dirty + BLOCK], &self.new[..BLOCK]);
+                for i in 0..h.count {
+                    let at = desc().block(i + 2).unwrap() as usize;
+                    assert_eq!(
+                        &self.io.durable[at..at + BLOCK],
+                        &self.old[i * BLOCK..(i + 1) * BLOCK]
+                    );
+                    if h.kind != KIND_RESIDENT {
+                        let at = desc().block(i + h.count + 2).unwrap() as usize;
+                        assert_eq!(
+                            &self.io.durable[at..at + BLOCK],
+                            &self.new[i * BLOCK..(i + 1) * BLOCK]
+                        );
+                    }
+                }
+                if let Some((mask, torn)) = self.failure {
+                    for (i, (off, b)) in plan.iter().zip(buf.chunks_exact(BLOCK)).enumerate() {
+                        if mask & (1 << i) != 0 {
+                            let at = *off as usize;
+                            let n = if torn { BLOCK / 2 } else { BLOCK };
+                            self.io.live[at..at + n].copy_from_slice(&b[..n]);
+                            self.io.durable[at..at + n].copy_from_slice(&b[..n]);
+                        }
+                    }
+                    return Err(EIO);
+                }
+                for (off, b) in plan.iter().zip(buf.chunks_exact(BLOCK)) {
+                    self.io.write(*off, b)?;
+                }
+                Ok(())
+            }
+        }
+        for kind in [
+            KIND_RESIDENT,
+            KIND_CREATE,
+            KIND_RESIZE,
+            KIND_RENAME,
+            KIND_UNLINK,
+        ] {
+            let count = match kind {
+                KIND_RESIDENT => 2,
+                KIND_CREATE | KIND_UNLINK => 4,
+                _ => 3,
+            };
+            let plan = [64 * 1024u64, 128 * 1024, 96 * 1024, 192 * 1024][..count].to_vec();
+            let mut cases = vec![None];
+            for mask in 0..(1 << (count - 1)) {
+                for torn in [false, true] {
+                    cases.push(Some((mask, torn)));
+                }
+            }
+            for failure in cases {
+                let mut io = MetaBatch {
+                    io: Sim::new(),
+                    plan: plan.clone(),
+                    old: vec![0; count * BLOCK],
+                    new: vec![0; count * BLOCK],
+                    failure,
+                    payload_runs: 0,
+                    target_batches: 0,
+                    active: false,
+                };
+                for (i, p) in plan.iter().enumerate() {
+                    io.old[i * BLOCK..(i + 1) * BLOCK].fill(0x20 + i as u8);
+                    io.new[i * BLOCK..(i + 1) * BLOCK].fill(0xa0 + i as u8);
+                    io.io.live[*p as usize..*p as usize + BLOCK]
+                        .copy_from_slice(&io.old[i * BLOCK..(i + 1) * BLOCK]);
+                }
+                io.io.durable.clone_from(&io.io.live);
+                let mut scratch = [0; BLOCK];
+                let mut j = Journal::open(&mut io, desc(), true, &mut scratch).unwrap();
+                let original = io.io.durable.clone();
+                let new = io.new.clone();
+                let mut workspace = vec![0; (count + 1) * BLOCK];
+                io.active = true;
+                let result = if kind == KIND_RESIDENT {
+                    j.transact_resident(&mut io, 17, 1, 13, 37, &plan, &new, &mut workspace)
+                } else {
+                    j.transact_namespace(
+                        &mut io,
+                        kind,
+                        64,
+                        7,
+                        70,
+                        2,
+                        if kind == KIND_RESIZE { 42 } else { 0 },
+                        0,
+                        0,
+                        &plan,
+                        &new,
+                        &mut workspace,
+                    )
+                };
+                io.active = false;
+                assert_eq!(io.payload_runs, if kind == KIND_RESIDENT { 1 } else { 2 });
+                assert_eq!(io.target_batches, 1);
+                if failure.is_some() {
+                    assert_eq!(result, Err(EIO));
+                    io.io.crash();
+                    let mut j = Journal::open(&mut io, desc(), false, &mut scratch).unwrap();
+                    assert!(j.header.pending() && !j.header.committed());
+                    j.recover(&mut io, &plan, &mut scratch).unwrap();
+                    let d = desc();
+                    let lo = d.base as usize;
+                    let hi = lo + d.bytes as usize;
+                    assert_eq!(&io.io.durable[..lo], &original[..lo]);
+                    assert_eq!(&io.io.durable[hi..], &original[hi..]);
+                } else {
+                    assert_eq!(result, Ok(()));
+                    assert!(!j.header.pending());
+                    assert_eq!(
+                        &io.io.durable[plan[0] as usize..plan[0] as usize + BLOCK],
+                        &io.old[..BLOCK]
+                    );
+                    for (i, p) in plan.iter().enumerate().skip(1) {
+                        assert_eq!(
+                            &io.io.durable[*p as usize..*p as usize + BLOCK],
+                            &new[i * BLOCK..(i + 1) * BLOCK]
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
     fn checksum_and_identity() {
         assert_eq!(crc32c(b"123456789"), 0xe3069283);
         let mut io = seed();
@@ -1195,8 +1437,8 @@ mod tests {
                 // Error after the first target write persisted.
                 io.fail = Some((6, Cut::After));
                 io.step = 0;
-                assert!(
-                    j.transact(
+                assert!(j
+                    .transact(
                         &mut io,
                         17,
                         1,
@@ -1207,8 +1449,7 @@ mod tests {
                         &mut vec![0; BLOCK * 2],
                         &mut scratch
                     )
-                    .is_err()
-                );
+                    .is_err());
                 io.crash();
                 let mut j = Journal::open(&mut io, desc(), false, &mut scratch).unwrap();
                 assert!(j.header.pending());
@@ -1231,8 +1472,8 @@ mod tests {
         let mut j = Journal::open(&mut io, desc(), false, &mut scratch).unwrap();
         io.fail = Some((6, Cut::After));
         io.step = 0;
-        assert!(
-            j.transact(
+        assert!(j
+            .transact(
                 &mut io,
                 17,
                 1,
@@ -1243,8 +1484,7 @@ mod tests {
                 &mut vec![0; BLOCK * 2],
                 &mut scratch
             )
-            .is_err()
-        );
+            .is_err());
         io.crash();
         let before = pair(&io);
         let mut j = Journal::open(&mut io, desc(), false, &mut scratch).unwrap();
@@ -1269,8 +1509,8 @@ mod tests {
         let mut io = seed();
         let before = io.durable.clone();
         let mut j = Journal::open(&mut io, d, false, &mut scratch).unwrap();
-        assert!(
-            j.transact(
+        assert!(j
+            .transact(
                 &mut io,
                 17,
                 1,
@@ -1281,10 +1521,9 @@ mod tests {
                 &mut vec![0; BLOCK * 2],
                 &mut scratch
             )
-            .is_err()
-        );
-        assert!(
-            j.transact(
+            .is_err());
+        assert!(j
+            .transact(
                 &mut io,
                 17,
                 1,
@@ -1295,8 +1534,7 @@ mod tests {
                 &mut vec![0; BLOCK * 2],
                 &mut scratch
             )
-            .is_err()
-        );
+            .is_err());
         assert_eq!(io.durable, before);
     }
     #[test]
@@ -1340,10 +1578,9 @@ mod tests {
         // Interrupt *after* COMMITTED, before restoring the dirty flag.
         io.fail = Some((12, Cut::Before));
         io.step = 0;
-        assert!(
-            j.transact_resident(&mut io, 17, 1, 13, 37, &TARGET, &new, &mut scratch)
-                .is_err()
-        );
+        assert!(j
+            .transact_resident(&mut io, 17, 1, 13, 37, &TARGET, &new, &mut scratch)
+            .is_err());
         io.crash();
         let mut j = Journal::open(&mut io, desc(), false, &mut scratch).unwrap();
         assert!(j.header.committed());
