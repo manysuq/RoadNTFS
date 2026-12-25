@@ -25,9 +25,9 @@
 #define OWN_NEW "/mnt/wideindex/entry-079-new"
 #define SEP "/mnt/sandbox/item-18.txt"
 #define SEP_NEW "/mnt/sandbox/item-18-extra.txt"
-static const char cross[]="CROSS-BOUNDARY!";
-static const struct timespec old_at={1700000000,123456700},old_mt={1700000001,234567800};
-static const struct timespec new_at={1720000000,987654300},new_mt={1720000001,876543200};
+static const char cross[] __attribute__((unused))="CROSS-BOUNDARY!";
+static const struct timespec old_at __attribute__((unused))={1700000000,123456700},old_mt __attribute__((unused))={1700000001,234567800};
+static const struct timespec new_at __attribute__((unused))={1720000000,987654300},new_mt __attribute__((unused))={1720000001,876543200};
 static void stop(int good){printf("STAGINGPLUS_GUEST=%s\n",good?"PASS":"FAIL");fflush(stdout);sync();reboot(LINUX_REBOOT_CMD_POWER_OFF);for(;;)pause();}
 static void ck(int x,const char *label){if(!x){fprintf(stderr,"FAIL %s errno=%d\n",label,errno);stop(0);}printf("PASS: %s\n",label);}
 static void module(const char *p){int fd=open(p,O_RDONLY);ck(fd>=0&&!syscall(SYS_finit_module,fd,"",0),p);close(fd);}
@@ -47,7 +47,7 @@ static void __attribute__((unused)) value(const char *p,off_t off,const char *wa
 static void __attribute__((unused)) times_eq(int fd,struct timespec at,struct timespec mt){struct stat st;ck(!fstat(fd,&st)&&st.st_atim.tv_sec==at.tv_sec&&st.st_atim.tv_nsec==at.tv_nsec&&st.st_mtim.tv_sec==mt.tv_sec&&st.st_mtim.tv_nsec==mt.tv_nsec,"exact explicit times");}
 static void __attribute__((unused)) set_times(int fd,struct timespec at,struct timespec mt){struct timespec ts[2]={at,mt};ck(!futimens(fd,ts),"explicit timestamp mutation");times_eq(fd,at,mt);}
 static void __attribute__((unused)) links(const char *alias,int two){struct stat a,b;ck(!stat(TARGET,&a)&&a.st_nlink==(unsigned)(two?2:1),"native exact link count");value(TARGET,0,"base",4);if(two){ck(!stat(alias,&b)&&a.st_ino==b.st_ino&&b.st_nlink==2,"native alias shares inode");value(alias,0,"base",4);}else absent(alias);}
-static const char *__attribute__((unused)) structural_name(void){
+static __attribute__((unused)) const char *structural_name(void){
 #if defined(SP_PROMOTE)||defined(SP_VERIFY_PROMOTE)
  return "/mnt/sandbox/item-05.txt";
 #elif defined(SP_SPLIT)||defined(SP_VERIFY_SPLIT)
