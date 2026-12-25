@@ -15,6 +15,30 @@ const CLUSTER: u64 = 4096;
 const MAX_CLUSTERS: u64 = 1 << 20; // <4GiB allocated geometry
 const FIRST_LCN: u64 = 16;
 
+// The existing small-map destructive metadata kinds have 4..8 physical
+// targets. Opt-in batching uses one header/scratch block PLUS exact old
+// pictures; the original single-block workspace is unchanged by default.
+fn small_metadata_workspace_len(count:usize, len:usize)->Res<usize> {
+    if !(4..=8).contains(&count) {return Err(EINVAL);}
+    let batch=journal::metadata_workspace_bytes(count)?;
+    if len!=MAX_RECORD && len!=batch {return Err(EINVAL);}
+    Ok(len)
+}
+
+#[cfg(test)]
+#[test]
+fn small_metadata_workspace_exact_bound() {
+    for count in 4..=8 {
+        let full=(count+1)*MAX_RECORD;
+        assert_eq!(small_metadata_workspace_len(count,MAX_RECORD),Ok(MAX_RECORD));
+        assert_eq!(small_metadata_workspace_len(count,full),Ok(full));
+        for bad in [0,MAX_RECORD-1,MAX_RECORD+1,full-1,full+1,usize::MAX] {
+            assert_eq!(small_metadata_workspace_len(count,bad),Err(EINVAL));
+        }
+    }
+    for count in [0,3,9,usize::MAX] {assert_eq!(small_metadata_workspace_len(count,MAX_RECORD),Err(EINVAL));}
+}
+
 fn alloc_geometry(v: &Volume) -> Res<u64> {
     let total = v.geometry.volume_bytes.checked_div(CLUSTER).ok_or(EIO)?;
     if v.geometry.cluster != CLUSTER
@@ -1121,6 +1145,7 @@ pub(crate) unsafe extern "C" fn rntfs_alloc_commit(
     new_blocks: *const u8,
     caller_plan: *const u64,
     scratch: *mut u8,
+    workspace_len: usize,
 ) -> i32 {
     if ctx.is_null()
         || new_blocks.is_null()
@@ -1141,8 +1166,15 @@ pub(crate) unsafe extern "C" fn rntfs_alloc_commit(
     }
     let b = unsafe { slice::from_raw_parts(new_blocks, ALLOC_BYTES) };
     let caller = unsafe { slice::from_raw_parts(caller_plan, ALLOC_BLOCKS) };
-    let s = unsafe { slice::from_raw_parts_mut(scratch, MAX_RECORD) };
+    let work_len = match small_metadata_workspace_len(ALLOC_BLOCKS, workspace_len) {
+        Ok(size) => size,
+        Err(e) => return e,
+    };
+    // SAFETY: C owns the separate bounded heap allocation and supplies
+    // exactly one block (serial) or count+1 blocks (opt-in batch).
+    let work = unsafe { slice::from_raw_parts_mut(scratch, work_len) };
     let mut commit = || -> Res<()> {
+        let s = work.get_mut(..MAX_RECORD).ok_or(EINVAL)?;
         let id = strict_identity(v.record(ctx, number, s)?, seq)?;
         if id.parent != parent || id.parent_seq != parent_seq {
             return Err(EUCLEAN);
@@ -1165,7 +1197,7 @@ pub(crate) unsafe extern "C" fn rntfs_alloc_commit(
             limit: v.geometry.volume_bytes,
         };
         j.transact_allocate(
-            &mut io, number, seq, parent, parent_seq, new_size, off, len as u32, &plan, b, s,
+            &mut io, number, seq, parent, parent_seq, new_size, off, len as u32, &plan, b, work,
         )
     };
     match commit() {

@@ -566,6 +566,7 @@ pub(crate) unsafe extern "C" fn rntfs_many_commit(
     new_blocks: *const u8,
     caller_plan: *const u64,
     scratch: *mut u8,
+    workspace_len: usize,
 ) -> i32 {
     if ctx.is_null()
         || new_blocks.is_null()
@@ -587,8 +588,15 @@ pub(crate) unsafe extern "C" fn rntfs_many_commit(
     }
     let b = unsafe { slice::from_raw_parts(new_blocks, (n + 5) * 4096) };
     let caller = unsafe { slice::from_raw_parts(caller_plan, n + 5) };
-    let s = unsafe { slice::from_raw_parts_mut(scratch, MAX_RECORD) };
+    let work_len = match small_metadata_workspace_len(n + 5, workspace_len) {
+        Ok(size) => size,
+        Err(e) => return e,
+    };
+    // SAFETY: C owns the separate bounded heap allocation and supplies
+    // exactly one block (serial) or count+1 blocks (opt-in batch).
+    let work = unsafe { slice::from_raw_parts_mut(scratch, work_len) };
     let mut commit = || -> Res<()> {
+        let s = work.get_mut(..MAX_RECORD).ok_or(EINVAL)?;
         let old = existing_mapped(v, v.record(ctx, number, s)?, seq)?;
         if old.count != n || old.id.parent != parent || old.id.parent_seq != parent_seq {
             return Err(EUCLEAN);
@@ -608,7 +616,7 @@ pub(crate) unsafe extern "C" fn rntfs_many_commit(
             limit: v.geometry.volume_bytes,
         };
         j.transact_many(
-            &mut io, number, seq, parent, parent_seq, new_size, off, len as u32, plan, b, s,
+            &mut io, number, seq, parent, parent_seq, new_size, off, len as u32, plan, b, work,
         )
     };
     match commit() {

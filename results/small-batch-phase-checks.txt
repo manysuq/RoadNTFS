@@ -1,0 +1,112 @@
+Independent success proof: exactly two chosen free bitmap bits set; each new 1-cluster mapping has one owner and complete initialized/zero slack bytes.
+Independent success exact two-cluster allocation: LCNs 292 294 mapping [(0, 292, 1), (1, 294, 1)] single new bitmap bit, every physical/logical/slack byte, FN/I30 correct.
+Independent forward exact mapped LCNs [292, 294, 296] runs [(0, 292, 1), (1, 294, 1), (2, 296, 1)] new allocation bits [296] and all physical/logical/slack data.
+Independent back exact mapped LCNs [292, 294, 296, 293] runs [(0, 292, 1), (1, 294, 1), (2, 296, 1), (3, 293, 1)] new allocation bits [293] and all physical/logical/slack data.
+Independent success proof: exactly two chosen free bitmap bits set; each new 1-cluster mapping has one owner and complete initialized/zero slack bytes.
+Independent smoke: physical cluster and entire bitmap unchanged, exact bytes, cleared truncated tail, unique append ranges.
+Independent single proof: inode/attribute instance retained, exact content and old/new physical data, bitmap ownership and duplicate FN/I30 correct.
+Independent success proof: inode/attribute instance retained, exact content and old/new physical data, bitmap ownership and duplicate FN/I30 correct.
+Independent witness proof: inode/attribute instance retained, exact content and old/new physical data, bitmap ownership and duplicate FN/I30 correct.
+Independent success exact two-cluster allocation: LCNs 292 294 mapping [(0, 292, 1), (1, 294, 1)] single new bitmap bit, every physical/logical/slack byte, FN/I30 correct.
+Independent 2 cluster retained exact original runlist [(0, 292, 1), (1, 294, 1)] , all initialized bytes and whole volume bitmap unchanged.
+Independent 4 cluster retained exact original runlist [(0, 292, 1), (1, 294, 3)] , all initialized bytes and whole volume bitmap unchanged.
+Independent forward exact mapped LCNs [292, 294, 296] runs [(0, 292, 1), (1, 294, 1), (2, 296, 1)] new allocation bits [296] and all physical/logical/slack data.
+Independent back exact mapped LCNs [292, 294, 296, 293] runs [(0, 292, 1), (1, 294, 1), (2, 296, 1), (3, 293, 1)] new allocation bits [293] and all physical/logical/slack data.
+Independent zero 4 old LCNs [292, 294, 296, 293] retained [] released [292, 294, 296, 293] exact native bitmap, old physical witnesses and initialized retained bytes.
+Independent tail 4 old LCNs [292, 294, 296, 293] retained [292, 294] released [296, 293] exact native bitmap, old physical witnesses and initialized retained bytes.
+Independent reallocate 4 old LCNs [292, 294, 296, 293] retained [] released [292, 294, 296, 293] exact native bitmap, old physical witnesses and initialized retained bytes.
+SMALL_BATCH_SMOKE=PASS all eight kinds, positive growth/append/truncate and real O_TRUNC/reuse, exact raw and native results
+BATCH_FAULT=PASS kind7 old-log-payload exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS kind7 new-log-payload exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS kind7 prepared exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS kind7 phase-0-target-0 exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS kind7 phase-1-target-1 exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS kind7 phase-2-target-2 exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS kind7 phase-3-target-3 exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS kind7 phase-3-target-4 exact ordered phases and whole-volume serial recovery
+BATCH_MIXED_RECOVERY=PASS kind7
+BATCH_FAULT=PASS kind7 committed exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS kind12 old-log-payload exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS kind12 new-log-payload exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS kind12 prepared exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS kind12 phase-0-target-0 exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS kind12 phase-1-target-1 exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS kind12 phase-2-target-2 exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS kind12 phase-2-target-3 exact ordered phases and whole-volume serial recovery
+BATCH_MIXED_RECOVERY=PASS kind12
+BATCH_FAULT=PASS kind12 committed exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS kind13 old-log-payload exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS kind13 new-log-payload exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS kind13 prepared exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS kind13 phase-0-target-0 exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS kind13 phase-1-target-1 exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS kind13 phase-1-target-2 exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS kind13 phase-2-target-3 exact ordered phases and whole-volume serial recovery
+BATCH_MIXED_RECOVERY=PASS kind13
+BATCH_FAULT=PASS kind13 committed exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS kind19 old-log-payload exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS kind19 new-log-payload exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS kind19 prepared exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS kind19 phase-0-target-0 exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS kind19 phase-1-target-1 exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS kind19 phase-1-target-2 exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS kind19 phase-2-target-3 exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS kind19 phase-3-target-4 exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS kind19 phase-3-target-5 exact ordered phases and whole-volume serial recovery
+BATCH_MIXED_RECOVERY=PASS kind19
+BATCH_FAULT=PASS kind19 committed exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS kind20-two old-log-payload exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS kind20-two new-log-payload exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS kind20-two prepared exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS kind20-two phase-0-target-0 exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS kind20-two phase-1-target-1 exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS kind20-two phase-1-target-2 exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS kind20-two phase-2-target-3 exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS kind20-two phase-2-target-4 exact ordered phases and whole-volume serial recovery
+BATCH_MIXED_RECOVERY=PASS kind20-two
+BATCH_FAULT=PASS kind20-two committed exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS kind20-four prepared exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS kind20-four phase-0-target-0 exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS kind20-four phase-1-target-1 exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS kind20-four phase-2-target-5 exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS kind20-four committed exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS kind21-forward old-log-payload exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS kind21-forward new-log-payload exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS kind21-forward prepared exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS kind21-forward phase-0-target-0 exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS kind21-forward phase-1-target-1 exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS kind21-forward phase-1-target-3 exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS kind21-forward phase-2-target-4 exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS kind21-forward phase-3-target-5 exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS kind21-forward phase-3-target-6 exact ordered phases and whole-volume serial recovery
+BATCH_MIXED_RECOVERY=PASS kind21-forward
+BATCH_FAULT=PASS kind21-forward committed exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS kind21-back prepared exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS kind21-back phase-0-target-0 exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS kind21-back phase-1-target-1 exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS kind21-back phase-2-target-5 exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS kind21-back phase-3-target-6 exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS kind21-back committed exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS kind29 old-log-payload exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS kind29 new-log-payload exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS kind29 prepared exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS kind29 phase-0-target-0 exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS kind29 phase-1-target-1 exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS kind29 phase-1-target-2 exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS kind29 phase-2-target-3 exact ordered phases and whole-volume serial recovery
+BATCH_MIXED_RECOVERY=PASS kind29
+BATCH_FAULT=PASS kind29 committed exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS kind30 old-log-payload exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS kind30 new-log-payload exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS kind30 prepared exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS kind30 phase-0-target-0 exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS kind30 phase-1-target-1 exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS kind30 phase-1-target-2 exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS kind30 phase-2-target-6 exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS kind30 phase-2-target-7 exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS kind30 phase-3-target-5 exact ordered phases and whole-volume serial recovery
+BATCH_MIXED_RECOVERY=PASS kind30
+BATCH_FAULT=PASS kind30 committed exact ordered phases and whole-volume serial recovery
+Existing mapping with clear volume bitmap bit refused byte-identically.
+Existing cross-linked data cluster refused byte-identically.
+SMALL_BATCH_PHASE_SUITE=PASS

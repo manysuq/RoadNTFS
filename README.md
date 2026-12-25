@@ -518,6 +518,7 @@ Large mapped allocation lifecycle and real trailing release: [LARGE_LIFECYCLE.md
 Direct resident-to-multi-cluster promotion and larger mapped allocation extension: [PROMOTE_BULK.md](PROMOTE_BULK.md).
 
 Opt-in ordered allocation phase/payload batching and reproducible native comparison: [ALLOC_BATCH.md](ALLOC_BATCH.md).
+See [SMALL_MAP_BATCH.md](SMALL_MAP_BATCH.md) for the corresponding opt-in smaller ordinary-mapped-file phase batching and verification.
 
 Grouped MFT ownership audit reads with exact old-overlay equivalence, profile and full pwrite comparison: [AUDIT_GROUP.md](AUDIT_GROUP.md).
 

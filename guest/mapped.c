@@ -1,6 +1,11 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
 /* Retained 2..4 allocated clusters, independent native fixtures, actual VFS. */
 #define _GNU_SOURCE
+#ifdef RNTFS_BATCH_ALLOC_TEST
+#define SMALL_JOURNAL_OPTIONS "experimental_journal,experimental_batch_alloc"
+#else
+#define SMALL_JOURNAL_OPTIONS "experimental_journal"
+#endif
 #include <errno.h>
 #include <fcntl.h>
 #include <linux/reboot.h>
@@ -28,7 +33,7 @@ static void stop(int good){printf("MAPPED_GUEST=%s\n",good?"PASS":"FAIL");fflush
 static void ck(int x,const char *label){if(!x){fprintf(stderr,"FAIL: %s errno=%d\n",label,errno);stop(0);}printf("PASS: %s\n",label);}
 static void module(const char *path){int fd=open(path,O_RDONLY);ck(fd>=0&&!syscall(SYS_finit_module,fd,"",0),path);close(fd);}
 static void __attribute__((unused)) cut(void){puts("JOURNAL_POWER_CUT_READY");fflush(stdout);for(;;)pause();}
-static void __attribute__((unused)) mountjournal(void){ck(!mount("/dev/vda","/mnt","rustntfs",0,"experimental_journal"),"explicit journal mount");}
+static void __attribute__((unused)) mountjournal(void){ck(!mount("/dev/vda","/mnt","rustntfs",0,SMALL_JOURNAL_OPTIONS),"explicit journal mount");}
 static void __attribute__((unused)) baseline(void){memset(expected,0,sizeof(expected));
  if(N==2){memcpy(expected,"basePOST",8);memcpy(expected+700,"NEWDATA!",8);memcpy(expected+4090,payload,sizeof(payload)-1);memcpy(expected+4093,"SPAN123",7);size=4090+sizeof(payload)-1;}
  else{size=N*B;for(size_t i=0;i<size;i++)expected[i]=(unsigned char)((i*17+9)%251+1);}
@@ -83,7 +88,7 @@ int main(void){
 #endif
  ck(fsync(fd)<0&&errno==EIO,"failure latch");ck(pwrite(fd,"X",1,0)<0&&errno==EIO,"further write refused");ck(pread(fd,buf,sizeof(buf),0)<0&&errno==EIO,"read refused pending recovery");cut();
 #elif defined(MAPPED_RECOVERY_FAIL)
- module("/rust_ntfs.ko");ck(mount("/dev/vda","/mnt","rustntfs",0,"experimental_journal")<0,"interrupted rollback refuses mount");cut();
+ module("/rust_ntfs.ko");ck(mount("/dev/vda","/mnt","rustntfs",0,SMALL_JOURNAL_OPTIONS)<0,"interrupted rollback refuses mount");cut();
 #elif defined(MAPPED_RECOVER_OLD) || defined(MAPPED_RECOVER_NEW) || defined(MAPPED_RECOVER_SHRUNK) || defined(MAPPED_THREE_RECOVER_OLD) || defined(MAPPED_THREE_RECOVER_NEW) || defined(MAPPED_FOUR_RECOVER_OLD) || defined(MAPPED_FOUR_RECOVER_NEW)
  module("/rust_ntfs.ko");
 #if defined(MAPPED_RECOVER_SHRUNK) || defined(MAPPED_THREE_RECOVER_NEW) || defined(MAPPED_FOUR_RECOVER_NEW)
@@ -95,10 +100,10 @@ int main(void){
 #endif
  mountjournal();verify();ck(!umount("/mnt"),"recovery clean unmount");ck(!syscall(SYS_delete_module,"rust_ntfs",0),"unload Rust");native();stop(1);
 #elif defined(MAPPED_REFUSE)
- module("/rust_ntfs.ko");baseline();if(mount("/dev/vda","/mnt","rustntfs",0,"experimental_journal")<0){ck(errno==EUCLEAN||errno==EIO||errno==EOPNOTSUPP,"corruption refused by stronger mount audit");stop(1);}verify();int fd=open(PATH,O_RDWR);ck(fd>=0,"open corrupt ownership fixture");
+ module("/rust_ntfs.ko");baseline();if(mount("/dev/vda","/mnt","rustntfs",0,SMALL_JOURNAL_OPTIONS)<0){ck(errno==EUCLEAN||errno==EIO||errno==EOPNOTSUPP,"corruption refused by stronger mount audit");stop(1);}verify();int fd=open(PATH,O_RDWR);ck(fd>=0,"open corrupt ownership fixture");
  ck(ftruncate(fd,shrink_size())<0&&(errno==EUCLEAN||errno==EOPNOTSUPP),"unsafe retained cluster shrink refused");verify_fd(fd);ck(!fsync(fd),"preflight not poisoned");close(fd);ck(!umount("/mnt"),"refused clean unmount");stop(1);
 #elif defined(MAPPED_RECOVERY_REFUSE)
- module("/rust_ntfs.ko");ck(mount("/dev/vda","/mnt","rustntfs",0,"experimental_journal")<0,"dishonest checksum-valid log or owner alias refused");stop(1);
+ module("/rust_ntfs.ko");ck(mount("/dev/vda","/mnt","rustntfs",0,SMALL_JOURNAL_OPTIONS)<0,"dishonest checksum-valid log or owner alias refused");stop(1);
 #else
 #error test mode required
 #endif

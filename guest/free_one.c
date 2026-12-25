@@ -1,6 +1,11 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
 /* Actual truncate-to-zero and immutable old cluster witness, guest only. */
 #define _GNU_SOURCE
+#ifdef RNTFS_BATCH_ALLOC_TEST
+#define SMALL_JOURNAL_OPTIONS "experimental_journal,experimental_batch_alloc"
+#else
+#define SMALL_JOURNAL_OPTIONS "experimental_journal"
+#endif
 #include <errno.h>
 #include <fcntl.h>
 #include <linux/reboot.h>
@@ -18,7 +23,7 @@ static void stop(int good){printf("FREE_GUEST=%s\n",good?"PASS":"FAIL");fflush(s
 static void ck(int x,const char *label){if(!x){fprintf(stderr,"FAIL: %s errno=%d\n",label,errno);stop(0);}printf("PASS: %s\n",label);}
 static void module(const char *path){int fd=open(path,O_RDONLY);ck(fd>=0&&!syscall(SYS_finit_module,fd,"",0),path);close(fd);}
 static void __attribute__((unused)) cut(void){puts("JOURNAL_POWER_CUT_READY");fflush(stdout);for(;;)pause();}
-static void __attribute__((unused)) mountjournal(void){ck(!mount("/dev/vda","/mnt","rustntfs",0,"experimental_journal"),"explicit journal mount");}
+static void __attribute__((unused)) mountjournal(void){ck(!mount("/dev/vda","/mnt","rustntfs",0,SMALL_JOURNAL_OPTIONS),"explicit journal mount");}
 static void __attribute__((unused)) baseline(void){memset(expected,0,sizeof(expected));memcpy(expected,"basePOST",8);memcpy(expected+700,"NEWDATA!",8);size=708;}
 static void __attribute__((unused)) empty(void){memset(expected,0,sizeof(expected));size=0;}
 static void verify_fd(int fd){struct stat st;ck(!fstat(fd,&st)&&st.st_size==(off_t)size,"size exact");
@@ -67,7 +72,7 @@ int main(void){
  ck(ftruncate(fd,0)<0&&errno==EIO,"injected zero-truncate EIO");
  ck(fsync(fd)<0&&errno==EIO,"failure latch");ck(pwrite(fd,"X",1,0)<0&&errno==EIO,"subsequent write refused");ck(pread(fd,b,sizeof(b),0)<0&&errno==EIO,"read refused pending recovery");cut();
 #elif defined(FREE_RECOVERY_FAIL)
- module("/rust_ntfs.ko");ck(mount("/dev/vda","/mnt","rustntfs",0,"experimental_journal")<0,"interrupted rollback refuses mount");cut();
+ module("/rust_ntfs.ko");ck(mount("/dev/vda","/mnt","rustntfs",0,SMALL_JOURNAL_OPTIONS)<0,"interrupted rollback refuses mount");cut();
 #elif defined(FREE_RECOVER_OLD) || defined(FREE_RECOVER_EMPTY)
  module("/rust_ntfs.ko");baseline();
 #ifdef FREE_RECOVER_EMPTY
@@ -77,7 +82,7 @@ int main(void){
  ck(!syscall(SYS_delete_module,"rust_ntfs",0),"unload Rust");native();stop(1);
 #elif defined(FREE_REFUSE)
  module("/rust_ntfs.ko");
- if(mount("/dev/vda","/mnt","rustntfs",0,"experimental_journal")<0){
+ if(mount("/dev/vda","/mnt","rustntfs",0,SMALL_JOURNAL_OPTIONS)<0){
    ck(errno==EUCLEAN||errno==EIO||errno==EOPNOTSUPP,"corrupt metadata refused at stronger mount preflight");stop(1);
  }
 baseline();verify();
@@ -85,7 +90,7 @@ baseline();verify();
  ck(ftruncate(fd,0)<0&&(errno==EUCLEAN||errno==EOPNOTSUPP),"unsafe one-cluster deallocation refused");verify_fd(fd);ck(!fsync(fd),"preflight does not poison mount");
  close(fd);ck(!umount("/mnt"),"refused clean unmount");stop(1);
 #elif defined(FREE_RECOVERY_REFUSE)
- module("/rust_ntfs.ko");ck(mount("/dev/vda","/mnt","rustntfs",0,"experimental_journal")<0,"invalid immutable witness or ownership refused before replay");stop(1);
+ module("/rust_ntfs.ko");ck(mount("/dev/vda","/mnt","rustntfs",0,SMALL_JOURNAL_OPTIONS)<0,"invalid immutable witness or ownership refused before replay");stop(1);
 #else
 #error test mode required
 #endif

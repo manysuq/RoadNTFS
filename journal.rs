@@ -1720,13 +1720,29 @@ impl Journal {
         io.flush()?;
         let targets = plan.get(1..).ok_or(EIO)?;
         let data = new_data.get(BLOCK..).ok_or(EIO)?;
-        if batched && matches!(h.kind,KIND_GROW_BULK|KIND_PROMOTE_BULK|KIND_EXTEND_BULK|KIND_BULK_RESIZE|KIND_BULK_FREE) {
+        if batched && matches!(h.kind,KIND_ALLOCATE|KIND_GROW_TWO|KIND_GROW_MANY) {
+            // Exactly the legacy durable phases: initialized DATA, native
+            // reservation bitmap, then FILE + parent. Group only within.
+            let bitmap=count.checked_sub(3).ok_or(EUCLEAN)?;
+            write_phase(io,plan,new_data,1,bitmap)?;io.flush()?;
+            write_phase(io,plan,new_data,bitmap,bitmap+1)?;io.flush()?;
+            write_phase(io,plan,new_data,bitmap+1,count)?;
+        } else if batched && matches!(h.kind,KIND_GROW_ONE|KIND_MAPPED_RESIZE) {
+            let metadata=count.checked_sub(2).ok_or(EUCLEAN)?;
+            write_phase(io,plan,new_data,1,metadata)?;io.flush()?;
+            write_phase(io,plan,new_data,metadata,count)?;
+        } else if batched && matches!(h.kind,KIND_FREE_ONE|KIND_FREE_MANY) {
+            // Remove FILE/parent mapping durably before releasing native
+            // allocation. Indices >=4 are immutable DATA witnesses.
+            write_phase(io,plan,new_data,1,3)?;io.flush()?;
+            write_phase(io,plan,new_data,3,4)?;
+        } else if batched && matches!(h.kind,KIND_GROW_BULK|KIND_PROMOTE_BULK|KIND_EXTEND_BULK|KIND_BULK_RESIZE|KIND_BULK_FREE|KIND_TAIL_FREE) {
             // Within one independently durable phase there is no ordering
             // requirement. All complete targets are submitted together;
             // the prior PREPARED picture covers arbitrary completion masks
             // and torn sectors. Never batch across bitmap/data/MFT barriers.
             let n=count.checked_sub(4).ok_or(EUCLEAN)?;
-            if matches!(h.kind,KIND_BULK_RESIZE|KIND_BULK_FREE) {
+            if matches!(h.kind,KIND_BULK_RESIZE|KIND_BULK_FREE|KIND_TAIL_FREE) {
                 let keep=if h.kind==KIND_BULK_FREE{0}else{usize::try_from((h.argument-1)/BLOCK as u64+1).map_err(|_|OVERFLOW)?};
                 // Immutable freed data and unchanged bitmap are never written.
                 write_phase(io,plan,new_data,1,keep+1)?;io.flush()?;
@@ -3756,6 +3772,120 @@ mod tests {
                     }
                 }
             }
+        }
+    }
+
+    // Independent literal plans for all eight small-map operation kinds and
+    // both variable-size boundary counts. These are the prior serial phase
+    // boundaries, not derived from the new branch in transact_metadata.
+    fn small_ordered_specs()->Vec<(u32,usize,u64,Vec<(usize,usize)>)> {
+        vec![
+            (KIND_ALLOCATE,5,708,vec![(1,2),(2,3),(3,5)]),
+            (KIND_GROW_ONE,4,904,vec![(1,2),(2,4)]),
+            (KIND_GROW_TWO,6,5000,vec![(1,3),(3,4),(4,6)]),
+            (KIND_MAPPED_RESIZE,5,5000,vec![(1,3),(3,5)]),
+            (KIND_MAPPED_RESIZE,7,13000,vec![(1,5),(5,7)]),
+            (KIND_GROW_MANY,7,9000,vec![(1,4),(4,5),(5,7)]),
+            (KIND_GROW_MANY,8,13000,vec![(1,5),(5,6),(6,8)]),
+            (KIND_FREE_ONE,5,0,vec![(1,3),(3,4)]),
+            (KIND_FREE_MANY,6,0,vec![(1,3),(3,4)]),
+            (KIND_FREE_MANY,8,0,vec![(1,3),(3,4)]),
+            (KIND_TAIL_FREE,6,300,vec![(1,2),(4,6),(3,4)]),
+            (KIND_TAIL_FREE,8,4417,vec![(1,3),(6,8),(5,6)]),
+        ]
+    }
+    fn small_ordered_model(kind:u32,count:usize,arg:u64)->(Sim,Vec<u64>,Vec<u8>,Vec<u8>) {
+        let plan:Vec<u64>=(0..count).map(|i|64*1024+i as u64*8*1024).collect();
+        let mut io=seed();let mut old=vec![0;count*BLOCK];let mut new=vec![0;count*BLOCK];
+        for (i,p) in plan.iter().enumerate(){
+            let at=*p as usize;old[i*BLOCK..(i+1)*BLOCK].fill(0x20+i as u8);
+            let immutable=immutable_item(kind,count,arg,i).unwrap();
+            new[i*BLOCK..(i+1)*BLOCK].fill(if immutable {0x20+i as u8}else{0xa0+i as u8});
+            if immutable{io.forbidden_many.push(*p);}
+            io.live[at..at+BLOCK].copy_from_slice(&old[i*BLOCK..(i+1)*BLOCK]);
+        }
+        io.durable.clone_from(&io.live);(io,plan,old,new)
+    }
+    #[test]
+    fn small_ordered_batch_all_phase_completion_masks() {
+        struct Grouped {
+            io:Sim,plan:Vec<u64>,old:Vec<u8>,new:Vec<u8>,phases:Vec<(usize,usize)>,
+            phase:usize,payloads:usize,flushes:usize,active:bool,fail:Option<(usize,usize,bool)>,
+        }
+        impl Grouped {
+            fn durable_header(&self)->Header {
+                let d=desc();(0..2).filter_map(|slot|{
+                    let at=d.block(slot).unwrap() as usize;
+                    Header::parse(&d,&self.io.durable[at..at+BLOCK]).ok()
+                }).max_by_key(|h|h.generation).unwrap()
+            }
+            fn exact_data(&self,i:usize,after:bool){
+                let at=self.plan[i] as usize;let picture=if after{&self.new}else{&self.old};
+                assert_eq!(&self.io.durable[at..at+BLOCK],&picture[i*BLOCK..(i+1)*BLOCK]);
+            }
+        }
+        impl Io for Grouped {
+            fn read(&mut self,off:u64,buf:&mut[u8])->Res<()>{self.io.read(off,buf)}
+            fn write(&mut self,off:u64,buf:&[u8])->Res<()> {
+                if self.active {
+                    if self.plan.iter().skip(1).any(|p|*p==off){panic!("target write outside its ordered group");}
+                    if off==self.plan[0]&&buf==&self.old[..BLOCK]{assert!(self.durable_header().committed());for i in 1..self.plan.len(){self.exact_data(i,true);}}
+                }
+                self.io.write(off,buf)
+            }
+            fn flush(&mut self)->Res<()>{if self.active{self.flushes+=1;}self.io.flush()}
+            fn write_run(&mut self,off:u64,buf:&[u8])->Res<()> {
+                if self.active{assert!(off>=desc().base+2*BLOCK as u64);self.payloads+=1;}
+                for (i,b) in buf.chunks_exact(BLOCK).enumerate(){self.io.write(off+(i*BLOCK) as u64,b)?;}Ok(())
+            }
+            fn write_blocks(&mut self,plan:&[u64],buf:&[u8])->Res<()> {
+                if !self.active {for(p,b) in plan.iter().zip(buf.chunks_exact(BLOCK)){self.io.write(*p,b)?;}return Ok(());}
+                let ix=self.phase;let (lo,hi)=self.phases[ix];self.phase+=1;
+                assert_eq!(plan,&self.plan[lo..hi]);assert_eq!(buf,&self.new[lo*BLOCK..hi*BLOCK]);
+                let h=self.durable_header();assert!(h.pending()&&!h.committed());self.exact_data(0,true);
+                for i in 1..h.count {
+                    let previous=self.phases[..ix].iter().any(|(l,r)|(*l..*r).contains(&i));self.exact_data(i,previous);
+                    let at=desc().block(2+i).unwrap() as usize;let nt=desc().block(2+h.count+i).unwrap() as usize;
+                    assert_eq!(&self.io.durable[at..at+BLOCK],&self.old[i*BLOCK..(i+1)*BLOCK]);
+                    assert_eq!(&self.io.durable[nt..nt+BLOCK],&self.new[i*BLOCK..(i+1)*BLOCK]);
+                }
+                if let Some((fail_phase,mask,torn))=self.fail {if fail_phase==ix {
+                    for (i,(off,b)) in plan.iter().zip(buf.chunks_exact(BLOCK)).enumerate(){
+                        assert!(!self.io.forbidden_many.contains(off));if mask&(1<<i)==0{continue;}
+                        let at=*off as usize;for sector in 0..BLOCK/512{if torn&&sector%2==0{continue;}
+                            let s=sector*512;self.io.live[at+s..at+s+512].copy_from_slice(&b[s..s+512]);self.io.durable[at+s..at+s+512].copy_from_slice(&b[s..s+512]);}
+                    }return Err(EIO);
+                }}
+                // Reverse completion order exercises a genuine target group.
+                for i in (0..plan.len()).rev(){self.io.write(plan[i],&buf[i*BLOCK..(i+1)*BLOCK])?;}Ok(())
+            }
+        }
+        for (kind,count,arg,phases) in small_ordered_specs(){
+            let mut cases=vec![None];for (p,(lo,hi)) in phases.iter().copied().enumerate(){for mask in 0..(1<<(hi-lo)){for torn in [false,true]{cases.push(Some((p,mask,torn)));}}}
+            for fail in cases {
+                let (sim,plan,old,new)=small_ordered_model(kind,count,arg);
+                let mut io=Grouped{io:sim,plan:plan.clone(),old:old.clone(),new:new.clone(),phases:phases.clone(),phase:0,payloads:0,flushes:0,active:false,fail};
+                let before=io.io.durable.clone();let mut scratch=[0;BLOCK];let mut work=vec![0;metadata_workspace_bytes(count).unwrap()];
+                let mut j=Journal::open(&mut io,desc(),false,&mut scratch).unwrap();io.active=true;
+                let result=j.transact_namespace(&mut io,kind,63,7,70,2,arg,0,0,&plan,&new,&mut work);io.active=false;
+                assert_eq!(io.payloads,2);
+                if let Some((phase,_,_))=fail{assert_eq!(result,Err(EIO));assert_eq!(io.phase,phase+1);io.io.crash();let mut j=Journal::open(&mut io,desc(),false,&mut scratch).unwrap();assert!(j.header.pending()&&!j.header.committed());j.recover(&mut io,&plan,&mut scratch).unwrap();assert!(!j.header.pending());let d=desc();let lo=d.base as usize;let hi=lo+d.bytes as usize;assert_eq!(&io.io.durable[..lo],&before[..lo]);assert_eq!(&io.io.durable[hi..],&before[hi..]);}
+                else {assert_eq!(result,Ok(()));assert_eq!(io.phase,phases.len());assert_eq!(io.flushes,phases.len()+6);assert!(!j.header.pending());io.exact_data(0,false);for i in 1..count{io.exact_data(i,true);}}
+            }
+        }
+    }
+    #[test]
+    fn small_ordered_batch_all_serial_cut_points() {
+        for (kind,count,arg,_) in small_ordered_specs(){
+            for cut in [Cut::Before,Cut::After,Cut::Torn]{for step in 1..=52 {
+                let (mut io,plan,old,new)=small_ordered_model(kind,count,arg);let mut scratch=[0;BLOCK];let mut work=vec![0;metadata_workspace_bytes(count).unwrap()];
+                let mut j=Journal::open(&mut io,desc(),false,&mut scratch).unwrap();io.step=0;io.fail=Some((step,cut));
+                let result=j.transact_namespace(&mut io,kind,63,7,70,2,arg,0,0,&plan,&new,&mut work);io.crash();
+                let mut j=Journal::open(&mut io,desc(),false,&mut scratch).unwrap();let committed=j.header.committed();if j.header.pending(){j.recover(&mut io,&plan,&mut scratch).unwrap();}assert!(!j.header.pending());
+                let mut actual=vec![0;count*BLOCK];for(i,p) in plan.iter().enumerate(){let v=*p as usize;actual[i*BLOCK..(i+1)*BLOCK].copy_from_slice(&io.durable[v..v+BLOCK]);}
+                assert_eq!(actual[..BLOCK],old[..BLOCK]);assert!(actual[BLOCK..]==old[BLOCK..]||actual[BLOCK..]==new[BLOCK..]);
+                if committed||result.is_ok(){assert_eq!(actual[BLOCK..],new[BLOCK..]);}
+            }}
         }
     }
 

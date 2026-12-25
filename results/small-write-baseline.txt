@@ -1,0 +1,38 @@
+Prior module SHA d51e42a8673a0c4806da53a40b7ef927fad8ec142ff60ca0f6cf25c52e395107 current f191e6656ba165ce0b81f61dd7167b8b497dfc1b3de36dfb94d9c635cc384b92 kernel 7.3.8-arch1-1 bd29bdc2a71924ae76a60fc7fc5eb1794fb224e6dd8c70bc0b0811c351a79f7c
+Case seed append1 9e26a2c2275550b2b7df23b4fc94b3862df87676fef450dc604e633b7c1e92d7
+Case seed pwrite12 9e26a2c2275550b2b7df23b4fc94b3862df87676fef450dc604e633b7c1e92d7
+Case seed append2 c9cbf9a32295805c041146eed704042f3740eec718cc402bd0f37b0bb0b8a11e
+Case seed pwrite23 c9cbf9a32295805c041146eed704042f3740eec718cc402bd0f37b0bb0b8a11e
+Case seed tail4 d06fe42b468f5866f88081671943450876340cdd71de695975e74ac0ce95b7dc
+Case seed overwrite4 d06fe42b468f5866f88081671943450876340cdd71de695975e74ac0ce95b7dc
+INDEPENDENT_SMALL_WRITE_VERIFIED pwrite23 prior alloc 12288 init 9000 size 9000 runs [(0, 292, 1), (1, 294, 2)]
+BENCH 1 pwrite23 prior {'SMALL_BENCH_NS': 44618313, 'OP_NS': 40631878, 'FSYNC_NS': 315603, 'SYNCFS_NS': 3670832, 'READ_IOS': 2, 'WRITE_IOS': 35, 'WRITE_SECTORS': 200, 'FLUSH_IOS': 10, 'FINAL_ST_BLOCKS': 24, 'allocated': 12288, 'initialized': 9000, 'size': 9000, 'slack_zero': 1, 'physical_runs': 2}
+INDEPENDENT_SMALL_WRITE_VERIFIED pwrite12 prior alloc 8192 init 5000 size 5000 runs [(0, 292, 1), (1, 294, 1)]
+BENCH 1 pwrite12 prior {'SMALL_BENCH_NS': 43116024, 'OP_NS': 39347782, 'FSYNC_NS': 313703, 'SYNCFS_NS': 3454539, 'READ_IOS': 1, 'WRITE_IOS': 32, 'WRITE_SECTORS': 176, 'FLUSH_IOS': 10, 'FINAL_ST_BLOCKS': 16, 'allocated': 8192, 'initialized': 5000, 'size': 5000, 'slack_zero': 1, 'physical_runs': 2}
+INDEPENDENT_SMALL_WRITE_VERIFIED overwrite4 prior alloc 16384 init 12621 size 12621 runs [(0, 292, 4)]
+BENCH 1 overwrite4 prior {'SMALL_BENCH_NS': 22533187, 'OP_NS': 18315736, 'FSYNC_NS': 301316, 'SYNCFS_NS': 3916135, 'READ_IOS': 1, 'WRITE_IOS': 9, 'WRITE_SECTORS': 32, 'FLUSH_IOS': 5, 'FINAL_ST_BLOCKS': 32, 'allocated': 16384, 'initialized': 12621, 'size': 12621, 'slack_zero': 1, 'physical_runs': 1}
+INDEPENDENT_SMALL_WRITE_VERIFIED tail4 prior alloc 8192 init 4417 size 4417 runs [(0, 292, 2)]
+BENCH 1 tail4 prior {'SMALL_BENCH_NS': 44579975, 'OP_NS': 40766175, 'FSYNC_NS': 392095, 'SYNCFS_NS': 3421705, 'READ_IOS': 3, 'WRITE_IOS': 36, 'WRITE_SECTORS': 208, 'FLUSH_IOS': 10, 'FINAL_ST_BLOCKS': 16, 'allocated': 8192, 'initialized': 4417, 'size': 4417, 'slack_zero': 1, 'physical_runs': 1}
+INDEPENDENT_SMALL_WRITE_VERIFIED append1 prior alloc 4096 init 1008 size 1008 runs [(0, 292, 1)]
+BENCH 1 append1 prior {'SMALL_BENCH_NS': 37063922, 'OP_NS': 33143874, 'FSYNC_NS': 316718, 'SYNCFS_NS': 3603330, 'READ_IOS': 0, 'WRITE_IOS': 25, 'WRITE_SECTORS': 128, 'FLUSH_IOS': 9, 'FINAL_ST_BLOCKS': 8, 'allocated': 4096, 'initialized': 1008, 'size': 1008, 'slack_zero': 1, 'physical_runs': 1}
+INDEPENDENT_SMALL_WRITE_VERIFIED append2 prior alloc 8192 init 5129 size 5129 runs [(0, 292, 1), (1, 294, 1)]
+BENCH 1 append2 prior {'SMALL_BENCH_NS': 40643343, 'OP_NS': 36650152, 'FSYNC_NS': 737961, 'SYNCFS_NS': 3255230, 'READ_IOS': 1, 'WRITE_IOS': 28, 'WRITE_SECTORS': 152, 'FLUSH_IOS': 9, 'FINAL_ST_BLOCKS': 16, 'allocated': 8192, 'initialized': 5129, 'size': 5129, 'slack_zero': 1, 'physical_runs': 2}
+INDEPENDENT_SMALL_WRITE_VERIFIED pwrite12 prior alloc 8192 init 5000 size 5000 runs [(0, 292, 1), (1, 294, 1)]
+BENCH 2 pwrite12 prior {'SMALL_BENCH_NS': 40998905, 'OP_NS': 37420373, 'FSYNC_NS': 302328, 'SYNCFS_NS': 3276204, 'READ_IOS': 1, 'WRITE_IOS': 32, 'WRITE_SECTORS': 176, 'FLUSH_IOS': 10, 'FINAL_ST_BLOCKS': 16, 'allocated': 8192, 'initialized': 5000, 'size': 5000, 'slack_zero': 1, 'physical_runs': 2}
+INDEPENDENT_SMALL_WRITE_VERIFIED pwrite23 prior alloc 12288 init 9000 size 9000 runs [(0, 292, 1), (1, 294, 2)]
+BENCH 2 pwrite23 prior {'SMALL_BENCH_NS': 43848337, 'OP_NS': 40293572, 'FSYNC_NS': 321914, 'SYNCFS_NS': 3232851, 'READ_IOS': 2, 'WRITE_IOS': 35, 'WRITE_SECTORS': 200, 'FLUSH_IOS': 10, 'FINAL_ST_BLOCKS': 24, 'allocated': 12288, 'initialized': 9000, 'size': 9000, 'slack_zero': 1, 'physical_runs': 2}
+INDEPENDENT_SMALL_WRITE_VERIFIED tail4 prior alloc 8192 init 4417 size 4417 runs [(0, 292, 2)]
+BENCH 2 tail4 prior {'SMALL_BENCH_NS': 43767978, 'OP_NS': 40199309, 'FSYNC_NS': 312582, 'SYNCFS_NS': 3256087, 'READ_IOS': 3, 'WRITE_IOS': 36, 'WRITE_SECTORS': 208, 'FLUSH_IOS': 10, 'FINAL_ST_BLOCKS': 16, 'allocated': 8192, 'initialized': 4417, 'size': 4417, 'slack_zero': 1, 'physical_runs': 1}
+INDEPENDENT_SMALL_WRITE_VERIFIED append2 prior alloc 8192 init 5129 size 5129 runs [(0, 292, 1), (1, 294, 1)]
+BENCH 2 append2 prior {'SMALL_BENCH_NS': 38872127, 'OP_NS': 35270282, 'FSYNC_NS': 315819, 'SYNCFS_NS': 3286026, 'READ_IOS': 1, 'WRITE_IOS': 28, 'WRITE_SECTORS': 152, 'FLUSH_IOS': 9, 'FINAL_ST_BLOCKS': 16, 'allocated': 8192, 'initialized': 5129, 'size': 5129, 'slack_zero': 1, 'physical_runs': 2}
+INDEPENDENT_SMALL_WRITE_VERIFIED overwrite4 prior alloc 16384 init 12621 size 12621 runs [(0, 292, 4)]
+BENCH 2 overwrite4 prior {'SMALL_BENCH_NS': 21570635, 'OP_NS': 17630762, 'FSYNC_NS': 379398, 'SYNCFS_NS': 3560475, 'READ_IOS': 1, 'WRITE_IOS': 9, 'WRITE_SECTORS': 32, 'FLUSH_IOS': 5, 'FINAL_ST_BLOCKS': 32, 'allocated': 16384, 'initialized': 12621, 'size': 12621, 'slack_zero': 1, 'physical_runs': 1}
+INDEPENDENT_SMALL_WRITE_VERIFIED append1 prior alloc 4096 init 1008 size 1008 runs [(0, 292, 1)]
+BENCH 2 append1 prior {'SMALL_BENCH_NS': 36752586, 'OP_NS': 33120278, 'FSYNC_NS': 337795, 'SYNCFS_NS': 3294513, 'READ_IOS': 0, 'WRITE_IOS': 25, 'WRITE_SECTORS': 128, 'FLUSH_IOS': 9, 'FINAL_ST_BLOCKS': 8, 'allocated': 4096, 'initialized': 1008, 'size': 1008, 'slack_zero': 1, 'physical_runs': 1}
+SUMMARY append1 prior n 2 median_ms 36.908254 range_ms 36.752586 37.063922 median_op_ms 33.132076 median_write_ios 25.0 median_sectors 128.0 median_flush_ios 9.0 allocated [4096] init [1008]
+SUMMARY pwrite12 prior n 2 median_ms 42.0574645 range_ms 40.998905 43.116024 median_op_ms 38.384077500000004 median_write_ios 32.0 median_sectors 176.0 median_flush_ios 10.0 allocated [8192] init [5000]
+SUMMARY append2 prior n 2 median_ms 39.757735 range_ms 38.872127 40.643343 median_op_ms 35.960217 median_write_ios 28.0 median_sectors 152.0 median_flush_ios 9.0 allocated [8192] init [5129]
+SUMMARY pwrite23 prior n 2 median_ms 44.233325 range_ms 43.848337 44.618313 median_op_ms 40.462725 median_write_ios 35.0 median_sectors 200.0 median_flush_ios 10.0 allocated [12288] init [9000]
+SUMMARY tail4 prior n 2 median_ms 44.173976499999995 range_ms 43.767978 44.579975 median_op_ms 40.482742 median_write_ios 36.0 median_sectors 208.0 median_flush_ios 10.0 allocated [8192] init [4417]
+SUMMARY overwrite4 prior n 2 median_ms 22.051911 range_ms 21.570635 22.533187 median_op_ms 17.973249000000003 median_write_ios 9.0 median_sectors 32.0 median_flush_ios 5.0 allocated [16384] init [12621]
+SMALL_WRITE_BENCH_SUITE=PASS /workspace/roadntfs-home/projects/rust-ntfs-kernel-smallbatch/tmp/small-write-baseline.csv

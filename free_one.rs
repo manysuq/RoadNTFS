@@ -300,6 +300,7 @@ pub(crate) unsafe extern "C" fn rntfs_free_commit(
     new_blocks: *const u8,
     caller_plan: *const u64,
     scratch: *mut u8,
+    workspace_len: usize,
 ) -> i32 {
     if ctx.is_null() || new_blocks.is_null() || caller_plan.is_null() || scratch.is_null() {
         return EINVAL;
@@ -315,8 +316,15 @@ pub(crate) unsafe extern "C" fn rntfs_free_commit(
     }
     let b = unsafe { slice::from_raw_parts(new_blocks, FREE_BYTES) };
     let caller = unsafe { slice::from_raw_parts(caller_plan, FREE_BLOCKS) };
-    let s = unsafe { slice::from_raw_parts_mut(scratch, MAX_RECORD) };
+    let work_len = match small_metadata_workspace_len(FREE_BLOCKS, workspace_len) {
+        Ok(size) => size,
+        Err(e) => return e,
+    };
+    // SAFETY: C owns the separate bounded heap allocation and supplies
+    // exactly one block (serial) or count+1 blocks (opt-in batch).
+    let work = unsafe { slice::from_raw_parts_mut(scratch, work_len) };
     let mut commit = || -> Res<()> {
+        let s = work.get_mut(..MAX_RECORD).ok_or(EINVAL)?;
         let old = existing_one(v, v.record(ctx, number, s)?, seq)?;
         if old.id.parent != parent || old.id.parent_seq != parent_seq {
             return Err(EUCLEAN);
@@ -338,7 +346,7 @@ pub(crate) unsafe extern "C" fn rntfs_free_commit(
             ctx,
             limit: v.geometry.volume_bytes,
         };
-        j.transact_free_one(&mut io, number, seq, parent, parent_seq, &pl, b, s)
+        j.transact_free_one(&mut io, number, seq, parent, parent_seq, &pl, b, work)
     };
     match commit() {
         Ok(()) => 0,

@@ -1,6 +1,11 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
 /* Actual multi-cluster truncate-to-zero and positive tail release. */
 #define _GNU_SOURCE
+#ifdef RNTFS_BATCH_ALLOC_TEST
+#define SMALL_JOURNAL_OPTIONS "experimental_journal,experimental_batch_alloc"
+#else
+#define SMALL_JOURNAL_OPTIONS "experimental_journal"
+#endif
 #include <errno.h>
 #include <fcntl.h>
 #include <linux/reboot.h>
@@ -23,7 +28,7 @@ static void stop(int good){printf("RELEASE_GUEST=%s\n",good?"PASS":"FAIL");fflus
 static void ck(int x,const char *label){if(!x){fprintf(stderr,"FAIL: %s errno=%d\n",label,errno);stop(0);}printf("PASS: %s\n",label);}
 static void module(const char *path){int fd=open(path,O_RDONLY);ck(fd>=0&&!syscall(SYS_finit_module,fd,"",0),path);close(fd);}
 static void __attribute__((unused)) cut(void){puts("JOURNAL_POWER_CUT_READY");fflush(stdout);for(;;)pause();}
-static void __attribute__((unused)) mountjournal(void){ck(!mount("/dev/vda","/mnt","rustntfs",0,"experimental_journal"),"explicit journal mount");}
+static void __attribute__((unused)) mountjournal(void){ck(!mount("/dev/vda","/mnt","rustntfs",0,SMALL_JOURNAL_OPTIONS),"explicit journal mount");}
 static void __attribute__((unused)) baseline(void){
  memset(expected,0,sizeof(expected));clusters=REL_N;
  if(REL_N==3){
@@ -79,7 +84,7 @@ int main(void){
 #endif
  ck(fsync(fd)<0&&errno==EIO,"failure latch");ck(pwrite(fd,"X",1,0)<0&&errno==EIO,"further write refused");ck(pread(fd,buf,sizeof(buf),0)<0&&errno==EIO,"read refused pending recovery");cut();
 #elif defined(REL_RECOVERY_FAIL)
- module("/rust_ntfs.ko");ck(mount("/dev/vda","/mnt","rustntfs",0,"experimental_journal")<0,"interrupted rollback refuses mount");cut();
+ module("/rust_ntfs.ko");ck(mount("/dev/vda","/mnt","rustntfs",0,SMALL_JOURNAL_OPTIONS)<0,"interrupted rollback refuses mount");cut();
 #elif defined(REL_RECOVER_OLD) || defined(REL_RECOVER_ZERO) || defined(REL_RECOVER_TAIL)
  module("/rust_ntfs.ko");
 #ifdef REL_RECOVER_ZERO
@@ -93,7 +98,7 @@ int main(void){
 #elif defined(REL_REFUSE_ZERO) || defined(REL_REFUSE_TAIL) || defined(REL_REFUSE_WIDE_ZERO) || defined(REL_REFUSE_WIDE_TAIL)
  module("/rust_ntfs.ko");baseline();
 #if defined(REL_REFUSE_ZERO) || defined(REL_REFUSE_TAIL)
- if(mount("/dev/vda","/mnt","rustntfs",0,"experimental_journal")<0){
+ if(mount("/dev/vda","/mnt","rustntfs",0,SMALL_JOURNAL_OPTIONS)<0){
   ck(errno==EUCLEAN||errno==EIO||errno==EOPNOTSUPP,"corrupt metadata refused by global mount audit");stop(1);
  }
 #else
@@ -113,7 +118,7 @@ int main(void){
 #endif
  verify_fd(fd);ck(!fsync(fd),"preflight does not poison mount");close(fd);ck(!umount("/mnt"),"clean refused unmount");stop(1);
 #elif defined(REL_RECOVERY_REFUSE)
- module("/rust_ntfs.ko");ck(mount("/dev/vda","/mnt","rustntfs",0,"experimental_journal")<0,"invalid release log or witness refused");stop(1);
+ module("/rust_ntfs.ko");ck(mount("/dev/vda","/mnt","rustntfs",0,SMALL_JOURNAL_OPTIONS)<0,"invalid release log or witness refused");stop(1);
 #else
 #error test mode required
 #endif

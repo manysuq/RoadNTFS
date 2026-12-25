@@ -1,6 +1,11 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
 /* Actual bounded existing one-cluster resize, append and recovery in VM. */
 #define _GNU_SOURCE
+#ifdef RNTFS_BATCH_ALLOC_TEST
+#define SMALL_JOURNAL_OPTIONS "experimental_journal,experimental_batch_alloc"
+#else
+#define SMALL_JOURNAL_OPTIONS "experimental_journal"
+#endif
 #include <errno.h>
 #include <fcntl.h>
 #include <linux/reboot.h>
@@ -18,7 +23,7 @@ static void stop(int good){printf("GROW_GUEST=%s\n",good?"PASS":"FAIL");fflush(s
 static void ck(int x,const char *label){if(!x){fprintf(stderr,"FAIL: %s errno=%d\n",label,errno);stop(0);}printf("PASS: %s\n",label);}
 static void module(const char *path){int fd=open(path,O_RDONLY);ck(fd>=0&&!syscall(SYS_finit_module,fd,"",0),path);close(fd);}
 static void __attribute__((unused)) cut(void){puts("JOURNAL_POWER_CUT_READY");fflush(stdout);for(;;)pause();}
-static void __attribute__((unused)) mountjournal(void){ck(!mount("/dev/vda","/mnt","rustntfs",0,"experimental_journal"),"explicit journal mount");}
+static void __attribute__((unused)) mountjournal(void){ck(!mount("/dev/vda","/mnt","rustntfs",0,SMALL_JOURNAL_OPTIONS),"explicit journal mount");}
 static void baseline(void){memset(expected,0,sizeof(expected));memcpy(expected,"basePOST",8);memcpy(expected+700,"NEWDATA!",8);size=708;}
 static void __attribute__((unused)) grown(void){baseline();memcpy(expected+900,"MORE",4);size=904;}
 static void __attribute__((unused)) shrunk(void){baseline();memset(expected+300,0,sizeof(expected)-300);size=300;}
@@ -66,7 +71,7 @@ int main(void){
 #endif
  ck(fsync(fd)<0&&errno==EIO,"failure latch");ck(pwrite(fd,"X",1,0)<0&&errno==EIO,"subsequent write refused");ck(pread(fd,b,sizeof(b),0)<0&&errno==EIO,"read refused pending recovery");cut();
 #elif defined(GROW_RECOVERY_FAIL)
- ck(mount("/dev/vda","/mnt","rustntfs",0,"experimental_journal")<0,"interrupted rollback refuses mount");cut();
+ ck(mount("/dev/vda","/mnt","rustntfs",0,SMALL_JOURNAL_OPTIONS)<0,"interrupted rollback refuses mount");cut();
 #elif defined(GROW_RECOVER_OLD) || defined(GROW_RECOVER_NEW) || defined(GROW_RECOVER_SHRUNK)
  baseline();
 #ifdef GROW_RECOVER_NEW
@@ -77,14 +82,14 @@ int main(void){
  mountjournal();verify();ck(!umount("/mnt"),"recovery clean unmount");native();stop(1);
 #elif defined(GROW_REFUSE)
 
- if(mount("/dev/vda","/mnt","rustntfs",0,"experimental_journal")<0){
+ if(mount("/dev/vda","/mnt","rustntfs",0,SMALL_JOURNAL_OPTIONS)<0){
    ck(errno==EUCLEAN||errno==EIO||errno==EOPNOTSUPP,"corrupt metadata refused at stronger mount preflight");stop(1);
  }
  baseline();verify();int fd=open(PATH,O_RDWR);ck(fd>=0,"open corrupt ownership fixture");
  ck(pwrite(fd,"MORE",4,900)<0&&(errno==EUCLEAN||errno==EOPNOTSUPP),"unsafe one-cluster owner refused");
  verify_fd(fd);ck(!fsync(fd),"preflight refusal not poisoned");close(fd);ck(!umount("/mnt"),"refused clean unmount");stop(1);
 #elif defined(GROW_RECOVERY_REFUSE)
- ck(mount("/dev/vda","/mnt","rustntfs",0,"experimental_journal")<0,"dishonest checksum-valid log refused before replay");stop(1);
+ ck(mount("/dev/vda","/mnt","rustntfs",0,SMALL_JOURNAL_OPTIONS)<0,"dishonest checksum-valid log refused before replay");stop(1);
 #else
 #error test mode required
 #endif

@@ -180,19 +180,19 @@ extern int rntfs_namespace_change(void *, const void *, void *, const u8 *, u64,
 extern size_t rntfs_journal_workspace_size(void);
 extern int rntfs_file_allocated_blocks(const void *, u64 *);
 extern int rntfs_alloc_prepare(void *, const void *, const void *, u64, u16, u64, u64, size_t, const u8 *, u64, u8 *, u8 *, u64 *, u16 *, u64 *);
-extern int rntfs_alloc_commit(void *, const void *, void *, u64, u16, u64, u16, u64, u64, size_t, const u8 *, const u64 *, u8 *);
+extern int rntfs_alloc_commit(void *, const void *, void *, u64, u16, u64, u16, u64, u64, size_t, const u8 *, const u64 *, u8 *, size_t);
 extern int rntfs_alloc_refresh(void *, const void *, void *, u64, u16, u64, u64, u8 *, u8 *);
 extern int rntfs_grow_prepare(void *, const void *, const void *, u64, u16, u64, u64, size_t, const u8 *, u64, u8 *, u8 *, u64 *, u16 *, u64 *);
-extern int rntfs_grow_commit(void *, const void *, void *, u64, u16, u64, u16, u64, u64, size_t, const u8 *, const u64 *, u8 *);
+extern int rntfs_grow_commit(void *, const void *, void *, u64, u16, u64, u16, u64, u64, size_t, const u8 *, const u64 *, u8 *, size_t);
 extern int rntfs_free_prepare(void *, const void *, const void *, u64, u16, u64, u8 *, u8 *, u64 *, u16 *, u64 *);
-extern int rntfs_free_commit(void *, const void *, void *, u64, u16, u64, u16, const u8 *, const u64 *, u8 *);
+extern int rntfs_free_commit(void *, const void *, void *, u64, u16, u64, u16, const u8 *, const u64 *, u8 *, size_t);
 extern int rntfs_free_refresh(void *, const void *, void *, u64, u16, u8 *, u8 *);
 extern int rntfs_times_change(void *, const void *, void *, u64, u16, u64, u64, u64, u64, u8 *, u8 *, u8 *);
 extern int rntfs_two_prepare(void *, const void *, const void *, u64, u16, u64, u64, size_t, const u8 *, u64, u8 *, u8 *, u64 *, u16 *, u64 *);
-extern int rntfs_two_commit(void *, const void *, void *, u64, u16, u64, u16, u64, u64, size_t, const u8 *, const u64 *, u8 *);
+extern int rntfs_two_commit(void *, const void *, void *, u64, u16, u64, u16, u64, u64, size_t, const u8 *, const u64 *, u8 *, size_t);
 extern int rntfs_two_refresh(void *, const void *, void *, u64, u16, u64, u64, u64, u8 *, u8 *);
 extern int rntfs_mapped_prepare(void *, const void *, const void *, u64, u16, size_t, u64, u64, size_t, const u8 *, u64, u8 *, u8 *, u64 *, u16 *, u64 *);
-extern int rntfs_mapped_commit(void *, const void *, void *, u64, u16, u64, u16, size_t, u64, u64, size_t, const u8 *, const u64 *, u8 *);
+extern int rntfs_mapped_commit(void *, const void *, void *, u64, u16, u64, u16, size_t, u64, u64, size_t, const u8 *, const u64 *, u8 *, size_t);
 extern int rntfs_mapped_refresh(void *, const void *, void *, u64, u16, size_t, size_t, u64, const u64 *, u8 *, u8 *);
 extern int rntfs_promote_bulk_prepare(void *, const void *, const void *, const void *, const u8 *, u64, u16, u64, u64, size_t, const u8 *, u64, u8 *, u8 *, u64 *, u16 *, u64 *);
 extern int rntfs_promote_bulk_commit(void *, const void *, void *, u64, u16, u64, u16, u64, u64, size_t, const u8 *, const u64 *, u8 *, size_t, u8 *);
@@ -204,12 +204,12 @@ extern int rntfs_large_prepare(void *, const void *, const void *, const void *,
 extern int rntfs_large_commit(void *, const void *, void *, u64, u16, u64, u16, size_t, u64, u64, size_t, const u8 *, const u64 *, u8 *, size_t, u8 *);
 extern int rntfs_large_refresh(void *, const void *, void *, u64, u16, size_t, u64, const u64 *, u8 *, u8 *);
 extern int rntfs_many_prepare(void *, const void *, const void *, u64, u16, size_t, u64, u64, size_t, const u8 *, u64, u8 *, u8 *, u64 *, u16 *, u64 *);
-extern int rntfs_many_commit(void *, const void *, void *, u64, u16, u64, u16, size_t, u64, u64, size_t, const u8 *, const u64 *, u8 *);
+extern int rntfs_many_commit(void *, const void *, void *, u64, u16, u64, u16, size_t, u64, u64, size_t, const u8 *, const u64 *, u8 *, size_t);
 extern int rntfs_free_many_prepare(void *, const void *, const void *, u64, u16, size_t, u64, u8 *, u8 *, u64 *, u16 *, u64 *);
-extern int rntfs_free_many_commit(void *, const void *, void *, u64, u16, u64, u16, size_t, const u8 *, const u64 *, u8 *);
+extern int rntfs_free_many_commit(void *, const void *, void *, u64, u16, u64, u16, size_t, const u8 *, const u64 *, u8 *, size_t);
 extern int rntfs_free_many_refresh(void *, const void *, void *, u64, u16, size_t, const u64 *, u8 *, u8 *);
 extern int rntfs_tail_prepare(void *, const void *, const void *, u64, u16, size_t, u64, u64, u8 *, u8 *, u64 *, u16 *, u64 *);
-extern int rntfs_tail_commit(void *, const void *, void *, u64, u16, u64, u16, size_t, u64, const u8 *, const u64 *, u8 *);
+extern int rntfs_tail_commit(void *, const void *, void *, u64, u16, u64, u16, size_t, u64, const u8 *, const u64 *, u8 *, size_t);
 extern int rntfs_tail_refresh(void *, const void *, void *, u64, u16, size_t, u64, const u64 *, u8 *, u8 *);
 extern int rntfs_unlink_many(void *, const void *, void *, const u8 *, void *, u64, u16, u64, u16, size_t, u8 *, u8 *, u8 *);
 extern int rntfs_index_nr_unlink(void *, const void *, void *, const u8 *, void *, u64, u16, u64, u16, size_t, u8 *, u8 *, u8 *, u8 *);
@@ -1380,6 +1380,18 @@ static int rntfs_time100ns(u64 *out)
     return rntfs_ticks(now, out);
 }
 
+/* Small map journal workspace shares the same opt-in ordered batching
+ * protocol. Keep the default one-block scratch and an explicit 8-target
+ * limit even if the generic journal grows later. */
+static size_t rntfs_small_workspace(const struct rntfs_sb *mnt, size_t count)
+{
+    size_t size;
+    if (count < 4 || count > RNTFS_MAX_MANY_BLOCKS)
+        return 0;
+    size = mnt->batch_alloc ? rntfs_metadata_workspace_size(count) : RNTFS_SCRATCH;
+    return size && size <= (RNTFS_MAX_MANY_BLOCKS + 1) * RNTFS_SCRATCH ? size : 0;
+}
+
 /* One bounded new cluster. Both locks are
  * held, mmap/splice refused in journal mode. All scratch is allocated
  * before the durable transaction; refresh checked mapping without OOM or
@@ -1394,6 +1406,7 @@ static int rntfs_alloc_locked(struct inode *inode, u64 new_size, u64 off,
 	u64 parent, plan[RNTFS_ALLOCATION_BLOCKS], time100ns;
 	u16 parent_seq;
 	u8 *blocks = NULL, *scratch = NULL;
+	size_t work_size;
 	int rc;
 	if (!mnt->journal || !data || !data->resident || data->compression_unit ||
 	    i_size_read(inode) > RNTFS_MAX_RESIDENT_SIZE ||
@@ -1403,8 +1416,10 @@ static int rntfs_alloc_locked(struct inode *inode, u64 new_size, u64 off,
 	rc = rntfs_time100ns(&time100ns);
 	if (rc)
 		return rc;
+	work_size = rntfs_small_workspace(mnt, RNTFS_ALLOCATION_BLOCKS);
+	if (!work_size) return -EINVAL;
 	blocks = kvmalloc(RNTFS_ALLOCATION_BLOCKS * RNTFS_SCRATCH, GFP_NOFS);
-	scratch = kmalloc(RNTFS_SCRATCH, GFP_NOFS);
+	scratch = kvmalloc(work_size, GFP_NOFS);
 	if (!blocks || !scratch) { rc = -ENOMEM; goto out; }
 	rc = rntfs_alloc_prepare(sb, mnt->parser, mnt->journal, inode->i_ino,
 				 inode->i_generation, new_size, off, count, input,
@@ -1419,7 +1434,7 @@ static int rntfs_alloc_locked(struct inode *inode, u64 new_size, u64 off,
 		goto cache_unlock;
 	rc = rntfs_alloc_commit(sb, mnt->parser, mnt->journal, inode->i_ino,
 				inode->i_generation, parent, parent_seq, new_size, off,
-				count, blocks, plan, scratch);
+				count, blocks, plan, scratch, work_size);
 	if (!rc)
 		rc = rntfs_alloc_refresh(sb, mnt->parser, data->parser, inode->i_ino,
 					 inode->i_generation, new_size, plan[1], scratch, data->resident);
@@ -1439,7 +1454,7 @@ cache_unlock:
 	filemap_invalidate_unlock(mapping);
 out:
 	kvfree(blocks);
-	kfree(scratch);
+	kvfree(scratch);
 	return rc;
 }
 
@@ -1455,6 +1470,7 @@ static int rntfs_grow_one_locked(struct inode *inode, u64 new_size, u64 off,
 	u64 parent, plan[RNTFS_GROW_BLOCKS], time100ns, old_size = i_size_read(inode);
 	u16 parent_seq;
 	u8 *blocks = NULL, *scratch = NULL, *inline_buf = NULL;
+	size_t work_size;
 	int rc;
 	if (!mnt->journal || !data || data->resident || data->compression_unit ||
 	    !old_size || old_size > RNTFS_MAX_ALLOCATION_SIZE ||
@@ -1466,8 +1482,10 @@ static int rntfs_grow_one_locked(struct inode *inode, u64 new_size, u64 off,
 	rc = rntfs_time100ns(&time100ns);
 	if (rc)
 		return rc;
+	work_size = rntfs_small_workspace(mnt, RNTFS_GROW_BLOCKS);
+	if (!work_size) return -EINVAL;
 	blocks = kvmalloc(RNTFS_GROW_BLOCKS * RNTFS_SCRATCH, GFP_NOFS);
-	scratch = kmalloc(RNTFS_SCRATCH, GFP_NOFS);
+	scratch = kvmalloc(work_size, GFP_NOFS);
 	inline_buf = kmalloc(RNTFS_SCRATCH, GFP_NOFS);
 	if (!blocks || !scratch || !inline_buf) { rc = -ENOMEM; goto out; }
 	rc = rntfs_grow_prepare(sb, mnt->parser, mnt->journal, inode->i_ino,
@@ -1483,7 +1501,7 @@ static int rntfs_grow_one_locked(struct inode *inode, u64 new_size, u64 off,
 		goto cache_unlock;
 	rc = rntfs_grow_commit(sb, mnt->parser, mnt->journal, inode->i_ino,
 			       inode->i_generation, parent, parent_seq, new_size, off,
-			       count, blocks, plan, scratch);
+			       count, blocks, plan, scratch, work_size);
 	if (!rc)
 		rc = rntfs_alloc_refresh(sb, mnt->parser, data->parser, inode->i_ino,
 					 inode->i_generation, new_size, plan[1], scratch, inline_buf);
@@ -1501,7 +1519,7 @@ cache_unlock:
 	filemap_invalidate_unlock(mapping);
 out:
 	kvfree(blocks);
-	kfree(scratch);
+	kvfree(scratch);
 	kfree(inline_buf);
 	return rc;
 }
@@ -1518,6 +1536,7 @@ static int rntfs_grow_two_locked(struct inode *inode, u64 new_size, u64 off,
 	u64 parent, plan[RNTFS_TWO_BLOCKS], time100ns, old_size = i_size_read(inode);
 	u16 parent_seq;
 	u8 *blocks = NULL, *scratch = NULL, *inline_buf = NULL;
+	size_t work_size;
 	int rc;
 	if (!mnt->journal || !data || data->resident || data->compression_unit ||
 	    !old_size || old_size > RNTFS_MAX_ALLOCATION_SIZE ||
@@ -1529,8 +1548,10 @@ static int rntfs_grow_two_locked(struct inode *inode, u64 new_size, u64 off,
 	rc = rntfs_time100ns(&time100ns);
 	if (rc)
 		return rc;
+	work_size = rntfs_small_workspace(mnt, RNTFS_TWO_BLOCKS);
+	if (!work_size) return -EINVAL;
 	blocks = kvmalloc(RNTFS_TWO_BLOCKS * RNTFS_SCRATCH, GFP_NOFS);
-	scratch = kmalloc(RNTFS_SCRATCH, GFP_NOFS);
+	scratch = kvmalloc(work_size, GFP_NOFS);
 	inline_buf = kmalloc(RNTFS_SCRATCH, GFP_NOFS);
 	if (!blocks || !scratch || !inline_buf) { rc = -ENOMEM; goto out; }
 	rc = rntfs_two_prepare(sb, mnt->parser, mnt->journal, inode->i_ino,
@@ -1546,7 +1567,7 @@ static int rntfs_grow_two_locked(struct inode *inode, u64 new_size, u64 off,
 		goto cache_unlock;
 	rc = rntfs_two_commit(sb, mnt->parser, mnt->journal, inode->i_ino,
 			       inode->i_generation, parent, parent_seq, new_size, off,
-			       count, blocks, plan, scratch);
+			       count, blocks, plan, scratch, work_size);
 	if (!rc)
 		rc = rntfs_two_refresh(sb, mnt->parser, data->parser, inode->i_ino,
 					 inode->i_generation, new_size, plan[1], plan[2], scratch, inline_buf);
@@ -1564,7 +1585,7 @@ cache_unlock:
 	filemap_invalidate_unlock(mapping);
 out:
 	kvfree(blocks);
-	kfree(scratch);
+	kvfree(scratch);
 	kfree(inline_buf);
 	return rc;
 }
@@ -1581,6 +1602,7 @@ static int rntfs_resize_mapped_locked(struct inode *inode, u64 new_size, u64 off
 	u16 parent_seq;
 	size_t n = inode->i_blocks / (RNTFS_SCRATCH / 512);
 	u8 *blocks = NULL, *scratch = NULL, *inline_buf = NULL;
+	size_t work_size;
 	int rc;
 	if (!mnt->journal || !data || data->resident || data->compression_unit ||
 	    n < 2 || n > RNTFS_MAX_MAPPED_CLUSTERS ||
@@ -1594,8 +1616,10 @@ static int rntfs_resize_mapped_locked(struct inode *inode, u64 new_size, u64 off
 	rc = rntfs_time100ns(&time100ns);
 	if (rc)
 		return rc;
+	work_size = rntfs_small_workspace(mnt, n + 3);
+	if (!work_size) return -EINVAL;
 	blocks = kvmalloc((n + 3) * RNTFS_SCRATCH, GFP_NOFS);
-	scratch = kmalloc(RNTFS_SCRATCH, GFP_NOFS);
+	scratch = kvmalloc(work_size, GFP_NOFS);
 	inline_buf = kmalloc(RNTFS_SCRATCH, GFP_NOFS);
 	if (!blocks || !scratch || !inline_buf) { rc = -ENOMEM; goto out; }
 	rc = rntfs_mapped_prepare(sb, mnt->parser, mnt->journal, inode->i_ino,
@@ -1611,7 +1635,7 @@ static int rntfs_resize_mapped_locked(struct inode *inode, u64 new_size, u64 off
 		goto cache_unlock;
 	rc = rntfs_mapped_commit(sb, mnt->parser, mnt->journal, inode->i_ino,
 			       inode->i_generation, parent, parent_seq, n, new_size, off,
-			       count, blocks, plan, scratch);
+			       count, blocks, plan, scratch, work_size);
 	if (!rc)
 		rc = rntfs_mapped_refresh(sb, mnt->parser, data->parser, inode->i_ino,
 					 inode->i_generation, n, n, new_size, plan + 1, scratch, inline_buf);
@@ -1629,7 +1653,7 @@ cache_unlock:
 	filemap_invalidate_unlock(mapping);
 out:
 	kvfree(blocks);
-	kfree(scratch);
+	kvfree(scratch);
 	kfree(inline_buf);
 	return rc;
 }
@@ -1646,6 +1670,7 @@ static int rntfs_grow_many_locked(struct inode *inode, u64 new_size, u64 off,
 	u16 parent_seq;
 	size_t n = inode->i_blocks / (RNTFS_SCRATCH / 512);
 	u8 *blocks = NULL, *scratch = NULL, *inline_buf = NULL;
+	size_t work_size;
 	int rc;
 	if (!mnt->journal || !data || data->resident || data->compression_unit ||
 	    n < 2 || n >= RNTFS_MAX_MAPPED_CLUSTERS ||
@@ -1659,8 +1684,10 @@ static int rntfs_grow_many_locked(struct inode *inode, u64 new_size, u64 off,
 	rc = rntfs_time100ns(&time100ns);
 	if (rc)
 		return rc;
+	work_size = rntfs_small_workspace(mnt, n + 5);
+	if (!work_size) return -EINVAL;
 	blocks = kvmalloc((n + 5) * RNTFS_SCRATCH, GFP_NOFS);
-	scratch = kmalloc(RNTFS_SCRATCH, GFP_NOFS);
+	scratch = kvmalloc(work_size, GFP_NOFS);
 	inline_buf = kmalloc(RNTFS_SCRATCH, GFP_NOFS);
 	if (!blocks || !scratch || !inline_buf) { rc = -ENOMEM; goto out; }
 	rc = rntfs_many_prepare(sb, mnt->parser, mnt->journal, inode->i_ino,
@@ -1676,7 +1703,7 @@ static int rntfs_grow_many_locked(struct inode *inode, u64 new_size, u64 off,
 		goto cache_unlock;
 	rc = rntfs_many_commit(sb, mnt->parser, mnt->journal, inode->i_ino,
 			       inode->i_generation, parent, parent_seq, n, new_size, off,
-			       count, blocks, plan, scratch);
+			       count, blocks, plan, scratch, work_size);
 	if (!rc)
 		rc = rntfs_mapped_refresh(sb, mnt->parser, data->parser, inode->i_ino,
 					 inode->i_generation, n, n + 1, new_size, plan + 1, scratch, inline_buf);
@@ -1694,7 +1721,7 @@ cache_unlock:
 	filemap_invalidate_unlock(mapping);
 out:
 	kvfree(blocks);
-	kfree(scratch);
+	kvfree(scratch);
 	kfree(inline_buf);
 	return rc;
 }
@@ -1710,6 +1737,7 @@ static int rntfs_free_one_locked(struct inode *inode)
 	u64 parent, plan[RNTFS_FREE_BLOCKS], time100ns, old_size = i_size_read(inode);
 	u16 parent_seq;
 	u8 *blocks = NULL, *scratch = NULL, *resident = NULL;
+	size_t work_size;
 	int rc;
 	if (!mnt->journal || !data || data->resident || data->compression_unit ||
 	    !old_size || old_size > RNTFS_MAX_ALLOCATION_SIZE)
@@ -1717,8 +1745,10 @@ static int rntfs_free_one_locked(struct inode *inode)
 	rc = rntfs_time100ns(&time100ns);
 	if (rc)
 		return rc;
+	work_size = rntfs_small_workspace(mnt, RNTFS_FREE_BLOCKS);
+	if (!work_size) return -EINVAL;
 	blocks = kvmalloc(RNTFS_FREE_BLOCKS * RNTFS_SCRATCH, GFP_NOFS);
-	scratch = kmalloc(RNTFS_SCRATCH, GFP_NOFS);
+	scratch = kvmalloc(work_size, GFP_NOFS);
 	resident = kzalloc(RNTFS_SCRATCH, GFP_NOFS);
 	if (!blocks || !scratch || !resident) { rc = -ENOMEM; goto out; }
 	rc = rntfs_free_prepare(sb, mnt->parser, mnt->journal, inode->i_ino,
@@ -1733,7 +1763,7 @@ static int rntfs_free_one_locked(struct inode *inode)
 	if (rc)
 		goto cache_unlock;
 	rc = rntfs_free_commit(sb, mnt->parser, mnt->journal, inode->i_ino,
-			       inode->i_generation, parent, parent_seq, blocks, plan, scratch);
+			       inode->i_generation, parent, parent_seq, blocks, plan, scratch, work_size);
 	if (!rc)
 		rc = rntfs_free_refresh(sb, mnt->parser, data->parser, inode->i_ino,
 					 inode->i_generation, scratch, resident);
@@ -1753,7 +1783,7 @@ cache_unlock:
 	filemap_invalidate_unlock(mapping);
 out:
 	kvfree(blocks);
-	kfree(scratch);
+	kvfree(scratch);
 	kfree(resident);
 	return rc;
 }
@@ -1769,6 +1799,7 @@ static int rntfs_free_many_locked(struct inode *inode)
 	u16 parent_seq;
 	size_t n = inode->i_blocks / (RNTFS_SCRATCH / 512);
 	u8 *blocks = NULL, *scratch = NULL, *resident = NULL;
+	size_t work_size;
 	int rc;
 	if (!mnt->journal || !data || data->resident || data->compression_unit ||
 	    n < 2 || n > RNTFS_MAX_MAPPED_CLUSTERS ||
@@ -1778,8 +1809,10 @@ static int rntfs_free_many_locked(struct inode *inode)
 	rc = rntfs_time100ns(&time100ns);
 	if (rc)
 		return rc;
+	work_size = rntfs_small_workspace(mnt, n + 4);
+	if (!work_size) return -EINVAL;
 	blocks = kvmalloc((n + 4) * RNTFS_SCRATCH, GFP_NOFS);
-	scratch = kmalloc(RNTFS_SCRATCH, GFP_NOFS);
+	scratch = kvmalloc(work_size, GFP_NOFS);
 	resident = kzalloc(RNTFS_SCRATCH, GFP_NOFS);
 	if (!blocks || !scratch || !resident) { rc = -ENOMEM; goto out; }
 	rc = rntfs_free_many_prepare(sb, mnt->parser, mnt->journal, inode->i_ino,
@@ -1794,7 +1827,7 @@ static int rntfs_free_many_locked(struct inode *inode)
 	if (rc)
 		goto cache_unlock;
 	rc = rntfs_free_many_commit(sb, mnt->parser, mnt->journal, inode->i_ino,
-			       inode->i_generation, parent, parent_seq, n, blocks, plan, scratch);
+			       inode->i_generation, parent, parent_seq, n, blocks, plan, scratch, work_size);
 	if (!rc)
 		rc = rntfs_free_many_refresh(sb, mnt->parser, data->parser, inode->i_ino,
 					 inode->i_generation, n, plan + 4, scratch, resident);
@@ -1814,7 +1847,7 @@ cache_unlock:
 	filemap_invalidate_unlock(mapping);
 out:
 	kvfree(blocks);
-	kfree(scratch);
+	kvfree(scratch);
 	kfree(resident);
 	return rc;
 }
@@ -1831,6 +1864,7 @@ static int rntfs_tail_locked(struct inode *inode, u64 new_size)
 	size_t n = inode->i_blocks / (RNTFS_SCRATCH / 512);
 	size_t keep = DIV_ROUND_UP_ULL(new_size, RNTFS_SCRATCH);
 	u8 *blocks = NULL, *scratch = NULL, *inline_buf = NULL;
+	size_t work_size;
 	int rc;
 	if (!mnt->journal || !data || data->resident || data->compression_unit ||
 	    n < 2 || n > RNTFS_MAX_MAPPED_CLUSTERS ||
@@ -1841,8 +1875,10 @@ static int rntfs_tail_locked(struct inode *inode, u64 new_size)
 	rc = rntfs_time100ns(&time100ns);
 	if (rc)
 		return rc;
+	work_size = rntfs_small_workspace(mnt, n + 4);
+	if (!work_size) return -EINVAL;
 	blocks = kvmalloc((n + 4) * RNTFS_SCRATCH, GFP_NOFS);
-	scratch = kmalloc(RNTFS_SCRATCH, GFP_NOFS);
+	scratch = kvmalloc(work_size, GFP_NOFS);
 	inline_buf = kmalloc(RNTFS_SCRATCH, GFP_NOFS);
 	if (!blocks || !scratch || !inline_buf) { rc = -ENOMEM; goto out; }
 	rc = rntfs_tail_prepare(sb, mnt->parser, mnt->journal, inode->i_ino,
@@ -1857,7 +1893,7 @@ static int rntfs_tail_locked(struct inode *inode, u64 new_size)
 	if (rc)
 		goto cache_unlock;
 	rc = rntfs_tail_commit(sb, mnt->parser, mnt->journal, inode->i_ino,
-			       inode->i_generation, parent, parent_seq, n, new_size, blocks, plan, scratch);
+			       inode->i_generation, parent, parent_seq, n, new_size, blocks, plan, scratch, work_size);
 	if (!rc)
 		rc = rntfs_tail_refresh(sb, mnt->parser, data->parser, inode->i_ino,
 					 inode->i_generation, n, new_size, plan + 1, scratch, inline_buf);
@@ -1875,7 +1911,7 @@ cache_unlock:
 	filemap_invalidate_unlock(mapping);
 out:
 	kvfree(blocks);
-	kfree(scratch);
+	kvfree(scratch);
 	kfree(inline_buf);
 	return rc;
 }

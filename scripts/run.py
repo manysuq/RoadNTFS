@@ -249,6 +249,14 @@ def initramfs(kind, guest, old_module=None):
         if prefix not in tuple(str(i) for i in range(1,5)) or n not in tuple(str(i) for i in range(5,13)) or keep not in tuple(str(i) for i in range(1,13)) or int(keep)>int(n) or mode not in modes:
             raise RuntimeError("Unsupported large lifecycle guest")
         extra.extend(["-DLARGE_"+mode.replace("-","_").upper()+"=1","-DLARGE_PREFIX="+prefix,"-DLARGE_N="+n,"-DLARGE_KEEP="+keep])
+    if kind.startswith("small-write-bench-"):
+        source="small_write_bench"
+        variant,case=kind.removeprefix("small-write-bench-").rsplit("-",1)
+        if variant not in ("prior","serial","batch","native") or case not in tuple(str(i) for i in range(1,7)):
+            raise RuntimeError("Only explicit synthetic ordinary write benchmark")
+        extra.append("-DSMALL_CASE="+case)
+        if variant=="batch":extra.append("-DSMALL_BENCH_BATCH=1")
+        if variant=="native":extra.append("-DSMALL_BENCH_NATIVE=1")
     if kind in ("bulk-bench-baseline","bulk-bench-batch","bulk-bench-native","bulk-bench-steps","bulk-bench-baseline-write","bulk-bench-batch-write","bulk-bench-native-write","bulk-bench-prior-write"):
         source="bulk_bench"
         mode=kind.removeprefix("bulk-bench-")
@@ -304,7 +312,7 @@ def initramfs(kind, guest, old_module=None):
         if kind=="readstress":extra=["-DRNTFS_EXPECT_LARGE=1"]
     if kind=="metabench" and os.environ.get("RNTFS_META_NAMEEDIT")=="1":
         extra.append("-DMETABENCH_NAMEEDIT=1")
-    if source in ("bulk","promote","large") and os.environ.get("RNTFS_BATCH_ALLOC_TEST")=="1":
+    if source in ("bulk","promote","large","allocate","grow","free_one","two","mapped","many","release") and os.environ.get("RNTFS_BATCH_ALLOC_TEST")=="1":
         extra.append("-DRNTFS_BATCH_ALLOC_TEST=1")
     run("cc","-Wall","-Wextra","-O2","-static","-pthread",*extra,ROOT/"guest"/(source+".c"),"-o",root/"init")
     if kind not in ("prepare","attrlist-prepare","prepare-dirperf"):
@@ -317,8 +325,10 @@ def initramfs(kind, guest, old_module=None):
             shutil.copyfile(old_module,root/"rust_ntfs_old.ko")
         elif kind in ("bulk-bench-baseline","bulk-bench-steps","bulk-bench-baseline-write","bulk-bench-prior-write") and old_module.name=="bulk-bench-baseline.ko":
             shutil.copyfile(old_module,root/"rust_ntfs.ko")
+        elif kind in tuple(f"small-write-bench-prior-{i}" for i in range(1,7)) and old_module.name=="small-batch-baseline.ko":
+            shutil.copyfile(old_module,root/"rust_ntfs.ko")
         else:raise RuntimeError("Prior module only for explicit synthetic comparison")
-    elif kind in ("readspan-compare","bulk-bench-baseline","bulk-bench-steps","bulk-bench-baseline-write","bulk-bench-prior-write"):
+    elif kind in ("readspan-compare","bulk-bench-baseline","bulk-bench-steps","bulk-bench-baseline-write","bulk-bench-prior-write") or kind in tuple(f"small-write-bench-prior-{i}" for i in range(1,7)):
         raise RuntimeError("Exact prior build required")
 
     if kind in ("init","bench","rw"):
@@ -351,6 +361,8 @@ def initramfs(kind, guest, old_module=None):
     elif kind in tuple(f"promote-{mode}-{old}-{new}-{frag}" for mode in ("pwrite","truncate","append","newfile","recover-old","recover-new") for old in (0,*range(5,12)) for new in range(max(2,old+1),13) for frag in (0,1) if old or not frag):
         get_native(root/"ntfs3.ko")
     elif kind in ("bulk-bench-baseline","bulk-bench-batch","bulk-bench-native","bulk-bench-steps","bulk-bench-baseline-write","bulk-bench-batch-write","bulk-bench-native-write","bulk-bench-prior-write"):
+        get_native(root/"ntfs3.ko")
+    elif kind in tuple(f"small-write-bench-{v}-{i}" for v in ("prior","serial","batch","native") for i in range(1,7)):
         get_native(root/"ntfs3.ko")
     elif kind in tuple(f"unlink-large-{mode}-{n}-{pattern}" for mode in ("success","reuse","recover-old","recover-new","refuse-wide","refuse-cap","native-prep") for n in range(4,13) for pattern in (0,1,2)):
         get_native(root/"ntfs3.ko")
@@ -421,6 +433,7 @@ def qemu(archive, paths, log, writable=False, fault_config=None, cut_marker=None
     expected.update({f"promote-{mode}-{old}-{new}-{frag}.cpio.gz":1 for mode in promo_modes for old in (0,*range(5,12)) for new in range(max(2,old+1),13) for frag in (0,1) if old or not frag})
     unlink_faults+=tuple(f"promote-{mode}-{old}-{new}-{frag}.cpio.gz" for mode in ("fail","recovery-fail") for old in (0,*range(5,12)) for new in range(max(2,old+1),13) for frag in (0,1) if old or not frag)
     expected.update({f"bulk-bench-{kind}.cpio.gz":1 for kind in ("baseline","batch","native","steps","baseline-write","batch-write","native-write","prior-write")})
+    expected.update({f"small-write-bench-{v}-{i}.cpio.gz":1 for v in ("prior","serial","batch","native") for i in range(1,7)})
     expected.update({f"unlink-large-{mode}-{n}-{pattern}.cpio.gz":1 for mode in ("success","reuse","fail","recovery-fail","recover-old","recover-new","refuse","refuse-wide","recovery-refuse") for n in range(4,12) for pattern in (0,1,2)})
     expected.update({f"unlink-large-native-prep-{n}-2.cpio.gz":1 for n in range(4,12)})
     expected.update({f"unlink-large-refuse-cap-12-{pattern}.cpio.gz":1 for pattern in (0,1,2)})
