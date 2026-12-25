@@ -26,6 +26,11 @@
 struct rntfs_file_data {
 	void *parser;
 	u8 *resident;
+	size_t compression_unit;
+	u8 *compression_scratch;
+	u8 *compression_output;
+	u64 compression_cached;
+	struct mutex compression_lock;
 	bool write_verified; /* protected by inode lock */
 };
 struct rntfs_sb {
@@ -50,6 +55,8 @@ struct rntfs_info {
 	u8 reserved[5];
 };
 static_assert(sizeof(struct rntfs_info) == 16);
+extern size_t rntfs_compression_unit(const void *);
+extern int rntfs_read_compressed(void *, const void *, const void *, u64, u8 *, size_t, u8 *, u8 *, size_t, u64 *);
 extern size_t rntfs_state_size(void);
 extern int rntfs_open(void *, void *, u64, u8 *, size_t);
 extern u64 rntfs_record_count(const void *);
@@ -172,6 +179,8 @@ static const struct dentry_operations rntfs_dops = {
 static void rntfs_free_file(struct rntfs_file_data *data)
 {
 	if (data) {
+		kvfree(data->compression_scratch);
+		kvfree(data->compression_output);
 		kfree(data->resident);
 		kfree(data->parser);
 		kfree(data);
@@ -203,6 +212,21 @@ static int rntfs_init_file(struct inode *inode, const struct rntfs_info *info)
 	if (!rc) {
 		kfree(data->resident);
 		data->resident = NULL;
+	}
+	data->compression_unit = rntfs_compression_unit(data->parser);
+	if (data->compression_unit) {
+		if (data->compression_unit > 65536) {
+			rc = -EIO;
+			goto fail;
+		}
+		data->compression_scratch = kvmalloc(data->compression_unit, GFP_NOFS);
+		data->compression_output = kvmalloc(data->compression_unit, GFP_NOFS);
+		if (!data->compression_scratch || !data->compression_output) {
+			rc = -ENOMEM;
+			goto fail;
+		}
+		data->compression_cached = U64_MAX;
+		mutex_init(&data->compression_lock);
 	}
 	inode->i_private = data;
 	kfree(scratch);
@@ -340,7 +364,7 @@ static int rntfs_fill_folio(struct folio *folio, u8 *buffer)
 	struct inode *inode = folio->mapping->host;
 	struct super_block *sb = inode->i_sb;
 	const struct rntfs_sb *mount = sb->s_fs_info;
-	const struct rntfs_file_data *data = inode->i_private;
+	struct rntfs_file_data *data = inode->i_private;
 	u64 base = folio_pos(folio);
 	size_t offset = 0, size = folio_size(folio);
 	int rc = 0;
@@ -351,8 +375,17 @@ static int rntfs_fill_folio(struct folio *folio, u8 *buffer)
 			rc = -EIO;
 			break;
 		}
-		rc = rntfs_cached_read(sb, mount->parser, data->parser, data->resident,
-				       pos, buffer, n);
+		if (data->compression_unit) {
+			mutex_lock(&data->compression_lock);
+			rc = rntfs_read_compressed(sb, mount->parser, data->parser,
+					pos, buffer, n, data->compression_scratch,
+					data->compression_output, data->compression_unit,
+					&data->compression_cached);
+			mutex_unlock(&data->compression_lock);
+		} else {
+			rc = rntfs_cached_read(sb, mount->parser, data->parser,
+					data->resident, pos, buffer, n);
+		}
 		if (rc < 0)
 			break;
 		if (rc > n) {
