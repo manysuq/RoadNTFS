@@ -75,7 +75,7 @@ def main():
         get_root(clean)
         d,succ=jt.new_guest_dir(root,'success',clean);guest('success',succ)
         d,refuse=jt.new_guest_dir(root,'boundary-refuse',clean);before=vm.sha(refuse);guest('boundary-refuse',refuse);assert vm.sha(refuse)==before
-        print('Below predecessor, above successor, and separator deletion all refused unchanged.')
+        print('Below predecessor, above successor, and open separator deletion all refused unchanged.')
         d,bad=jt.new_guest_dir(root,'key-refuse',clean);p,loc,rs,r,a,al,node,entries=get_root(bad)
         vo=struct.unpack_from('<H',r,a+20)[0];pos=a+vo+16+entries[0][0]+16+48;r[pos]^=1
         ic.patch_at(bad,loc,rt.seal(r));before=vm.sha(bad);guest('key-refuse',bad);assert vm.sha(bad)==before

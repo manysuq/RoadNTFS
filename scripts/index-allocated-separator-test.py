@@ -81,7 +81,7 @@ def main():
         get_internal(clean)
         d,succ=jt.new_guest_dir(root,'success',clean);guest('success',succ)
         d,refuse=jt.new_guest_dir(root,'boundary-refuse',clean);before=vm.sha(refuse);guest('boundary-refuse',refuse);assert vm.sha(refuse)==before
-        print('Below predecessor, above successor, and separator deletion all refused unchanged.')
+        print('Below predecessor, above successor, and open separator deletion all refused unchanged.')
         d,bad=jt.new_guest_dir(root,'key-refuse',clean);p,loc,rs,phys,node,hit=get_internal(bad)
         pos=24+hit[0]+16+48;node[pos]^=1
         ic.patch_at(bad,phys,rt.seal(node));before=vm.sha(bad);guest('key-refuse',bad);assert vm.sha(bad)==before

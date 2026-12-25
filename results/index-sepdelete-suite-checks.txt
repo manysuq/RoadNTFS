@@ -1,0 +1,14 @@
+Kernel 7.3.8-arch1-1, QEMU TCG, RNTFS_CPUSET=10-11, synthetic regular-file NTFS volumes only.
+make -j2 PASS; no unresolved panic/unwrap symbols in this branch's parser.o.
+make test: 64 passed, 0 failed; actual RO guest and attached image hash checks PASS.
+make index-sepdelete-test: INDEX_SEPDELETE_SUITE=PASS
+38/38 real write cut ordinals (19 resident root separator, 19 allocated internal separator).
+Both independent byte-exact old/new FILE/INDX/MFT bitmap/dirty oracle and exact whole normalized volume after recovery.
+6 real interrupted reverse rollbacks; mixed-sector rollback exact both kinds.
+2 CRC-valid forged predecessor/separator plans refused unchanged.
+2 singleton predecessor leaves refused unchanged and independently stock remounted.
+2 stale native duplicate predecessor keys refused unchanged.
+4 metadata physical crosslinks (predecessor/target separator × resident/allocated) refused unchanged.
+Both native remounts exact, predecessor same inode/data, open victim EBUSY, retired target not reused; recreation succeeds.
+Existing root separator resize/rename full suite PASS.
+No host module load, host mounts or real physical disks. Windows/chkdsk not run.
