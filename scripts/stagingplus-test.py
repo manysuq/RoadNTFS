@@ -83,7 +83,11 @@ def structural(root,seed,base,op,kind,count,expected_func):
         v,st,gen=struct.unpack_from("<IIQ",h,8);assert v==3 and st==2 and gen==state[0]-1
         assert struct.unpack_from("<I",h,104)==(kind,)
         assert struct.unpack_from("<I",h,68)==(count,)
-        assert [struct.unpack_from("<Q",h,128+i*16)[0] for i in range(count)]==plan
+        assert struct.unpack_from("<Q",h,72)==(p,) and struct.unpack_from("<H",h,80)==(seq,)
+        assert struct.unpack_from("<QQ",h,88)==(p,seq)
+        for i,where in enumerate(plan):
+            disk,old_crc,new_crc=struct.unpack_from("<QII",h,128+i*16)
+            assert disk==where and old_crc==jt.crc32c(old[i]) and new_crc==jt.crc32c(new[i])
         expected=jt.normalized(seed,base);patched(expected,runs,False)
         for loc,picture in zip(plan[1:],new[1:]):expected[loc:loc+B]=picture
         assert jt.normalized(img,base)==expected,op
