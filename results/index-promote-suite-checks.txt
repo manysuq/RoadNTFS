@@ -1,0 +1,25 @@
+Actual native remount of promoted directory, all 25 entries, one new volume cluster.
+Exact raw promotion rollback/finalization after write ordinal 1
+Exact raw promotion rollback/finalization after write ordinal 2
+Exact raw promotion rollback/finalization after write ordinal 3
+Exact raw promotion rollback/finalization after write ordinal 4
+Exact raw promotion rollback/finalization after write ordinal 5
+Exact raw promotion rollback/finalization after write ordinal 6
+Exact raw promotion rollback/finalization after write ordinal 7
+Exact raw promotion rollback/finalization after write ordinal 8
+Exact raw promotion rollback/finalization after write ordinal 9
+Exact raw promotion rollback/finalization after write ordinal 10
+Exact raw promotion rollback/finalization after write ordinal 11
+Exact raw promotion rollback/finalization after write ordinal 12
+Exact raw promotion rollback/finalization after write ordinal 13
+Exact reverse rollback of mixed-sector FILE, INDX and bitmap.
+Exact raw promotion rollback/finalization after write ordinal 14
+Exact raw promotion rollback/finalization after write ordinal 15
+Exact raw promotion rollback/finalization after write ordinal 16
+Free bitmap candidate with active physical owner refused; whole image and journal unchanged.
+INDEX_PROMOTE_SUITE=PASS
+test result: ok. 40 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.18s
+RNTFS_GUEST_RESULT=PASS
+All attached read-only images unchanged.
+
+Undefined panic symbols: none
