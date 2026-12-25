@@ -44,3 +44,22 @@ valid affinity on this dedicated branch. Source is instrumentation only,
 not recommended for actual device use. Exact output in
 `results/alloc-instrumented-profile.txt`. Earlier first instrumented guest
 succeeded in pwrite but console had no marker lines; excluded from timing.
+
+## Independent grouped MFT profiling follow-up
+
+This diagnostic branch applies the candidate grouped 4 KiB MFT read helper
+without modifying any instrumentation. Three identical-mode full pwrite
+profile trials independently verified. Prior → grouped medians:
+
+- Logical read calls 2641 → 922 (−65.1%), read inclusive 4.252 → 3.041 ms.
+- Same two complete ownership scans: 4.836 → 3.599 ms (−25.6%).
+- Prepare 12.950 → 11.132 ms, commit 35.015 → 31.223 ms, whole 49.699 →
+  43.651 ms. These are separate instrumented profiles, not an isolated
+  causal latency estimate; flush median also varied 22.259 → 21.458 ms.
+- CRC calls unchanged 36, durable internal flush count unchanged 9;
+  read/write I/O and data-initialization policy unchanged.
+
+Every record remains independently USA/fixup/identity/active-bit validated;
+cache lives only inside monotonically ordered audit and uses the exact
+physical old-overlay block when required. Detailed data in
+`results/alloc-instrumented-profile-group.txt`. Diagnostic branch only.
