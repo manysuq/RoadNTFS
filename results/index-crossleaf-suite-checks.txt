@@ -1,0 +1,29 @@
+Exact raw cross-leaf rename rollback/finalization after write ordinal 1
+Exact raw cross-leaf rename rollback/finalization after write ordinal 2
+Exact raw cross-leaf rename rollback/finalization after write ordinal 3
+Exact raw cross-leaf rename rollback/finalization after write ordinal 4
+Exact raw cross-leaf rename rollback/finalization after write ordinal 5
+Exact raw cross-leaf rename rollback/finalization after write ordinal 6
+Exact raw cross-leaf rename rollback/finalization after write ordinal 7
+Exact raw cross-leaf rename rollback/finalization after write ordinal 8
+Exact raw cross-leaf rename rollback/finalization after write ordinal 9
+Exact raw cross-leaf rename rollback/finalization after write ordinal 10
+Exact raw cross-leaf rename rollback/finalization after write ordinal 11
+Exact raw cross-leaf rename rollback/finalization after write ordinal 12
+Exact raw cross-leaf rename rollback/finalization after write ordinal 13
+Exact cross-leaf mixed-sector old-overlay rollback.
+CRC-valid swapped-leaf target forgery refused unchanged.
+Exact raw cross-leaf rename rollback/finalization after write ordinal 14
+Exact raw cross-leaf rename rollback/finalization after write ordinal 15
+Exact raw cross-leaf rename rollback/finalization after write ordinal 16
+source-crosslink refused; whole image and journal unchanged.
+destination-crosslink refused; whole image and journal unchanged.
+INDEX_CROSSLEAF_SUITE=PASS
+Actual crossleaf last boundary refused, independent exact raw image and journal unchanged.
+Actual crossleaf full boundary refused, independent exact raw image and journal unchanged.
+INDEX_CROSSLEAF_BOUNDARY=PASS
+test result: ok. 58 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.64s
+RNTFS_GUEST_RESULT=PASS
+All attached read-only images unchanged.
+
+Undefined panic symbols: none

@@ -4206,6 +4206,9 @@ pub unsafe extern "C" fn rntfs_journal_attach(
             } else if j.header.kind == journal::KIND_INDEX_PROMOTE {
                 let plan=namespace::indexwrite::promotion::recover(v,ctx,t,&j,&mut io,w,d,a)?;
                 recover_checked_metadata(v,ctx,&mut j,&mut io,&plan,w,d,f,a,b)?;
+            } else if j.header.kind==journal::KIND_INDEX_CROSSLEAF_RENAME {
+                let plan=namespace::indexwrite::crossleaf::recover(v,ctx,t,&j,&mut io,w,d,a)?;
+                recover_checked_metadata(v,ctx,&mut j,&mut io,&plan,w,d,f,a,b)?;
             } else if matches!(j.header.kind, journal::KIND_INDEX_RENAME | journal::KIND_INDEX_DIR_RENAME) {
                 let plan=namespace::indexwrite::recover_rename(v,ctx,t,&j,&mut io,w,d,a)?;
                 recover_checked_metadata(v,ctx,&mut j,&mut io,&plan,w,d,f,a,b)?;

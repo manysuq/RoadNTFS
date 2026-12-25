@@ -38,7 +38,7 @@ int main(void){
 #if defined(IN_INIT)
  journal();verify(0);struct stat st,before;int fd=open(OWN,O_RDWR);ck(fd>=0&&!fstat(fd,&before),"open before rename");
  ck(!rename(OWN,RENAMED),"longer same-leaf rename with open fd");ck(!stat(RENAMED,&st)&&st.st_ino==before.st_ino,"same MFT inode");checkfd(fd);verify(1);
- ck(rename(RENAMED,DIRPATH "entry-079-new")<0,"cross-leaf rename refused");ck(rename(RENAMED,DIRPATH "entry-018")<0,"replacement refused");ck(rename(RENAMED,DIRPATH "NUL")<0,"reserved rename refused");
+ ck(rename(RENAMED,DIRPATH "entry-079")<0,"cross-leaf replacement refused");ck(rename(RENAMED,DIRPATH "entry-018")<0,"replacement refused");ck(rename(RENAMED,DIRPATH "NUL")<0,"reserved rename refused");
  ck(unlink(RENAMED)<0&&errno==EBUSY,"open-unlink refused");checkfd(fd);close(fd);
  ck(!rename(RENAMED,OWN),"shorter same-leaf rename");verify(0);
  const char *temp=DIRPATH "entry-016-new",*next=DIRPATH "entry-017-new";
