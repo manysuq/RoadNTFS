@@ -108,14 +108,28 @@ fn p64(out: &mut [u8], at: usize, n: u64) -> Res<()> {
     put(out, at, &n.to_le_bytes())
 }
 
+const fn crc32c_table() -> [u32; 256] {
+    let mut tab = [0; 256];
+    let mut i = 0;
+    while i < 256 {
+        let mut crc = i as u32;
+        let mut bit = 0;
+        while bit < 8 {
+            let mask = 0u32.wrapping_sub(crc & 1);
+            crc = (crc >> 1) ^ (0x82f63b78 & mask);
+            bit += 1;
+        }
+        tab[i] = crc;
+        i += 1;
+    }
+    tab
+}
+const CRC32C_TABLE: [u32; 256] = crc32c_table();
+
 pub(crate) fn crc32c(data: &[u8]) -> u32 {
     let mut crc = !0u32;
     for b in data {
-        crc ^= *b as u32;
-        for _ in 0..8 {
-            let mask = 0u32.wrapping_sub(crc & 1);
-            crc = (crc >> 1) ^ (0x82f63b78 & mask);
-        }
+        crc = (crc >> 8) ^ CRC32C_TABLE[(crc as u8 ^ *b) as usize];
     }
     !crc
 }
@@ -472,6 +486,19 @@ impl Journal {
         self.clear(io, scratch)
     }
 
+    fn consecutive_end(plan: &[u64], start: usize) -> Res<usize> {
+        if start >= plan.len() {
+            return Err(EIO);
+        }
+        let mut end = start.checked_add(1).ok_or(OVERFLOW)?;
+        while end < plan.len()
+            && plan.get(end - 1).and_then(|p| p.checked_add(BLOCK as u64)) == plan.get(end).copied()
+        {
+            end = end.checked_add(1).ok_or(OVERFLOW)?;
+        }
+        Ok(end)
+    }
+
     /// Synchronous undo transaction. The new data consists of full aligned
     /// buffers, with partial-byte RMW already performed by the caller.
     /// On any failure stop; do not overwrite the pending log. Reopen/recover
@@ -523,14 +550,25 @@ impl Journal {
             item.new_checksum = crc32c(new);
         }
         h.validate(&self.desc)?;
+        let mut start = 0;
+        while start < plan.len() {
+            let end = Self::consecutive_end(plan, start)?;
+            let bytes = old_data
+                .get_mut(
+                    start.checked_mul(BLOCK).ok_or(OVERFLOW)?
+                        ..end.checked_mul(BLOCK).ok_or(OVERFLOW)?,
+                )
+                .ok_or(EIO)?;
+            io.read(*plan.get(start).ok_or(EIO)?, bytes)?;
+            start = end;
+        }
         for (item, old) in h
             .items
             .get_mut(..h.count)
             .ok_or(EIO)?
             .iter_mut()
-            .zip(old_data.chunks_exact_mut(BLOCK))
+            .zip(old_data.chunks_exact(BLOCK))
         {
-            io.read(item.target, old)?;
             item.checksum = crc32c(old);
         }
         // All old blocks are captured before publishing PREPARED. The log
@@ -543,13 +581,7 @@ impl Journal {
         // error leaves PREPARED durable and the caller latches all access.
         let mut start = 0;
         while start < plan.len() {
-            let mut end = start + 1;
-            while end < plan.len()
-                && plan.get(end - 1).and_then(|p| p.checked_add(BLOCK as u64))
-                    == plan.get(end).copied()
-            {
-                end += 1;
-            }
+            let end = Self::consecutive_end(plan, start)?;
             io.write_run(
                 *plan.get(start).ok_or(EIO)?,
                 new_data
@@ -824,6 +856,28 @@ mod tests {
                 assert_eq!(&io.io.durable[..lo], &original[..lo]);
                 assert_eq!(&io.io.durable[hi..], &original[hi..]);
             }
+        }
+    }
+
+    #[test]
+    fn table_crc_matches_reference_for_varied_inputs() {
+        let mut data = vec![0u8; 128 * 1024];
+        let mut seed = 0x9835_eb21u32;
+        for b in &mut data {
+            seed ^= seed << 13;
+            seed ^= seed >> 17;
+            seed ^= seed << 5;
+            *b = seed as u8;
+        }
+        for n in [0, 1, 7, 8, 31, 255, 256, 4095, 4096, 4097, 65536, 131072] {
+            let mut reference = !0u32;
+            for b in &data[..n] {
+                reference ^= *b as u32;
+                for _ in 0..8 {
+                    reference = (reference >> 1) ^ (0x82f63b78 & 0u32.wrapping_sub(reference & 1));
+                }
+            }
+            assert_eq!(crc32c(&data[..n]), !reference);
         }
     }
 
