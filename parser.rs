@@ -552,41 +552,50 @@ struct ListEntry {
     id: u16,
     named: bool,
 }
+fn parse_list_header(header: &[u8], remaining: usize) -> Res<(ListEntry, usize)> {
+    let len = u16_at(header, 4)? as usize;
+    if len < 26 || len % 8 != 0 || len > remaining {
+        return Err(EIO);
+    }
+    let name_len = *header.get(6).ok_or(EIO)? as usize;
+    if name_len != 0 {
+        let name_off = *header.get(7).ok_or(EIO)? as usize;
+        if name_off < 26
+            || name_off
+                .checked_add(name_len.checked_mul(2).ok_or(OVERFLOW)?)
+                .ok_or(OVERFLOW)?
+                > len
+        {
+            return Err(EIO);
+        }
+    }
+    let kind = u32_at(header, 0)?;
+    if kind == 0 || kind == END_ATTR || kind == ATTR_LIST {
+        return Err(EIO);
+    }
+    let reference = u64_at(header, 16)?;
+    if reference >> 48 == 0 {
+        return Err(EIO);
+    }
+    Ok((
+        ListEntry {
+            kind,
+            vcn: u64_at(header, 8)?,
+            reference,
+            id: u16_at(header, 24)?,
+            named: name_len != 0,
+        },
+        len,
+    ))
+}
 fn next_list_entry(list: &[u8], at: &mut usize) -> Res<Option<ListEntry>> {
     if *at == list.len() {
         return Ok(None);
     }
     let raw = list.get(*at..).ok_or(EIO)?;
-    let len = u16_at(raw, 4)? as usize;
-    if len < 26 || len % 8 != 0 {
-        return Err(EIO);
-    }
-    let entry = raw.get(..len).ok_or(EIO)?;
-    let name_len = *entry.get(6).ok_or(EIO)? as usize;
-    if name_len != 0 {
-        let name_off = *entry.get(7).ok_or(EIO)? as usize;
-        if name_off < 26 {
-            return Err(EIO);
-        }
-        bytes(entry, name_off, name_len.checked_mul(2).ok_or(OVERFLOW)?)?;
-    }
-    let kind = u32_at(entry, 0)?;
-    if kind == 0 || kind == END_ATTR || kind == ATTR_LIST {
-        return Err(EIO);
-    }
-    let reference = u64_at(entry, 16)?;
-    if reference >> 48 == 0 {
-        return Err(EIO);
-    }
-    let e = ListEntry {
-        kind,
-        vcn: u64_at(entry, 8)?,
-        reference,
-        id: u16_at(entry, 24)?,
-        named: name_len != 0,
-    };
+    let (entry, len) = parse_list_header(raw, raw.len())?;
     *at = at.checked_add(len).ok_or(OVERFLOW)?;
-    Ok(Some(e))
+    Ok(Some(entry))
 }
 fn listed_attr(record: &[u8], entry: ListEntry) -> Res<Attr<'_>> {
     let mut found = None;
@@ -685,6 +694,100 @@ fn append_listed_runs(all: &mut Runs, piece: Runs) -> Res<()> {
     all.covered = base.checked_add(piece.covered).ok_or(OVERFLOW)?;
     Ok(())
 }
+const EMPTY_LIST_ENTRY: ListEntry = ListEntry {
+    kind: 0,
+    vcn: 0,
+    reference: 0,
+    id: 0,
+    named: false,
+};
+
+// Read only bounded ATTRIBUTE_LIST headers during MFT bootstrap. A complete
+// extent record must already lie in the decoded MFT prefix; never search
+// untrusted disk data for MFT records or load a recursive/cyclic MFT mapping.
+fn mft_list_entries(
+    ctx: *mut c_void,
+    g: Geometry,
+    list: Attr<'_>,
+) -> Res<([ListEntry; MAX_RUNS], usize)> {
+    let mut entries = [EMPTY_LIST_ENTRY; MAX_RUNS];
+    let mut n = 0usize;
+    let mut at = 0usize;
+    let mut last_kind = 0u32;
+    let mut total = 0usize;
+    let mut header = [0u8; 26];
+    let resident = if list.resident {
+        Some(list.value()?)
+    } else {
+        None
+    };
+    let disk = if list.resident {
+        None
+    } else {
+        let (runs, size, init) = list.nonresident(g, false)?;
+        if init != size || size > MAX_RECORD as u64 {
+            return Err(EOPNOTSUPP);
+        }
+        Some((runs, size as usize))
+    };
+    let len = match resident {
+        Some(x) => x.len(),
+        None => disk.as_ref().ok_or(EIO)?.1,
+    };
+    while at < len {
+        let remaining = len.checked_sub(at).ok_or(EIO)?;
+        let (e, len) = if let Some(value) = resident {
+            parse_list_header(bytes(value, at, 26)?, remaining)?
+        } else {
+            if remaining < 26 {
+                return Err(EIO);
+            }
+            disk.as_ref()
+                .ok_or(EIO)?
+                .0
+                .read(ctx, g, at as u64, &mut header)?;
+            parse_list_header(&header, remaining)?
+        };
+        total = total.checked_add(1).ok_or(OVERFLOW)?;
+        if total > 128 || e.kind < last_kind {
+            return Err(EIO);
+        }
+        last_kind = e.kind;
+        if e.kind == DATA && !e.named {
+            *entries.get_mut(n).ok_or(EOPNOTSUPP)? = e;
+            n = n.checked_add(1).ok_or(OVERFLOW)?;
+        }
+        at = at.checked_add(len).ok_or(OVERFLOW)?;
+    }
+    if n == 0 {
+        return Err(EIO);
+    }
+    Ok((entries, n))
+}
+fn decode_mft_extent(a: Attr<'_>, g: Geometry, vcn: u64) -> Res<Runs> {
+    if a.resident
+        || a.flags != 0
+        || a.kind != DATA
+        || a.named
+        || u16_at(a.raw, 34)? != 0
+        || u64_at(a.raw, 16)? != vcn
+    {
+        return Err(EIO);
+    }
+    let off = u16_at(a.raw, 32)? as usize;
+    if off < 64 {
+        return Err(EIO);
+    }
+    let runs = Runs::decode(a.raw.get(off..).ok_or(EIO)?, g, false)?;
+    let clusters = runs.covered.checked_div(g.cluster).ok_or(EIO)?;
+    if clusters == 0
+        || vcn.checked_add(clusters).ok_or(OVERFLOW)?
+            != u64_at(a.raw, 24)?.checked_add(1).ok_or(OVERFLOW)?
+    {
+        return Err(EIO);
+    }
+    Ok(runs)
+}
 fn check_volume_info(record: &[u8]) -> Res<()> {
     let mut found = false;
     visit(record, |attr| {
@@ -715,6 +818,7 @@ struct Volume {
     geometry: Geometry,
     mft: Runs,
     records: u64,
+    mft_listed: bool,
 }
 impl Volume {
     fn open(ctx: *mut c_void, disk_size: u64, scratch: &mut [u8]) -> Res<Self> {
@@ -727,21 +831,76 @@ impl Volume {
         if u16_at(rec, 22)? & 1 == 0 || u64_at(rec, 32)? != 0 {
             return Err(EIO);
         }
-        let attr = data_attr(rec)?.ok_or(EIO)?;
-        let (mft, _, initialized) = attr.nonresident(g, false)?;
-        if mft.values.first().ok_or(EIO)?.disk != g.mft_offset
-            || initialized % g.record_size as u64 != 0
-        {
-            return Err(EIO);
-        }
-        let records = initialized / g.record_size as u64;
-        if records < 16 || records > MAX_RECORDS {
-            return Err(EOPNOTSUPP);
-        }
-        let v = Self {
-            geometry: g,
-            mft,
-            records,
+        let v = if let Some(list) = attr_list(rec)? {
+            let seq = u16_at(rec, 16)?;
+            let (entries, n) = mft_list_entries(ctx, g, list)?;
+            let entries = entries.get(..n).ok_or(EIO)?;
+            let first = *entries.first().ok_or(EIO)?;
+            if first.vcn != 0 || first.reference != ((seq as u64) << 48) || seq == 0 {
+                return Err(EIO);
+            }
+            let attr = listed_attr(rec, first)?;
+            let mft = decode_mft_extent(attr, g, 0)?;
+            let alloc = u64_at(attr.raw, 40)?;
+            let size = u64_at(attr.raw, 48)?;
+            let initialized = u64_at(attr.raw, 56)?;
+            if initialized > size
+                || size > alloc
+                || initialized.checked_rem(g.record_size as u64).ok_or(EIO)? != 0
+                || mft.values.first().ok_or(EIO)?.disk != g.mft_offset
+            {
+                return Err(EIO);
+            }
+            let records = initialized.checked_div(g.record_size as u64).ok_or(EIO)?;
+            if records < 16 || records > MAX_RECORDS {
+                return Err(EOPNOTSUPP);
+            }
+            let mut v = Self {
+                geometry: g,
+                mft,
+                records,
+                mft_listed: true,
+            };
+            for e in entries.get(1..).ok_or(EIO)? {
+                if e.vcn != v.mft.covered.checked_div(g.cluster).ok_or(EIO)? {
+                    return Err(EIO);
+                }
+                let target = e.reference & REF_MASK;
+                let end = target
+                    .checked_add(1)
+                    .and_then(|x| x.checked_mul(g.record_size as u64))
+                    .ok_or(OVERFLOW)?;
+                if end > v.mft.covered {
+                    return Err(EOPNOTSUPP);
+                }
+                listed_extent(&v, ctx, 0, seq, *e, scratch)?;
+                let record = scratch.get(..g.record_size).ok_or(EIO)?;
+                let a = listed_attr(record, *e)?;
+                let piece = decode_mft_extent(a, g, e.vcn)?;
+                append_listed_runs(&mut v.mft, piece)?;
+            }
+            if v.mft.covered != alloc {
+                return Err(EIO);
+            }
+            v
+        } else {
+            let attr = data_attr(rec)?.ok_or(EIO)?;
+            let (mft, _, initialized) = attr.nonresident(g, false)?;
+            if mft.values.first().ok_or(EIO)?.disk != g.mft_offset
+                || initialized % g.record_size as u64 != 0
+            {
+                return Err(EIO);
+            }
+            let records = initialized / g.record_size as u64;
+            if records < 16 || records > MAX_RECORDS {
+                return Err(EOPNOTSUPP);
+            }
+            Self {
+                geometry: g,
+                mft,
+                records,
+                mft_listed: false,
+            }
         };
         // A dirty volume may contain a namespace inconsistent with the MFT.
         // This driver neither replays the journal nor clears flags.
@@ -1824,6 +1983,7 @@ fn overlap(a: Run, b: Run) -> Res<bool> {
 
 fn check_plain_map(v: &Volume, number: u64, f: &FileMapping) -> Res<()> {
     if number < 16
+        || v.mft_listed
         || f.listed
         || f.compression_unit != 0
         || f.resident_len.is_some()
@@ -2687,6 +2847,11 @@ pub unsafe extern "C" fn rntfs_open(
 }
 
 #[no_mangle]
+pub unsafe extern "C" fn rntfs_mft_listed(state: *const c_void) -> i32 {
+    unsafe { state.cast::<Volume>().as_ref() }.map_or(1, |v| v.mft_listed as i32)
+}
+
+#[no_mangle]
 pub unsafe extern "C" fn rntfs_record_count(state: *const c_void) -> u64 {
     // SAFETY: state is initialized, still live, and immutable after mount.
     unsafe { state.cast::<Volume>().as_ref() }.map_or(0, |v| v.records)
@@ -3342,6 +3507,7 @@ mod tests {
                 covered: 0,
             },
             records: 128,
+            mft_listed: false,
         };
         let mut visited = [0u8; INDEX_VISITED];
         let mut workspace = vec![0; INDEX_WORK - INDEX_VISITED];
