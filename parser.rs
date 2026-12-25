@@ -37,6 +37,7 @@ extern "C" {
     fn rntfs_read_disk_bulk(ctx: *mut c_void, offset: u64, buf: *mut u8, len: usize) -> i32;
     #[cfg(not(test))]
     fn rntfs_write_disk_run(ctx: *mut c_void, offset: u64, buf: *const u8, len: usize) -> i32;
+    #[cfg(not(test))]
     fn rntfs_write_disk_raw(ctx: *mut c_void, offset: u64, buf: *const u8, len: usize) -> i32;
     #[cfg(not(test))]
     fn rntfs_flush_disk(ctx: *mut c_void) -> i32;

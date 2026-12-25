@@ -194,7 +194,7 @@ def qemu(archive, paths, log, writable=False, fault_config=None, cut_marker=None
     # RW is confined to fresh regular clones in the same private temporary
     # directory as the purpose-built guest archive. Never take a device path.
     expected={"journalfrag.cpio.gz":1,"journalbench.cpio.gz":2,"prepare-dirperf.cpio.gz":1,"link-prepare.cpio.gz":1,"prepare.cpio.gz":1,"attrlist-prepare.cpio.gz":1,"mftlist-rw-refuse.cpio.gz":1,"sector-rw-refuse.cpio.gz":1,"dirlist-rw-refuse.cpio.gz":1,"rw.cpio.gz":4,"fault.cpio.gz":1,"faultpart.cpio.gz":1,
-              "journal-init.cpio.gz":1,"journal-fail.cpio.gz":1,
+              "journal-init.cpio.gz":1,"journal-fail.cpio.gz":1,"journal-read-fail.cpio.gz":1,
               "journal-recovery-fail.cpio.gz":1,"journal-recover.cpio.gz":1,
               "resident-init.cpio.gz":1,"resident-fail.cpio.gz":1,
               "resident-recovery-fail.cpio.gz":1,"resident-recover-old.cpio.gz":1,
@@ -210,7 +210,7 @@ def qemu(archive, paths, log, writable=False, fault_config=None, cut_marker=None
                      any(p.resolve().parent!=archive.resolve().parent for p in paths)):
         raise RuntimeError("Unsafe writable guest request")
     if fault_config is not None:
-        write_fault=writable and archive.name in ("fault.cpio.gz","faultpart.cpio.gz","journal-fail.cpio.gz","journal-recovery-fail.cpio.gz","resident-fail.cpio.gz","resident-recovery-fail.cpio.gz","create-fail.cpio.gz","create-recovery-fail.cpio.gz","resize-fail.cpio.gz","resize-recovery-fail.cpio.gz","nameedit-rename-fail.cpio.gz","nameedit-unlink-fail.cpio.gz","nameedit-recovery-fail.cpio.gz")
+        write_fault=writable and archive.name in ("fault.cpio.gz","faultpart.cpio.gz","journal-fail.cpio.gz","journal-read-fail.cpio.gz","journal-recovery-fail.cpio.gz","resident-fail.cpio.gz","resident-recovery-fail.cpio.gz","create-fail.cpio.gz","create-recovery-fail.cpio.gz","resize-fail.cpio.gz","resize-recovery-fail.cpio.gz","nameedit-rename-fail.cpio.gz","nameedit-unlink-fail.cpio.gz","nameedit-recovery-fail.cpio.gz")
         read_fault=not writable and archive.name in ("readfault.cpio.gz","readfault-once.cpio.gz","mftfault.cpio.gz")
         if not (write_fault or read_fault) or fault_config.resolve().parent!=archive.resolve().parent:
             raise RuntimeError("Fault-injection guard")
@@ -230,7 +230,7 @@ def qemu(archive, paths, log, writable=False, fault_config=None, cut_marker=None
         source=f"blkdebug:{fault_config}:{p}" if fault_config is not None else str(p)
         args+=["-drive",f"if=none,id=d{i},file={source},format=raw,cache=none,readonly={'off' if writable else 'on'}",
                "-device",f"virtio-blk-pci,drive=d{i},logical_block_size={logical_sector},physical_block_size={logical_sector}"]
-    if cut_marker is not None and archive.name not in ("journal-fail.cpio.gz","journal-recovery-fail.cpio.gz","resident-fail.cpio.gz","resident-recovery-fail.cpio.gz","create-fail.cpio.gz","create-recovery-fail.cpio.gz","resize-fail.cpio.gz","resize-recovery-fail.cpio.gz","nameedit-rename-fail.cpio.gz","nameedit-unlink-fail.cpio.gz","nameedit-recovery-fail.cpio.gz"):
+    if cut_marker is not None and archive.name not in ("journal-fail.cpio.gz","journal-read-fail.cpio.gz","journal-recovery-fail.cpio.gz","resident-fail.cpio.gz","resident-recovery-fail.cpio.gz","create-fail.cpio.gz","create-recovery-fail.cpio.gz","resize-fail.cpio.gz","resize-recovery-fail.cpio.gz","nameedit-rename-fail.cpio.gz","nameedit-unlink-fail.cpio.gz","nameedit-recovery-fail.cpio.gz"):
         raise RuntimeError("Power-cut guard")
     with log.open("xb") as f:
         if cut_marker is None:

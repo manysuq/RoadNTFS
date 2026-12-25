@@ -29,7 +29,7 @@ static void baseline(void){
  for(size_t i=0;i<sizeof(expected);i++)expected[i]=(i*37+(i>>9)+13)%251;
  for(size_t i=0;i<INIT_LEN;i++)expected[INIT_OFF+i]=(i*19+73)%251;
 }
-static void verify(void){
+static void __attribute__((unused)) verify(void){
  int fd=open(PATH,O_RDONLY);ck(fd>=0,"open verification file");
  ck(pread(fd,b,sizeof(b),0)==sizeof(b)&&!memcmp(b,expected,sizeof(b)),"entire ordinary payload correct");
  struct stat st;ck(!fstat(fd,&st)&&st.st_size==sizeof(b),"size preserved");
@@ -74,6 +74,16 @@ int main(void){
  int fd=open(PATH,O_RDWR|O_DSYNC);ck(fd>=0,"open transaction target");
  memset(newbuf,0xe7,sizeof(newbuf));
  ck(pwrite(fd,newbuf,sizeof(newbuf),FAULT_OFF)<0&&errno==EIO,"failed transaction reports EIO not short committed prefix");
+ ck(fsync(fd)<0&&errno==EIO,"journal failure latch");
+ ck(pwrite(fd,newbuf,BLK,4*BLK)<0&&errno==EIO,"further writes refused");
+ ck(pread(fd,b,BLK,0)<0&&errno==EIO,"reads refused until recovery");
+ cut();
+#elif defined(JOURNAL_READ_FAIL)
+ /* No prior file read: force old-data capture to fetch actual disk blocks. */
+ mounted("experimental_journal");
+ int fd=open(PATH,O_RDWR|O_DSYNC);ck(fd>=0,"open old-data capture target");
+ memset(newbuf,0xe7,sizeof(newbuf));
+ ck(pwrite(fd,newbuf,sizeof(newbuf),FAULT_OFF)<0&&errno==EIO,"old-data capture EIO");
  ck(fsync(fd)<0&&errno==EIO,"journal failure latch");
  ck(pwrite(fd,newbuf,BLK,4*BLK)<0&&errno==EIO,"further writes refused");
  ck(pread(fd,b,BLK,0)<0&&errno==EIO,"reads refused until recovery");
