@@ -2,7 +2,7 @@
 """Independent full-image refusal for generic journal metadata ownership.
 All volumes made by mkntfs and purpose-built QEMU fixture only.
 """
-import argparse, importlib.util, pathlib, os, shutil, tempfile
+import argparse, importlib.util, pathlib, os, shutil, tempfile, struct
 import run as vm
 
 def load(name):
@@ -70,8 +70,38 @@ def matrix(root,seed,source,mode,pending=False):
         before=vm.sha(img);guest(mode,img);assert vm.sha(img)==before
         print(mode,"active FILE with clear MFT bit refused; whole image unchanged.",flush=True)
 
+def sibling_matrix(root,seed,source,mode,pending=False):
+    vol=a.RawVolume(seed)
+    # Pick initialized FREE non-first record in a raw 4KiB group. It has a
+    # valid FILE signature and USA, so a grouped audit must decode it even
+    # though its MFT allocation bit is clear. Exclude all journal overlays
+    # in recovery, plus anchor and target groups in clean checks.
+    raw=vol.raw
+    forbidden={vol.location(3)//B,vol.location(rt.inode(seed,jt.JNAME))//B}
+    if pending:
+        hdr=ct.header(source,jt.mapping(seed,jt.JNAME)[0][1]);forbidden.update(x[0]//B for x in hdr[6])
+    candidates=[]
+    for n in range(24,vol.n):
+        at=vol.location(n);bit_at=a.stream_location(vol.mftbits,n//8)
+        if at%B==0 or at//B in forbidden or raw[at:at+4]!=b'FILE':continue
+        rec=vol.record(n);used=bool(raw[bit_at]&(1<<(n%8)))
+        assert used==bool(struct.unpack_from('<H',rec,22)[0]&1)
+        if not used:candidates.append((n,at,bit_at,rec))
+    assert candidates,'Need actual initialized free record inside grouped block'
+    n,at,bit_at,rec=candidates[-1]
+    for label in ('free-bit-set','free-bad-usa','free-active-record'):
+        _,img=jt.new_guest_dir(root,mode+"-sibling-"+label,source)
+        if label=='free-bit-set':
+            value=img.read_bytes()[bit_at];assert not value&(1<<(n%8));a.write_patch(img,bit_at,bytes([value|(1<<(n%8))]))
+        elif label=='free-bad-usa':
+            value=img.read_bytes()[at+510];a.write_patch(img,at+510,bytes([value^1]))
+        else:
+            record=bytearray(rec);flags=struct.unpack_from('<H',record,22)[0];struct.pack_into('<H',record,22,flags|1);a.write_patch(img,at,rt.seal(record))
+        before=vm.sha(img);guest(mode,img);assert vm.sha(img)==before
+        print(mode,label,'initialized sibling record',n,'offset',at%B,'refused exact image.',flush=True)
+
 def main():
-    parser=argparse.ArgumentParser();parser.add_argument("--keep",action="store_true");args=parser.parse_args()
+    parser=argparse.ArgumentParser();parser.add_argument("--keep",action="store_true");parser.add_argument("--siblings-only",action="store_true");args=parser.parse_args()
     if os.geteuid()==0:raise RuntimeError("Never run as host root")
     os.chdir(vm.ROOT);vm.TMP.mkdir(exist_ok=True);vm.IMAGES.mkdir(exist_ok=True)
     os.environ.setdefault("RNTFS_CPUSET","4-5");vm.run("make","-j2")
@@ -81,8 +111,10 @@ def main():
         pristine=root/"native-prep"/"volume.img"
         hashes=[vm.sha(pristine),vm.sha(clean)]
         assert pristine.read_bytes()[jbase:jbase+2*B]==bytes(2*B)
-        matrix(root,pristine,pristine,"init-refuse")
-        matrix(root,clean,clean,"clean-refuse")
+        if not args.siblings_only:matrix(root,pristine,pristine,"init-refuse")
+        sibling_matrix(root,pristine,pristine,"init-refuse")
+        if not args.siblings_only:matrix(root,clean,clean,"clean-refuse")
+        sibling_matrix(root,clean,clean,"clean-refuse")
         d,pending=jt.new_guest_dir(root,"create-pending",clean)
         guest("cut-create",pending,ct.ordinal_conf(d/"fault.conf",8))
         hdr=ct.header(pending,jbase);assert hdr[0:2]==(1,3)
@@ -90,13 +122,15 @@ def main():
         assert a.RawVolume(clean).location(rt.inode(clean,"occupied.bin"))//B*B not in plan
         baseline=jt.normalized(clean,jbase)
         ms.classify_image(jt.normalized(pending,jbase),baseline,plan,old,new,False)
-        matrix(root,clean,pending,"recovery-refuse",pending=True)
+        if not args.siblings_only:matrix(root,clean,pending,"recovery-refuse",pending=True)
+        sibling_matrix(root,clean,pending,"recovery-refuse",pending=True)
         _,mixed=jt.new_guest_dir(root,"mixed",pending)
         ms.write_blocks(mixed,plan,[new[0],ms.torn(old[1],new[1]),*new[2:]])
         guest("recover-old",mixed);assert jt.normalized(mixed,jbase)==baseline
         print("Generic kind3 engineered torn FILE and new MFT allocation bitmap: validated old overlay recovered EXACT normalized volume.",flush=True)
         assert [vm.sha(pristine),vm.sha(clean)]==hashes
-        print("METADATA_AUDIT_GUEST_SUITE=PASS: 17 malicious images refused SHA-identically, actual pending/torn positive recovery.",flush=True)
+        count=9 if args.siblings_only else 26
+        print(f"METADATA_AUDIT_GUEST_SUITE=PASS: {count} malicious images refused SHA-identically, actual pending/torn positive recovery.",flush=True)
         success=True
     finally:
         if success and not args.keep:shutil.rmtree(root)
