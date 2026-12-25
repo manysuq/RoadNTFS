@@ -78,6 +78,8 @@ struct rntfs_sb {
 	u8 *upcase;
 	bool experimental_overwrite;
     bool deferred_data;
+    bool buffered_data;
+    bool buffered_dirty; /* complete/partial submitted raw writes need flush */
 	bool write_failed;
 	void *journal;
 	u64 journal_number;
@@ -91,6 +93,7 @@ struct rntfs_context {
 	bool experimental_journal;
 	bool initialize_journal;
     bool deferred_data;
+    bool buffered_data;
 };
 
 struct rntfs_info {
@@ -935,7 +938,7 @@ int rntfs_write_disk_raw(void *ctx, u64 off, const u8 *src, size_t len)
 	return rntfs_write_block(sb, off, 0, src, len);
 }
 
-/* Journal-only batch write. A complete block buffer remains coherent with
+/* Journal or explicitly non-atomic raw-buffered batch write. A complete block buffer remains coherent with
  * metadata reads through the buffer-head cache. All refs and dirty-state
  * checks precede mutation; submit all under a plug, then wait EVERY buffer
  * (including failures) before returning. PREPARED covers arbitrary partial
@@ -952,7 +955,8 @@ static int rntfs_write_disk_batch(void *ctx, u64 base, const u64 *plan,
     size_t i, j, refs = 0, locked = 0;
     u64 end;
     int rc = -EIO;
-    if (!mnt || !mnt->experimental_overwrite || sb_rdonly(sb) ||
+    if (!mnt || !mnt->experimental_overwrite ||
+        (!mnt->journal && !mnt->buffered_data) || sb_rdonly(sb) ||
         bdev_read_only(sb->s_bdev) || sb->s_blocksize != RNTFS_SCRATCH ||
         !src || !n || n > ARRAY_SIZE(bhs))
         return -EIO;
@@ -1067,6 +1071,11 @@ static int rntfs_time100ns(u64 *out)
  * state, and igrab keeps i_private/i_mapping alive. Return the detached
  * reference for iput after releasing write_lock; no reference cycle with a
  * file or mount. This is the single drain API for new mutation paths. */
+static bool rntfs_staging_enabled(const struct rntfs_sb *mnt)
+{
+    return mnt->deferred_data || mnt->buffered_data;
+}
+
 static int rntfs_drain_locked(struct rntfs_sb *mnt, struct inode **released)
 {
     struct rntfs_pending *p = &mnt->pending;
@@ -1085,7 +1094,9 @@ static int rntfs_drain_locked(struct rntfs_sb *mnt, struct inode **released)
     sb = inode->i_sb;
     data = inode->i_private;
     mapping = inode->i_mapping;
-    if (mnt->write_failed || !mnt->deferred_data || !mnt->journal ||
+    if (mnt->write_failed || !rntfs_staging_enabled(mnt) ||
+        (mnt->deferred_data && !mnt->journal) ||
+        (mnt->buffered_data && mnt->journal) ||
         sb_rdonly(sb) || bdev_read_only(sb->s_bdev) || !data ||
         data->resident || !p->blocks ||
         p->blocks > ARRAY_SIZE(p->plan) || p->start >= p->end ||
@@ -1099,23 +1110,41 @@ static int rntfs_drain_locked(struct rntfs_sb *mnt, struct inode **released)
 
     /* Reads and all metadata writes serialize on write_lock. Mmap and
      * splice are forbidden in journal mode. Invalidate any previous cached
-     * file contents only immediately before durable commit. */
+     * file contents immediately before submitting raw blocks or committing
+     * the journal transaction. */
     filemap_invalidate_lock(mapping);
     rc = filemap_write_and_wait_range(mapping, p->aligned, aligned_end - 1);
     if (!rc)
         rc = invalidate_inode_pages2_range(mapping, p->aligned >> PAGE_SHIFT,
                                            (aligned_end - 1) >> PAGE_SHIFT);
-    if (!rc)
+    if (!rc && mnt->deferred_data)
         rc = rntfs_journal_transact(sb, mnt->parser, data->parser,
                   mnt->journal, inode->i_ino, inode->i_generation,
                   p->start, p->end - p->start, p->plan, p->blocks,
                   p->bytes, p->work, p->header);
+    else if (!rc) {
+        u64 checked[RNTFS_BATCH / RNTFS_SCRATCH];
+        /* Raw buffered mode is deliberately NOT a journal transaction:
+         * revalidate the exact allocated plan, then wait complete block
+         * writes. No durability flush at this drain; prior buffered writes
+         * may persist partially across errors or power loss. */
+        rc = rntfs_plan_overwrite(mnt->parser, data->parser, inode->i_ino,
+                                  p->start, p->end - p->start,
+                                  checked, p->blocks);
+        if (!rc && memcmp(checked, p->plan, p->blocks * sizeof(*checked)))
+            rc = -EUCLEAN;
+        if (!rc) {
+            mnt->buffered_dirty = true;
+            rc = rntfs_write_disk_blocks(sb, checked, p->blocks, p->bytes);
+        }
+    }
     filemap_invalidate_unlock(mapping);
 detach:
     if (rc) {
         /* Earlier buffered writes succeeded, but durable commit did not.
          * Surface the error through fsync/syncfs and latch all subsequent
-         * journal access. Any PREPARED state is recovered on next mount. */
+         * staged access. A journal PREPARED state is recovered on next
+         * mount. Raw buffered mode has no undo guarantee. */
         WRITE_ONCE(mnt->write_failed, true);
         mapping_set_error(mapping, rc);
     }
@@ -1150,7 +1179,9 @@ static int rntfs_stage_locked(struct inode *inode, u64 pos, size_t count,
     int rc;
 
     lockdep_assert_held(&mnt->write_lock);
-    if (!mnt->deferred_data || !mnt->journal || !p->bytes || !p->work ||
+    if (!rntfs_staging_enabled(mnt) ||
+        (mnt->deferred_data && !mnt->journal) ||
+        (mnt->buffered_data && mnt->journal) || !p->bytes || !p->work ||
         !p->header || !count || !request_blocks ||
         request_blocks > ARRAY_SIZE(plan) ||
         check_add_overflow(pos, (u64)count, &end))
@@ -1362,8 +1393,8 @@ static ssize_t rntfs_write_iter(struct kiocb *iocb, struct iov_iter *from)
 		goto unlock;
 	}
     resident = mnt->journal && data->resident;
-    stage = mnt->deferred_data && !resident &&
-            !(iocb->ki_flags & (IOCB_SYNC | IOCB_DSYNC));
+    stage = rntfs_staging_enabled(mnt) && !resident &&
+            !iocb_is_dsync(iocb) && !(iocb->ki_flags & IOCB_SYNC);
 	/* Validate full range and RLIMIT. Only the bounded resident journal
 	 * resize path can extend; nonresident allocation remains unsupported. */
 	if ((u64)pos + count > rlimit(RLIMIT_FSIZE)) {
@@ -1384,7 +1415,7 @@ static ssize_t rntfs_write_iter(struct kiocb *iocb, struct iov_iter *from)
 		}
 		goto unlock;
 	}
-    if (!stage && mnt->deferred_data) {
+    if (!stage && rntfs_staging_enabled(mnt)) {
         rc = rntfs_drain_locked(mnt, &released);
         if (rc)
             goto unlock;
@@ -1514,9 +1545,13 @@ static ssize_t rntfs_write_iter(struct kiocb *iocb, struct iov_iter *from)
 			mapping_set_error(mapping, flush);
 			rc = flush;
 			done = 0;
-		} else if (done) {
-			iocb->ki_pos = pos + done;
-			rc = done;
+		} else {
+            if (mnt->buffered_data)
+                mnt->buffered_dirty = false;
+            if (done) {
+			    iocb->ki_pos = pos + done;
+			    rc = done;
+            }
 		}
 	}
 cache_unlock:
@@ -1536,6 +1571,26 @@ free:
 	return rc;
 }
 
+/* Only explicit durability events call this in raw buffered mode.
+ * Window crossing and reads submit/wait writes, but intentionally do not
+ * flush the device's volatile cache. */
+static int rntfs_buffered_flush_locked(struct super_block *sb)
+{
+    struct rntfs_sb *mnt = sb->s_fs_info;
+    int rc;
+    lockdep_assert_held(&mnt->write_lock);
+    if (mnt->write_failed)
+        return -EIO;
+    if (!mnt->buffered_dirty)
+        return 0;
+    rc = blkdev_issue_flush(sb->s_bdev);
+    if (rc)
+        WRITE_ONCE(mnt->write_failed, true);
+    else
+        mnt->buffered_dirty = false;
+    return rc;
+}
+
 static int rntfs_fsync(struct file *file, loff_t start, loff_t end, int datasync)
 {
 	struct super_block *sb = file_inode(file)->i_sb;
@@ -1545,7 +1600,13 @@ static int rntfs_fsync(struct file *file, loff_t start, loff_t end, int datasync
 	if (!mnt->experimental_overwrite || sb_rdonly(sb))
 		return 0;
 	mutex_lock(&mnt->write_lock);
-    if (mnt->deferred_data && mnt->pending.inode)
+    if (mnt->buffered_data) {
+        rc = rntfs_drain_locked(mnt, &released);
+        if (!rc)
+            rc = rntfs_buffered_flush_locked(sb);
+        if (rc)
+            mapping_set_error(file->f_mapping, rc);
+    } else if (mnt->deferred_data && mnt->pending.inode)
         rc = rntfs_drain_locked(mnt, &released);
     else if (mnt->write_failed)
         rc = -EIO;
@@ -1961,7 +2022,7 @@ static ssize_t rntfs_read_iter(struct kiocb *iocb, struct iov_iter *to)
 	struct rntfs_sb *mnt = file_inode(iocb->ki_filp)->i_sb->s_fs_info;
 	struct inode *released = NULL;
 	ssize_t rc;
-	if (!mnt->journal)
+	if (!mnt->journal && !mnt->buffered_data)
 		return generic_file_read_iter(iocb, to);
 	/* Initial journal mode has no mmap or splice. Serial read/write
 	 * visibility, including refusal after an unresolved journal failure. */
@@ -1980,7 +2041,7 @@ static ssize_t rntfs_splice_read(struct file *file, loff_t *ppos,
 				struct pipe_inode_info *pipe, size_t len, unsigned int flags)
 {
 	const struct rntfs_sb *mnt = file_inode(file)->i_sb->s_fs_info;
-	if (mnt->journal)
+	if (mnt->journal || mnt->buffered_data)
 		return -EOPNOTSUPP;
 	return filemap_splice_read(file, ppos, pipe, len, flags);
 }
@@ -1988,7 +2049,7 @@ static ssize_t rntfs_splice_read(struct file *file, loff_t *ppos,
 static int rntfs_mmap_prepare(struct vm_area_desc *desc)
 {
 	const struct rntfs_sb *mnt = file_inode(desc->file)->i_sb->s_fs_info;
-	if (mnt->journal)
+	if (mnt->journal || mnt->buffered_data)
 		return -EOPNOTSUPP;
 	return generic_file_readonly_mmap_prepare(desc);
 }
@@ -2011,12 +2072,14 @@ static int rntfs_sync_fs(struct super_block *sb, int wait)
     struct rntfs_sb *mnt = sb->s_fs_info;
     struct inode *released = NULL;
     int rc;
-    if (!mnt || !mnt->deferred_data)
+    if (!mnt || !rntfs_staging_enabled(mnt))
         return 0;
     /* Both wait phases may drain synchronously; the stronger custom journal
      * durability guarantee holds at syncfs return. */
     mutex_lock(&mnt->write_lock);
     rc = rntfs_drain_locked(mnt, &released);
+    if (!rc && mnt->buffered_data)
+        rc = rntfs_buffered_flush_locked(sb);
     mutex_unlock(&mnt->write_lock);
     rntfs_release_pending_ref(released);
     return rc;
@@ -2025,12 +2088,12 @@ static int rntfs_sync_fs(struct super_block *sb, int wait)
 static void rntfs_kill_sb(struct super_block *sb)
 {
     struct rntfs_sb *mnt = sb->s_fs_info;
-    if (mnt && mnt->deferred_data) {
+    if (mnt && rntfs_staging_enabled(mnt)) {
         int rc = rntfs_sync_fs(sb, 1);
         /* VFS kill_sb is void. Explicit fsync/syncfs is the error-reporting
          * interface; never keep an inode ref across generic eviction. */
         if (rc)
-            pr_err("rustntfs: deferred data commit failed during unmount (%d)\n", rc);
+            pr_err("rustntfs: staged data durability failed during unmount (%d)\n", rc);
     }
     kill_block_super(sb);
 }
@@ -2131,7 +2194,8 @@ static int rntfs_fill_super(struct super_block *sb, struct fs_context *fc)
 	int rc;
 	size_t off, state_size = rntfs_state_size();
 	const struct rntfs_context *opt = fc->fs_private;
-	if (opt->deferred_data && (!opt->experimental_journal || sb_rdonly(sb)))
+	if ((opt->deferred_data && (!opt->experimental_journal || sb_rdonly(sb))) ||
+        (opt->buffered_data && (opt->experimental_journal || opt->deferred_data || sb_rdonly(sb))))
 		return -EOPNOTSUPP;
 	if (!sb_rdonly(sb) && !((struct rntfs_context *)fc->fs_private)->experimental_overwrite)
 		return -EROFS;
@@ -2188,7 +2252,8 @@ static int rntfs_fill_super(struct super_block *sb, struct fs_context *fc)
 	mount->upcase = table;
 	mount->experimental_overwrite = !sb_rdonly(sb);
     mount->deferred_data = opt->deferred_data;
-    if (mount->deferred_data) {
+    mount->buffered_data = opt->buffered_data;
+    if (rntfs_staging_enabled(mount)) {
         mount->pending.bytes = kvmalloc(RNTFS_BATCH, GFP_NOFS);
         mount->pending.work = kvmalloc(RNTFS_BATCH, GFP_NOFS);
         mount->pending.header = kmalloc(RNTFS_SCRATCH, GFP_NOFS);
@@ -2222,7 +2287,8 @@ static int rntfs_fill_super(struct super_block *sb, struct fs_context *fc)
 	}
 	kfree(scratch);
 	pr_info("rustntfs: mounted %s, %llu MFT records\n",
-		mount->deferred_data ? "EXPERIMENTAL deferred undo-journal data" :
+		mount->buffered_data ? "EXPERIMENTAL raw buffered data (NO undo)" :
+        mount->deferred_data ? "EXPERIMENTAL deferred undo-journal data" :
         mount->journal ? "EXPERIMENTAL undo-journal overwrite" :
 		mount->experimental_overwrite ? "EXPERIMENTAL overwrite-only" : "read-only",
 		(unsigned long long)rntfs_record_count(state));
@@ -2250,8 +2316,10 @@ static int rntfs_get_tree(struct fs_context *fc)
     struct super_block *sb;
     const struct rntfs_sb *mnt;
     int rc;
-    if (opt->deferred_data && (!opt->experimental_journal ||
-                               (fc->sb_flags & SB_RDONLY)))
+    if ((opt->deferred_data && (!opt->experimental_journal ||
+                                (fc->sb_flags & SB_RDONLY))) ||
+        (opt->buffered_data && (opt->experimental_journal ||
+                                opt->deferred_data || (fc->sb_flags & SB_RDONLY))))
         return -EOPNOTSUPP;
     if (!(fc->sb_flags & SB_RDONLY) && !opt->experimental_overwrite)
         return -EROFS;
@@ -2265,7 +2333,9 @@ static int rntfs_get_tree(struct fs_context *fc)
      * VFS get_tree failure path does. */
     sb = fc->root->d_sb;
     mnt = sb->s_fs_info;
-    if (mnt->deferred_data != opt->deferred_data) {
+    if (mnt->deferred_data != opt->deferred_data ||
+        mnt->buffered_data != opt->buffered_data ||
+        (rntfs_staging_enabled(mnt) && ((fc->sb_flags ^ sb->s_flags) & SB_SYNCHRONOUS))) {
         dput(fc->root);
         fc->root = NULL;
         deactivate_locked_super(sb);
@@ -2276,6 +2346,10 @@ static int rntfs_get_tree(struct fs_context *fc)
 
 static int rntfs_reconfigure(struct fs_context *fc)
 {
+	const struct rntfs_sb *mnt = fc->root->d_sb->s_fs_info;
+	if (rntfs_staging_enabled(mnt) && (fc->sb_flags_mask & SB_SYNCHRONOUS) &&
+	    ((fc->sb_flags ^ fc->root->d_sb->s_flags) & SB_SYNCHRONOUS))
+		return -EOPNOTSUPP;
 	/* Never switch a live filesystem between RO and experimental RW. */
 	if ((fc->sb_flags_mask & SB_RDONLY) &&
 	    ((fc->sb_flags ^ fc->root->d_sb->s_flags) & SB_RDONLY))
@@ -2289,6 +2363,13 @@ static int rntfs_reconfigure(struct fs_context *fc)
 static int rntfs_parse_param(struct fs_context *fc, struct fs_parameter *p)
 {
 	struct rntfs_context *opt = fc->fs_private;
+    if (!strcmp(p->key, "experimental_buffered_data")) {
+        if (p->type != fs_value_is_flag)
+            return -EINVAL;
+        opt->buffered_data = true;
+        opt->experimental_overwrite = true;
+        return 0;
+    }
     if (!strcmp(p->key, "experimental_deferred_data")) {
         if (p->type != fs_value_is_flag)
             return -EINVAL;
