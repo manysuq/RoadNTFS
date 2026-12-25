@@ -5,6 +5,7 @@
 //! links, ACL inheritance implementation, or full NTFS namespace semantics.
 #![cfg_attr(test, allow(dead_code))]
 use super::*;
+#[path = "indexwrite.rs"] pub(crate) mod indexwrite;
 
 pub(crate) const CREATE_BLOCKS: usize = 4;
 const RETIRED_BYTES: usize = (MAX_RECORDS / 8) as usize;

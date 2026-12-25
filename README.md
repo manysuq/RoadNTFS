@@ -55,6 +55,7 @@ RNTFS_CPUSET=0-3 make resident-test
 RNTFS_CPUSET=0-3 make create-test
 RNTFS_CPUSET=0-3 make resize-test
 RNTFS_CPUSET=0-3 make nameedit-test
+RNTFS_CPUSET=0-3 make index-create-test
 RNTFS_CPUSET=0-3 make readstress
 ```
 
@@ -428,3 +429,7 @@ serial implementation (128 KiB x32 647.54→461.35 ms), but stock ntfs3 was
 transaction contract is stricter than native data writeback semantics.
 No speed claim for writes against stock. Actual independent fragmented
 write and pre-PREPARED read failure verified full raw image.
+
+Allocated-I30 bounded empty-file insertion is an experimental journal-only
+path; see [INDEXWRITE.md](INDEXWRITE.md) for strict validation, limitations,
+stack audit and full QEMU recovery results.

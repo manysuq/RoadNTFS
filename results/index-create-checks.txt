@@ -1,0 +1,627 @@
+PASS: devtmpfs
+PASS: stock module
+PASS: stock RW seed
+PASS: wide directory
+PASS: reserve directory
+PASS: 80 empty ordinary files, forcing INDX leaves
+PASS: source for synthetic crosslink-refusal fixture
+PASS: native journal allocation
+PASS: journal zeroed
+PASS: native high-MFT sentinel
+PASS: freed initialized MFT slots
+PASS: native clean unmount
+PASS: native unload
+INDEX_PREP=PASS
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: mount journal
+PASS: open wide I30 directory
+PASS: exact directory membership, originals unchanged
+PASS: every pre-existing empty inode readable
+PASS: new name absent
+PASS: initialized clean journal
+INDEX_CREATE_GUEST=PASS
+Independent header parse: volume.img (2, 0, 1)
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: mount journal
+PASS: open wide I30 directory
+PASS: exact directory membership, originals unchanged
+PASS: every pre-existing empty inode readable
+PASS: new name absent
+PASS: actual nonresident I30 leaf create
+PASS: open wide I30 directory
+PASS: exact directory membership, originals unchanged
+PASS: every pre-existing empty inode readable
+PASS: new empty resident file exact
+PASS: folded duplicate create refused
+PASS: reserved name refused
+PASS: clean unmount
+PASS: mount journal
+PASS: open wide I30 directory
+PASS: exact directory membership, originals unchanged
+PASS: every pre-existing empty inode readable
+PASS: new empty resident file exact
+PASS: clean reopen
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount
+PASS: open wide I30 directory
+PASS: exact directory membership, originals unchanged
+PASS: every pre-existing empty inode readable
+PASS: new empty resident file exact
+PASS: stock unmount
+PASS: stock unload
+INDEX_CREATE_GUEST=PASS
+Independent header parse: volume.img (5, 0, 0)
+Independent whole-block MFT construction, exact INDX sorted insert/USA, routed VCN, single bitmap bit and dirty record verified.
+Actual success: every nonjournal byte exact, native reopen PASS.
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: mount journal
+PASS: open wide I30 directory
+PASS: exact directory membership, originals unchanged
+PASS: every pre-existing empty inode readable
+PASS: new name absent
+PASS: injected create EIO
+PASS: transaction failure latch
+JOURNAL_POWER_CUT_READY
+Independent header parse: volume.img (2, 0, 1)
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: mount journal
+PASS: open wide I30 directory
+PASS: exact directory membership, originals unchanged
+PASS: every pre-existing empty inode readable
+PASS: new name absent
+PASS: recovered clean
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount
+PASS: open wide I30 directory
+PASS: exact directory membership, originals unchanged
+PASS: every pre-existing empty inode readable
+PASS: new name absent
+PASS: stock unmount
+PASS: stock unload
+INDEX_CREATE_GUEST=PASS
+Independent header parse: volume.img (2, 0, 1)
+Exact raw rollback/finalization after write ordinal 1
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: mount journal
+PASS: open wide I30 directory
+PASS: exact directory membership, originals unchanged
+PASS: every pre-existing empty inode readable
+PASS: new name absent
+PASS: injected create EIO
+PASS: transaction failure latch
+JOURNAL_POWER_CUT_READY
+Independent header parse: volume.img (2, 0, 1)
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: mount journal
+PASS: open wide I30 directory
+PASS: exact directory membership, originals unchanged
+PASS: every pre-existing empty inode readable
+PASS: new name absent
+PASS: recovered clean
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount
+PASS: open wide I30 directory
+PASS: exact directory membership, originals unchanged
+PASS: every pre-existing empty inode readable
+PASS: new name absent
+PASS: stock unmount
+PASS: stock unload
+INDEX_CREATE_GUEST=PASS
+Independent header parse: volume.img (2, 0, 1)
+Exact raw rollback/finalization after write ordinal 2
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: mount journal
+PASS: open wide I30 directory
+PASS: exact directory membership, originals unchanged
+PASS: every pre-existing empty inode readable
+PASS: new name absent
+PASS: injected create EIO
+PASS: transaction failure latch
+JOURNAL_POWER_CUT_READY
+Independent header parse: volume.img (2, 0, 1)
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: mount journal
+PASS: open wide I30 directory
+PASS: exact directory membership, originals unchanged
+PASS: every pre-existing empty inode readable
+PASS: new name absent
+PASS: recovered clean
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount
+PASS: open wide I30 directory
+PASS: exact directory membership, originals unchanged
+PASS: every pre-existing empty inode readable
+PASS: new name absent
+PASS: stock unmount
+PASS: stock unload
+INDEX_CREATE_GUEST=PASS
+Independent header parse: volume.img (2, 0, 1)
+Exact raw rollback/finalization after write ordinal 3
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: mount journal
+PASS: open wide I30 directory
+PASS: exact directory membership, originals unchanged
+PASS: every pre-existing empty inode readable
+PASS: new name absent
+PASS: injected create EIO
+PASS: transaction failure latch
+JOURNAL_POWER_CUT_READY
+Independent header parse: volume.img (2, 0, 1)
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: mount journal
+PASS: open wide I30 directory
+PASS: exact directory membership, originals unchanged
+PASS: every pre-existing empty inode readable
+PASS: new name absent
+PASS: recovered clean
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount
+PASS: open wide I30 directory
+PASS: exact directory membership, originals unchanged
+PASS: every pre-existing empty inode readable
+PASS: new name absent
+PASS: stock unmount
+PASS: stock unload
+INDEX_CREATE_GUEST=PASS
+Independent header parse: volume.img (2, 0, 1)
+Exact raw rollback/finalization after write ordinal 4
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: mount journal
+PASS: open wide I30 directory
+PASS: exact directory membership, originals unchanged
+PASS: every pre-existing empty inode readable
+PASS: new name absent
+PASS: injected create EIO
+PASS: transaction failure latch
+JOURNAL_POWER_CUT_READY
+Independent header parse: volume.img (2, 0, 1)
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: mount journal
+PASS: open wide I30 directory
+PASS: exact directory membership, originals unchanged
+PASS: every pre-existing empty inode readable
+PASS: new name absent
+PASS: recovered clean
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount
+PASS: open wide I30 directory
+PASS: exact directory membership, originals unchanged
+PASS: every pre-existing empty inode readable
+PASS: new name absent
+PASS: stock unmount
+PASS: stock unload
+INDEX_CREATE_GUEST=PASS
+Independent header parse: volume.img (2, 0, 1)
+Exact raw rollback/finalization after write ordinal 5
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: mount journal
+PASS: open wide I30 directory
+PASS: exact directory membership, originals unchanged
+PASS: every pre-existing empty inode readable
+PASS: new name absent
+PASS: injected create EIO
+PASS: transaction failure latch
+JOURNAL_POWER_CUT_READY
+Independent header parse: volume.img (2, 0, 1)
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: mount journal
+PASS: open wide I30 directory
+PASS: exact directory membership, originals unchanged
+PASS: every pre-existing empty inode readable
+PASS: new name absent
+PASS: recovered clean
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount
+PASS: open wide I30 directory
+PASS: exact directory membership, originals unchanged
+PASS: every pre-existing empty inode readable
+PASS: new name absent
+PASS: stock unmount
+PASS: stock unload
+INDEX_CREATE_GUEST=PASS
+Independent header parse: volume.img (2, 0, 1)
+Exact raw rollback/finalization after write ordinal 6
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: mount journal
+PASS: open wide I30 directory
+PASS: exact directory membership, originals unchanged
+PASS: every pre-existing empty inode readable
+PASS: new name absent
+PASS: injected create EIO[    1.888807][    C0] I/O error, dev vda, sector 69720 op 0x1:(WRITE) flags 0x800800 phys_seg 1 prio class 2
+PASS: transaction failure latch
+JOURNAL_POWER_CUT_READY
+Independent header parse: volume.img (2, 0, 1)
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: mount journal
+PASS: open wide I30 directory
+PASS: exact directory membership, originals unchanged
+PASS: every pre-existing empty inode readable
+PASS: new name absent
+PASS: recovered clean
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount
+PASS: open wide I30 directory
+PASS: exact directory membership, originals unchanged
+PASS: every pre-existing empty inode readable
+PASS: new name absent
+PASS: stock unmount
+PASS: stock unload
+INDEX_CREATE_GUEST=PASS
+Independent header parse: volume.img (2, 0, 1)
+Exact raw rollback/finalization after write ordinal 7
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: mount journal
+PASS: open wide I30 directory
+PASS: exact directory membership, originals unchanged
+PASS: every pre-existing empty inode readable
+PASS: new name absent
+PASS: injected c[    1.897654][    C0] Buffer I/O error on dev vda, logical block 8719, lost sync page write
+PASS: transaction failure latch
+JOURNAL_POWER_CUT_READY
+Independent header parse: volume.img (2, 0, 1)
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: mount journal
+PASS: open wide I30 directory
+PASS: exact directory membership, originals unchanged
+PASS: every pre-existing empty inode readable
+PASS: new name absent
+PASS: recovered clean
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount
+PASS: open wide I30 directory
+PASS: exact directory membership, originals unchanged
+PASS: every pre-existing empty inode readable
+PASS: new name absent
+PASS: stock unmount
+PASS: stock unload
+INDEX_CREATE_GUEST=PASS
+Independent header parse: volume.img (2, 0, 1)
+Exact raw rollback/finalization after write ordinal 8
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: mount journal
+PASS: open wide I30 directory
+PASS: exact directory membership, originals unchanged
+PASS: every pre-existing empty inode readable
+PASS: new name absent
+PASS: injected create EIO
+PASS: transaction failure latch
+JOURNAL_POWER_CUT_READY
+Independent header parse: volume.img (2, 0, 1)
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: mount journal
+PASS: open wide I30 directory
+PASS: exact directory membership, originals unchanged
+PASS: every pre-existing empty inode readable
+PASS: new name absent
+PASS: recovered clean
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount
+PASS: open wide I30 directory
+PASS: exact directory membership, originals unchanged
+PASS: every pre-existing empty inode readable
+PASS: new name absent
+PASS: stock unmount
+PASS: stock unload
+INDEX_CREATE_GUEST=PASS
+Independent header parse: volume.img (2, 0, 1)
+Exact raw rollback/finalization after write ordinal 9
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: mount journal
+PASS: open wide I30 directory
+PASS: exact directory membership, originals unchanged
+PASS: every pre-existing empty inode readable
+PASS: new name absent
+PASS: injected create EIO
+PASS: transaction failure latch
+JOURNAL_POWER_CUT_READY
+Independent header parse: volume.img (3, 1, 0)
+Independent header parse: volume.img (3, 1, 0)
+Independent whole-block MFT construction, exact INDX sorted insert/USA, routed VCN, single bitmap bit and dirty record verified.
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: mount journal
+PASS: open wide I30 directory
+PASS: exact directory membership, originals unchanged
+PASS: every pre-existing empty inode readable
+PASS: new name absent
+PASS: recovered clean
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount
+PASS: open wide I30 directory
+PASS: exact directory membership, originals unchanged
+PASS: every pre-existing empty inode readable
+PASS: new name absent
+PASS: stock unmount
+PASS: stock unload
+INDEX_CREATE_GUEST=PASS
+Independent header parse: volume.img (4, 0, 1)
+Exact raw rollback/finalization after write ordinal 10
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: mount journal
+PASS: open wide I30 directory
+PASS: exact directory membership, originals unchanged
+PASS: every pre-existing empty inode readable
+PASS: new name absent
+PASS: injected create EIO
+PASS: transaction failure latch
+JOURNAL_POWER_CUT_READY
+Independent header parse: volume.img (3, 1, 0)
+Independent header parse: volume.img (3, 1, 0)
+Independent whole-block MFT construction, exact INDX sorted insert/USA, routed VCN, single bitmap bit and dirty record verified.
+Independent header parse: volume.img (3, 1, 0)
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: invalid recovery overlay refused
+INDEX_CREATE_GUEST=PASS
+Forged CRC-valid wrong-leaf plan rejected by independent route; exact image untouched.
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: mount journal
+PASS: open wide I30 directory
+PASS: exact directory membership, originals unchanged
+PASS: every pre-existing empty inode readable
+PASS: new name absent
+PASS: recovered clean
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount
+PASS: open wide I30 directory
+PASS: exact directory membership, originals unchanged
+PASS: every pre-existing empty inode readable
+PASS: new name absent
+PASS: stock unmount
+PASS: stock unload
+INDEX_CREATE_GUEST=PASS
+Independent header parse: volume.img (4, 0, 1)
+Exact raw rollback/finalization after write ordinal 11
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: mount journal
+PASS: open wide I30 directory
+PASS: exact directory membership, originals unchanged
+PASS: every pre-existing empty inode readable
+PASS: new name absent
+PASS: injected create EIO
+PASS: transaction failure latch
+JOURNAL_POWER_CUT_READY
+Independent header parse: volume.img (3, 1, 0)
+Independent header parse: volume.img (3, 1, 0)
+Independent whole-block MFT construction, exact INDX sorted insert/USA, routed VCN, single bitmap bit and dirty record verified.
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: mount journal
+PASS: open wide I30 directory
+PASS: exact directory membership, originals unchanged
+PASS: every pre-existing empty inode readable
+PASS: new name absent
+PASS: recovered clean
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount
+PASS: open wide I30 directory
+PASS: exact directory membership, originals unchanged
+PASS: every pre-existing empty inode readable
+PASS: new name absent
+PASS: stock unmount
+PASS: stock unload
+INDEX_CREATE_GUEST=PASS
+Independent header parse: volume.img (4, 0, 1)
+Exact raw rollback/finalization after write ordinal 12
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: mount journal
+PASS: open wide I30 directory
+PASS: exact directory membership, originals unchanged
+PASS: every pre-existing empty inode readable
+PASS: new name absent
+PASS: injected create EIO
+PASS: transaction failure latch
+JOURNAL_POWER_CUT_READY
+Independent header parse: volume.img (3, 1, 0)
+Independent header parse: volume.img (3, 1, 0)
+Independent whole-block MFT construction, exact INDX sorted insert/USA, routed VCN, single bitmap bit and dirty record verified.
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: mount journal
+PASS: open wide I30 directory
+PASS: exact directory membership, originals unchanged
+PASS: every pre-existing empty inode readable
+PASS: new name absent
+PASS: recovered clean
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount
+PASS: open wide I30 directory
+PASS: exact directory membership, originals unchanged
+PASS: every pre-existing empty inode readable
+PASS: new name absent
+PASS: stock unmount
+PASS: stock unload
+INDEX_CREATE_GUEST=PASS
+Independent header parse: volume.img (4, 0, 1)
+Exact raw rollback/finalization after write ordinal 13
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: mount journal
+PASS: open wide I30 directory
+PASS: exact directory membership, originals unchanged
+PASS: every pre-existing empty inode readable
+PASS: new name absent
+PASS: injected create EIO
+PASS: transaction failure latch
+JOURNAL_POWER_CUT_READY
+Independent header parse: volume.img (3, 1, 0)
+Independent header parse: volume.img (3, 1, 0)
+Independent whole-block MFT construction, exact INDX sorted insert/USA, routed VCN, single bitmap bit and dirty record verified.
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: interrupted recovery mount refused
+JOURNAL_POWER_CUT_READY
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: mount journal
+PASS: open wide I30 directory
+PASS: exact directory membership, originals unchanged
+PASS: every pre-existing empty inode readable
+PASS: new name absent
+PASS: recovered clean
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount
+PASS: open wide I30 directory
+PASS: exact directory membership, originals unchanged
+PASS: every pre-existing empty inode readable
+PASS: new name absent
+PASS: stock unmount
+PASS: stock unload
+INDEX_CREATE_GUEST=PASS
+Independent mixed-sector torn FILE/INDX old-overlay recovery exact.
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: invalid recovery overlay refused
+INDEX_CREATE_GUEST=PASS
+Recovery refuses current bytes neither old nor new, no writes.
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: mount journal
+PASS: open wide I30 directory
+PASS: exact directory membership, originals unchanged
+PASS: every pre-existing empty inode readable
+PASS: new name absent
+PASS: recovered clean
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount
+PASS: open wide I30 directory
+PASS: exact directory membership, originals unchanged
+PASS: every pre-existing empty inode readable
+PASS: new name absent
+PASS: stock unmount
+PASS: stock unload
+INDEX_CREATE_GUEST=PASS
+Independent header parse: volume.img (4, 0, 1)
+Exact raw rollback/finalization after write ordinal 14
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: mount journal
+PASS: open wide I30 directory
+PASS: exact directory membership, originals unchanged
+PASS: every pre-existing empty inode readable
+PASS: new name absent
+PASS: injected create EIO
+PASS: transaction failure latch
+JOURNAL_POWER_CUT_READY
+Independent header parse: volume.img (4, 2, 1)
+Independent header parse: volume.img (4, 2, 1)
+Independent whole-block MFT construction, exact INDX sorted insert/USA, routed VCN, single bitmap bit and dirty record verified.
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: mount journal
+PASS: open wide I30 directory
+PASS: exact directory membership, originals unchanged
+PASS: every pre-existing empty inode readable
+PASS: new empty resident file exact
+PASS: recovered clean
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount
+PASS: open wide I30 directory
+PASS: exact directory membership, originals unchanged
+PASS: every pre-existing empty inode readable
+PASS: new empty resident file exact
+PASS: stock unmount
+PASS: stock unload
+INDEX_CREATE_GUEST=PASS
+Independent header parse: volume.img (5, 0, 0)
+Exact raw rollback/finalization after write ordinal 15
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: mount journal
+PASS: open wide I30 directory
+PASS: exact directory membership, originals unchanged
+PASS: every pre-existing empty inode readable
+PASS: new name absent
+PASS: injected create EIO
+PASS: transaction failure latch[    1.884939][    C0] I/O error, dev vda, sector 69680 op 0x1:(WRITE) flags 0x800800 phys_seg 1 prio class 2
+JOURNAL_POWER_CUT_READY
+Independent header parse: volume.img (4, 2, 1)
+Independent header parse: volume.img (4, 2, 1)
+Independent whole-block MFT construction, exact INDX sorted insert/USA, routed VCN, single bitmap bit and dirty record verified.
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: mount journal
+PASS: open wide I30 directory
+PASS: exact directory membership, originals unchanged
+PASS: every pre-existing empty inode readable
+PASS: new empty resident file exact
+PASS: recovered clean
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount
+PASS: open wide I30 directory
+PASS: exact directory membership, originals unchanged
+PASS: every pre-existing empty inode readable
+PASS: new empty resident file exact
+PASS: stock unmount
+PASS: stock unload
+INDEX_CREATE_GUEST=PASS
+Independent header parse: volume.img (5, 0, 0)
+Exact raw rollback/finalization after write ordinal 16
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: mount journal
+PASS: malformed or crosslinked index creation refused
+REFUSAL_ERRNO=5
+PASS: clean refusal unmount
+INDEX_CREATE_GUEST=PASS
+Malformed usa refusal: complete image including journal unchanged.
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: mount journal
+PASS: malformed or crosslinked index creation refused
+REFUSAL_ERRNO=5
+PASS: clean refusal unmount
+INDEX_CREATE_GUEST=PASS
+Malformed bitmap refusal: complete image including journal unchanged.
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: mount journal
+PASS: malformed or crosslinked index creation refused
+REFUSAL_ERRNO=117
+PASS: clean refusal unmount
+INDEX_CREATE_GUEST=PASS
+Malformed crosslink refusal: complete image including journal unchanged.
+INDEX_CREATE_SUITE=PASS: all original synthetic images unchanged.

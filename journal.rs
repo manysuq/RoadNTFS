@@ -19,6 +19,7 @@ pub(crate) const KIND_CREATE: u32 = 3;
 pub(crate) const KIND_RESIZE: u32 = 4;
 pub(crate) const KIND_RENAME: u32 = 5;
 pub(crate) const KIND_UNLINK: u32 = 6;
+pub(crate) const KIND_INDEX_CREATE: u32 = 10;
 const ENTRY_AT: usize = 128;
 const ENTRY_SIZE: usize = 16;
 const CRC_AT: usize = BLOCK - 4;
@@ -214,7 +215,7 @@ impl Header {
                 if self.count != 2 || end > BLOCK as u64 {
                     return Err(EUCLEAN);
                 }
-            } else if matches!(self.kind, KIND_CREATE | KIND_UNLINK) {
+            } else if matches!(self.kind, KIND_CREATE | KIND_UNLINK | KIND_INDEX_CREATE) {
                 // offset/length carry parent record number/sequence for
                 // namespace operations. Four blocks: dirty, new MFT,
                 // MFT bitmap, resident I30 parent. Old+new images in log.
@@ -250,7 +251,7 @@ impl Header {
             for (i, e) in entries.iter().enumerate() {
                 d.check_target(
                     e.target,
-                    if matches!(self.kind, KIND_CREATE | KIND_UNLINK) {
+                    if matches!(self.kind, KIND_CREATE | KIND_UNLINK | KIND_INDEX_CREATE) {
                         8192
                     } else {
                         16 * 1024
@@ -503,7 +504,7 @@ impl Journal {
     pub(crate) fn read_new(&self, io: &mut impl Io, index: usize, scratch: &mut [u8]) -> Res<()> {
         if !matches!(
             self.header.kind,
-            KIND_CREATE | KIND_RESIZE | KIND_RENAME | KIND_UNLINK
+            KIND_CREATE | KIND_RESIZE | KIND_RENAME | KIND_UNLINK | KIND_INDEX_CREATE
         ) || scratch.len() != BLOCK
             || index >= self.header.count
         {
@@ -535,7 +536,7 @@ impl Journal {
             self.read_old(io, i, scratch)?;
             if matches!(
                 h.kind,
-                KIND_CREATE | KIND_RESIZE | KIND_RENAME | KIND_UNLINK
+                KIND_CREATE | KIND_RESIZE | KIND_RENAME | KIND_UNLINK | KIND_INDEX_CREATE
             ) {
                 self.read_new(io, i, scratch)?;
             }
@@ -543,7 +544,12 @@ impl Journal {
         if h.committed() {
             if !matches!(
                 h.kind,
-                KIND_RESIDENT | KIND_CREATE | KIND_RESIZE | KIND_RENAME | KIND_UNLINK
+                KIND_RESIDENT
+                    | KIND_CREATE
+                    | KIND_RESIZE
+                    | KIND_RENAME
+                    | KIND_UNLINK
+                    | KIND_INDEX_CREATE
             ) {
                 return Err(EUCLEAN);
             }
@@ -843,7 +849,7 @@ impl Journal {
         scratch: &mut [u8],
     ) -> Res<()> {
         let count = match kind {
-            KIND_CREATE | KIND_UNLINK => 4,
+            KIND_CREATE | KIND_UNLINK | KIND_INDEX_CREATE => 4,
             KIND_RESIZE | KIND_RENAME => 3,
             _ => return Err(EINVAL),
         };
@@ -1447,7 +1453,11 @@ mod tests {
     }
     #[test]
     fn rename_unlink_journal_all_cut_points() {
-        for (kind, count) in [(KIND_RENAME, 3usize), (KIND_UNLINK, 4usize)] {
+        for (kind, count) in [
+            (KIND_RENAME, 3usize),
+            (KIND_UNLINK, 4usize),
+            (KIND_INDEX_CREATE, 4usize),
+        ] {
             let addresses = [64 * 1024u64, 128 * 1024, 192 * 1024, 256 * 1024];
             let plan = &addresses[..count];
             for cut in [Cut::Before, Cut::After, Cut::Torn] {
