@@ -1111,9 +1111,14 @@ struct Identity {
     si_at: usize,
 }
 fn identity(record: &[u8], seq: u16) -> Res<Identity> {
-    identity_common(record, seq, false)
+    identity_common(record, seq, false, false)
 }
-fn identity_common(record: &[u8], seq: u16, directory: bool) -> Res<Identity> {
+fn identity_common(
+    record: &[u8],
+    seq: u16,
+    directory: bool,
+    plain_nonresident: bool,
+) -> Res<Identity> {
     if u16_at(record, 18)? != 1 {
         return Err(EOPNOTSUPP);
     }
@@ -1122,12 +1127,25 @@ fn identity_common(record: &[u8], seq: u16, directory: bool) -> Res<Identity> {
         if u16_at(record, 22)? != 3 {
             return Err(EOPNOTSUPP);
         }
+    } else if plain_nonresident {
+        if u16_at(record, 22)? != 1
+            || u16_at(record, 16)? != seq
+            || seq == 0
+            || u64_at(record, 32)? != 0
+        {
+            return Err(EUCLEAN);
+        }
+        let a = data_attr(record)?.ok_or(EOPNOTSUPP)?;
+        if a.flags != 0 {
+            return Err(EOPNOTSUPP);
+        }
     } else {
         resident_value(record, seq)?;
     }
     let mut key = None;
     let mut si = None;
     let mut root = false;
+    let mut security = false;
     visit(record, |a| {
         if a.kind == FILE_NAME {
             if key.is_some() || a.named || !a.resident || a.flags != 0 {
@@ -1158,10 +1176,17 @@ fn identity_common(record: &[u8], seq: u16, directory: bool) -> Res<Identity> {
             let (at, len) = value_offset(record, a)?;
             key = Some((ref_ & REF_MASK, (ref_ >> 48) as u16, at, len));
         } else if a.kind == 0x10 {
-            if si.is_some() || a.value()?.len() != 72 {
+            if si.is_some()
+                || (a.value()?.len() != 72
+                    && !(plain_nonresident && !directory && a.value()?.len() == 48))
+            {
                 return Err(EOPNOTSUPP);
             }
-            if a.named || !a.resident || a.flags != 0 {
+            if a.named
+                || !a.resident
+                || a.flags != 0
+                || u32_at(a.value()?, 32)? & (0x1 | 0x4 | 0x200 | 0x400 | 0x800 | 0x4000) != 0
+            {
                 return Err(EOPNOTSUPP);
             }
             si = Some(value_offset(record, a)?.0);
@@ -1170,7 +1195,14 @@ fn identity_common(record: &[u8], seq: u16, directory: bool) -> Res<Identity> {
                 return Err(EOPNOTSUPP);
             }
             root = true;
-        } else if a.kind != DATA || a.named || !a.resident || a.flags != 0 {
+        } else if a.kind == 0x50 && plain_nonresident {
+            // Legacy native ntfs-3g file's in-record security descriptor.
+            // Rename preserves its exact bytes and never interprets it.
+            if security || a.named || !a.resident || a.flags != 0 {
+                return Err(EOPNOTSUPP);
+            }
+            security = true;
+        } else if a.kind != DATA || a.named || (!plain_nonresident && !a.resident) || a.flags != 0 {
             return Err(EOPNOTSUPP);
         }
         Ok(())
@@ -1189,7 +1221,7 @@ fn identity_common(record: &[u8], seq: u16, directory: bool) -> Res<Identity> {
 }
 
 fn empty_directory_identity(v: &Volume, record: &[u8], seq: u16) -> Res<Identity> {
-    let id = identity_common(record, seq, true)?;
+    let id = identity_common(record, seq, true, false)?;
     if v.geometry.cluster != 4096 {
         return Err(EOPNOTSUPP);
     }
@@ -1225,6 +1257,91 @@ fn empty_directory_identity(v: &Volume, record: &[u8], seq: u16) -> Res<Identity
         Ok(())
     })?;
     if !empty {
+        return Err(EOPNOTSUPP);
+    }
+    Ok(id)
+}
+
+fn rename_identity(
+    v: &Volume,
+    record: &[u8],
+    number: u64,
+    seq: u16,
+    table: &[u8],
+) -> Res<Identity> {
+    let directory = u16_at(record, 22)? & 2 != 0;
+    let id = identity_common(record, seq, directory, true)?;
+    if !directory {
+        let a = data_attr(record)?.ok_or(EOPNOTSUPP)?;
+        if !a.resident {
+            let _ = a.nonresident(v.geometry, false)?;
+        }
+        return Ok(id);
+    }
+    // Plain resident leaf only. The child index stays byte-identical;
+    // verify its entire local ordering, flags and child parent references.
+    let mut found = false;
+    visit(record, |a| {
+        if a.kind != INDEX_ROOT {
+            return Ok(());
+        }
+        let root = a.value()?;
+        if u32_at(root, 0)? != FILE_NAME
+            || u32_at(root, 4)? != 1
+            || u32_at(root, 8)? as u64 != v.geometry.cluster
+            || root.get(28) != Some(&0)
+        {
+            return Err(EOPNOTSUPP);
+        }
+        let h = root.get(16..).ok_or(EIO)?;
+        let mut pos = u32_at(h, 0)? as usize;
+        let used = u32_at(h, 4)? as usize;
+        if pos != 16 || used != u32_at(h, 8)? as usize || used != h.len() {
+            return Err(EUCLEAN);
+        }
+        let mut previous: Option<&[u8]> = None;
+        loop {
+            let r = u64_at(h, pos)?;
+            let len = u16_at(h, pos.checked_add(8).ok_or(OVERFLOW)?)? as usize;
+            let kl = u16_at(h, pos.checked_add(10).ok_or(OVERFLOW)?)? as usize;
+            let flags = u16_at(h, pos.checked_add(12).ok_or(OVERFLOW)?)?;
+            if len < 16 || len % 8 != 0 {
+                return Err(EIO);
+            }
+            let e = bytes(h, pos, len)?;
+            if flags == 2 {
+                if kl != 0 || pos.checked_add(len).ok_or(OVERFLOW)? != used {
+                    return Err(EIO);
+                }
+                break;
+            }
+            if flags != 0 || r & REF_MASK < 16 || r >> 48 == 0 || r & REF_MASK >= v.records {
+                return Err(EUCLEAN);
+            }
+            let k = bytes(e, 16, kl)?;
+            if u64_at(k, 0)? != number | ((seq as u64) << 48) {
+                return Err(EUCLEAN);
+            }
+            let n = *k.get(64).ok_or(EIO)? as usize;
+            if n == 0
+                || *k.get(65).ok_or(EIO)? > 3
+                || 66usize.checked_add(n * 2).ok_or(OVERFLOW)? != kl
+            {
+                return Err(EIO);
+            }
+            let name = bytes(k, 66, n * 2)?;
+            if let Some(old) = previous {
+                if cmp_raw(table, old, name)? != core::cmp::Ordering::Less {
+                    return Err(EOPNOTSUPP);
+                }
+            }
+            previous = Some(name);
+            pos = pos.checked_add(len).ok_or(OVERFLOW)?;
+        }
+        found = true;
+        Ok(())
+    })?;
+    if !found {
         return Err(EOPNOTSUPP);
     }
     Ok(id)
@@ -1629,12 +1746,13 @@ pub(crate) unsafe extern "C" fn rntfs_resize_commit(
 
 // Remove an exact leaf key, validating the entire sorted leaf first. The
 // operation never compacts a multi-level tree or touches index allocation.
-fn remove_leaf_entry(
+fn remove_leaf_entry_mode(
     v: &Volume,
     record: &mut [u8],
     table: &[u8],
     spec: Spec<'_>,
     key: &[u8],
+    allow_stale_duplicates: bool,
     scratch: &mut [u8],
 ) -> Res<()> {
     parent_security(record, spec.parent_seq)?;
@@ -1706,7 +1824,13 @@ fn remove_leaf_entry(
         }
         previous = Some(name);
         if r == spec.number | ((spec.seq as u64) << 48) {
-            if found.is_some() || k != key {
+            if found.is_some()
+                || (k != key
+                    && !(allow_stale_duplicates
+                        && k.len() == key.len()
+                        && bytes(k, 0, 8)? == bytes(key, 0, 8)?
+                        && k.get(56..).ok_or(EIO)? == key.get(56..).ok_or(EIO)?))
+            {
                 return Err(EOPNOTSUPP);
             }
             found = Some((pos, len));
@@ -1726,51 +1850,77 @@ fn remove_leaf_entry(
     replace_resident(record, attr_at, attr_len, out)
 }
 
+fn remove_leaf_entry(
+    v: &Volume,
+    record: &mut [u8],
+    table: &[u8],
+    spec: Spec<'_>,
+    key: &[u8],
+    scratch: &mut [u8],
+) -> Res<()> {
+    remove_leaf_entry_mode(v, record, table, spec, key, false, scratch)
+}
 fn unlink_plan(p: Placement) -> [u64; CREATE_BLOCKS] {
     [p.dirty.disk, p.parent.disk, p.target.disk, p.bitmap.disk]
 }
-fn mutate_rename(
+struct RenamedKeys {
+    old: [u8; MAX_FN],
+    old_len: usize,
+    new: [u8; MAX_FN],
+    new_len: usize,
+}
+fn rename_target(
     v: &Volume,
     table: &[u8],
-    p: ResizePlacement,
+    rec: &mut [u8],
     spec: Spec<'_>,
-    blocks: &mut [u8],
-    scratch: &mut [u8],
-) -> Res<()> {
-    if blocks.len() != RESIZE_BYTES || scratch.len() != MAX_RECORD || spec.number < 24 {
-        return Err(EINVAL);
+    new_parent: u64,
+    new_seq: u16,
+) -> Res<RenamedKeys> {
+    if spec.number < 24 || new_parent < 16 || new_seq == 0 {
+        return Err(EOPNOTSUPP);
     }
     valid_name(spec.name)?;
-    let (dirty, rest) = blocks.split_at_mut(4096);
-    let (target, parent) = rest.split_at_mut(4096);
-    let rec = block_record(v, p.target, target)?;
     fixup(rec)?;
-    let id = identity(rec, spec.seq)?;
+    let id = rename_identity(v, rec, spec.number, spec.seq, table)?;
     if id.parent != spec.parent || id.parent_seq != spec.parent_seq {
         return Err(EUCLEAN);
     }
-    let mut old_key = [0; MAX_FN];
-    let mut new_key = [0; MAX_FN];
-    put(&mut old_key, 0, bytes(rec, id.key_at, id.key_len)?)?;
-    put(&mut new_key, 0, bytes(rec, id.key_at, 66)?)?;
-    p64(&mut new_key, 24, spec.time)?;
-    *new_key.get_mut(64).ok_or(EIO)? = spec.name.len() as u8;
+    let mut keys = RenamedKeys {
+        old: [0; MAX_FN],
+        old_len: id.key_len,
+        new: [0; MAX_FN],
+        new_len: 66usize
+            .checked_add(spec.name.len().checked_mul(2).ok_or(OVERFLOW)?)
+            .ok_or(OVERFLOW)?,
+    };
+    put(&mut keys.old, 0, bytes(rec, id.key_at, id.key_len)?)?;
+    put(&mut keys.new, 0, bytes(rec, id.key_at, 66)?)?;
+    p64(&mut keys.new, 0, new_parent | ((new_seq as u64) << 48))?;
+    p64(&mut keys.new, 24, spec.time)?;
+    // Native FILE_NAME's duplicate sizes can legitimately lag DATA; parent
+    // I30 may already have the current value. Rebuild both from live DATA.
+    if u16_at(rec, 22)? & 2 == 0 {
+        let a = data_attr(rec)?.ok_or(EIO)?;
+        let (allocated, size) = if a.resident {
+            let size = a.value()?.len() as u64;
+            (size, size)
+        } else {
+            (u64_at(a.raw, 40)?, u64_at(a.raw, 48)?)
+        };
+        p64(&mut keys.new, 40, allocated)?;
+        p64(&mut keys.new, 48, size)?;
+    }
+    *keys.new.get_mut(64).ok_or(EIO)? = spec.name.len() as u8;
     for (i, c) in spec.name.iter().enumerate() {
         p16(
-            &mut new_key,
+            &mut keys.new,
             66usize
                 .checked_add(i.checked_mul(2).ok_or(OVERFLOW)?)
                 .ok_or(OVERFLOW)?,
             *c as u16,
         )?;
     }
-    let key = new_key
-        .get(
-            ..66usize
-                .checked_add(spec.name.len().checked_mul(2).ok_or(OVERFLOW)?)
-                .ok_or(OVERFLOW)?,
-        )
-        .ok_or(EIO)?;
     let mut attr = None;
     visit(rec, |a| {
         if a.kind == FILE_NAME {
@@ -1785,16 +1935,34 @@ fn mutate_rename(
     })?;
     let (at, len) = attr.ok_or(EIO)?;
     p64(rec, id.si_at.checked_add(16).ok_or(OVERFLOW)?, spec.time)?;
-    replace_resident(rec, at, len, key)?;
+    replace_resident(rec, at, len, keys.new.get(..keys.new_len).ok_or(EIO)?)?;
     seal_usa(rec)?;
+    Ok(keys)
+}
+fn mutate_rename(
+    v: &Volume,
+    table: &[u8],
+    p: ResizePlacement,
+    spec: Spec<'_>,
+    blocks: &mut [u8],
+    scratch: &mut [u8],
+) -> Res<()> {
+    if blocks.len() != RESIZE_BYTES || scratch.len() != MAX_RECORD {
+        return Err(EINVAL);
+    }
+    let (dirty, rest) = blocks.split_at_mut(4096);
+    let (target, parent) = rest.split_at_mut(4096);
+    let rec = block_record(v, p.target, target)?;
+    let keys = rename_target(v, table, rec, spec, spec.parent, spec.parent_seq)?;
     let pr = block_record(v, p.parent, parent)?;
     fixup(pr)?;
-    remove_leaf_entry(
+    remove_leaf_entry_mode(
         v,
         pr,
         table,
         spec,
-        old_key.get(..id.key_len).ok_or(EIO)?,
+        keys.old.get(..keys.old_len).ok_or(EIO)?,
+        true,
         scratch,
     )?;
     append_leaf_entry(
@@ -1805,11 +1973,95 @@ fn mutate_rename(
         table,
         spec.number,
         spec.seq,
-        key,
+        keys.new.get(..keys.new_len).ok_or(EIO)?,
         scratch,
     )?;
     seal_usa(pr)?;
     set_dirty_record(v, p.dirty, dirty)
+}
+#[derive(Clone, Copy)]
+struct MovePlacement {
+    old: ResizePlacement,
+    dest: MftBlock,
+}
+impl MovePlacement {
+    fn plan(&self) -> [u64; 4] {
+        [
+            self.old.dirty.disk,
+            self.old.target.disk,
+            self.old.parent.disk,
+            self.dest.disk,
+        ]
+    }
+}
+fn move_placement(
+    v: &Volume,
+    j: &journal::Desc,
+    old_parent: u64,
+    new_parent: u64,
+    number: u64,
+) -> Res<MovePlacement> {
+    let old = resize_placement(v, j, old_parent, number)?;
+    let new = resize_placement(v, j, new_parent, number)?;
+    if old_parent == new_parent || new.parent.disk == old.parent.disk {
+        return Err(EOPNOTSUPP);
+    }
+    Ok(MovePlacement {
+        old,
+        dest: new.parent,
+    })
+}
+fn mutate_move(
+    v: &Volume,
+    table: &[u8],
+    p: MovePlacement,
+    spec: Spec<'_>,
+    new_parent: u64,
+    new_seq: u16,
+    blocks: &mut [u8],
+    scratch: &mut [u8],
+) -> Res<()> {
+    if blocks.len() != CREATE_BYTES || scratch.len() != MAX_RECORD {
+        return Err(EINVAL);
+    }
+    let (dirty, rest) = blocks.split_at_mut(4096);
+    let (target, rest) = rest.split_at_mut(4096);
+    let (parent, dest) = rest.split_at_mut(4096);
+    let rec = block_record(v, p.old.target, target)?;
+    // Cross-parent directory moves need an independent ancestry proof.
+    // Only regular files are supported here (same-parent rename permits dirs).
+    if u16_at(rec, 22)? & 2 != 0 {
+        return Err(EOPNOTSUPP);
+    }
+    let keys = rename_target(v, table, rec, spec, new_parent, new_seq)?;
+    let old = block_record(v, p.old.parent, parent)?;
+    fixup(old)?;
+    remove_leaf_entry_mode(
+        v,
+        old,
+        table,
+        spec,
+        keys.old.get(..keys.old_len).ok_or(EIO)?,
+        true,
+        scratch,
+    )?;
+    seal_usa(old)?;
+    let new = block_record(v, p.dest, dest)?;
+    fixup(new)?;
+    parent_security(new, new_seq)?;
+    append_leaf_entry(
+        v,
+        new,
+        new_parent,
+        new_seq,
+        table,
+        spec.number,
+        spec.seq,
+        keys.new.get(..keys.new_len).ok_or(EIO)?,
+        scratch,
+    )?;
+    seal_usa(new)?;
+    set_dirty_record(v, p.old.dirty, dirty)
 }
 fn mutate_unlink(
     v: &Volume,
@@ -1922,7 +2174,7 @@ pub(crate) fn recover_rename(
     scratch.copy_from_slice(bytes(new, 4096, 4096)?);
     let r = block_record(v, p.target, scratch)?;
     fixup(r)?;
-    let id = identity(r, h.target_sequence)?;
+    let id = rename_identity(v, r, h.target_number, h.target_sequence, table)?;
     if id.parent != h.offset || id.parent_seq as u64 != h.length {
         return Err(EUCLEAN);
     }
@@ -1991,6 +2243,150 @@ pub(crate) fn recover_unlink(
         return Err(EUCLEAN);
     }
     Ok(plan)
+}
+
+#[cfg(not(test))]
+pub(crate) fn recover_move(
+    v: &Volume,
+    table: &[u8],
+    j: &journal::Journal,
+    io: &mut KernelJournalIo,
+    work: &mut [u8],
+    scratch: &mut [u8],
+    current: &mut [u8],
+) -> Res<[u64; 4]> {
+    let h = j.header;
+    let p = move_placement(v, &j.desc, h.offset, h.argument, h.target_number)?;
+    let plan = p.plan();
+    let area = work.get_mut(..2 * CREATE_BYTES).ok_or(EINVAL)?;
+    load_namespace_recovery(j, io, &plan, area, current)?;
+    let (old, new) = area.split_at_mut(CREATE_BYTES);
+    if scratch.len() != 4096 {
+        return Err(EINVAL);
+    }
+    scratch.copy_from_slice(bytes(new, 4096, 4096)?);
+    let r = block_record(v, p.old.target, scratch)?;
+    fixup(r)?;
+    let id = rename_identity(v, r, h.target_number, h.target_sequence, table)?;
+    if id.parent != h.argument || id.parent_seq as u64 != h.write_offset {
+        return Err(EUCLEAN);
+    }
+    let time = u64_at(r, id.si_at.checked_add(16).ok_or(OVERFLOW)?)?;
+    let key = bytes(r, id.key_at, id.key_len)?;
+    let n = *key.get(64).ok_or(EIO)? as usize;
+    let mut name = [0; MAX_NAME];
+    for (dst, word) in name.iter_mut().zip(bytes(key, 66, n * 2)?.chunks_exact(2)) {
+        *dst = u8::try_from(u16_at(word, 0)?).map_err(|_| EUCLEAN)?;
+    }
+    mutate_move(
+        v,
+        table,
+        p,
+        Spec {
+            parent: h.offset,
+            parent_seq: h.length as u16,
+            number: h.target_number,
+            seq: h.target_sequence,
+            name: name.get(..n).ok_or(EIO)?,
+            time,
+        },
+        h.argument,
+        h.write_offset as u16,
+        old,
+        scratch,
+    )?;
+    if old != new {
+        return Err(EUCLEAN);
+    }
+    Ok(plan)
+}
+#[cfg(not(test))]
+#[no_mangle]
+pub(crate) unsafe extern "C" fn rntfs_namespace_move(
+    ctx: *mut c_void,
+    state: *const c_void,
+    storage: *mut c_void,
+    table: *const u8,
+    parent: u64,
+    pseq: u16,
+    new_parent: u64,
+    new_seq: u16,
+    number: u64,
+    seq: u16,
+    name: *const u8,
+    len: usize,
+    time: u64,
+    blocks: *mut u8,
+    scratch: *mut u8,
+    attempted: *mut u8,
+) -> i32 {
+    if ctx.is_null()
+        || table.is_null()
+        || name.is_null()
+        || blocks.is_null()
+        || scratch.is_null()
+        || attempted.is_null()
+        || len == 0
+        || len > MAX_NAME
+    {
+        return EINVAL;
+    }
+    let Some(v) = (unsafe { state.cast::<Volume>().as_ref() }) else {
+        return EINVAL;
+    };
+    let Some(j) = (unsafe { storage.cast::<journal::Journal>().as_mut() }) else {
+        return EINVAL;
+    };
+    if j.header.pending() {
+        return EUCLEAN;
+    }
+    let table = unsafe { slice::from_raw_parts(table, UPCASE_BYTES) };
+    let blocks = unsafe { slice::from_raw_parts_mut(blocks, CREATE_BYTES) };
+    let workspace =
+        unsafe { slice::from_raw_parts_mut(scratch, rntfs_metadata_workspace_size(CREATE_BLOCKS)) };
+    let name = unsafe { slice::from_raw_parts(name, len) };
+    let spec = Spec {
+        parent,
+        parent_seq: pseq,
+        number,
+        seq,
+        name,
+        time,
+    };
+    let mut io = KernelJournalIo {
+        ctx,
+        limit: v.geometry.volume_bytes,
+    };
+    let mut transaction = || -> Res<()> {
+        let scratch = workspace.get_mut(..MAX_RECORD).ok_or(EINVAL)?;
+        let p = move_placement(v, &j.desc, parent, new_parent, number)?;
+        let plan = p.plan();
+        for (disk, b) in plan.iter().zip(blocks.chunks_exact_mut(4096)) {
+            disk_read(ctx, v.geometry.volume_bytes, *disk, b)?;
+        }
+        mutate_move(v, table, p, spec, new_parent, new_seq, blocks, scratch)?;
+        unsafe {
+            attempted.write(1);
+        }
+        j.transact_namespace(
+            &mut io,
+            journal::KIND_MOVE,
+            number,
+            seq,
+            parent,
+            pseq,
+            new_parent,
+            new_seq as u64,
+            0,
+            &plan,
+            blocks,
+            workspace,
+        )
+    };
+    match transaction() {
+        Ok(()) => 0,
+        Err(e) => e,
+    }
 }
 
 // C holds the mount journal mutex. Caller receives attempted=1 only after
@@ -2382,6 +2778,40 @@ mod tests {
         assert!(empty_directory_identity(&v, &rec, 7).is_ok());
         p16(&mut rec, 18, 2).unwrap();
         assert!(empty_directory_identity(&v, &rec, 7).is_err());
+    }
+    #[test]
+    fn rename_only_allows_stale_fn_duplicate_values() {
+        let v = volume();
+        let t = table();
+        let mut rec = leaf_parent();
+        let mut key = [0; MAX_FN];
+        let mut scratch = [0; 4096];
+        let spec = Spec {
+            parent: 40,
+            parent_seq: 2,
+            number: 60,
+            seq: 7,
+            name: b"data",
+            time: 123,
+        };
+        let n = make_filename(&mut key, 40, 2, spec.name, 123).unwrap();
+        append_leaf_entry(&v, &mut rec, 40, 2, &t, 60, 7, &key[..n], &mut scratch).unwrap();
+        let mut stale = key;
+        stale[48] ^= 1;
+        let before = rec;
+        assert_eq!(
+            remove_leaf_entry(&v, &mut rec, &t, spec, &stale[..n], &mut scratch),
+            Err(EOPNOTSUPP)
+        );
+        assert_eq!(rec, before);
+        stale[66] ^= 1;
+        assert_eq!(
+            remove_leaf_entry_mode(&v, &mut rec, &t, spec, &stale[..n], true, &mut scratch),
+            Err(EOPNOTSUPP)
+        );
+        assert_eq!(rec, before);
+        stale[66] ^= 1;
+        remove_leaf_entry_mode(&v, &mut rec, &t, spec, &stale[..n], true, &mut scratch).unwrap();
     }
     #[test]
     fn identity_rejects_nonplain_or_multi_link_file() {

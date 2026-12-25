@@ -1,0 +1,603 @@
+PASS: devtmpfs
+PASS: stock module
+PASS: stock RW seed
+PASS: empty resident I30 directory
+PASS: native temporary reserve directory
+PASS: native journal allocation
+PASS: preallocated clean journal zeros
+PASS: native highest-record sentinel
+PASS: stock allocated and freed initialized MFT entries
+PASS: stock clean unmount
+PASS: native unload
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: same-parent plain nonresident rename
+PASS: open/read plain nonresident payload
+PASS: nonresident payload exact and EOF
+PASS: mkdir source parent
+PASS: mkdir distinct destination parent
+PASS: cross-parent plain nonresident move
+PASS: open/read plain nonresident payload
+PASS: nonresident payload exact and EOF
+PASS: cross-parent nonresident move back
+PASS: open/read plain nonresident payload
+PASS: nonresident payload exact and EOF
+PASS: remove temporary destination
+PASS: create resident move source
+PASS: source inode
+PASS: actual cross-parent move with open file descriptor
+PASS: name absent
+PASS: open verification file
+PASS: size exact
+PASS: data exact
+PASS: same inode across parents
+PASS: open source handle remains valid
+PASS: cross-parent move back
+PASS: name absent
+PASS: open verification file
+PASS: size exact
+PASS: data exact
+PASS: same inode after move back
+PASS: cross-parent replacement refused
+PASS: mkdir rename folder
+PASS: nested file
+PASS: same-parent nonempty directory rename
+PASS: name absent
+PASS: open verification file
+PASS: size exact
+PASS: data exact
+PASS: cross-parent directory move deliberately refused
+PASS: open verification file
+PASS: size exact
+PASS: data exact
+PASS: open/read plain nonresident payload
+PASS: nonresident payload exact and EOF
+PASS: open verification file
+PASS: size exact
+PASS: data exact
+PASS: name absent
+PASS: clean cross-parent unmount
+PASS: explicit journal mount
+PASS: open verification file
+PASS: size exact
+PASS: data exact
+PASS: open/read plain nonresident payload
+PASS: nonresident payload exact and EOF
+PASS: open verification file
+PASS: size exact
+PASS: data exact
+PASS: name absent
+PASS: clean reopen
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount
+PASS: open verification file
+PASS: size exact
+PASS: data exact
+PASS: open/read plain nonresident payload
+PASS: nonresident payload exact and EOF
+PASS: open verification file
+PASS: size exact
+PASS: data exact
+PASS: name absent
+PASS: stock unmount
+PASS: stock unload
+MOVEEDIT_GUEST=PASS
+Independent legacy native SI48 + resident security descriptor and nonresident DATA bytes preserved; stale FN sizes refreshed.
+Independent header parse: volume.img (44, 0, 1)
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open verification file
+PASS: size exact
+PASS: data exact
+PASS: open/read plain nonresident payload
+PASS: nonresident payload exact and EOF
+PASS: open verification file
+PASS: size exact
+PASS: data exact
+PASS: name absent
+PASS: injected move EIO
+PASS: failed transaction latch
+JOURNAL_POWER_CUT_READY
+Independent header parse: volume.img (44, 0, 1)
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open verification file
+PASS: size exact
+PASS: data exact
+PASS: open/read plain nonresident payload
+PASS: nonresident payload exact and EOF
+PASS: open verification file
+PASS: size exact
+PASS: data exact
+PASS: name absent
+PASS: clean recovered unmount
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount
+PASS: open verification file
+PASS: size exact
+PASS: data exact
+PASS: open/read plain nonresident payload
+PASS: nonresident payload exact and EOF
+PASS: open verification file
+PASS: size exact
+PASS: data exact
+PASS: name absent
+PASS: stock unmount
+PASS: stock unload
+MOVEEDIT_GUEST=PASS
+Independent header parse: volume.img (44, 0, 1)
+move ordinal 1: exact rollback/finalize after state 0, generation 44
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open verification file
+PASS: size exact
+PASS: data exact
+PASS: open/read plain nonresident payload
+PASS: nonresident payload exact and EOF
+PASS: open verification file
+PASS: size exact
+PASS: data exact
+PASS: name absent
+PASS: injected move EIO
+PASS: failed transaction latch
+JOURNAL_POWER_CUT_READY
+Independent header parse: volume.img (44, 0, 1)
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open verification file
+PASS: size exact
+PASS: data exact
+PASS: open/read plain nonresident payload
+PASS: nonresident payload exact and EOF
+PASS: open verification file
+PASS: size exact
+PASS: data exact
+PASS: name absent
+PASS: clean recovered unmount
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount
+PASS: open verification file
+PASS: size exact
+PASS: data exact
+PASS: open/read plain nonresident payload
+PASS: nonresident payload exact and EOF
+PASS: open verification file
+PASS: size exact
+PASS: data exact
+PASS: name absent
+PASS: stock unmount
+PASS: stock unload
+MOVEEDIT_GUEST=PASS
+Independent header parse: volume.img (44, 0, 1)
+move ordinal 2: exact rollback/finalize after state 0, generation 44
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open verification file
+PASS: size exact
+PASS: data exact
+PASS: open/read plain nonresident payload
+PASS: nonresident payload exact and EOF
+PASS: open verification file
+PASS: size exact
+PASS: data exact
+PASS: name absent
+PASS: injected move EIO
+PASS: failed transaction latch
+JOURNAL_POWER_CUT_READY
+Independent header parse: volume.img (44, 0, 1)
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open verification file
+PASS: size exact
+PASS: data exact
+PASS: open/read plain nonresident payload
+PASS: nonresident payload exact and EOF
+PASS: open verification file
+PASS: size exact
+PASS: data exact
+PASS: name absent
+PASS: clean recovered unmount
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount
+PASS: open verification file
+PASS: size exact
+PASS: data exact
+PASS: open/read plain nonresident payload
+PASS: nonresident payload exact and EOF
+PASS: open verification file
+PASS: size exact
+PASS: data exact
+PASS: name absent
+PASS: stock unmount
+PASS: stock unload
+MOVEEDIT_GUEST=PASS
+Independent header parse: volume.img (44, 0, 1)
+move ordinal 3: exact rollback/finalize after state 0, generation 44
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open verification file
+PASS: size exact
+PASS: data exact
+PASS: open/read plain nonresident payload
+PASS: nonresident payload exact and EOF
+PASS: open verification file
+PASS: size exact
+PASS: data exact
+PASS: name absent
+PASS: injected move EIO
+PASS: failed transaction latch
+JOURNAL_POWER_CUT_READY
+Independent header parse: volume.img (45, 1, 0)
+Independent header parse: volume.img (45, 1, 0)
+Independent header parse: volume.img (45, 1, 0)
+Independent move target data/FILE_NAME/parent reference, exact sorted old/new parent I30 and dirty verified.
+Independent header parse: volume.img (45, 1, 0)
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: interrupted move recovery refuses mount
+JOURNAL_POWER_CUT_READY
+Independent header parse: volume.img (45, 1, 0)
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open verification file
+PASS: size exact
+PASS: data exact
+PASS: open/read plain nonresident payload
+PASS: nonresident payload exact and EOF
+PASS: open verification file
+PASS: size exact
+PASS: data exact
+PASS: name absent
+PASS: clean recovered unmount
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount
+PASS: open verification file
+PASS: size exact
+PASS: data exact
+PASS: open/read plain nonresident payload
+PASS: nonresident payload exact and EOF
+PASS: open verification file
+PASS: size exact
+PASS: data exact
+PASS: name absent
+PASS: stock unmount
+PASS: stock unload
+MOVEEDIT_GUEST=PASS
+Independent header parse: volume.img (46, 0, 1)
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: interrupted move recovery refuses mount
+JOURNAL_POWER_CUT_READY
+Engineered mixed/torn PREPARED exact retry rollback; impossible-byte history refused without mutation.
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open verification file
+PASS: size exact
+PASS: data exact
+PASS: open/read plain nonresident payload
+PASS: nonresident payload exact and EOF
+PASS: open verification file
+PASS: size exact
+PASS: data exact
+PASS: name absent
+PASS: clean recovered unmount
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount
+PASS: open verification file
+PASS: size exact
+PASS: data exact
+PASS: open/read plain nonresident payload
+PASS: nonresident payload exact and EOF
+PASS: open verification file
+PASS: size exact
+PASS: data exact
+PASS: name absent
+PASS: stock unmount
+PASS: stock unload
+MOVEEDIT_GUEST=PASS
+Independent header parse: volume.img (46, 0, 1)
+move ordinal 4: exact rollback/finalize after state 1, generation 45
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open verification file
+PASS: size exact
+PASS: data exact
+PASS: open/read plain nonresident payload
+PASS: nonresident payload exact and EOF
+PASS: open verification file
+PASS: size exact
+PASS: data exact
+PASS: name absent
+PASS: injected move EIO
+PASS: failed transaction latch
+JOURNAL_POWER_CUT_READY
+Independent header parse: volume.img (45, 1, 0)
+Independent header parse: volume.img (45, 1, 0)
+Independent header parse: volume.img (45, 1, 0)
+Independent move target data/FILE_NAME/parent reference, exact sorted old/new parent I30 and dirty verified.
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open verification file
+PASS: size exact
+PASS: data exact
+PASS: open/read plain nonresident payload
+PASS: nonresident payload exact and EOF
+PASS: open verification file
+PASS: size exact
+PASS: data exact
+PASS: name absent
+PASS: clean recovered unmount
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount
+PASS: open verification file
+PASS: size exact
+PASS: data exact
+PASS: open/read plain nonresident payload
+PASS: nonresident payload exact and EOF
+PASS: open verification file
+PASS: size exact
+PASS: data exact
+PASS: name absent
+PASS: stock unmount
+PASS: stock unload
+MOVEEDIT_GUEST=PASS
+Independent header parse: volume.img (46, 0, 1)
+move ordinal 5: exact rollback/finalize after state 1, generation 45
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open verification file
+PASS: size exact
+PASS: data exact
+PASS: open/read plain nonresident payload
+PASS: nonresident payload exact and EOF
+PASS: open verification file
+PASS: size exact
+PASS: data exact
+PASS: name absent
+PASS: injected m[    1.978316][    C0] Buffer I/O error on dev vda, logical block 62, lost sync page write
+PASS: failed transaction latch
+JOURNAL_POWER_CUT_READY
+Independent header parse: volume.img (45, 1, 0)
+Independent header parse: volume.img (45, 1, 0)
+Independent header parse: volume.img (45, 1, 0)
+Independent move target data/FILE_NAME/parent reference, exact sorted old/new parent I30 and dirty verified.
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open verification file
+PASS: size exact
+PASS: data exact
+PASS: open/read plain nonresident payload
+PASS: nonresident payload exact and EOF
+PASS: open verification file
+PASS: size exact
+PASS: data exact
+PASS: name absent
+PASS: clean recovered unmount
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount
+PASS: open verification file
+PASS: size exact
+PASS: data exact
+PASS: open/read plain nonresident payload
+PASS: nonresident payload exact and EOF
+PASS: open verification file
+PASS: size exact
+PASS: data exact
+PASS: name absent
+PASS: stock unmount
+PASS: stock unload
+MOVEEDIT_GUEST=PASS
+Independent header parse: volume.img (46, 0, 1)
+move ordinal 6: exact rollback/finalize after state 1, generation 45
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open verification file
+PASS: size exact
+PASS: data exact
+PASS: open/read plain nonresident payload
+PASS: nonresident payload exact and EOF
+PASS: open verification file
+PASS: size exact
+PASS: data exact
+PASS: name absent
+PASS: injected m[    1.897988][    C0] Buffer I/O error on dev vda, logical block 8379, lost sync page write
+PASS: failed transaction latch
+JOURNAL_POWER_CUT_READY
+Independent header parse: volume.img (45, 1, 0)
+Independent header parse: volume.img (45, 1, 0)
+Independent header parse: volume.img (45, 1, 0)
+Independent move target data/FILE_NAME/parent reference, exact sorted old/new parent I30 and dirty verified.
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open verification file
+PASS: size exact
+PASS: data exact
+PASS: open/read plain nonresident payload
+PASS: nonresident payload exact and EOF
+PASS: open verification file
+PASS: size exact
+PASS: data exact
+PASS: name absent
+PASS: clean recovered unmount
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount
+PASS: open verification file
+PASS: size exact
+PASS: data exact
+PASS: open/read plain nonresident payload
+PASS: nonresident payload exact and EOF
+PASS: open verification file
+PASS: size exact
+PASS: data exact
+PASS: name absent
+PASS: stock unmount
+PASS: stock unload
+MOVEEDIT_GUEST=PASS
+Independent header parse: volume.img (46, 0, 1)
+move ordinal 7: exact rollback/finalize after state 1, generation 45
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open verification file
+PASS: size exact
+PASS: data exact
+PASS: open/read plain nonresident payload
+PASS: nonresident payload exact and EOF
+PASS: open verification file
+PASS: size exact
+PASS: data exact
+PASS: name absent
+PASS: injected move EIO
+PASS: failed transaction latch
+JOURNAL_POWER_CUT_READY
+Independent header parse: volume.img (46, 2, 1)
+Independent header parse: volume.img (46, 2, 1)
+Independent header parse: volume.img (46, 2, 1)
+Independent move target data/FILE_NAME/parent reference, exact sorted old/new parent I30 and dirty verified.
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open verification file
+PASS: size exact
+PASS: data exact
+PASS: open/read plain nonresident payload
+PASS: nonresident payload exact and EOF
+PASS: name absent
+PASS: open verification file
+PASS: size exact
+PASS: data exact
+PASS: clean recovered unmount
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount
+PASS: open verification file
+PASS: size exact
+PASS: data exact
+PASS: open/read plain nonresident payload
+PASS: nonresident payload exact and EOF
+PASS: name absent
+PASS: open verification file
+PASS: size exact
+PASS: data exact
+PASS: stock unmount
+PASS: stock unload
+MOVEEDIT_GUEST=PASS
+Independent header parse: volume.img (47, 0, 0)
+move ordinal 8: exact rollback/finalize after state 2, generation 46
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open verification file
+PASS: size exact
+PASS: data exact
+PASS: open/read plain nonresident payload
+PASS: nonresident payload exact and EOF
+PASS: open verification file
+PASS: size exact
+PASS: data exact
+PASS: name absent
+PASS: injected move EIO
+PASS: failed transaction latch
+JOURNAL_POWER_CUT_READY
+Independent header parse: volume.img (46, 2, 1)
+Independent header parse: volume.img (46, 2, 1)
+Independent header parse: volume.img (46, 2, 1)
+Independent move target data/FILE_NAME/parent reference, exact sorted old/new parent I30 and dirty verified.
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open verification file
+PASS: size exact
+PASS: data exact
+PASS: open/read plain nonresident payload
+PASS: nonresident payload exact and EOF
+PASS: name absent
+PASS: open verification file
+PASS: size exact
+PASS: data exact
+PASS: clean recovered unmount
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount
+PASS: open verification file
+PASS: size exact
+PASS: data exact
+PASS: open/read plain nonresident payload
+PASS: nonresident payload exact and EOF
+PASS: name absent
+PASS: open verification file
+PASS: size exact
+PASS: data exact
+PASS: stock unmount
+PASS: stock unload
+MOVEEDIT_GUEST=PASS
+Independent header parse: volume.img (47, 0, 0)
+move ordinal 9: exact rollback/finalize after state 2, generation 46
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open verification file
+PASS: size exact
+PASS: data exact
+PASS: open/read plain nonresident payload
+PASS: nonresident payload exact and EOF
+PASS: open verification file
+PASS: size exact
+PASS: data exact
+PASS: name absent
+PASS: open verification file
+PASS: size exact
+PASS: data exact
+PASS: open/read plain nonresident payload
+PASS: nonresident payload exact and EOF
+PASS: name absent
+PASS: open verification file
+PASS: size exact
+PASS: data exact
+PASS: completed move unmount
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount
+PASS: open verification file
+PASS: size exact
+PASS: data exact
+PASS: open/read plain nonresident payload
+PASS: nonresident payload exact and EOF
+PASS: name absent
+PASS: open verification file
+PASS: size exact
+PASS: data exact
+PASS: stock unmount
+PASS: stock unload
+METADATA_FAULT_SWEEP_COMPLETE
+MOVEEDIT_GUEST=PASS
+Independent header parse: volume.img (47, 0, 0)
+Independent move target data/FILE_NAME/parent reference, exact sorted old/new parent I30 and dirty verified.
+move: all actual write ordinals 1..9 exercised; ordinal 10 had no write to inject
+MOVE_SWEEP=PASS: all observed write ordinals, exact independent recovery and torn fixture
+MOVEEDIT_SUITE=PASS: all original fixtures unchanged.

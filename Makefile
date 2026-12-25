@@ -4,7 +4,7 @@ rust_ntfs-y := vfs.o parser.o
 else
 KDIR ?= /lib/modules/$(shell uname -r)/build
 RUSTC ?= /usr/bin/rustc
-.PHONY: all clean test bench rw-test journal-test resident-test create-test readstress resize-test nameedit-test diredit-test
+.PHONY: all clean test bench rw-test journal-test resident-test create-test readstress resize-test nameedit-test diredit-test moveedit-test
 all:
 	$(MAKE) -C $(KDIR) M=$(CURDIR) RUSTC=$(RUSTC) modules
 clean:
@@ -29,4 +29,6 @@ nameedit-test:
 	python3 scripts/nameedit-test.py
 diredit-test:
 	python3 scripts/diredit-test.py
+moveedit-test:
+	python3 scripts/moveedit-test.py
 endif

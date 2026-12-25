@@ -35,7 +35,7 @@ int main(void){
  ck(!rename(DIR "alpha.txt",DIR "zz-longer-name.txt"),"rename with open fd");
  absent(DIR "alpha.txt");ck(verify(DIR "zz-longer-name.txt","temporary")==old,"renamed inode preserved");
  ck(rename(DIR "zz-longer-name.txt",DIR "sentinel.txt")<0,"replacement refused");
- ck(rename(DIR "zz-longer-name.txt","/mnt/reserve/moved.txt")<0,"cross-directory move refused");
+ ck(rename(DIR "zz-longer-name.txt","/mnt/moved.txt")<0,"root directory move refused");
  ck(rename(DIR "zz-longer-name.txt",DIR "CON")<0,"reserved name refused");
  ck(unlink(DIR "zz-longer-name.txt")<0&&errno==EBUSY,"open unlink refused");
  char b[16];ck(pread(fd,b,9,0)==9&&!memcmp(b,"temporary",9),"open inode still readable");close(fd);

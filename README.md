@@ -57,6 +57,7 @@ RNTFS_CPUSET=0-3 make create-test
 RNTFS_CPUSET=0-3 make resize-test
 RNTFS_CPUSET=0-3 make nameedit-test
 RNTFS_CPUSET=0-3 make diredit-test
+RNTFS_CPUSET=0-3 make moveedit-test
 RNTFS_CPUSET=0-3 make readstress
 ```
 
@@ -407,6 +408,32 @@ Nine real injected transaction failures and two interrupted-recovery cases
 passed exact whole-image raw verification; independent MFT/FILENAME/I30/
 bitmap checks and native remount succeeded. 168 pure cut/tear scenarios,
 31/31 host Rust tests. See `results/nameedit-suite-checks.txt`.
+
+### Bounded regular-file move and broader rename
+
+Journal mode can move a plain singly-linked resident or nonresident
+regular file between two existing resident leaf I30 directories, subject
+to distinct physical MFT blocks for both parents, target, dirty marker and
+journal anchor. No root changes, replacement, cross-parent directory moves,
+hardlinks, named streams, sparse/compressed/encrypted/listed metadata or
+index growth. Same-parent rename additionally permits plain nonempty
+resident-I30 directories. Open regular file handles retain inode and data
+across a move. Legacy native 48-byte SI and in-record security descriptor
+are accepted only for rename/move and their unrelated bytes preserved.
+NTFS duplicated filename timestamps/sizes can legitimately lag DATA: the
+old I30 key must match exact parent/name/namespace/flags/reference, but
+rename re-synchronizes its size fields from verified live DATA. Unlink and
+resize still require the previous strict exact key match.
+
+Four old/new metadata blocks (dirty, target MFT, source parent, destination
+parent) with journal kind 11; all distinct, validated, independently
+reconstructed in recovery. `make moveedit-test` native 8 KiB plain nonresident
+same-parent rename and cross-parent move/back, legacy security attribute
+byte preservation, actual resident open-FD cross-parent move/back, nonempty
+directory same-parent rename, native reopen and nine actual batched write
+fault ordinals + engineered torn retry and impossible-byte refusal: full
+raw image oracle PASS. Pure protocol cut cases and strict-versus-relaxed
+key identity tests; see `results/moveedit-suite-checks.txt`.
 
 ### Bounded mkdir and rmdir
 

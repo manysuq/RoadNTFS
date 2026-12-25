@@ -34,6 +34,7 @@ pub(crate) const KIND_UNLINK: u32 = 6;
 pub(crate) const KIND_MKDIR: u32 = 8;
 pub(crate) const KIND_RMDIR: u32 = 9;
 pub(crate) const KIND_ALLOCATE: u32 = 7;
+pub(crate) const KIND_MOVE: u32 = 11;
 const ENTRY_AT: usize = 128;
 const ENTRY_SIZE: usize = 16;
 const CRC_AT: usize = BLOCK - 4;
@@ -208,7 +209,7 @@ impl Header {
                 return Err(EUCLEAN);
             }
             let end = self.offset.checked_add(self.length).ok_or(OVERFLOW)?;
-            if !matches!(self.kind, KIND_RESIZE | KIND_ALLOCATE)
+            if !matches!(self.kind, KIND_RESIZE | KIND_ALLOCATE | KIND_MOVE)
                 && (self.argument != 0 || self.write_offset != 0 || self.write_length != 0)
             {
                 return Err(EUCLEAN);
@@ -260,6 +261,25 @@ impl Header {
                         .ok_or(OVERFLOW)?
                         > self.argument
                     || (self.write_length == 0 && self.write_offset != 0)
+                {
+                    return Err(EUCLEAN);
+                }
+            } else if self.kind == KIND_MOVE {
+                // Source parent/sequence use offset/length; destination
+                // parent/sequence use argument/write_offset. Four blocks.
+                if self.count != 4
+                    || self.target_number < 24
+                    || self.offset < 16
+                    || self.argument < 16
+                    || self.argument == self.offset
+                    || self.offset == self.target_number
+                    || self.argument == self.target_number
+                    || self.argument == d.number
+                    || self.offset == d.number
+                    || self.length > u16::MAX as u64
+                    || self.write_offset == 0
+                    || self.write_offset > u16::MAX as u64
+                    || self.write_length != 0
                 {
                     return Err(EUCLEAN);
                 }
@@ -562,6 +582,7 @@ impl Journal {
                 | KIND_MKDIR
                 | KIND_RMDIR
                 | KIND_ALLOCATE
+                | KIND_MOVE
         ) || scratch.len() != BLOCK
             || index >= self.header.count
         {
@@ -600,6 +621,7 @@ impl Journal {
                     | KIND_MKDIR
                     | KIND_RMDIR
                     | KIND_ALLOCATE
+                    | KIND_MOVE
             ) {
                 self.read_new(io, i, scratch)?;
             }
@@ -615,6 +637,7 @@ impl Journal {
                     | KIND_MKDIR
                     | KIND_RMDIR
                     | KIND_ALLOCATE
+                    | KIND_MOVE
             ) {
                 return Err(EUCLEAN);
             }
@@ -923,7 +946,7 @@ impl Journal {
         scratch: &mut [u8],
     ) -> Res<()> {
         let count = match kind {
-            KIND_CREATE | KIND_UNLINK | KIND_MKDIR | KIND_RMDIR => 4,
+            KIND_CREATE | KIND_UNLINK | KIND_MKDIR | KIND_RMDIR | KIND_MOVE => 4,
             KIND_RESIZE | KIND_RENAME => 3,
             KIND_ALLOCATE => 5,
             _ => return Err(EINVAL),
@@ -1803,6 +1826,7 @@ mod tests {
             (KIND_UNLINK, 4usize),
             (KIND_MKDIR, 4usize),
             (KIND_RMDIR, 4usize),
+            (KIND_MOVE, 4usize),
         ] {
             let addresses = [64 * 1024u64, 128 * 1024, 192 * 1024, 256 * 1024];
             let plan = &addresses[..count];
@@ -1827,8 +1851,8 @@ mod tests {
                         7,
                         70,
                         2,
-                        0,
-                        0,
+                        if kind == KIND_MOVE { 71 } else { 0 },
+                        if kind == KIND_MOVE { 3 } else { 0 },
                         0,
                         plan,
                         &new,

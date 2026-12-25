@@ -139,6 +139,7 @@ extern int rntfs_alloc_prepare(void *, const void *, const void *, u64, u16, u64
 extern int rntfs_alloc_commit(void *, const void *, void *, u64, u16, u64, u16, u64, u64, size_t, const u8 *, const u64 *, u8 *);
 extern int rntfs_alloc_refresh(void *, const void *, void *, u64, u16, u64, u64, u8 *, u8 *);
 
+extern int rntfs_namespace_move(void *, const void *, void *, const u8 *, u64, u16, u64, u16, u64, u16, const u8 *, size_t, u64, u8 *, u8 *, u8 *);
 int rntfs_write_disk_raw(void *, u64, const u8 *, size_t);
 int rntfs_write_disk_run(void *, u64, const u8 *, size_t);
 int rntfs_write_disk_blocks(void *, const u64 *, size_t, const u8 *);
@@ -1534,22 +1535,25 @@ static struct dentry *rntfs_mkdir(struct mnt_idmap *idmap, struct inode *parent,
  * No replacement, hardlinks, open-unlink, or reuse of retired inode numbers.
  * VFS holds parent/victim locks; mount mutex serializes open and journal I/O. */
 static int rntfs_namespace_edit(struct inode *parent, struct dentry *source,
-                                struct dentry *dest, u8 operation)
+                                struct inode *new_parent, struct dentry *dest, u8 operation)
 {
     struct super_block *sb = parent->i_sb;
     struct rntfs_sb *mnt = sb->s_fs_info;
     struct inode *inode = d_inode(source);
     struct rntfs_file_data *data;
     struct rntfs_dir_data *dir;
-    bool unlink = operation != 0, directory = operation == 2;
+    bool unlink = operation != 0;
+    bool directory = inode && S_ISDIR(inode->i_mode);
+    bool cross = !unlink && new_parent != parent;
     atomic_t *opens;
     u8 *blocks = NULL, *scratch = NULL, attempted = 0;
     u64 time100ns = 0;
     int rc = -ENOMEM;
 
-    if (!mnt->journal || sb_rdonly(sb) || !inode || (directory ? !S_ISDIR(inode->i_mode) : !S_ISREG(inode->i_mode)) ||
+    if (!mnt->journal || sb_rdonly(sb) || !inode || (!directory && !S_ISREG(inode->i_mode)) || (cross && directory) ||
+        (operation == 1 && directory) || (operation == 2 && !directory) ||
         inode->i_ino < 24 || inode->i_ino >= RNTFS_RETIRED_BYTES * 8 ||
-        parent->i_ino < 16 || (!unlink && (!dest || d_inode(dest))))
+        parent->i_ino < 16 || (!unlink && (!dest || d_inode(dest) || !new_parent || new_parent->i_ino < 16 || new_parent == inode)))
         return -EOPNOTSUPP;
     if (directory) {
         dir = inode->i_private;
@@ -1566,8 +1570,8 @@ static int rntfs_namespace_edit(struct inode *parent, struct dentry *source,
             return rc;
     }
     rc = -ENOMEM;
-    blocks = kvmalloc((unlink ? 4 : 3) * RNTFS_SCRATCH, GFP_NOFS);
-    scratch = kvmalloc(rntfs_metadata_workspace_size(unlink ? 4 : 3), GFP_NOFS);
+    blocks = kvmalloc((unlink || cross ? 4 : 3) * RNTFS_SCRATCH, GFP_NOFS);
+    scratch = kvmalloc(rntfs_metadata_workspace_size(unlink || cross ? 4 : 3), GFP_NOFS);
     if (!blocks || !scratch)
         goto out;
     mutex_lock(&mnt->write_lock);
@@ -1575,14 +1579,20 @@ static int rntfs_namespace_edit(struct inode *parent, struct dentry *source,
         rc = -EIO;
         goto unlock;
     }
-    if (!directory && !((struct rntfs_file_data *)inode->i_private)->resident) {
+    if (operation == 1 && !((struct rntfs_file_data *)inode->i_private)->resident) {
         rc = -EOPNOTSUPP;
         goto unlock;
     }
-    if (!parent->i_nlink || !inode->i_nlink || (unlink && atomic_read(opens))) {
+    if (!parent->i_nlink || !inode->i_nlink || (cross && !new_parent->i_nlink) || (unlink && atomic_read(opens))) {
         rc = -EBUSY;
         goto unlock;
     }
+    if (cross)
+        rc = rntfs_namespace_move(sb, mnt->parser, mnt->journal, mnt->upcase,
+                parent->i_ino, parent->i_generation, new_parent->i_ino, new_parent->i_generation,
+                inode->i_ino, inode->i_generation, dest->d_name.name, dest->d_name.len,
+                time100ns, blocks, scratch, &attempted);
+    else
     rc = rntfs_namespace_change(sb, mnt->parser, mnt->journal, mnt->upcase,
              parent->i_ino, parent->i_generation, inode->i_ino, inode->i_generation,
              unlink ? NULL : dest->d_name.name, unlink ? 0 : dest->d_name.len,
@@ -1596,6 +1606,9 @@ static int rntfs_namespace_edit(struct inode *parent, struct dentry *source,
         mnt->retired[inode->i_ino / 8] |= 1U << (inode->i_ino % 8);
         clear_nlink(inode);
         if (directory && parent->i_nlink > 2) drop_nlink(parent);
+    } else if (cross && directory) {
+        if (parent->i_nlink > 2) drop_nlink(parent);
+        inc_nlink(new_parent);
     }
 unlock:
     mutex_unlock(&mnt->write_lock);
@@ -1607,19 +1620,19 @@ out:
 
 static int rntfs_unlink(struct inode *parent, struct dentry *source)
 {
-    return rntfs_namespace_edit(parent, source, NULL, 1);
+    return rntfs_namespace_edit(parent, source, NULL, NULL, 1);
 }
 static int rntfs_rmdir(struct inode *parent, struct dentry *source)
 {
-    return rntfs_namespace_edit(parent, source, NULL, 2);
+    return rntfs_namespace_edit(parent, source, NULL, NULL, 2);
 }
 static int rntfs_rename(struct mnt_idmap *idmap, struct inode *old_parent,
                          struct dentry *source, struct inode *new_parent,
                          struct dentry *dest, unsigned int flags)
 {
-    if (old_parent != new_parent || flags & ~RENAME_NOREPLACE || d_inode(dest))
+    if (flags & ~RENAME_NOREPLACE || d_inode(dest))
         return -EOPNOTSUPP;
-    return rntfs_namespace_edit(old_parent, source, dest, 0);
+    return rntfs_namespace_edit(old_parent, source, new_parent, dest, 0);
 }
 
 /* Read textual relative links, but never let untrusted on-disk targets
