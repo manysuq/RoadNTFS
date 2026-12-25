@@ -230,6 +230,36 @@ fn free_record(rec: &mut [u8], number: u64) -> Res<()> {
     p32(rec, 56, END_ATTR)?;
     seal_usa(rec)
 }
+/// Return final mapping-pair unsigned length location/width/new value and
+/// total old clusters. The caller has independently decoded and validated
+/// the complete old runlist against the candidate logical/physical map.
+/// No mapping-pair width changes, relocations or new pairs are permitted.
+fn final_pair_growth(raw:&[u8],old_end:u64)->Res<(usize,usize,u64,u64)> {
+    if u64_at(raw,40)?!=old_end || old_end%B as u64!=0 {return Err(EUCLEAN);}
+    let mut at=u16_at(raw,32)? as usize;
+    if at<64{return Err(EUCLEAN);}
+    let mut last=None;let mut total=0u64;let mut nr=0usize;
+    loop {
+        let head=*raw.get(at).ok_or(EIO)?;
+        if head==0{break;}
+        let width=(head&15) as usize;let ow=(head>>4) as usize;
+        if !(1..=8).contains(&width)||!(1..=8).contains(&ow){return Err(EUCLEAN);}
+        let pos=at.checked_add(1).ok_or(OVERFLOW)?;
+        let count=little_var(bytes(raw,pos,width)?)?;
+        if count==0{return Err(EUCLEAN);}
+        let delta=pos.checked_add(width).ok_or(OVERFLOW)?;
+        let _=signed_var(bytes(raw,delta,ow)?)?;
+        at=delta.checked_add(ow).ok_or(OVERFLOW)?;
+        nr=nr.checked_add(1).ok_or(OVERFLOW)?;if nr>MAX_RUNS{return Err(EOPNOTSUPP);}
+        total=total.checked_add(count).ok_or(OVERFLOW)?;
+        last=Some((pos,width,count));
+    }
+    if total!=old_end/B as u64{return Err(EUCLEAN);}
+    let(pos,width,count)=last.ok_or(EUCLEAN)?;
+    let increased=count.checked_add(1).ok_or(OVERFLOW)?;
+    if width<8 && increased>=1u64.checked_shl((8*width) as u32).ok_or(OVERFLOW)?{return Err(EOPNOTSUPP);}
+    Ok((pos,width,increased,total))
+}
 fn reconstruct_new(l: Layout, old: &[u8], new: &mut [u8]) -> Res<()> { reconstruct_new_mode(l,old,new,false) }
 fn reconstruct_new_mode(l: Layout, old: &[u8], new: &mut [u8], allocate:bool) -> Res<()> {
     if old.len() != IMAGE_BYTES || new.len() != IMAGE_BYTES {
@@ -248,21 +278,12 @@ fn reconstruct_new_mode(l: Layout, old: &[u8], new: &mut [u8], allocate:bool) ->
         .ok_or(EIO)?;
     let end = l.new_count.checked_mul(RS as u64).ok_or(OVERFLOW)?;
     if allocate {
-        // Narrow single-extent subset: preserve existing mapping-pair
-        // length width and offset encoding, require room for +1 cluster.
+        // Preserve every earlier pair and the final LCN delta exactly.
+        // Only the unsigned length field of the final mapping pair grows.
         let old_end=l.old_count.checked_mul(RS as u64).ok_or(OVERFLOW)?;
-        if u64_at(a.raw,40)?!=old_end || old_end%B as u64!=0 {return Err(EUCLEAN);}
-        let off=u16_at(a.raw,32)? as usize;
-        let head=*a.raw.get(off).ok_or(EIO)?;
-        let width=(head&15) as usize;let ow=(head>>4) as usize;
-        if !(1..=8).contains(&width)||!(1..=8).contains(&ow){return Err(EUCLEAN);}
-        let pos=off.checked_add(1).ok_or(OVERFLOW)?;
-        let count=little_var(bytes(a.raw,pos,width)?)?;
-        if count!=old_end/B as u64 || a.raw.get(pos.checked_add(width).and_then(|n|n.checked_add(ow)).ok_or(OVERFLOW)?)!=Some(&0){return Err(EUCLEAN);}
-        let increased=count.checked_add(1).ok_or(OVERFLOW)?;
-        if width<8 && increased >= 1u64.checked_shl((8*width) as u32).ok_or(OVERFLOW)?{return Err(EOPNOTSUPP);}
+        let (pos,width,increased,old_clusters)=final_pair_growth(a.raw,old_end)?;
         let len_at=at.checked_add(pos).ok_or(OVERFLOW)?;
-        p64(rec,at.checked_add(24).ok_or(OVERFLOW)?,count)?;
+        p64(rec,at.checked_add(24).ok_or(OVERFLOW)?,old_clusters)?;
         p64(rec,at.checked_add(40).ok_or(OVERFLOW)?,end)?;
         put(rec,len_at,increased.to_le_bytes().get(..width).ok_or(EIO)?)?;
     }
@@ -446,6 +467,27 @@ pub(crate) fn recover(
 mod tests {
     use super::*;
     use std::{fs, vec};
+
+    #[test]
+    fn last_pair_growth_single_and_fragmented_preserves_encoding() {
+        fn attr(pairs:&[u8],clusters:u64)->Vec<u8>{
+            let mut r=vec![0;64+pairs.len()];p16(&mut r,32,64).unwrap();p64(&mut r,40,clusters*4096).unwrap();r[64..].copy_from_slice(pairs);r
+        }
+        // Exact old single-run reconstruction stays byte-compatible with
+        // previously published kind53 journal records.
+        let single=attr(&[0x11,19,4,0],19);
+        assert_eq!(final_pair_growth(&single,19*4096),Ok((65,1,20,19)));
+        // First run remains unchanged; final delta positive then negative.
+        let two=attr(&[0x11,17,4,0x21,2,0xac,0x04,0],19);
+        assert_eq!(final_pair_growth(&two,19*4096),Ok((68,1,3,19)));
+        let three=attr(&[0x11,17,4,0x21,1,0xc0,0x09,0x21,1,0xa0,0xf6,0],19);
+        assert_eq!(final_pair_growth(&three,19*4096),Ok((72,1,2,19)));
+        for pairs in [&[0x11,0,4,0][..],&[0x01,19,0][..],&[0x21,19,4][..],&[0x91,19,4,0][..],&[0x11,18,4,0][..]] {
+            assert!(final_pair_growth(&attr(pairs,19),19*4096).is_err());
+        }
+        assert_eq!(final_pair_growth(&attr(&[0x11,255,4,0],255),255*4096),Err(EOPNOTSUPP));
+        assert_eq!(final_pair_growth(&attr(&[0x12,255,0,4,0],255),255*4096),Ok((65,2,256,255)));
+    }
 
     #[test]
     fn spare_count_and_canonical_free_file_record() {

@@ -4,7 +4,7 @@ rust_ntfs-y := vfs.o parser.o
 else
 KDIR ?= /lib/modules/$(shell uname -r)/build
 RUSTC ?= /usr/bin/rustc
-.PHONY: all clean test bench rw-test journal-test resident-test create-test readstress resize-test nameedit-test diredit-test moveedit-test index-create-test index-resize-test index-name-test index-deep-test index-promote-test index-split-test index-dir-test index-crossleaf-test mft-init-test mft-allocate-test
+.PHONY: all clean test bench rw-test journal-test resident-test create-test readstress resize-test nameedit-test diredit-test moveedit-test index-create-test index-resize-test index-name-test index-deep-test index-promote-test index-split-test index-dir-test index-crossleaf-test mft-init-test mft-allocate-test mft-allocate-multirun-test
 all:
 	$(MAKE) -C $(KDIR) M=$(CURDIR) RUSTC=$(RUSTC) modules
 clean:
@@ -53,4 +53,6 @@ mft-init-test:
 	python3 scripts/mft-init-test.py
 mft-allocate-test:
 	python3 scripts/mft-allocate-test.py
+mft-allocate-multirun-test:
+	python3 scripts/mft-allocate-multirun-test.py
 endif

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 //! Experimental mount-only MFT allocation: one adjacent free cluster after
-//! a single old MFT extent, full initialized MFT, existing bitmap capacity.
+//! the final old MFT extent, full initialized MFT, existing bitmap capacity.
 use super::*;
 const N: usize = 4;
 const BYTES: usize = N * B;
@@ -15,7 +15,7 @@ struct Allocation {
 }
 
 /// The candidate loaded from primary or mirror must describe one of the
-/// exact old/new geometries, identical contiguous physical prefix. Never
+/// exact old/new geometries, identical complete logical-to-physical prefix. Never
 /// derive a physical write range from arbitrary logged target addresses.
 fn old_geometry(v: &Volume, count: u64) -> Res<Volume> {
     let next = next_count(count)?;
@@ -25,23 +25,49 @@ fn old_geometry(v: &Volume, count: u64) -> Res<Volume> {
         || count % 4 != 0
         || next != count + 4
         || !matches!(v.records,x if x==count||x==next)
-        || v.mft.count != 1
+        || v.mft.count == 0
     {
         return Err(EOPNOTSUPP);
     }
     let old_len = count.checked_mul(RS as u64).ok_or(OVERFLOW)?;
     let live_len = v.records.checked_mul(RS as u64).ok_or(OVERFLOW)?;
-    let run = *v.mft.values.first().ok_or(EIO)?;
-    if run.disk != v.geometry.mft_offset
-        || run.logical != 0
-        || run.bytes != live_len
-        || v.mft.covered != live_len
-    {
+    let runs = v.mft.all()?;
+    if v.mft.covered != live_len || runs.first().ok_or(EIO)?.disk != v.geometry.mft_offset {
+        return Err(EUCLEAN);
+    }
+    let mut logical = 0u64;
+    for (i, r) in runs.iter().enumerate() {
+        if r.logical != logical
+            || r.bytes == 0
+            || r.disk == SPARSE
+            || r.bytes % B as u64 != 0
+            || r.disk % B as u64 != 0
+            || r.disk.checked_add(r.bytes).ok_or(OVERFLOW)? > v.geometry.volume_bytes
+        {
+            return Err(EUCLEAN);
+        }
+        for prev in runs.get(..i).ok_or(EIO)? {
+            if overlap(*r, *prev)? {
+                return Err(EUCLEAN);
+            }
+        }
+        logical = logical.checked_add(r.bytes).ok_or(OVERFLOW)?;
+    }
+    if logical != live_len {
+        return Err(EUCLEAN);
+    }
+    let last = runs.last().ok_or(EUCLEAN)?;
+    // New mapping may only lengthen the already existing last run. A new
+    // separate run, or altered earlier run lengths/deltas, is NOT a valid
+    // kind53 history. Logged old FILE0 is reparsed against this exact prefix.
+    let last_old = old_len.checked_sub(last.logical).ok_or(EUCLEAN)?;
+    if last_old == 0 || last_old % B as u64 != 0 || last_old > last.bytes {
         return Err(EUCLEAN);
     }
     let mut old = clone_old(v, count);
     old.mft.covered = old_len;
-    old.mft.values.first_mut().ok_or(EIO)?.bytes = old_len;
+    let idx = old.mft.count.checked_sub(1).ok_or(EUCLEAN)?;
+    old.mft.values.get_mut(idx).ok_or(EIO)?.bytes = last_old;
     Ok(old)
 }
 fn placement(
@@ -61,11 +87,8 @@ fn placement(
     {
         return Err(EUCLEAN);
     }
-    let spare = old
-        .geometry
-        .mft_offset
-        .checked_add(old.mft.covered)
-        .ok_or(OVERFLOW)?;
+    let last = old.mft.all()?.last().ok_or(EUCLEAN)?;
+    let spare = last.disk.checked_add(last.bytes).ok_or(OVERFLOW)?;
     let mirror = mirror_location(old, ctx, scratch)?;
     let (bitmap, bit, mask) =
         metadata_audit::mft_allocate_bitmap(old, ctx, spare / B as u64, scratch)?;
@@ -134,23 +157,33 @@ fn reconstruct(
     let m = data_attr(rec)?.ok_or(EUCLEAN)?;
     let (runs, size, init) = m.nonresident(old_v.geometry, false)?;
     let len = a.l.new_count.checked_mul(RS as u64).ok_or(OVERFLOW)?;
-    let run = runs.values.first().ok_or(EIO)?;
-    if size != len
-        || init != len
-        || runs.count != 1
-        || runs.covered != len
-        || run.logical != 0
-        || run.disk != old_v.geometry.mft_offset
-        || run.bytes != len
-    {
+    if size != len || init != len || runs.count != old_v.mft.count || runs.covered != len {
         return Err(EUCLEAN);
+    }
+    let mut index = 0usize;
+    for (before, after) in old_v.mft.all()?.iter().zip(runs.all()?.iter()) {
+        index = index.checked_add(1).ok_or(OVERFLOW)?;
+        let expected = if index == runs.count {
+            before.bytes.checked_add(B as u64).ok_or(OVERFLOW)?
+        } else {
+            before.bytes
+        };
+        if after.logical != before.logical || after.disk != before.disk || after.bytes != expected {
+            return Err(EUCLEAN);
+        }
     }
     Ok(seq)
 }
 fn refresh(v: &mut Volume, count: u64) -> Res<()> {
     let len = count.checked_mul(RS as u64).ok_or(OVERFLOW)?;
+    let idx = v.mft.count.checked_sub(1).ok_or(EUCLEAN)?;
+    let last = v.mft.values.get_mut(idx).ok_or(EIO)?;
+    let bytes = len.checked_sub(last.logical).ok_or(EUCLEAN)?;
+    if bytes == 0 || bytes % B as u64 != 0 {
+        return Err(EUCLEAN);
+    }
+    last.bytes = bytes;
     v.mft.covered = len;
-    v.mft.values.first_mut().ok_or(EIO)?.bytes = len;
     v.records = count;
     v.bootstrap_mirror = false;
     Ok(())
@@ -280,4 +313,79 @@ pub(crate) fn recover(
     };
     j.recover_mft_init(io, &p.plan, images, b)?;
     refresh(v, count)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn candidate(grown: bool) -> Volume {
+        let count = if grown { 80 } else { 76 };
+        let mut runs = Runs::empty([EMPTY_RUN; MAX_RUNS]);
+        let map = [
+            Run {
+                logical: 0,
+                disk: 4 * 4096,
+                bytes: 17 * 4096,
+            },
+            Run {
+                logical: 17 * 4096,
+                disk: 2500 * 4096,
+                bytes: 4096,
+            },
+            Run {
+                logical: 18 * 4096,
+                disk: 100 * 4096,
+                bytes: if grown { 8192 } else { 4096 },
+            },
+        ];
+        runs.values[..3].copy_from_slice(&map);
+        runs.count = 3;
+        runs.covered = count * 1024;
+        Volume {
+            geometry: Geometry {
+                volume_bytes: 8191 * 4096,
+                cluster: 4096,
+                sector: 512,
+                record_size: 1024,
+                mft_offset: 4 * 4096,
+                serial: 1,
+            },
+            mft: runs,
+            records: count,
+            mft_listed: false,
+            root_listed: false,
+            large_boot_index: false,
+            bootstrap_mirror: false,
+        }
+    }
+    #[test]
+    fn allocated_final_run_old_and_new_candidate_geometry() {
+        let old = candidate(false);
+        let mut grown = candidate(true);
+        let derived = old_geometry(&grown, 76).unwrap();
+        assert_eq!(derived.records, 76);
+        assert!(derived.mft.all().unwrap() == old.mft.all().unwrap());
+        refresh(&mut grown, 76).unwrap();
+        assert!(grown.mft.all().unwrap() == old.mft.all().unwrap());
+        refresh(&mut grown, 80).unwrap();
+        assert!(grown.mft.all().unwrap() == candidate(true).mft.all().unwrap());
+        // A new separate mapping pair cannot be interpreted as the old
+        // final-pair extension: old prefix would leave a zero-length run.
+        let mut separate = candidate(false);
+        separate.records = 80;
+        separate.mft.covered = 80 * 1024;
+        separate.mft.count = 4;
+        separate.mft.values[3] = Run {
+            logical: 19 * 4096,
+            disk: 101 * 4096,
+            bytes: 4096,
+        };
+        assert!(old_geometry(&separate, 76).is_err());
+        let mut aliased = candidate(true);
+        aliased.mft.values[2].disk = 2500 * 4096;
+        assert!(old_geometry(&aliased, 76).is_err());
+        let mut logical_gap = candidate(true);
+        logical_gap.mft.values[1].logical += 4096;
+        assert!(old_geometry(&logical_gap, 76).is_err());
+    }
 }

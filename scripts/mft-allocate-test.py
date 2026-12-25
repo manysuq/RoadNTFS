@@ -9,12 +9,15 @@ B,RS,JLEN=mi.B,mi.RS,mi.JLEN
 
 def oracle(seed):
  with seed.open('rb') as f:
-  h=sf.header(f);c,blocks,count,rs,runs,mirror,*_=h;assert c==B and rs==RS and count%4==0 and len(runs)==1 and runs[0][2]==count*RS;data=sf.attr(sf.record(f,h,0),0x80);assert at.u64(data,40)==at.u64(data,48)==at.u64(data,56)==count*RS
-  first=runs[0][1];spare=first+runs[0][2];lcn=spare//B;bitmap=sf.attr(sf.record(f,h,6),0x80);br=sf.runlist(bitmap,B);byte=lcn//8;bitmap_block=sf.physical(br,byte&~4095,B);inner=byte%4096;mask=1<<(lcn%8);plan=[first,spare,mirror,bitmap_block];old=[sf.read_at(f,p,B) for p in plan];assert not old[3][inner]&mask;assert len(set(plan))==4
- assert old[0]==old[2];rec=rt.decoded(old[0],0,RS);seq=at.u16(rec,16);a=mi.attr_at(rec,0x80);off=a+at.u16(rec,a+32);head=rec[off];width=head&15;ow=head>>4;length=int.from_bytes(rec[off+1:off+1+width],'little');assert length==count//4 and rec[off+1+width+ow]==0
+  h=sf.header(f);c,blocks,count,rs,runs,mirror,*_=h;assert c==B and rs==RS and count%4==0 and sum(r[2] for r in runs)==count*RS;data=sf.attr(sf.record(f,h,0),0x80);assert at.u64(data,40)==at.u64(data,48)==at.u64(data,56)==count*RS
+  first=runs[0][1];spare=runs[-1][1]+runs[-1][2];lcn=spare//B;bitmap=sf.attr(sf.record(f,h,6),0x80);br=sf.runlist(bitmap,B);byte=lcn//8;bitmap_block=sf.physical(br,byte&~4095,B);inner=byte%4096;mask=1<<(lcn%8);plan=[first,spare,mirror,bitmap_block];old=[sf.read_at(f,p,B) for p in plan];assert not old[3][inner]&mask;assert len(set(plan))==4
+ assert old[0]==old[2];rec=rt.decoded(old[0],0,RS);seq=at.u16(rec,16);a=mi.attr_at(rec,0x80);off=a+at.u16(rec,a+32);total=0;last=None
+ while rec[off]:
+  head=rec[off];width=head&15;ow=head>>4;length=int.from_bytes(rec[off+1:off+1+width],'little');assert width and ow and length;last=(off,width,length);total+=length;off+=1+width+ow
+ assert total==count//4;off,width,length=last
  # Independently modify exact mapping-pair length, highest VCN, three size
  # fields; no reliance on Rust's layout/reconstruction or journal parsing.
- rec[off+1:off+1+width]=(length+1).to_bytes(width,'little');at.p64(rec,a+24,length)
+ rec[off+1:off+1+width]=(length+1).to_bytes(width,'little');at.p64(rec,a+24,total)
  for o in (40,48,56):at.p64(rec,a+o,(count+4)*RS)
  primary=bytearray(old[0]);primary[:RS]=rt.seal(rec);bitmap_new=bytearray(old[3]);bitmap_new[inner]|=mask;new=[bytes(primary),b''.join(mi.free_record(n) for n in range(count,count+4)),bytes(primary),bytes(bitmap_new)]
  od=bytearray(old[0]);rt.dirty(od,3*RS,RS);nd=bytearray(new[0]);rt.dirty(nd,3*RS,RS)
