@@ -19,8 +19,8 @@ static void ck(int x,const char*what){if(!x){fprintf(stderr,"FAIL %s (%m)\n",wha
 static void module(const char*p){int fd=open(p,O_RDONLY);ck(fd>=0&&!syscall(SYS_finit_module,fd,"",0),p);close(fd);}
 static unsigned char expected(size_t i,size_t unit,int mode){size_t n=i/unit,off=i%unit;if(mode==2)return 'A';if(mode==3)return (off*37+19)%251;if(mode==5)return (off&1)?'B':'A';
  if((mode==4||mode==6)&&n==2){static const unsigned char v[]={0xe8,0x32,0,0,0,0xe8,0xea,0xff,0xff,0xff,'A','B','C'};return v[off%sizeof(v)];}
- if(mode==6&&n==3)return 'C';
- switch(n){case 0:return 'A';case 1:return (off*37+19)%251;case 2:return mode==1?((off%73)*17+23)%251:'B';default:return (off*13+3)%251;}}
+ if((mode==6||mode==7)&&n==3)return 'C';
+ switch(n){case 0:return 'A';case 1:return (off*37+19)%251;case 2:return (mode==1||mode==7)?((off%73)*17+23)%251:'B';default:return (off*13+3)%251;}}
 struct read_worker {int fd;size_t unit,len;int mode,id;int failed;};
 static void *concurrent_worker(void *arg){struct read_worker*w=arg;unsigned char b[257];for(size_t k=0;k<200;k++){size_t off=(k*977+w->id*1579+7)%(w->len-sizeof(b));if(pread(w->fd,b,sizeof(b),off)!=sizeof(b)){w->failed=1;break;}for(size_t j=0;j<sizeof(b);j++)if(b[j]!=expected(off+j,w->unit,w->mode)){w->failed=1;return NULL;}}return NULL;}
 static void check_concurrent(int fd,size_t unit,size_t len,int mode){pthread_t threads[4];struct read_worker w[4];for(int i=0;i<4;i++){w[i]=(struct read_worker){.fd=fd,.unit=unit,.len=len,.mode=mode,.id=i,.failed=0};ck(!pthread_create(&threads[i],NULL,concurrent_worker,&w[i]),"WOF concurrent reader launch");}for(int i=0;i<4;i++){ck(!pthread_join(threads[i],NULL)&&!w[i].failed,"WOF concurrent pread exact");}}
@@ -33,11 +33,13 @@ static void check_folio(size_t unit,int mode){
  ck(!mincore(p,unit,pages),"post-read folio residency");for(size_t i=0;i<count;i++)ck(pages[i]&1,"all compression-unit pages resident from one random read");printf("WOF_FOLIO_RESIDENT pages=%zu unit=%zu\n",count,unit);
  ck(!munmap(p,unit),"folio probe unmap");close(fd);
 }
-static void check_file(size_t unit,int mode){size_t len=(mode==2||mode==3||mode==5)?unit:3*unit+123;struct stat st;ck(!stat("/mnt/wof.bin",&st)&&S_ISREG(st.st_mode)&&st.st_size==(off_t)len,"WOF regular file size");int fd=open("/mnt/wof.bin",O_RDONLY);ck(fd>=0,"WOF open");check_concurrent(fd,unit,len,mode);unsigned char *p=mmap(NULL,len,PROT_READ,MAP_PRIVATE,fd,0);ck(p!=MAP_FAILED,"WOF mmap");for(size_t i=0;i<len;i++)if(p[i]!=expected(i,unit,mode)){fprintf(stderr,"WOF mismatch offset%zu: got%u expected%u\n",i,p[i],expected(i,unit,mode));stop(0);}ck(1,"WOF exact mmap data");ck(!munmap(p,len),"unmap");unsigned char b[257];size_t start=(mode==2||mode==3||mode==5)?unit-300:unit-97;ck(pread(fd,b,sizeof(b),start)==sizeof(b),"WOF crossing chunk random read");for(size_t i=0;i<sizeof(b);i++)if(b[i]!=expected(start+i,unit,mode))stop(0);
+static void check_file(size_t unit,int mode){size_t len=(mode==2||mode==3||mode==5)?unit:3*unit+(mode==7?777:123);struct stat st;ck(!stat("/mnt/wof.bin",&st)&&S_ISREG(st.st_mode)&&st.st_size==(off_t)len,"WOF regular file size");int fd=open("/mnt/wof.bin",O_RDONLY);ck(fd>=0,"WOF open");check_concurrent(fd,unit,len,mode);unsigned char *p=mmap(NULL,len,PROT_READ,MAP_PRIVATE,fd,0);ck(p!=MAP_FAILED,"WOF mmap");for(size_t i=0;i<len;i++)if(p[i]!=expected(i,unit,mode)){fprintf(stderr,"WOF mismatch offset%zu: got%u expected%u\n",i,p[i],expected(i,unit,mode));stop(0);}ck(1,"WOF exact mmap data");ck(!munmap(p,len),"unmap");unsigned char b[257];size_t start=(mode==2||mode==3||mode==5)?unit-300:unit-97;ck(pread(fd,b,sizeof(b),start)==sizeof(b),"WOF crossing chunk random read");for(size_t i=0;i<sizeof(b);i++)if(b[i]!=expected(start+i,unit,mode))stop(0);
  for(size_t k=0;k<37;k++){size_t off=(k*1777+91)%(len-31);ck(pread(fd,b,31,off)==31,"random WOF pread");for(size_t i=0;i<31;i++)if(b[i]!=expected(off+i,unit,mode))stop(0);}
  ck(pread(fd,b,sizeof(b),len-17)==17&&pread(fd,b,sizeof(b),len)==0,"WOF partial EOF exact");for(size_t i=0;i<17;i++)if(b[i]!=expected(len-17+i,unit,mode))stop(0);close(fd);}
 static void __attribute__((unused)) check_all(const char *driver){
- #ifdef WOF_LISTED
+ #ifdef WOF_XPRESS_ORACLE
+ const size_t units[]={4096,8192,16384};const int modes[]={7,7,7};const int count=3;
+ #elif defined(WOF_LISTED)
  const size_t units[]={8192,8192,4096,8192,8192};const int modes[]={1,1,2,1,1};const int count=5;
  #elif defined(WOF_LZX)
  const size_t units[]={32768,32768,32768,32768,32768};const int modes[]={4,2,4,5,6};const int count=5;
