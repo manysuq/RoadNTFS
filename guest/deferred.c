@@ -49,7 +49,7 @@ static void __attribute__((unused)) verify(int fd){
 }
 static void __attribute__((unused)) verify_path(const char *path){int fd=open(path,O_RDONLY);ck(fd>=0,"open verify");verify(fd);close(fd);}
 struct worker{int i;};
-static void *__attribute__((unused)) worker(void *arg){
+static __attribute__((unused)) void *worker(void *arg){
  struct worker *w=arg;int fd=open(w->i%2?B:A,O_RDWR);
  if(fd<0) return (void*)1;
  for(int k=0;k<16;k++){
@@ -78,6 +78,13 @@ int main(void){
  ck(mount("/dev/vda","/mnt","rustntfs",0,"experimental_deferred_data")<0,"deferred requires journal");
  ck(mount("/dev/vda","/mnt","rustntfs",0,"experimental_overwrite,experimental_deferred_data")<0,"deferred cannot weaken ordinary overwrite");
  ck(mount("/dev/vda","/mnt","rustntfs",MS_RDONLY,OPT)<0,"deferred cannot be readonly");
+ mkdir("/othermnt",0755);
+ mountj("experimental_journal");
+ ck(mount("/dev/vda","/othermnt","rustntfs",0,OPT)<0&&errno==EBUSY,"cannot switch existing synchronous superblock to deferred");
+ ck(!umount("/mnt"),"sync mode unmount");
+ mountj(OPT);
+ ck(mount("/dev/vda","/othermnt","rustntfs",0,"experimental_journal")<0&&errno==EBUSY,"cannot silently inherit deferred mode");
+ ck(!umount("/mnt"),"deferred mode unmount");
 #elif defined(DEFERRED_RECOVER)
  mountj("experimental_journal");initial();verify_path(A);verify_path(B);
  ck(!umount("/mnt"),"recovery unmount");
@@ -99,9 +106,30 @@ int main(void){
  void *m=mmap(NULL,BLK,PROT_READ,MAP_PRIVATE,fd,0);ck(m==MAP_FAILED,"mmap refused");
  unsigned char small[16]={0};struct iovec iov={.iov_base=small,.iov_len=sizeof(small)};
  ck(pwritev2(fd,&iov,1,0,RWF_NOWAIT)<0,"NOWAIT refused");
+ int pipes[2];ck(!pipe(pipes),"pipe");loff_t sploff=0;
+ ck(splice(fd,&sploff,pipes[1],NULL,16,0)<0,"splice refused");close(pipes[0]);close(pipes[1]);
+ int direct=open(A,O_RDWR|O_DIRECT);
+ if(direct>=0){void *aligned=NULL;ck(!posix_memalign(&aligned,BLK,BLK),"direct test alignment");
+   ck(pread(direct,aligned,BLK,0)<0&&pwrite(direct,aligned,BLK,0)<0,"direct IO refused");free(aligned);close(direct);}
+
+ #if defined(DEFERRED_TAIL)
+ write_pattern(fd,4,LEN-13,13);
+ write_pattern(fd,5,LEN-7,7);
+ ck(!fsync(fd),"tail fsync");cut();
+ #elif defined(DEFERRED_LIMIT)
+ for(int i=0;i<33;i++)write_pattern(fd,6+i,(size_t)i*BLK,BLK);
+ cut();
+ #elif defined(DEFERRED_STAGE_READ_FAIL)
+ write_pattern(fd,7,0,BLK);
+ unsigned char partial[17]={0};
+ ck(pwrite(fd,partial,sizeof(partial),2*BLK+123)<0&&errno==EIO,"new stage RMW read error returned synchronously");
+ ck(!fsync(fd),"earlier accepted pending window still commits");cut();
+ #else
  stage(fd);
  #if defined(DEFERRED_BEFORE)
  cut();
+ #elif defined(DEFERRED_CLOSE)
+ close(fd);cut();
  #elif defined(DEFERRED_READ)
  expected_stage();verify(fd);cut();
  #elif defined(DEFERRED_FSYNC)
@@ -122,6 +150,7 @@ int main(void){
  ck(syncfs(fd)<0&&errno==EIO,"syncfs reports mount failure");cut();
  #else
  #error deferred mode required
+ #endif
  #endif
 #endif
  ck(!syscall(SYS_delete_module,"rust_ntfs",0),"unload Rust without busy inode refs");

@@ -45,18 +45,29 @@ def main():
         assert jt.normalized(clean,jbase)==baseline
         clean_sha=vm.sha(clean)
         changed=baseline.copy();staged(changed,ar)
-        for mode in ("reject","before","read","fsync","syncfs","odsync","other","unmount","stress"):
+        for mode in ("reject","before","close","read","fsync","syncfs","odsync","other","unmount","tail","limit","stage-read-fail","stress"):
             with tempfile.TemporaryDirectory(prefix=mode+"-",dir=root) as temp:
                 case=pathlib.Path(temp);d,disk=jt.new_guest_dir(case,"run",clean)
-                guest(mode,disk,cut=mode not in ("reject","unmount","stress"))
+                cfg=jt.conf(d/"fault.conf",(ar[0][1]+2*B)//512,"read_aio") if mode=="stage-read-fail" else None
+                guest(mode,disk,cfg,cut=mode not in ("reject","unmount","stress"))
                 st=jt.latest(disk,jbase);assert st[1]==0
                 expected=changed
-                if mode in ("reject","before"):
+                if mode in ("reject","before","close"):
                     assert st==state and vm.sha(disk)==clean_sha
                     expected=baseline
                 elif mode=="odsync":
                     expected=changed.copy();patch(expected,ar,3,20000,1024)
                     assert st[0] in (state[0]+2,state[0]+4)
+                elif mode=="tail":
+                    expected=baseline.copy();patch(expected,ar,4,len(vm.PAYLOAD["large.bin"])-13,13)
+                    patch(expected,ar,5,len(vm.PAYLOAD["large.bin"])-7,7);assert st[0]==state[0]+2
+                elif mode=="limit":
+                    expected=baseline.copy()
+                    for i in range(32):patch(expected,ar,6+i,i*B,B)
+                    assert st[0]==state[0]+2
+                elif mode=="stage-read-fail":
+                    expected=baseline.copy();patch(expected,ar,7,0,B)
+                    assert st[0]==state[0]+2
                 elif mode=="stress":
                     expected=baseline.copy();stress(expected,ar,0);stress(expected,br,1)
                 else:
@@ -66,20 +77,28 @@ def main():
                     assert st[0]==state[0]+2,(mode,st,state)
                 assert jt.normalized(disk,jbase)==expected,mode
                 print("Independent exact raw durability and generation oracle:",mode,st)
-        with tempfile.TemporaryDirectory(prefix="fault-",dir=root) as temp:
-            case=pathlib.Path(temp);d,failed=jt.new_guest_dir(case,"run",clean)
-            cfg=jt.conf(d/"fault.conf",(ar[0][1]+2*B)//512)
-            guest("fault",failed,cfg,cut=True)
-            st=jt.latest(failed,jbase);assert st[1]==1 and st[0]==state[0]+1
-            actual=jt.normalized(failed,jbase)
-            expected=baseline.copy()
-            for off in range(ar[0][1],ar[0][1]+4*B):
-                assert actual[off] in (baseline[off],changed[off])
-                expected[off]=actual[off]
-            assert actual==expected
-            d,recovered=jt.new_guest_dir(case,"recover",failed);guest("recover",recovered)
-            assert jt.latest(recovered,jbase)[1]==0 and jt.normalized(recovered,jbase)==baseline
-            print("Deferred fsync/syncfs failure latched, exact raw rollback.")
+        for label,sector,pending in (
+                ("payload",(jbase+2*B)//512,False),
+                ("prepare",(jbase+(1-state[2])*B)//512,False),
+                ("target",(ar[0][1]+2*B)//512,True),
+                ("clean",(jbase+state[2]*B)//512,True)):
+            with tempfile.TemporaryDirectory(prefix="fault-"+label+"-",dir=root) as temp:
+                case=pathlib.Path(temp);d,failed=jt.new_guest_dir(case,"run",clean)
+                cfg=jt.conf(d/"fault.conf",sector)
+                guest("fault",failed,cfg,cut=True)
+                st=jt.latest(failed,jbase)
+                assert st[1]==int(pending) and st[0]==state[0]+int(pending)
+                actual=jt.normalized(failed,jbase)
+                expected=baseline.copy()
+                if label=="target":
+                    for off in range(ar[0][1],ar[0][1]+4*B):
+                        assert actual[off] in (baseline[off],changed[off])
+                        expected[off]=actual[off]
+                elif label=="clean":expected=changed
+                assert actual==expected
+                d,recovered=jt.new_guest_dir(case,"recover",failed);guest("recover",recovered)
+                assert jt.latest(recovered,jbase)[1]==0 and jt.normalized(recovered,jbase)==baseline
+                print("Deferred fsync/syncfs failure latched, exact raw rollback:",label)
         assert vm.sha(clean)==clean_sha
     assert vm.sha(original)==before
     print("DEFERRED_SUITE=PASS: all original fixtures unchanged.")

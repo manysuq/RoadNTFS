@@ -127,6 +127,8 @@ def initramfs(kind, guest):
     source="streams" if kind=="streams-rw" else "large-runs" if kind=="large-runs-rw" else "dirlist" if kind=="dirlist-rw-refuse" else ("sector" if kind=="sector-rw-refuse" else ("mftlist" if kind=="mftlist-rw-refuse" else ("fault" if kind=="faultpart" else ("journal" if kind.startswith("journal-") else ("resident" if kind.startswith("resident-") else ("create" if kind.startswith("create-") else ("resize" if kind.startswith("resize-") else kind)))))))
     if kind.startswith("deferred-"):
         source="deferred"
+    if kind.startswith("deferredmeta-"):
+        source="deferredmeta"
     extra=["-DRNTFS_FAULT_PARTIAL=1"] if kind=="faultpart" else (["-DMFTLIST_RW_REFUSE=1"] if kind=="mftlist-rw-refuse" else [])
     if kind=="sector-rw-refuse":extra.append("-DSECTOR_RW_REFUSE=1")
     if kind=="streams-rw":extra.append("-DSTREAMS_RW=1")
@@ -161,6 +163,8 @@ def initramfs(kind, guest):
         extra.append("-DMETABENCH_NAMEEDIT=1")
     if kind.startswith("deferred-"):
         extra.append("-DDEFERRED_"+kind.removeprefix("deferred-").replace("-","_").upper()+"=1")
+    if kind.startswith("deferredmeta-"):
+        extra.append("-DDEFERMETA_"+kind.removeprefix("deferredmeta-").replace("-","_").upper()+"=1")
     run("cc","-Wall","-Wextra","-O2","-static","-pthread",*extra,ROOT/"guest"/(source+".c"),"-o",root/"init")
     if kind not in ("prepare","attrlist-prepare","prepare-dirperf"):
         shutil.copyfile(ROOT/"rust_ntfs.ko",root/"rust_ntfs.ko")
@@ -182,6 +186,8 @@ def initramfs(kind, guest):
                         shutil.copyfile(lib,out)
                         out.chmod(0o755)
     if kind in ("deferred-recover","deferredbench","prepare","bench","rw","journalbench","journalfrag","journal-init","journal-recover","resident-init","resident-fail","resident-recover-old","resident-recover-new","ns-prep","metaprep","metabench","create-init","create-fail","create-recover-old","create-recover-new","resize-init","resize-fail","resize-recover-old","resize-recover-new","nameedit-init","nameedit-rename-fail","nameedit-unlink-fail","nameedit-recover-old","nameedit-rename-new","nameedit-unlink-new","diredit-init","diredit-mkdir-fail","diredit-rmdir-fail","diredit-recover-old","diredit-mkdir-new","diredit-rmdir-new","compression","attrlist","attrlist-prepare","i30bitmap","mftlist","sector","dirlist","link-prepare","link","prepare-dirperf","dirperf","large-runs-prepare","large-runs","streams"):
+        get_native(root/"ntfs3.ko")
+    if kind.startswith("deferredmeta-verify-") or kind=="deferredmeta-stress":
         get_native(root/"ntfs3.ko")
     # Python only orchestrates cpio; no host filesystem mounts or device nodes.
     listing=b"".join(os.fsencode(str(p.relative_to(root)))+b"\0"
@@ -219,14 +225,17 @@ def qemu(archive, paths, log, writable=False, fault_config=None, cut_marker=None
               "diredit-init.cpio.gz":1,"diredit-mkdir-fail.cpio.gz":1,"diredit-rmdir-fail.cpio.gz":1,
               "diredit-recovery-fail.cpio.gz":1,"diredit-recover-old.cpio.gz":1,
               "diredit-mkdir-new.cpio.gz":1,"diredit-rmdir-new.cpio.gz":1}
-    for name in ("init","reject","recover","stress","before","read","fsync","syncfs","odsync","other","unmount","fault"):
+    for name in ("init","reject","recover","stress","before","close","read","fsync","syncfs","odsync","other","unmount","fault","tail","limit","stage-read-fail"):
         expected["deferred-"+name+".cpio.gz"]=1
     expected["deferredbench.cpio.gz"]=3
+    meta_ops=("create","resident","extend","truncate","rename","unlink","mkdir","rmdir")
+    for name in (*meta_ops,"setup-empty","setup-resize","setup-victim","setup-dir","stress"):
+        expected["deferredmeta-"+name+".cpio.gz"]=1
     if writable and (expected.get(archive.name)!=len(paths) or
                      any(p.resolve().parent!=archive.resolve().parent for p in paths)):
         raise RuntimeError("Unsafe writable guest request")
     if fault_config is not None:
-        write_fault=writable and archive.name in ("deferred-fault.cpio.gz","fault.cpio.gz","faultpart.cpio.gz","journal-fail.cpio.gz","journal-read-fail.cpio.gz","journal-recovery-fail.cpio.gz","resident-fail.cpio.gz","resident-recovery-fail.cpio.gz","create-fail.cpio.gz","create-recovery-fail.cpio.gz","resize-fail.cpio.gz","resize-recovery-fail.cpio.gz","nameedit-rename-fail.cpio.gz","nameedit-unlink-fail.cpio.gz","nameedit-recovery-fail.cpio.gz","diredit-mkdir-fail.cpio.gz","diredit-rmdir-fail.cpio.gz","diredit-recovery-fail.cpio.gz")
+        write_fault=writable and archive.name in ("deferred-fault.cpio.gz","deferred-stage-read-fail.cpio.gz","fault.cpio.gz","faultpart.cpio.gz","journal-fail.cpio.gz","journal-read-fail.cpio.gz","journal-recovery-fail.cpio.gz","resident-fail.cpio.gz","resident-recovery-fail.cpio.gz","create-fail.cpio.gz","create-recovery-fail.cpio.gz","resize-fail.cpio.gz","resize-recovery-fail.cpio.gz","nameedit-rename-fail.cpio.gz","nameedit-unlink-fail.cpio.gz","nameedit-recovery-fail.cpio.gz","diredit-mkdir-fail.cpio.gz","diredit-rmdir-fail.cpio.gz","diredit-recovery-fail.cpio.gz")
         read_fault=not writable and archive.name in ("readfault.cpio.gz","readfault-once.cpio.gz","mftfault.cpio.gz")
         if not (write_fault or read_fault) or fault_config.resolve().parent!=archive.resolve().parent:
             raise RuntimeError("Fault-injection guard")
@@ -246,7 +255,7 @@ def qemu(archive, paths, log, writable=False, fault_config=None, cut_marker=None
         source=f"blkdebug:{fault_config}:{p}" if fault_config is not None else str(p)
         args+=["-drive",f"if=none,id=d{i},file={source},format=raw,cache=none,readonly={'off' if writable else 'on'}",
                "-device",f"virtio-blk-pci,drive=d{i},logical_block_size={logical_sector},physical_block_size={logical_sector}"]
-    if cut_marker is not None and archive.name not in ("deferred-before.cpio.gz","deferred-read.cpio.gz","deferred-fsync.cpio.gz","deferred-syncfs.cpio.gz","deferred-odsync.cpio.gz","deferred-other.cpio.gz","deferred-fault.cpio.gz","journal-fail.cpio.gz","journal-read-fail.cpio.gz","journal-recovery-fail.cpio.gz","resident-fail.cpio.gz","resident-recovery-fail.cpio.gz","create-fail.cpio.gz","create-recovery-fail.cpio.gz","resize-fail.cpio.gz","resize-recovery-fail.cpio.gz","nameedit-rename-fail.cpio.gz","nameedit-unlink-fail.cpio.gz","nameedit-recovery-fail.cpio.gz","diredit-mkdir-fail.cpio.gz","diredit-rmdir-fail.cpio.gz","diredit-recovery-fail.cpio.gz"):
+    if cut_marker is not None and archive.name not in ("deferred-before.cpio.gz","deferred-close.cpio.gz","deferred-tail.cpio.gz","deferred-limit.cpio.gz","deferred-stage-read-fail.cpio.gz","deferred-read.cpio.gz","deferred-fsync.cpio.gz","deferred-syncfs.cpio.gz","deferred-odsync.cpio.gz","deferred-other.cpio.gz","deferred-fault.cpio.gz","journal-fail.cpio.gz","journal-read-fail.cpio.gz","journal-recovery-fail.cpio.gz","resident-fail.cpio.gz","resident-recovery-fail.cpio.gz","create-fail.cpio.gz","create-recovery-fail.cpio.gz","resize-fail.cpio.gz","resize-recovery-fail.cpio.gz","nameedit-rename-fail.cpio.gz","nameedit-unlink-fail.cpio.gz","nameedit-recovery-fail.cpio.gz","diredit-mkdir-fail.cpio.gz","diredit-rmdir-fail.cpio.gz","diredit-recovery-fail.cpio.gz")+tuple("deferredmeta-"+name+".cpio.gz" for name in meta_ops):
         raise RuntimeError("Power-cut guard")
     if completed_marker is not None and (not cut_marker or completed_marker!="METADATA_FAULT_SWEEP_COMPLETE"
             or archive.name not in ("resident-fail.cpio.gz","create-fail.cpio.gz","resize-fail.cpio.gz",
