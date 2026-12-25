@@ -13,6 +13,11 @@
 #include <sys/syscall.h>
 #include <unistd.h>
 #define B 4096
+#ifdef RNTFS_BATCH_ALLOC_TEST
+#define JOURNAL_OPTIONS "experimental_journal,experimental_batch_alloc"
+#else
+#define JOURNAL_OPTIONS "experimental_journal"
+#endif
 #ifndef PROMOTE_OLD
 #error old cluster count required
 #endif
@@ -26,7 +31,7 @@ static void stop(int good){printf("PROMOTE_GUEST=%s\n",good?"PASS":"FAIL");fflus
 static void ck(int x,const char *label){if(!x){fprintf(stderr,"FAIL: %s errno=%d\n",label,errno);stop(0);}printf("PASS: %s\n",label);}
 static void module(const char *path){int fd=open(path,O_RDONLY);ck(fd>=0&&!syscall(SYS_finit_module,fd,"",0),path);close(fd);}
 static void __attribute__((unused)) cut(void){puts("JOURNAL_POWER_CUT_READY");fflush(stdout);for(;;)pause();}
-static void __attribute__((unused)) mountjournal(void){ck(!mount("/dev/vda","/mnt","rustntfs",0,"experimental_journal"),"explicit journal mount");}
+static void __attribute__((unused)) mountjournal(void){ck(!mount("/dev/vda","/mnt","rustntfs",0,JOURNAL_OPTIONS),"explicit journal mount (" JOURNAL_OPTIONS ")");}
 static void __attribute__((unused)) baseline(void){
  memset(expected,0,sizeof(expected));clusters=PROMOTE_OLD;memcpy(expected,"base",4);size=4;
  if(PROMOTE_OLD>0){size=(PROMOTE_OLD-1)*B+333;
@@ -81,7 +86,7 @@ int main(void){
  module("/rust_ntfs.ko");baseline();mountjournal();verify();int fd=open(path,O_RDWR|O_DSYNC);ck(fd>=0,"open transaction");
  ck(pwrite(fd,direct,sizeof(direct)-1,final_size()-(sizeof(direct)-1))<0&&errno==EIO,"injected growth EIO");ck(fsync(fd)<0&&errno==EIO,"failure latch");ck(pwrite(fd,"X",1,0)<0&&errno==EIO,"further writes refused");ck(pread(fd,buf,sizeof(buf),0)<0&&errno==EIO,"read refused pending recovery");cut();
 #elif defined(PROMOTE_RECOVERY_FAIL)
- module("/rust_ntfs.ko");ck(mount("/dev/vda","/mnt","rustntfs",0,"experimental_journal")<0,"interrupted rollback refuses mount");cut();
+ module("/rust_ntfs.ko");ck(mount("/dev/vda","/mnt","rustntfs",0,JOURNAL_OPTIONS)<0,"interrupted rollback refuses mount");cut();
 #elif defined(PROMOTE_RECOVER_OLD) || defined(PROMOTE_RECOVER_NEW)
  module("/rust_ntfs.ko");baseline();
 #ifdef PROMOTE_RECOVER_NEW
@@ -89,12 +94,12 @@ int main(void){
 #endif
  mountjournal();verify();ck(!umount("/mnt"),"recovery clean unmount");ck(!syscall(SYS_delete_module,"rust_ntfs",0),"unload Rust");native(0);stop(1);
 #elif defined(PROMOTE_REFUSE)
- module("/rust_ntfs.ko");baseline();if(mount("/dev/vda","/mnt","rustntfs",0,"experimental_journal")<0){ck(errno==EUCLEAN||errno==EOPNOTSUPP||errno==EIO,"unsafe metadata refused at mount");stop(1);}
+ module("/rust_ntfs.ko");baseline();if(mount("/dev/vda","/mnt","rustntfs",0,JOURNAL_OPTIONS)<0){ck(errno==EUCLEAN||errno==EOPNOTSUPP||errno==EIO,"unsafe metadata refused at mount");stop(1);}
  verify();int fd=open(path,O_RDWR);ck(fd>=0,"open unsafe fixture");
  ck(pwrite(fd,direct,sizeof(direct)-1,final_size()-(sizeof(direct)-1))<0&&(errno==EUCLEAN||errno==EOPNOTSUPP||errno==ENOSPC),"unsafe promotion/extension refused");
  verify_fd(fd);ck(!fsync(fd),"preflight does not poison mount");close(fd);ck(!umount("/mnt"),"clean refusal unmount");stop(1);
 #elif defined(PROMOTE_RECOVERY_REFUSE)
- module("/rust_ntfs.ko");ck(mount("/dev/vda","/mnt","rustntfs",0,"experimental_journal")<0,"invalid promotion/extension log refused");stop(1);
+ module("/rust_ntfs.ko");ck(mount("/dev/vda","/mnt","rustntfs",0,JOURNAL_OPTIONS)<0,"invalid promotion/extension log refused");stop(1);
 #else
 #error test mode required
 #endif

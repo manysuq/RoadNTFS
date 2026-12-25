@@ -7,9 +7,9 @@
 #![cfg_attr(test, allow(dead_code))]
 use super::free_one::replace_data_empty;
 use super::grow_bulk::encode_bulk;
-use super::mapped::{existing_mapped_bulk, MAX_BULK_CLUSTERS};
 #[cfg(not(test))]
 use super::mapped::expand_runs_bounded;
+use super::mapped::{existing_mapped_bulk, MAX_BULK_CLUSTERS};
 use super::*;
 
 pub(crate) const MAX_LARGE_BLOCKS: usize = MAX_BULK_CLUSTERS + 4;
@@ -614,6 +614,7 @@ pub(crate) unsafe extern "C" fn rntfs_large_commit(
     new_blocks: *const u8,
     caller_plan: *const u64,
     scratch: *mut u8,
+    workspace_len: usize,
     attempted: *mut u8,
 ) -> i32 {
     if ctx.is_null()
@@ -639,8 +640,18 @@ pub(crate) unsafe extern "C" fn rntfs_large_commit(
     }
     let blocks = unsafe { slice::from_raw_parts(new_blocks, (n + 4) * 4096) };
     let caller = unsafe { slice::from_raw_parts(caller_plan, n + 4) };
-    let s = unsafe { slice::from_raw_parts_mut(scratch, MAX_RECORD) };
+    let batch_len = match journal::metadata_workspace_bytes(n + 4) {
+        Ok(v) => v,
+        Err(e) => return e,
+    };
+    if workspace_len != MAX_RECORD && workspace_len != batch_len {
+        return EINVAL;
+    }
+    // SAFETY: C allocates either exactly the one-block scratch or bounded
+    // (n+5) block heap workspace and supplies its size before any commit.
+    let work = unsafe { slice::from_raw_parts_mut(scratch, workspace_len) };
     let mut commit = || -> Res<()> {
+        let s = work.get_mut(..MAX_RECORD).ok_or(EINVAL)?;
         let old = existing_mapped_bulk(v, v.record(ctx, number, s)?, seq)?;
         if old.count != n || old.id.parent != parent || old.id.parent_seq != parent_seq {
             return Err(EUCLEAN);
@@ -677,7 +688,7 @@ pub(crate) unsafe extern "C" fn rntfs_large_commit(
             u32::try_from(len).map_err(|_| OVERFLOW)?,
             plan,
             blocks,
-            s,
+            work,
         )
     };
     match commit() {

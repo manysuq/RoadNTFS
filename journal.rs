@@ -1702,7 +1702,24 @@ impl Journal {
         io.flush()?;
         let targets = plan.get(1..).ok_or(EIO)?;
         let data = new_data.get(BLOCK..).ok_or(EIO)?;
-        if matches!(h.kind,KIND_TAIL_FREE|KIND_BULK_RESIZE|KIND_BULK_FREE) {
+        if batched && matches!(h.kind,KIND_GROW_BULK|KIND_PROMOTE_BULK|KIND_EXTEND_BULK|KIND_BULK_RESIZE|KIND_BULK_FREE) {
+            // Within one independently durable phase there is no ordering
+            // requirement. All complete targets are submitted together;
+            // the prior PREPARED picture covers arbitrary completion masks
+            // and torn sectors. Never batch across bitmap/data/MFT barriers.
+            let n=count.checked_sub(4).ok_or(EUCLEAN)?;
+            if matches!(h.kind,KIND_BULK_RESIZE|KIND_BULK_FREE) {
+                let keep=if h.kind==KIND_BULK_FREE{0}else{usize::try_from((h.argument-1)/BLOCK as u64+1).map_err(|_|OVERFLOW)?};
+                // Immutable freed data and unchanged bitmap are never written.
+                write_phase(io,plan,new_data,1,keep+1)?;io.flush()?;
+                write_phase(io,plan,new_data,n+2,count)?;io.flush()?;
+                if keep<n{write_phase(io,plan,new_data,n+1,n+2)?;}
+            }else{
+                write_phase(io,plan,new_data,1,n+1)?;io.flush()?;
+                write_phase(io,plan,new_data,n+1,n+2)?;io.flush()?;
+                write_phase(io,plan,new_data,n+2,count)?;
+            }
+        } else if matches!(h.kind,KIND_TAIL_FREE|KIND_BULK_RESIZE|KIND_BULK_FREE) {
             // Live order differs from log order: retained data first,
             // remove trailing mapping before clearing any allocation bits.
             let n = count.checked_sub(4).ok_or(EUCLEAN)?;
@@ -1789,6 +1806,14 @@ impl Journal {
         io.flush()?;
         self.clear(io, scratch)
     }
+}
+
+/// Complete validated targets within a single preselected durable phase.
+fn write_phase(io:&mut impl Io,plan:&[u64],new_data:&[u8],lo:usize,hi:usize)->Res<()> {
+    if lo==hi{return Ok(());}
+    let a=lo.checked_mul(BLOCK).ok_or(OVERFLOW)?;
+    let b=hi.checked_mul(BLOCK).ok_or(OVERFLOW)?;
+    io.write_blocks(plan.get(lo..hi).ok_or(EIO)?,new_data.get(a..b).ok_or(EIO)?)
 }
 
 #[cfg(test)]
@@ -4365,6 +4390,87 @@ mod tests {
         assert_eq!(before,io.durable);assert!(!j.header.pending());
         let (mut io,plan,_old,new)=bulk_model(1);let mut j=Journal::open(&mut io,desc(),false,&mut scratch).unwrap();let before=io.durable.clone();
         assert_eq!(promo_tx(&mut j,&mut io,KIND_PROMOTE_BULK,1,&plan,&new,&mut scratch),Err(EINVAL));assert_eq!(before,io.durable);assert!(!j.header.pending());
+    }
+
+    #[test]
+    fn ordered_alloc_phase_batches_arbitrary_completion_and_torn_sectors() {
+        struct Batch<'a> {
+            io: Sim,
+            plan: &'a [u64],
+            new: &'a [u8],
+            groups: &'a [(usize,usize)],
+            calls: usize,
+            fail: Option<(usize,usize,bool)>,
+        }
+        impl Io for Batch<'_> {
+            fn read(&mut self, off:u64,buf:&mut[u8])->Res<()>{self.io.read(off,buf)}
+            fn write(&mut self,off:u64,buf:&[u8])->Res<()>{self.io.write(off,buf)}
+            fn flush(&mut self)->Res<()>{self.io.flush()}
+            fn write_blocks(&mut self,plan:&[u64],buf:&[u8])->Res<()> {
+                let (lo,hi)=self.groups[self.calls];
+                assert_eq!(plan,&self.plan[lo..hi]);
+                assert_eq!(buf,&self.new[lo*BLOCK..hi*BLOCK]);
+                let dirty=self.plan[0] as usize;
+                assert_eq!(&self.io.durable[dirty..dirty+BLOCK],&self.new[..BLOCK],"dirty before any batch");
+                for &(a,b) in &self.groups[..self.calls] {
+                    for i in a..b {
+                        let p=self.plan[i] as usize;
+                        assert_eq!(&self.io.durable[p..p+BLOCK],&self.new[i*BLOCK..(i+1)*BLOCK],"previous phase durable");
+                    }
+                }
+                let current=self.calls;self.calls+=1;
+                if let Some((phase,mask,torn))=self.fail {
+                    if current==phase {
+                        // Later blocks can complete while earlier ones fail.
+                        // Persist selected full blocks or alternating sectors.
+                        for i in (0..plan.len()).rev() {
+                            let off=plan[i];
+                            assert!(!self.io.forbidden_many.contains(&off));
+                            if mask & (1<<i)==0 {continue;}
+                            let p=off as usize;
+                            for sec in 0..8 {
+                                if torn && sec%2==1 {continue;}
+                                let at=sec*512;
+                                self.io.live[p+at..p+at+512].copy_from_slice(&buf[i*BLOCK+at..i*BLOCK+at+512]);
+                                self.io.durable[p+at..p+at+512].copy_from_slice(&buf[i*BLOCK+at..i*BLOCK+at+512]);
+                            }
+                        }
+                        return Err(EIO);
+                    }
+                }
+                // Reverse completion order exercises independence inside phase.
+                for (i,p) in plan.iter().enumerate().rev(){self.io.write(*p,&buf[i*BLOCK..(i+1)*BLOCK])?;}
+                Ok(())
+            }
+        }
+        for (kind,n,keep) in [(KIND_GROW_BULK,5,0),(KIND_GROW_BULK,12,0),(KIND_PROMOTE_BULK,2,0),
+            (KIND_PROMOTE_BULK,12,0),(KIND_EXTEND_BULK,6,0),(KIND_EXTEND_BULK,12,0),
+            (KIND_BULK_RESIZE,5,5),(KIND_BULK_RESIZE,12,12),(KIND_BULK_RESIZE,12,6),(KIND_BULK_FREE,12,0)] {
+            let lifecycle=matches!(kind,KIND_BULK_RESIZE|KIND_BULK_FREE);
+            let groups:Vec<(usize,usize)>=if lifecycle {
+                let mut g=vec![];if keep>0{g.push((1,keep+1));}g.push((n+2,n+4));if keep<n{g.push((n+1,n+2));}g
+            }else{vec![(1,n+1),(n+1,n+2),(n+2,n+4)]};
+            let mut cases=vec![None];
+            for (i,&(lo,hi)) in groups.iter().enumerate(){
+                let bits=hi-lo;let all=(1usize<<bits)-1;
+                let masks:Vec<usize>=if bits<=6{(0..=all).collect()}else{vec![0,1,2,all-1,all/3,all^(all/3),all>>1,all]};
+                for m in masks{for torn in [false,true]{cases.push(Some((i,m,torn)));}}
+            }
+            for fault in cases {
+                let (io,plan,old,new)=if lifecycle{large_life_model(n,keep)}else{bulk_model(n)};
+                let mut io=Batch{io,plan:&plan,new:&new,groups:&groups,calls:0,fail:fault};
+                let mut scratch=[0;BLOCK];let mut j=Journal::open(&mut io,desc(),false,&mut scratch).unwrap();
+                let mut work=vec![0;metadata_workspace_bytes(plan.len()).unwrap()];
+                let result=if lifecycle{large_life_tx(&mut j,&mut io,keep,&plan,&new,&mut work)}else{promo_tx(&mut j,&mut io,kind,n,&plan,&new,&mut work)};
+                assert_eq!(result,if fault.is_some(){Err(EIO)}else{Ok(())});
+                assert_eq!(io.calls,fault.map(|(i,_,_)|i+1).unwrap_or(groups.len()));
+                io.io.crash();let mut j=Journal::open(&mut io.io,desc(),false,&mut scratch).unwrap();
+                assert_eq!(j.header.pending(),fault.is_some());
+                if j.header.pending(){assert!(!j.header.committed());j.recover(&mut io.io,&plan,&mut scratch).unwrap();}
+                assert!(!j.header.pending());
+                for (i,&p) in plan.iter().enumerate(){let off=p as usize;let expected=if i==0||fault.is_some(){&old}else{&new};assert_eq!(&io.io.durable[off..off+BLOCK],&expected[i*BLOCK..(i+1)*BLOCK]);}
+            }
+        }
     }
 
 }

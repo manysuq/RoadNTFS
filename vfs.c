@@ -86,6 +86,7 @@ struct rntfs_sb {
 	u8 *upcase;
 	bool experimental_overwrite;
 	bool write_failed;
+	bool batch_alloc; /* explicitly opted-in, unchanged journal protocol */
 	void *journal;
 	u64 journal_number;
 	u8 *retired; /* freed MFT slots not reused until remount */
@@ -97,6 +98,7 @@ struct rntfs_context {
 	bool experimental_overwrite;
 	bool experimental_journal;
 	bool initialize_journal;
+	bool batch_alloc;
 };
 
 struct rntfs_info {
@@ -193,13 +195,13 @@ extern int rntfs_mapped_prepare(void *, const void *, const void *, u64, u16, si
 extern int rntfs_mapped_commit(void *, const void *, void *, u64, u16, u64, u16, size_t, u64, u64, size_t, const u8 *, const u64 *, u8 *);
 extern int rntfs_mapped_refresh(void *, const void *, void *, u64, u16, size_t, size_t, u64, const u64 *, u8 *, u8 *);
 extern int rntfs_promote_bulk_prepare(void *, const void *, const void *, const void *, const u8 *, u64, u16, u64, u64, size_t, const u8 *, u64, u8 *, u8 *, u64 *, u16 *, u64 *);
-extern int rntfs_promote_bulk_commit(void *, const void *, void *, u64, u16, u64, u16, u64, u64, size_t, const u8 *, const u64 *, u8 *, u8 *);
+extern int rntfs_promote_bulk_commit(void *, const void *, void *, u64, u16, u64, u16, u64, u64, size_t, const u8 *, const u64 *, u8 *, size_t, u8 *);
 extern int rntfs_promote_bulk_refresh(void *, const void *, void *, u64, u16, u64, const u64 *, u8 *, u8 *);
 extern int rntfs_bulk_prepare(void *, const void *, const void *, const void *, u64, u16, size_t, u64, u64, size_t, const u8 *, u64, u8 *, u8 *, u64 *, u16 *, u64 *);
-extern int rntfs_bulk_commit(void *, const void *, void *, u64, u16, u64, u16, size_t, u64, u64, size_t, const u8 *, const u64 *, u8 *, u8 *);
+extern int rntfs_bulk_commit(void *, const void *, void *, u64, u16, u64, u16, size_t, u64, u64, size_t, const u8 *, const u64 *, u8 *, size_t, u8 *);
 extern int rntfs_bulk_refresh(void *, const void *, void *, u64, u16, size_t, size_t, u64, const u64 *, u8 *, u8 *);
 extern int rntfs_large_prepare(void *, const void *, const void *, const void *, u64, u16, size_t, u64, u64, size_t, const u8 *, u64, u8 *, u8 *, u64 *, u16 *, u64 *);
-extern int rntfs_large_commit(void *, const void *, void *, u64, u16, u64, u16, size_t, u64, u64, size_t, const u8 *, const u64 *, u8 *, u8 *);
+extern int rntfs_large_commit(void *, const void *, void *, u64, u16, u64, u16, size_t, u64, u64, size_t, const u8 *, const u64 *, u8 *, size_t, u8 *);
 extern int rntfs_large_refresh(void *, const void *, void *, u64, u16, size_t, u64, const u64 *, u8 *, u8 *);
 extern int rntfs_many_prepare(void *, const void *, const void *, u64, u16, size_t, u64, u64, size_t, const u8 *, u64, u8 *, u8 *, u64 *, u16 *, u64 *);
 extern int rntfs_many_commit(void *, const void *, void *, u64, u16, u64, u16, size_t, u64, u64, size_t, const u8 *, const u64 *, u8 *);
@@ -1893,6 +1895,7 @@ static int rntfs_bulk_locked(struct inode *inode, u64 new_size, u64 off,
     size_t n=DIV_ROUND_UP_ULL(new_size,RNTFS_SCRATCH);
     u64 old_size=i_size_read(inode),parent,plan[RNTFS_MAX_BULK_BLOCKS],time100ns;
     u16 parent_seq;
+    size_t work_size;
     u8 *blocks=NULL,*scratch=NULL,*inline_buf=NULL,attempted=0;
     int rc;
     if (!mnt->journal || !data || data->resident || data->compression_unit ||
@@ -1900,9 +1903,11 @@ static int rntfs_bulk_locked(struct inode *inode, u64 new_size, u64 off,
         !old_size || old_size>old_n*RNTFS_SCRATCH || n<5 || n>RNTFS_MAX_BULK_CLUSTERS ||
         new_size<=old_n*RNTFS_SCRATCH || new_size>RNTFS_MAX_BULK_SIZE || off>new_size || count>new_size-off)
         return -EOPNOTSUPP;
+    work_size=mnt->batch_alloc?rntfs_metadata_workspace_size(n+4):RNTFS_SCRATCH;
+    if(!work_size||work_size>(RNTFS_MAX_BULK_BLOCKS+1)*RNTFS_SCRATCH)return -EINVAL;
     rc=rntfs_time100ns(&time100ns);if(rc)return rc;
     blocks=kvmalloc((n+4)*RNTFS_SCRATCH,GFP_NOFS);
-    scratch=kmalloc(RNTFS_SCRATCH,GFP_NOFS);inline_buf=kmalloc(RNTFS_SCRATCH,GFP_NOFS);
+    scratch=kvmalloc(work_size,GFP_NOFS);inline_buf=kmalloc(RNTFS_SCRATCH,GFP_NOFS);
     if(!blocks||!scratch||!inline_buf){rc=-ENOMEM;goto out;}
     rc=rntfs_bulk_prepare(sb,mnt->parser,mnt->journal,data->parser,inode->i_ino,inode->i_generation,
         old_n,new_size,off,count,input,time100ns,blocks,scratch,&parent,&parent_seq,plan);
@@ -1911,7 +1916,7 @@ static int rntfs_bulk_locked(struct inode *inode, u64 new_size, u64 off,
     rc=filemap_write_and_wait(mapping);if(!rc)rc=invalidate_inode_pages2(mapping);
     if(rc)goto cache_unlock;
     rc=rntfs_bulk_commit(sb,mnt->parser,mnt->journal,inode->i_ino,inode->i_generation,
-        parent,parent_seq,old_n,new_size,off,count,blocks,plan,scratch,&attempted);
+        parent,parent_seq,old_n,new_size,off,count,blocks,plan,scratch,work_size,&attempted);
     if(!rc)rc=rntfs_bulk_refresh(sb,mnt->parser,data->parser,inode->i_ino,inode->i_generation,
         old_n,n,new_size,plan+1,scratch,inline_buf);
     if(rc){if(attempted){WRITE_ONCE(mnt->write_failed,true);mapping_set_error(mapping,rc);}goto cache_unlock;}
@@ -1921,7 +1926,7 @@ static int rntfs_bulk_locked(struct inode *inode, u64 new_size, u64 off,
 cache_unlock:
     filemap_invalidate_unlock(mapping);
 out:
-    kvfree(blocks);kfree(scratch);kfree(inline_buf);return rc;
+    kvfree(blocks);kvfree(scratch);kfree(inline_buf);return rc;
 }
 
 /* Retain, release a suffix, or return a large mapped file to resident
@@ -1937,15 +1942,18 @@ static int rntfs_large_locked(struct inode *inode, u64 new_size, u64 off,
     size_t keep=DIV_ROUND_UP_ULL(new_size,RNTFS_SCRATCH);
     u64 old_size=i_size_read(inode),parent,plan[RNTFS_MAX_BULK_BLOCKS],time100ns;
     u16 parent_seq;
+    size_t work_size;
     u8 *blocks=NULL,*scratch=NULL,*resident=NULL,attempted=0;
     int rc;
     if (!mnt->journal || !data || data->resident || data->compression_unit || n<5 || n>RNTFS_MAX_BULK_CLUSTERS ||
         inode->i_blocks!=n*(RNTFS_SCRATCH/512) || !old_size || old_size>n*RNTFS_SCRATCH || keep>n ||
         new_size>n*RNTFS_SCRATCH || off>new_size || count>new_size-off)
         return -EOPNOTSUPP;
+    work_size=mnt->batch_alloc?rntfs_metadata_workspace_size(n+4):RNTFS_SCRATCH;
+    if(!work_size||work_size>(RNTFS_MAX_BULK_BLOCKS+1)*RNTFS_SCRATCH)return -EINVAL;
     rc=rntfs_time100ns(&time100ns);if(rc)return rc;
     blocks=kvmalloc((n+4)*RNTFS_SCRATCH,GFP_NOFS);
-    scratch=kmalloc(RNTFS_SCRATCH,GFP_NOFS);resident=kzalloc(RNTFS_SCRATCH,GFP_NOFS);
+    scratch=kvmalloc(work_size,GFP_NOFS);resident=kzalloc(RNTFS_SCRATCH,GFP_NOFS);
     if(!blocks||!scratch||!resident){rc=-ENOMEM;goto out;}
     rc=rntfs_large_prepare(sb,mnt->parser,mnt->journal,data->parser,inode->i_ino,inode->i_generation,
         n,new_size,off,count,input,time100ns,blocks,scratch,&parent,&parent_seq,plan);
@@ -1954,7 +1962,7 @@ static int rntfs_large_locked(struct inode *inode, u64 new_size, u64 off,
     rc=filemap_write_and_wait(mapping);if(!rc)rc=invalidate_inode_pages2(mapping);
     if(rc)goto cache_unlock;
     rc=rntfs_large_commit(sb,mnt->parser,mnt->journal,inode->i_ino,inode->i_generation,
-        parent,parent_seq,n,new_size,off,count,blocks,plan,scratch,&attempted);
+        parent,parent_seq,n,new_size,off,count,blocks,plan,scratch,work_size,&attempted);
     if(!rc)rc=rntfs_large_refresh(sb,mnt->parser,data->parser,inode->i_ino,inode->i_generation,n,new_size,plan+1,scratch,resident);
     if(rc){if(attempted){WRITE_ONCE(mnt->write_failed,true);mapping_set_error(mapping,rc);}goto cache_unlock;}
     if(!keep){data->resident=resident;resident=NULL;}
@@ -1964,7 +1972,7 @@ static int rntfs_large_locked(struct inode *inode, u64 new_size, u64 off,
 cache_unlock:
     filemap_invalidate_unlock(mapping);
 out:
-    kvfree(blocks);kfree(scratch);kfree(resident);return rc;
+    kvfree(blocks);kvfree(scratch);kfree(resident);return rc;
 }
 
 /* Direct promotion from a small resident file into multiple clusters,
@@ -1979,13 +1987,16 @@ static int rntfs_promote_bulk_locked(struct inode *inode, u64 new_size, u64 off,
     size_t n=DIV_ROUND_UP_ULL(new_size,RNTFS_SCRATCH);
     u64 old_size=i_size_read(inode),parent,plan[RNTFS_MAX_BULK_BLOCKS],time100ns;
     u16 parent_seq;
+    size_t work_size;
     u8 *blocks=NULL,*scratch=NULL,*inline_buf=NULL,attempted=0;
     int rc;
     if (!mnt->journal || !data || !data->resident || data->compression_unit || old_size>RNTFS_MAX_RESIDENT_SIZE ||
         n<2 || n>RNTFS_MAX_BULK_CLUSTERS || new_size>RNTFS_MAX_BULK_SIZE || off>new_size || count>new_size-off)
         return -EOPNOTSUPP;
+    work_size=mnt->batch_alloc?rntfs_metadata_workspace_size(n+4):RNTFS_SCRATCH;
+    if(!work_size||work_size>(RNTFS_MAX_BULK_BLOCKS+1)*RNTFS_SCRATCH)return -EINVAL;
     rc=rntfs_time100ns(&time100ns);if(rc)return rc;
-    blocks=kvmalloc((n+4)*RNTFS_SCRATCH,GFP_NOFS);scratch=kmalloc(RNTFS_SCRATCH,GFP_NOFS);inline_buf=kmalloc(RNTFS_SCRATCH,GFP_NOFS);
+    blocks=kvmalloc((n+4)*RNTFS_SCRATCH,GFP_NOFS);scratch=kvmalloc(work_size,GFP_NOFS);inline_buf=kmalloc(RNTFS_SCRATCH,GFP_NOFS);
     if(!blocks||!scratch||!inline_buf){rc=-ENOMEM;goto out;}
     rc=rntfs_promote_bulk_prepare(sb,mnt->parser,mnt->journal,data->parser,data->resident,inode->i_ino,inode->i_generation,
         new_size,off,count,input,time100ns,blocks,scratch,&parent,&parent_seq,plan);
@@ -1994,7 +2005,7 @@ static int rntfs_promote_bulk_locked(struct inode *inode, u64 new_size, u64 off,
     rc=filemap_write_and_wait(mapping);if(!rc)rc=invalidate_inode_pages2(mapping);
     if(rc)goto cache_unlock;
     rc=rntfs_promote_bulk_commit(sb,mnt->parser,mnt->journal,inode->i_ino,inode->i_generation,
-        parent,parent_seq,new_size,off,count,blocks,plan,scratch,&attempted);
+        parent,parent_seq,new_size,off,count,blocks,plan,scratch,work_size,&attempted);
     if(!rc)rc=rntfs_promote_bulk_refresh(sb,mnt->parser,data->parser,inode->i_ino,inode->i_generation,new_size,plan+1,scratch,inline_buf);
     if(rc){if(attempted){WRITE_ONCE(mnt->write_failed,true);mapping_set_error(mapping,rc);}goto cache_unlock;}
     kfree(data->resident);data->resident=NULL;data->write_verified=false;i_size_write(inode,new_size);
@@ -2003,7 +2014,7 @@ static int rntfs_promote_bulk_locked(struct inode *inode, u64 new_size, u64 off,
 cache_unlock:
     filemap_invalidate_unlock(mapping);
 out:
-    kvfree(blocks);kfree(scratch);kfree(inline_buf);return rc;
+    kvfree(blocks);kvfree(scratch);kfree(inline_buf);return rc;
 }
 
 static int rntfs_resize_locked(struct inode *inode, u64 new_size, u64 off,
@@ -3237,6 +3248,9 @@ static int rntfs_fill_super(struct super_block *sb, struct fs_context *fc)
 	int rc;
 	size_t off, state_size = rntfs_state_size();
 	sb->s_flags |= SB_NOATIME;
+	if (((struct rntfs_context *)fc->fs_private)->batch_alloc &&
+	    (sb_rdonly(sb) || !((struct rntfs_context *)fc->fs_private)->experimental_journal))
+		return -EINVAL;
 	if (!sb_rdonly(sb) && !((struct rntfs_context *)fc->fs_private)->experimental_overwrite)
 		return -EROFS;
 	if (!sb_min_blocksize(sb, 4096))
@@ -3291,6 +3305,7 @@ static int rntfs_fill_super(struct super_block *sb, struct fs_context *fc)
 	mount->parser = state;
 	mount->upcase = table;
 	mount->experimental_overwrite = !sb_rdonly(sb);
+	mount->batch_alloc = ((struct rntfs_context *)fc->fs_private)->batch_alloc;
 	mutex_init(&mount->write_lock);
 	atomic_long_set(&mount->dir_cache_bytes, 0);
 	atomic_long_set(&mount->large_index_bytes, 0);
@@ -3358,6 +3373,12 @@ static int rntfs_reconfigure(struct fs_context *fc)
 static int rntfs_parse_param(struct fs_context *fc, struct fs_parameter *p)
 {
 	struct rntfs_context *opt = fc->fs_private;
+	if (!strcmp(p->key, "experimental_batch_alloc")) {
+		if (p->type != fs_value_is_flag)
+			return -EINVAL;
+		opt->batch_alloc = true;
+		return 0;
+	}
 	if (strcmp(p->key, "experimental_overwrite") &&
 	    strcmp(p->key, "experimental_journal") &&
 	    strcmp(p->key, "experimental_journal_init"))

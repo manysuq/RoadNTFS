@@ -15,6 +15,11 @@
 #include <pthread.h>
 #define PATH "/mnt/sandbox/alloc.txt"
 #define B 4096
+#ifdef RNTFS_BATCH_ALLOC_TEST
+#define JOURNAL_OPTIONS "experimental_journal,experimental_batch_alloc"
+#else
+#define JOURNAL_OPTIONS "experimental_journal"
+#endif
 #ifndef LARGE_PREFIX
 #error original bulk prefix required
 #endif
@@ -31,7 +36,7 @@ static void stop(int good){printf("LARGE_GUEST=%s\n",good?"PASS":"FAIL");fflush(
 static void ck(int x,const char *label){if(!x){fprintf(stderr,"FAIL: %s errno=%d\n",label,errno);stop(0);}printf("PASS: %s\n",label);}
 static void module(const char *path){int fd=open(path,O_RDONLY);ck(fd>=0&&!syscall(SYS_finit_module,fd,"",0),path);close(fd);}
 static void __attribute__((unused)) cut(void){puts("JOURNAL_POWER_CUT_READY");fflush(stdout);for(;;)pause();}
-static void __attribute__((unused)) mountjournal(void){ck(!mount("/dev/vda","/mnt","rustntfs",0,"experimental_journal"),"explicit journal mount");}
+static void __attribute__((unused)) mountjournal(void){ck(!mount("/dev/vda","/mnt","rustntfs",0,JOURNAL_OPTIONS),"explicit journal mount (" JOURNAL_OPTIONS ")");}
 static void __attribute__((unused)) baseline(void){
  memset(expected,0,sizeof(expected));clusters=LARGE_N;
  memcpy(expected,"basePOST",8);memcpy(expected+700,"NEWDATA!",8);
@@ -94,7 +99,7 @@ int main(void){
 #endif
  ck(ftruncate(fd,target)<0&&errno==EIO,"injected lifecycle EIO");ck(fsync(fd)<0&&errno==EIO,"failure latch");ck(pwrite(fd,"X",1,0)<0&&errno==EIO,"further writes refused");ck(pread(fd,buf,sizeof(buf),0)<0&&errno==EIO,"read refused pending recovery");cut();
 #elif defined(LARGE_RECOVERY_FAIL)
- module("/rust_ntfs.ko");ck(mount("/dev/vda","/mnt","rustntfs",0,"experimental_journal")<0,"interrupted rollback refuses mount");cut();
+ module("/rust_ntfs.ko");ck(mount("/dev/vda","/mnt","rustntfs",0,JOURNAL_OPTIONS)<0,"interrupted rollback refuses mount");cut();
 #elif defined(LARGE_RECOVER_OLD) || defined(LARGE_RECOVER_SAME) || defined(LARGE_RECOVER_TAIL) || defined(LARGE_RECOVER_ZERO)
  module("/rust_ntfs.ko");baseline();
 #ifdef LARGE_RECOVER_SAME
@@ -107,7 +112,7 @@ int main(void){
  mountjournal();verify();ck(!umount("/mnt"),"recovery clean unmount");ck(!syscall(SYS_delete_module,"rust_ntfs",0),"unload Rust");native();stop(1);
 #elif defined(LARGE_REFUSE_SAME) || defined(LARGE_REFUSE_TAIL) || defined(LARGE_REFUSE_ZERO) || defined(LARGE_REFUSE_WIDE_TAIL) || defined(LARGE_REFUSE_WIDE_ZERO)
  module("/rust_ntfs.ko");baseline();
- if(mount("/dev/vda","/mnt","rustntfs",0,"experimental_journal")<0){
+ if(mount("/dev/vda","/mnt","rustntfs",0,JOURNAL_OPTIONS)<0){
 #if defined(LARGE_REFUSE_WIDE_TAIL) || defined(LARGE_REFUSE_WIDE_ZERO)
  ck(0,"valid multiple bitmap fixture must mount");
 #else
@@ -129,7 +134,7 @@ int main(void){
 #endif
  verify_fd(fd);ck(!fsync(fd),"preflight does not poison mount");close(fd);ck(!umount("/mnt"),"clean refusal unmount");stop(1);
 #elif defined(LARGE_RECOVERY_REFUSE)
- module("/rust_ntfs.ko");ck(mount("/dev/vda","/mnt","rustntfs",0,"experimental_journal")<0,"invalid lifecycle log refused");stop(1);
+ module("/rust_ntfs.ko");ck(mount("/dev/vda","/mnt","rustntfs",0,JOURNAL_OPTIONS)<0,"invalid lifecycle log refused");stop(1);
 #else
 #error test mode required
 #endif

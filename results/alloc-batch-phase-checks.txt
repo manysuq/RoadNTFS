@@ -1,0 +1,94 @@
+Fresh full suite exit 0. First attempt aborted before any guest module/test on a kernel TCG enqueue_task_fair panic: full image SHA matched seed; preboot log saved, fresh complete rerun was successful without retry. Actual mode logged by guest.
+Independent bulk success 2 to 8 pwrite old physical prefix [292, 294] added contiguous suffix [295, 296, 297, 298, 299, 300] native bits/zero stale bytes and exact FN/I30.
+Independent bulk success 1 to 12 pwrite old physical prefix [292] added contiguous suffix [294, 295, 296, 297, 298, 299, 300, 301, 302, 303, 304] native bits/zero stale bytes and exact FN/I30.
+Independent direct/extend success 0 to 12 pwrite old physical prefix [] added contiguous suffix [292, 293, 294, 295, 296, 297, 298, 299, 300, 301, 302, 303] native bits/zero stale bytes and exact FN/I30.
+Independent direct/extend success 8 to 12 pwrite old physical prefix [292, 294, 295, 296, 297, 298, 299, 300] added contiguous suffix [301, 302, 303, 304] native bits/zero stale bytes and exact FN/I30.
+Independent direct/extend success 0 to 12 newfile old physical prefix [] added contiguous suffix [292, 293, 294, 295, 296, 297, 298, 299, 300, 301, 302, 303] native bits/zero stale bytes and exact FN/I30.
+Independent large same 12 old physical map [292, 294, 295, 296, 297, 298, 299, 300, 301, 302, 303, 304] retained [292, 294, 295, 296, 297, 298, 299, 300, 301, 302, 303, 304] released [] exact native bits/data/FN/I30.
+Independent large append 12 old physical map [292, 294, 295, 296, 297, 298, 299, 300, 301, 302, 303, 304] retained [292, 294, 295, 296, 297, 298, 299, 300, 301, 302, 303, 304] released [] exact native bits/data/FN/I30.
+Independent large tail 12 old physical map [292, 294, 295, 296, 297, 298, 299, 300, 301, 302, 303, 304] retained [292, 294, 295, 296, 297, 298] released [299, 300, 301, 302, 303, 304] exact native bits/data/FN/I30.
+Independent large zero-trunc 12 old physical map [292, 294, 295, 296, 297, 298, 299, 300, 301, 302, 303, 304] retained [] released [292, 294, 295, 296, 297, 298, 299, 300, 301, 302, 303, 304] exact native bits/data/FN/I30.
+BATCH_SMOKE=PASS
+BATCH_FAULT=PASS bulk46 old-log-payload exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS bulk46 new-log-payload exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS bulk46 prepared exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS bulk46 phase-0-target-0 exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS bulk46 phase-1-target-1 exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS bulk46 phase-1-target-12 exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS bulk46 phase-2-target-13 exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS bulk46 phase-3-target-14 exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS bulk46 phase-3-target-15 exact ordered phases and whole-volume serial recovery
+BATCH_MIXED_RECOVERY=PASS bulk46
+BATCH_FAULT=PASS bulk46 committed exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS promote55 old-log-payload exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS promote55 new-log-payload exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS promote55 prepared exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS promote55 phase-0-target-0 exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS promote55 phase-1-target-1 exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS promote55 phase-1-target-12 exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS promote55 phase-2-target-13 exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS promote55 phase-3-target-14 exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS promote55 phase-3-target-15 exact ordered phases and whole-volume serial recovery
+BATCH_MIXED_RECOVERY=PASS promote55
+BATCH_FAULT=PASS promote55 committed exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS extend56 old-log-payload exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS extend56 new-log-payload exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS extend56 prepared exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS extend56 phase-0-target-0 exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS extend56 phase-1-target-1 exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS extend56 phase-1-target-12 exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS extend56 phase-2-target-13 exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS extend56 phase-3-target-14 exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS extend56 phase-3-target-15 exact ordered phases and whole-volume serial recovery
+BATCH_MIXED_RECOVERY=PASS extend56
+BATCH_FAULT=PASS extend56 committed exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS life-same old-log-payload exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS life-same new-log-payload exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS life-same prepared exact ordered phases and whole-volume serial recovery
+Independent large lifecycle oracle same 12 retained 12 exact released immutable witnesses / retained initialized data / native bitmap and metadata.
+BATCH_FAULT=PASS life-same phase-0-target-0 exact ordered phases and whole-volume serial recovery
+Independent large lifecycle oracle same 12 retained 12 exact released immutable witnesses / retained initialized data / native bitmap and metadata.
+BATCH_FAULT=PASS life-same phase-1-target-1 exact ordered phases and whole-volume serial recovery
+Independent large lifecycle oracle same 12 retained 12 exact released immutable witnesses / retained initialized data / native bitmap and metadata.
+BATCH_FAULT=PASS life-same phase-1-target-12 exact ordered phases and whole-volume serial recovery
+Independent large lifecycle oracle same 12 retained 12 exact released immutable witnesses / retained initialized data / native bitmap and metadata.
+BATCH_FAULT=PASS life-same phase-2-target-14 exact ordered phases and whole-volume serial recovery
+Independent large lifecycle oracle same 12 retained 12 exact released immutable witnesses / retained initialized data / native bitmap and metadata.
+BATCH_FAULT=PASS life-same phase-2-target-15 exact ordered phases and whole-volume serial recovery
+Independent large lifecycle oracle same 12 retained 12 exact released immutable witnesses / retained initialized data / native bitmap and metadata.
+BATCH_MIXED_RECOVERY=PASS life-same
+BATCH_FAULT=PASS life-same committed exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS life-tail old-log-payload exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS life-tail new-log-payload exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS life-tail prepared exact ordered phases and whole-volume serial recovery
+Independent large lifecycle oracle tail 12 retained 6 exact released immutable witnesses / retained initialized data / native bitmap and metadata.
+BATCH_FAULT=PASS life-tail phase-0-target-0 exact ordered phases and whole-volume serial recovery
+Independent large lifecycle oracle tail 12 retained 6 exact released immutable witnesses / retained initialized data / native bitmap and metadata.
+BATCH_FAULT=PASS life-tail phase-1-target-1 exact ordered phases and whole-volume serial recovery
+Independent large lifecycle oracle tail 12 retained 6 exact released immutable witnesses / retained initialized data / native bitmap and metadata.
+BATCH_FAULT=PASS life-tail phase-1-target-6 exact ordered phases and whole-volume serial recovery
+Independent large lifecycle oracle tail 12 retained 6 exact released immutable witnesses / retained initialized data / native bitmap and metadata.
+BATCH_FAULT=PASS life-tail phase-2-target-14 exact ordered phases and whole-volume serial recovery
+Independent large lifecycle oracle tail 12 retained 6 exact released immutable witnesses / retained initialized data / native bitmap and metadata.
+BATCH_FAULT=PASS life-tail phase-2-target-15 exact ordered phases and whole-volume serial recovery
+Independent large lifecycle oracle tail 12 retained 6 exact released immutable witnesses / retained initialized data / native bitmap and metadata.
+BATCH_FAULT=PASS life-tail phase-3-target-13 exact ordered phases and whole-volume serial recovery
+Independent large lifecycle oracle tail 12 retained 6 exact released immutable witnesses / retained initialized data / native bitmap and metadata.
+BATCH_MIXED_RECOVERY=PASS life-tail
+BATCH_FAULT=PASS life-tail committed exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS life-zero old-log-payload exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS life-zero new-log-payload exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS life-zero prepared exact ordered phases and whole-volume serial recovery
+Independent large lifecycle oracle zero 12 retained 0 exact released immutable witnesses / retained initialized data / native bitmap and metadata.
+BATCH_FAULT=PASS life-zero phase-0-target-0 exact ordered phases and whole-volume serial recovery
+Independent large lifecycle oracle zero 12 retained 0 exact released immutable witnesses / retained initialized data / native bitmap and metadata.
+BATCH_FAULT=PASS life-zero phase-1-target-14 exact ordered phases and whole-volume serial recovery
+Independent large lifecycle oracle zero 12 retained 0 exact released immutable witnesses / retained initialized data / native bitmap and metadata.
+BATCH_FAULT=PASS life-zero phase-1-target-15 exact ordered phases and whole-volume serial recovery
+Independent large lifecycle oracle zero 12 retained 0 exact released immutable witnesses / retained initialized data / native bitmap and metadata.
+BATCH_FAULT=PASS life-zero phase-2-target-13 exact ordered phases and whole-volume serial recovery
+Independent large lifecycle oracle zero 12 retained 0 exact released immutable witnesses / retained initialized data / native bitmap and metadata.
+BATCH_MIXED_RECOVERY=PASS life-zero
+BATCH_FAULT=PASS life-zero committed exact ordered phases and whole-volume serial recovery
+BATCH_PHASE_SUITE=PASS
+BATCH_PREFLIGHT_ALIAS=PASS unchanged complete SHA

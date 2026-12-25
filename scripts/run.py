@@ -249,7 +249,13 @@ def initramfs(kind, guest, old_module=None):
         if prefix not in tuple(str(i) for i in range(1,5)) or n not in tuple(str(i) for i in range(5,13)) or keep not in tuple(str(i) for i in range(1,13)) or int(keep)>int(n) or mode not in modes:
             raise RuntimeError("Unsupported large lifecycle guest")
         extra.extend(["-DLARGE_"+mode.replace("-","_").upper()+"=1","-DLARGE_PREFIX="+prefix,"-DLARGE_N="+n,"-DLARGE_KEEP="+keep])
-    if kind.startswith("bulk-"):
+    if kind in ("bulk-bench-baseline","bulk-bench-batch","bulk-bench-native","bulk-bench-steps","bulk-bench-baseline-write","bulk-bench-batch-write","bulk-bench-native-write"):
+        source="bulk_bench"
+        mode=kind.removeprefix("bulk-bench-")
+        if mode.endswith("-write"):
+            extra.append("-DBULK_BENCH_WRITE=1");mode=mode.removesuffix("-write")
+        extra.append("-DBULK_BENCH_"+mode.upper()+"=1")
+    elif kind.startswith("bulk-"):
         source="bulk"
         mode,old,new=kind.removeprefix("bulk-").rsplit("-",2)
         if old not in tuple(str(i) for i in range(1,5)) or new not in tuple(str(i) for i in range(5,13)) or mode not in ("pwrite","truncate","append","overwrite","fail","recovery-fail","recover-old","recover-new","refuse","recovery-refuse"):
@@ -281,15 +287,21 @@ def initramfs(kind, guest, old_module=None):
         if kind=="readstress":extra=["-DRNTFS_EXPECT_LARGE=1"]
     if kind=="metabench" and os.environ.get("RNTFS_META_NAMEEDIT")=="1":
         extra.append("-DMETABENCH_NAMEEDIT=1")
+    if source in ("bulk","promote","large") and os.environ.get("RNTFS_BATCH_ALLOC_TEST")=="1":
+        extra.append("-DRNTFS_BATCH_ALLOC_TEST=1")
     run("cc","-Wall","-Wextra","-O2","-static","-pthread",*extra,ROOT/"guest"/(source+".c"),"-o",root/"init")
     if kind not in ("prepare","attrlist-prepare","prepare-dirperf"):
         shutil.copyfile(ROOT/"rust_ntfs.ko",root/"rust_ntfs.ko")
     if old_module is not None:
         old_module=regular(old_module)
-        if kind!="readspan-compare" or old_module.resolve().parent!=TMP.resolve() or old_module.name!="readspan-old.ko":
-            raise RuntimeError("Prior module only for explicit synthetic comparison")
-        shutil.copyfile(old_module,root/"rust_ntfs_old.ko")
-    elif kind=="readspan-compare":
+        if old_module.resolve().parent!=TMP.resolve():
+            raise RuntimeError("Prior module must be a private regular file in this checkout")
+        if kind=="readspan-compare" and old_module.name=="readspan-old.ko":
+            shutil.copyfile(old_module,root/"rust_ntfs_old.ko")
+        elif kind in ("bulk-bench-baseline","bulk-bench-steps","bulk-bench-baseline-write") and old_module.name=="bulk-bench-baseline.ko":
+            shutil.copyfile(old_module,root/"rust_ntfs.ko")
+        else:raise RuntimeError("Prior module only for explicit synthetic comparison")
+    elif kind in ("readspan-compare","bulk-bench-baseline","bulk-bench-steps","bulk-bench-baseline-write"):
         raise RuntimeError("Exact prior build required")
 
     if kind in ("init","bench","rw"):
@@ -320,6 +332,8 @@ def initramfs(kind, guest, old_module=None):
     elif kind in tuple(f"large-life-{mode}-{prefix}-{n}-{keep}" for mode in ("same","append","tail","zero","zero-trunc","realloc","recover-old","recover-same","recover-tail","recover-zero") for prefix in range(1,5) for n in range(5,13) for keep in range(1,n+1)):
         get_native(root/"ntfs3.ko")
     elif kind in tuple(f"promote-{mode}-{old}-{new}-{frag}" for mode in ("pwrite","truncate","append","newfile","recover-old","recover-new") for old in (0,*range(5,12)) for new in range(max(2,old+1),13) for frag in (0,1) if old or not frag):
+        get_native(root/"ntfs3.ko")
+    elif kind in ("bulk-bench-baseline","bulk-bench-batch","bulk-bench-native","bulk-bench-steps","bulk-bench-baseline-write","bulk-bench-batch-write","bulk-bench-native-write"):
         get_native(root/"ntfs3.ko")
     # Python only orchestrates cpio; no host filesystem mounts or device nodes.
     listing=b"".join(os.fsencode(str(p.relative_to(root)))+b"\0"
@@ -384,6 +398,7 @@ def qemu(archive, paths, log, writable=False, fault_config=None, cut_marker=None
     promo_modes=("pwrite","truncate","append","newfile","fail","recovery-fail","recover-old","recover-new","refuse","recovery-refuse")
     expected.update({f"promote-{mode}-{old}-{new}-{frag}.cpio.gz":1 for mode in promo_modes for old in (0,*range(5,12)) for new in range(max(2,old+1),13) for frag in (0,1) if old or not frag})
     unlink_faults+=tuple(f"promote-{mode}-{old}-{new}-{frag}.cpio.gz" for mode in ("fail","recovery-fail") for old in (0,*range(5,12)) for new in range(max(2,old+1),13) for frag in (0,1) if old or not frag)
+    expected.update({f"bulk-bench-{kind}.cpio.gz":1 for kind in ("baseline","batch","native","steps","baseline-write","batch-write","native-write")})
     if writable and (expected.get(archive.name)!=len(paths) or
                      any(p.resolve().parent!=archive.resolve().parent for p in paths)):
         raise RuntimeError("Unsafe writable guest request")

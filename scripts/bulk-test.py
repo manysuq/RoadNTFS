@@ -13,6 +13,8 @@ def guest(mode,img,old,new,cfg=None,cut=False):
     d=img.parent;arc=vm.initramfs(f'bulk-{mode}-{old}-{new}',d);log=d/f'{mode}-{old}-{new}.log'
     vm.qemu(arc,[img],log,writable=True,fault_config=cfg,cut_marker='JOURNAL_POWER_CUT_READY' if cut else None)
     assert ('JOURNAL_POWER_CUT_READY' if cut else 'BULK_GUEST=PASS') in log.read_text()
+    if os.environ.get('RNTFS_BATCH_ALLOC_TEST')=='1' and not mode.startswith(('refuse','recovery-')):
+        assert 'experimental_journal,experimental_batch_alloc' in log.read_text(), 'batch guest must log actual option'
     vm.persist(log,f'bulk-{mode}-{old}-{new}')
 def original(n):
     if n==1:return a.actual_bytes(True)
