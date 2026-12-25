@@ -27,6 +27,8 @@ def extend(seed,out,mode,nonresident=False,mut=None):
   else:new.append(x);listing.append(ls.entry(x,num,seq))
  if mut=='omitted-extension':listing=[e for e in listing if at.u64(e,16)&((1<<48)-1)!=ex]
  if mut=='bad-parent':pass
+ if mut=='point-provider':at.p32(rest,at.u16(rest,20)+12,1)
+ if mut=='point-tag':at.p32(rest,at.u16(rest,20),0xa000000c)
  if mut=='duplicate-row':listing.append(next(e for e in listing if at.u64(e,16)&((1<<48)-1)==ex))
  if mut=='extension-identity':
   # Extension records must not hold standard/file-name/reparse metadata in this subset.
@@ -55,15 +57,16 @@ def main():
   d=pathlib.Path(path);p,_=w.fixture(d/'complex',8192);r,_=w.fixture(d/'resident',4096,'resident');valid=d/'valid';valid.mkdir()
   a=valid/'split-resident-list.img';ls.split(p,a,'/wof.bin','WofCompressedData',1,'good');b=valid/'split-nonresident-list.img';ls.split(p,b,'/wof.bin','WofCompressedData',1,'good',True)
   z=valid/'resident-extent.img';extend(r,z,'named');m=valid/'nonresident-extent.img';extend(p,m,'named');n=valid/'unnamed-split.img';extend(p,n,'unnamed',True)
-  paths=[a,b,z,m,n]
-  for q,u,mode in zip(paths,[8192,8192,4096,8192,8192],['complex','complex','resident','complex','complex']):check_native(q,u,mode)
+  point=valid/'reparse-extent.img';extend(p,point,'reparse',True);paths=[a,b,z,m,n,point]
+  for q,u,mode in zip(paths,[8192,8192,4096,8192,8192,8192],['complex','complex','resident','complex','complex','complex']):check_native(q,u,mode)
   w.guest('wof-listed',paths)
   bad=d/'bad';bad.mkdir();paths=[]
   for mode in ('bad-sequence','bad-name','bad-vcn','omitted-base','bad-map-overlap'):
    q=bad/(mode+'.img');ls.split(p,q,'/wof.bin','WofCompressedData',1,mode);paths.append(q)
   for mode in ('omitted-extension','bad-parent','duplicate-row','extension-identity','sparse-nonzero'):
    q=bad/(mode+'.img');extend(p,q,'unnamed' if mode=='sparse-nonzero' else 'named',False,mode);paths.append(q)
-  q=bad/'reparse-extension.img';extend(p,q,'reparse');paths.append(q)
+  for mode in ('point-provider','point-tag','omitted-extension','bad-parent'):
+   q=bad/('point-'+mode+'.img');extend(p,q,'reparse',False,mode);paths.append(q)
   w.guest('wof-listed-bad',paths)
  print('WOF_LISTED_SUITE=PASS: all original synthetic images unchanged')
 if __name__=='__main__':main()

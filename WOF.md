@@ -155,3 +155,23 @@ fixtures reject inode publication (bad sequence, name, VCN, omitted
 base/extension, physical overlap, bad parent, duplicate row, hidden
 extension identity, non-sparse unnamed continuation, extension-only
 reparse). Original image hashes unchanged.
+
+
+### Resident reparse point in an attribute-list extension
+
+The base still owns SI, all FILE_NAME links and the unnamed sparse DATA
+VCN0 header. The single resident WOF reparse point can now reside in an
+exactly referenced extension record (DATA and reparse only). Lookup may
+identify a candidate from the base SI reparse flag and sparse header,
+including stale I30 duplicate flags, but validates the complete list,
+actual WOF provider/version/tag and full backing mapping before inode
+publication. Any absent, duplicate, foreign/unknown or malformed reparse
+point fails closed; ordinary listed-file readers still explicitly reject
+reparse list rows they cannot support. Ordinary ADS projection also
+rejects these listed WOF candidates so the packed backing cannot become
+a second xattr alias. Six valid native/Rust QEMU fixtures now include a
+resident WOF reparse point stored in the extent with nonresident list;
+14 malformed/unsupported fixtures reject provider/tag, missing point,
+wrong base reference, hidden extension attributes and all previous cases.
+All original hashes unchanged. Ordinary attribute-list and named-stream
+regressions, host 86 passed / 2 ignored and native read-only matrix pass.

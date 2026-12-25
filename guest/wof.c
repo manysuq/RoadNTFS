@@ -25,7 +25,7 @@ static void check_file(size_t unit,int mode){size_t len=(mode==2||mode==3||mode=
  ck(pread(fd,b,sizeof(b),len-17)==17&&pread(fd,b,sizeof(b),len)==0,"WOF partial EOF exact");for(size_t i=0;i<17;i++)if(b[i]!=expected(len-17+i,unit,mode))stop(0);close(fd);}
 static void __attribute__((unused)) check_all(const char *driver){
  #ifdef WOF_LISTED
- const size_t units[]={8192,8192,4096,8192,8192};const int modes[]={1,1,2,1,1};const int count=5;
+ const size_t units[]={8192,8192,4096,8192,8192,8192};const int modes[]={1,1,2,1,1,1};const int count=6;
  #elif defined(WOF_LZX)
  const size_t units[]={32768,32768,32768,32768,32768};const int modes[]={4,2,4,5,6};const int count=5;
  #elif defined(WOF_ALL)
