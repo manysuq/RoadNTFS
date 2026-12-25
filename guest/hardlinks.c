@@ -30,7 +30,8 @@ static void verify(const char*fs,const char*dev,int mixed){
  file(fs,dev,"/mnt/links/PlainName.txt",1,"single plain file\n");file(fs,dev,"/mnt/links/SHORT.TXT",1,"combined Win32 DOS name\n");
  struct stat alias;errno=0;int rc=lstat("/mnt/links/ONLYLO~1.TXT",&alias);
  printf("DOS_LOOKUP fs=%s dev=%s rc=%d errno=%d\n",fs,dev,rc,errno);
- if(!rc)check(alias.st_ino==paired&&alias.st_nlink==(unsigned)(mixed?3:1),"short alias same inode if exposed");
+ check(!rc&&alias.st_ino==paired&&alias.st_nlink==(unsigned)(mixed?3:1),"short alias same inode and literal link count");
+ check(!lstat("/mnt/links/onlylo~1.txt",&alias)&&alias.st_ino==paired,"UpCase short alias casefold");
  DIR*d=opendir("/mnt/links");check(d!=NULL,"open links dir");unsigned count=0;struct dirent*e;
  while((e=readdir(d)))if(strcmp(e->d_name,".")&&strcmp(e->d_name,"..")){check(strcmp(e->d_name,"ONLYLO~1.TXT")!=0,"no duplicate DOS alias enumeration");count++;}
  closedir(d);check(count==4,"exact real directory names");check(!umount("/mnt"),"unmount");
