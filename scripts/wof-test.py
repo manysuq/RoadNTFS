@@ -53,19 +53,23 @@ def payload(unit,mode='complex'):
 def make_sparse(seed,out,logical_override=None):
  raw=bytearray(vm.regular(seed).read_bytes());num=rt.inode(seed,'wof.bin')
  with seed.open('rb') as f:
-  h=sf.header(f);c,blocks,count,rs,runs,*_=h;assert c==B;rec=sf.record(f,h,num);loc=sf.physical(runs,num*rs,rs);attrs=list(at.attrs(rec));a=next(a for a in attrs if at.u32(a,0)==0x80 and not a[9]);allocated=at.u64(a,40);data=sf.runlist(a,c);vb=sf.runlist(sf.attr(sf.record(f,h,6),0x80),B)
+  h=sf.header(f);c,blocks,count,rs,runs,*_=h;rec=sf.record(f,h,num);loc=sf.physical(runs,num*rs,rs);attrs=list(at.attrs(rec));a=next(a for a in attrs if at.u32(a,0)==0x80 and not a[9]);allocated=at.u64(a,40);data=sf.runlist(a,c);vb=sf.runlist(sf.attr(sf.record(f,h,6),0x80),c)
  for _,disk,length in data:
-  for lcn in range(disk//B,(disk+length)//B):
+  for lcn in range(disk//c,(disk+length)//c):
    off=sf.physical(vb,lcn//8,1);mask=1<<(lcn%8);assert raw[off]&mask;raw[off]&=~mask
- logical=at.u64(a,48) if logical_override is None else logical_override;clusters=(logical+B-1)//B;pairs=at.native_pairs([(0,-1,clusters)],0,clusters-1);n=(72+len(pairs)+7)&~7;b=bytearray(n);b[:64]=a[:64];at.p32(b,4,n);at.p16(b,12,0x8000);at.p16(b,32,72);at.p16(b,34,4);at.p64(b,24,clusters-1);at.p64(b,40,clusters*B);at.p64(b,48,logical);at.p64(b,56,logical);at.p64(b,64,0);b[72:72+len(pairs)]=pairs;attrs[attrs.index(a)]=b
+ logical=at.u64(a,48) if logical_override is None else logical_override;clusters=(logical+c-1)//c;pairs=at.native_pairs([(0,-1,clusters)],0,clusters-1);n=(72+len(pairs)+7)&~7;b=bytearray(n);b[:64]=a[:64];at.p32(b,4,n);at.p16(b,12,0x8000);at.p16(b,32,72);at.p16(b,34,4);at.p64(b,24,clusters-1);at.p64(b,40,clusters*c);at.p64(b,48,logical);at.p64(b,56,logical);at.p64(b,64,0);b[72:72+len(pairs)]=pairs;attrs[attrs.index(a)]=b
  # Set sparse flags on authoritative file metadata. Native reparse API
  # will set the reparse tag/flag and corresponding index metadata.
  for a in attrs:
   kind=at.u32(a,0)
   if kind in (0x10,0x30):off=at.u16(a,20)+(32 if kind==0x10 else 56);at.p32(a,off,at.u32(a,off)|0x200)
  raw[loc:loc+rs]=at.install(rec,attrs);vm.exclusive(out,data=raw)
-def fixture(d,unit=4096,mode='complex',encoded=None):
- d.mkdir();p=d/'seed.img';vm.format_image(p,32*1024**2);compressed,expected=payload(unit,mode) if encoded is None else encoded;st.put(p,d,'/wof.bin',None,bytes(len(expected)));st.put(p,d,'/wof.bin','WofCompressedData',compressed);q=d/'volume.img';make_sparse(p,q)
+def fixture(d,unit=4096,mode='complex',encoded=None,cluster=4096):
+ d.mkdir();p=d/'seed.img'
+ if cluster==4096:vm.format_image(p,32*1024**2)
+ else:
+  vm.exclusive(p,size=32*1024**2);vm.run('mkntfs','-F','-Q','-s','512','-c',str(cluster),p)
+ compressed,expected=payload(unit,mode) if encoded is None else encoded;st.put(p,d,'/wof.bin',None,bytes(len(expected)));st.put(p,d,'/wof.bin','WofCompressedData',compressed);q=d/'volume.img';make_sparse(p,q)
  helper=d/'wof-tag';vm.run('cc','-Wall','-Wextra','-O2',vm.ROOT/'scripts/fixtures-src/wof-tag.c','-lntfs-3g','-o',helper);vm.run(helper,q,{4096:0,8192:2,16384:3,32768:1}[unit]);assert vm.run('ntfscat','-n','WofCompressedData',q,'/wof.bin',capture_output=True).stdout==compressed
  print(vm.run('ntfsinfo','-F','/wof.bin',q,capture_output=True,text=True).stdout);before=vm.sha(q);vm.run('ntfsfix','-n',q);assert vm.sha(q)==before;return q,expected
 
