@@ -4247,7 +4247,8 @@ pub unsafe extern "C" fn rntfs_file_allocated_blocks(file_state: *const c_void, 
     if blocks.is_null() {return EINVAL;}
     let f=match unsafe {cached_mapping(file_state)} {Ok(f)=>f,Err(e)=>return e};
     let calc = || -> Res<u64> {
-        if f.resident_len.is_some() {return Ok(f.size.checked_add(511).ok_or(OVERFLOW)?/512);}
+        // Resident DATA occupies the MFT record, not separately allocated file clusters.
+        if f.resident_len.is_some() {return Ok(0);}
         let mut total=0u64;
         for r in f.runs.all()? {
             if r.disk!=SPARSE {total=total.checked_add(r.bytes).ok_or(OVERFLOW)?;}

@@ -1178,7 +1178,7 @@ static int rntfs_resize_locked(struct inode *inode, u64 new_size, u64 off,
 	if (count)
 		memcpy(data->resident + off, input, count);
 	i_size_write(inode, new_size);
-	inode->i_blocks = DIV_ROUND_UP_ULL(new_size, 512);
+	inode->i_blocks = 0; /* resident DATA still owns no separate clusters */
 cache_unlock:
 	filemap_invalidate_unlock(mapping);
 out:
