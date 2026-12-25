@@ -40,7 +40,7 @@ static uint64_t list(const char *dir,unsigned count){
  closedir(d);return total;
 }
 static uint64_t files(const char *dir,unsigned group,unsigned count,int reading){
- uint64_t sum=0;char path[256],b[80],want[80];
+ uint64_t sum=0;char path[512],b[80],want[80];
  for(unsigned i=0;i<count;i++){
   snprintf(path,sizeof(path),"%s/directory-item-%04u-extended-name.txt",dir,i);
   int len=snprintf(want,sizeof(want),"directory=%03u entry=%04u synthetic data\n",group,i);
