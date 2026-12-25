@@ -2,7 +2,7 @@
 """Actual staged data before newly combined mapping, namespace and I30 kinds.
 Synthetic image clones only; raw oracles independent of Rust and native RO.
 """
-import pathlib,tempfile,os,struct,importlib.util
+import argparse,pathlib,tempfile,os,struct,importlib.util
 import run as vm
 def load(name):
     p=pathlib.Path(__file__).with_name(name+".py");sp=importlib.util.spec_from_file_location(name,p);m=importlib.util.module_from_spec(sp);sp.loader.exec_module(m);return m
@@ -96,6 +96,7 @@ def native_seed(root,kind,marker):
     r=jt.mapping(seed,jt.JNAME);assert len(r)==1 and r[0][0]==0 and r[0][2]==jt.JLEN
     return seed,r[0][1]
 def main():
+    arg=argparse.ArgumentParser();arg.add_argument("--group",choices=("all","allocation","index","structural"),default="all");group=arg.parse_args().group
     if os.geteuid()==0:raise RuntimeError("no root")
     os.chdir(vm.ROOT)
     for p in (vm.IMAGES,vm.TMP):
@@ -103,57 +104,61 @@ def main():
         p.mkdir(exist_ok=True)
     vm.run("make","-j2")
     with tempfile.TemporaryDirectory(prefix="stagingplus-",dir=vm.TMP) as path:
-        root=pathlib.Path(path);alloc=root/"allocation";alloc.mkdir();clean,base=a.prepare(alloc);clean_sha=vm.sha(clean)
-        _,promoted=jt.new_guest_dir(alloc,"promoted",clean);a.guest("success",promoted);a.native_bytes(promoted,clean)
-        v=a.RawVolume(promoted);first,_=plus.g.file_info(v,rt.inode(promoted,T));candidate=two.choose(v,first);v.assert_free(candidate)
-        a.write_patch(promoted,candidate*B,bytes((i%251)+1 for i in range(B)))
-        run_case(root,promoted,base,"two",T,19,lambda s,i,b,h,k:two.oracle(s,i,b,h,slot=k),same=True)
-        _,seed2=jt.new_guest_dir(alloc,"two-clusters",promoted);two.guest("success",seed2);two.success(promoted,seed2,"success")
-        run_case(root,seed2,base,"mapped",T,20,lambda s,i,b,h,k:mapped.oracle(s,i,b,h,2,False,slot=k),wide=True,same=True)
-        _,forward=jt.new_guest_dir(alloc,"forward-seed",seed2);many.guest("prep-forward",forward)
-        v=a.RawVolume(forward);disks,_,_=mapped.mapping_info(v,rt.inode(forward,T),2);candidate=two.choose(v,disks[-1]);v.assert_free(candidate)
-        a.write_patch(forward,candidate*B,bytes((i%251)+1 for i in range(B)))
-        run_case(root,forward,base,"many",T,21,lambda s,i,b,h,k:many.oracle(s,i,b,h,2,slot=k),wide=True,same=True)
-        _,seed3=jt.new_guest_dir(alloc,"three-clusters",forward);many.guest("forward",seed3);many.success(forward,seed3,2,"forward")
-        run_case(root,seed3,base,"free-many",T,29,lambda s,i,b,h,k:rel.oracle(s,i,b,h,3,"zero",slot=k),wide=True,same=True)
-        run_case(root,seed3,base,"tail",T,30,lambda s,i,b,h,k:rel.oracle(s,i,b,h,3,"tail",slot=k),wide=True,same=True)
-        run_case(root,seed3,base,"unlink",T,35,lambda s,i,b,h,k:un.oracle(s,i,b,h,3,slot=k),wide=True,same=True)
-        unlink_failure(root,seed3,base)
-        _,timed=jt.new_guest_dir(alloc,"times-baseline",promoted);guest("times-prep",timed)
-        run_case(root,timed,base,"times",T,26,lambda s,i,b,h,k:times.oracle(s,i,b,k)[1],same=True)
-        # Same-parent resident hardlinks and distinct allocated pending data.
-        links.CROSS=False
-        run_case(root,clean,base,"link-add",OCC,33,lambda s,i,b,h,k:links.oracle(s,i,b,False,k)[1])
-        _,linked=jt.new_guest_dir(alloc,"linked",clean);links.guest("add-init",linked)
-        run_case(root,linked,base,"link-remove",OCC,34,lambda s,i,b,h,k:links.oracle(s,i,b,True,k)[1])
-        assert vm.sha(clean)==clean_sha
-        # Cross-parent variant, independently prepared distinct parent blocks.
-        cr=root/"crosslink";cr.mkdir();links.CROSS=True;cs,cb=links.prepare_cross(cr)
-        run_case(root,cs,cb,"cross-add",OCC,39,lambda s,i,b,h,k:links.oracle(s,i,b,False,k)[1])
-        _,cl=jt.new_guest_dir(cr,"linked",cs);links.guest("add-init",cl)
-        run_case(root,cl,cb,"cross-remove",OCC,40,lambda s,i,b,h,k:links.oracle(s,i,b,True,k)[1]);links.CROSS=False
-        # Existing native nonresident INDX leaf: directory mutations and cross-leaf rename.
-        ix=root/"indexed";ix.mkdir();seed,jbase=native_seed(ix,"index-create-prep","INDEX_PREP=PASS")
-        _,empty=jt.new_guest_dir(ix,"dir-base",seed);idir.guest("base",empty)
-        run_case(root,empty,jbase,"index-mkdir",IDX,22,lambda s,i,b,h,k:idir.oracle(s,h,"mkdir"))
-        _,present=jt.new_guest_dir(ix,"dir-present",empty);idir.guest("mkdir-only",present)
-        run_case(root,present,jbase,"index-dir-rename",IDX,24,lambda s,i,b,h,k:idir.oracle(s,h,"rename"))
-        run_case(root,present,jbase,"index-rmdir",IDX,23,lambda s,i,b,h,k:idir.oracle(s,h,"rmdir"))
-        _,created=jt.new_guest_dir(ix,"file-create",empty);ic.guest("success",created)
-        _,ready=jt.new_guest_dir(ix,"file-resize",created);ir.guest("init",ready)
-        run_case(root,ready,jbase,"index-crossleaf",IDX,25,lambda s,i,b,h,k:crossleaf.oracle(s,h))
-        # Resident root promotion and allocated leaf split/deeper structures.
-        pr=root/"promotion";pr.mkdir();seed,jbase=native_seed(pr,"index-promote-prep","PROMOTE_PREP=PASS")
-        _,pbase=jt.new_guest_dir(pr,"base",seed);ip.guest("base",pbase)
-        structural(root,pbase,jbase,"promote",17,4,ip.expected)
-        sr=root/"split";sr.mkdir();seed,jbase=native_seed(sr,"index-split-prep","SPLIT_PREP=PASS")
-        _,sbase=jt.new_guest_dir(sr,"split-base",seed);split.guest("base",sbase)
-        structural(root,sbase,jbase,"split",18,5,split.expected)
-        _,sebase=jt.new_guest_dir(sr,"separator-base",seed);sep.guest("base",sebase)
-        run_case(root,sebase,jbase,"separator-resize",PROOF,27,lambda s,i,b,h,k:sep.oracle(s,h,"resize"))
-        run_case(root,sebase,jbase,"separator-rename",PROOF,28,lambda s,i,b,h,k:sep.oracle(s,h,"rename"))
-        for op,kind,count in (("root",31,4),("deep",32,6)):
-            _,baseimg=jt.new_guest_dir(sr,op+"-base",seed);deep.guest(op+"-base",baseimg)
-            structural(root,baseimg,jbase,"root-promote" if op=="root" else "deep-split",kind,count,lambda s:deep.expected(s,op))
-    print("STAGINGPLUS_SUITE=PASS: all original fixtures unchanged.")
+        root=pathlib.Path(path)
+        if group in ("all","allocation"):
+            alloc=root/"allocation";alloc.mkdir();clean,base=a.prepare(alloc);clean_sha=vm.sha(clean)
+            _,promoted=jt.new_guest_dir(alloc,"promoted",clean);a.guest("success",promoted);a.native_bytes(promoted,clean)
+            v=a.RawVolume(promoted);first,_=plus.g.file_info(v,rt.inode(promoted,T));candidate=two.choose(v,first);v.assert_free(candidate)
+            a.write_patch(promoted,candidate*B,bytes((i%251)+1 for i in range(B)))
+            run_case(root,promoted,base,"two",T,19,lambda s,i,b,h,k:two.oracle(s,i,b,h,slot=k),same=True)
+            _,seed2=jt.new_guest_dir(alloc,"two-clusters",promoted);two.guest("success",seed2);two.success(promoted,seed2,"success")
+            run_case(root,seed2,base,"mapped",T,20,lambda s,i,b,h,k:mapped.oracle(s,i,b,h,2,False,slot=k),wide=True,same=True)
+            _,forward=jt.new_guest_dir(alloc,"forward-seed",seed2);many.guest("prep-forward",forward)
+            v=a.RawVolume(forward);disks,_,_=mapped.mapping_info(v,rt.inode(forward,T),2);candidate=two.choose(v,disks[-1]);v.assert_free(candidate)
+            a.write_patch(forward,candidate*B,bytes((i%251)+1 for i in range(B)))
+            run_case(root,forward,base,"many",T,21,lambda s,i,b,h,k:many.oracle(s,i,b,h,2,slot=k),wide=True,same=True)
+            _,seed3=jt.new_guest_dir(alloc,"three-clusters",forward);many.guest("forward",seed3);many.success(forward,seed3,2,"forward")
+            run_case(root,seed3,base,"free-many",T,29,lambda s,i,b,h,k:rel.oracle(s,i,b,h,3,"zero",slot=k),wide=True,same=True)
+            run_case(root,seed3,base,"tail",T,30,lambda s,i,b,h,k:rel.oracle(s,i,b,h,3,"tail",slot=k),wide=True,same=True)
+            run_case(root,seed3,base,"unlink",T,35,lambda s,i,b,h,k:un.oracle(s,i,b,h,3,slot=k),wide=True,same=True)
+            unlink_failure(root,seed3,base)
+            _,timed=jt.new_guest_dir(alloc,"times-baseline",promoted);guest("times-prep",timed)
+            run_case(root,timed,base,"times",T,26,lambda s,i,b,h,k:times.oracle(s,i,b,k)[1],same=True)
+            # Same-parent resident hardlinks and distinct allocated pending data.
+            links.CROSS=False
+            run_case(root,clean,base,"link-add",OCC,33,lambda s,i,b,h,k:links.oracle(s,i,b,False,k)[1])
+            _,linked=jt.new_guest_dir(alloc,"linked",clean);links.guest("add-init",linked)
+            run_case(root,linked,base,"link-remove",OCC,34,lambda s,i,b,h,k:links.oracle(s,i,b,True,k)[1])
+            assert vm.sha(clean)==clean_sha
+            # Cross-parent variant, independently prepared distinct parent blocks.
+            cr=root/"crosslink";cr.mkdir();links.CROSS=True;cs,cb=links.prepare_cross(cr)
+            run_case(root,cs,cb,"cross-add",OCC,39,lambda s,i,b,h,k:links.oracle(s,i,b,False,k)[1])
+            _,cl=jt.new_guest_dir(cr,"linked",cs);links.guest("add-init",cl)
+            run_case(root,cl,cb,"cross-remove",OCC,40,lambda s,i,b,h,k:links.oracle(s,i,b,True,k)[1]);links.CROSS=False
+        if group in ("all","index"):
+            # Existing native nonresident INDX leaf: directory mutations and cross-leaf rename.
+            ix=root/"indexed";ix.mkdir();seed,jbase=native_seed(ix,"index-create-prep","INDEX_PREP=PASS")
+            _,empty=jt.new_guest_dir(ix,"dir-base",seed);idir.guest("base",empty)
+            run_case(root,empty,jbase,"index-mkdir",IDX,22,lambda s,i,b,h,k:idir.oracle(s,h,"mkdir"))
+            _,present=jt.new_guest_dir(ix,"dir-present",empty);idir.guest("mkdir-only",present)
+            run_case(root,present,jbase,"index-dir-rename",IDX,24,lambda s,i,b,h,k:idir.oracle(s,h,"rename"))
+            run_case(root,present,jbase,"index-rmdir",IDX,23,lambda s,i,b,h,k:idir.oracle(s,h,"rmdir"))
+            _,created=jt.new_guest_dir(ix,"file-create",empty);ic.guest("success",created)
+            _,ready=jt.new_guest_dir(ix,"file-resize",created);ir.guest("init",ready)
+            run_case(root,ready,jbase,"index-crossleaf",IDX,25,lambda s,i,b,h,k:crossleaf.oracle(s,h))
+        if group in ("all","structural"):
+            # Resident root promotion and allocated leaf split/deeper structures.
+            pr=root/"promotion";pr.mkdir();seed,jbase=native_seed(pr,"index-promote-prep","PROMOTE_PREP=PASS")
+            _,pbase=jt.new_guest_dir(pr,"base",seed);ip.guest("base",pbase)
+            structural(root,pbase,jbase,"promote",17,4,ip.expected)
+            sr=root/"split";sr.mkdir();seed,jbase=native_seed(sr,"index-split-prep","SPLIT_PREP=PASS")
+            _,sbase=jt.new_guest_dir(sr,"split-base",seed);split.guest("base",sbase)
+            structural(root,sbase,jbase,"split",18,5,split.expected)
+            _,sebase=jt.new_guest_dir(sr,"separator-base",seed);sep.guest("base",sebase)
+            run_case(root,sebase,jbase,"separator-resize",PROOF,27,lambda s,i,b,h,k:sep.oracle(s,h,"resize"))
+            run_case(root,sebase,jbase,"separator-rename",PROOF,28,lambda s,i,b,h,k:sep.oracle(s,h,"rename"))
+            for op,kind,count in (("root",31,4),("deep",32,6)):
+                _,baseimg=jt.new_guest_dir(sr,op+"-base",seed);deep.guest(op+"-base",baseimg)
+                structural(root,baseimg,jbase,"root-promote" if op=="root" else "deep-split",kind,count,lambda s:deep.expected(s,op))
+    print("STAGINGPLUS_SUITE=PASS: all original fixtures unchanged." if group=="all" else f"STAGINGPLUS_GROUP=PASS {group}: all original fixtures unchanged.")
 if __name__=="__main__":main()
