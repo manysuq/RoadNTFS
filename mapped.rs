@@ -9,20 +9,20 @@ pub(crate) const MAX_MAPPED_SIZE: u64 = MAX_CLUSTERS_MAPPED as u64 * CLUSTER;
 pub(crate) const MAX_MAPPED_BLOCKS: usize = MAX_CLUSTERS_MAPPED + 3;
 
 #[derive(Clone, Copy)]
-pub(super) struct Mapped {
-    pub(super) id: Identity,
-    pub(super) size: u64,
-    pub(super) attr_at: usize,
-    pub(super) disks: [u64; MAX_CLUSTERS_MAPPED],
-    pub(super) count: usize,
+pub(in super::super) struct Mapped {
+    pub(in super::super) id: Identity,
+    pub(in super::super) size: u64,
+    pub(in super::super) attr_at: usize,
+    pub(in super::super) disks: [u64; MAX_CLUSTERS_MAPPED],
+    pub(in super::super) count: usize,
 }
 impl Mapped {
-    pub(super) fn disks(&self) -> Res<&[u64]> {
+    pub(in super::super) fn disks(&self) -> Res<&[u64]> {
         self.disks.get(..self.count).ok_or(EIO)
     }
 }
 
-pub(super) fn expand_runs<T: AsRef<[Run]>>(
+pub(in super::super) fn expand_runs<T: AsRef<[Run]>>(
     runs: &RunStorage<T>,
 ) -> Res<([u64; MAX_CLUSTERS_MAPPED], usize)> {
     let mut disks = [0u64; MAX_CLUSTERS_MAPPED];
@@ -58,7 +58,18 @@ pub(super) fn expand_runs<T: AsRef<[Run]>>(
     Ok((disks, count))
 }
 
-pub(super) fn existing_mapped(v: &Volume, record: &[u8], seq: u16) -> Res<Mapped> {
+pub(in super::super) fn existing_mapped(v: &Volume, record: &[u8], seq: u16) -> Res<Mapped> {
+    existing_mapped_mode(v,record,seq,false)
+}
+
+// Closed deletion can retire the entire FILE, including the canonical
+// resident POSIX uid/gid/mode pair emitted by stock ntfs3. This exception
+// does not apply to allocation, resize, or renaming an extant inode.
+pub(in super::super) fn existing_mapped_closed_delete(v:&Volume,record:&[u8],seq:u16)->Res<Mapped>{
+    existing_mapped_mode(v,record,seq,true)
+}
+fn existing_mapped_mode(v:&Volume,record:&[u8],seq:u16,closed_delete:bool)->Res<Mapped>{
+
     if u16_at(record, 22)? & 3 != 1
         || u16_at(record, 16)? != seq
         || seq == 0
@@ -70,6 +81,8 @@ pub(super) fn existing_mapped(v: &Volume, record: &[u8], seq: u16) -> Res<Mapped
     let mut key = None;
     let mut si = None;
     let mut data = None;
+    let mut ea_info=None;
+    let mut ea=None;
     visit(record, |a| {
         if a.named || a.flags != 0 {
             return Err(EOPNOTSUPP);
@@ -131,10 +144,21 @@ pub(super) fn existing_mapped(v: &Volume, record: &[u8], seq: u16) -> Res<Mapped
                     .ok_or(EIO)?;
                 data = Some((size, at, disks, count));
             }
+            0xd0 if closed_delete && a.resident => {
+                if ea_info.is_some(){return Err(EUCLEAN);}ea_info=Some(value_offset(record,a)?);
+            },
+            0xe0 if closed_delete && a.resident => {
+                if ea.is_some(){return Err(EUCLEAN);}ea=Some(value_offset(record,a)?);
+            },
             _ => return Err(EOPNOTSUPP),
         }
         Ok(())
     })?;
+    match (ea_info,ea){
+        (None,None)=>{},
+        (Some((i,ni)),Some((a,na)))=>super::super::posix_ea::validate_native_posix_ea(bytes(record,i,ni)?,bytes(record,a,na)?,false)?,
+        _=>return Err(EOPNOTSUPP),
+    }
     let (parent, parent_seq, key_at, key_len) = key.ok_or(EOPNOTSUPP)?;
     if parent < 16 || parent_seq == 0 {
         return Err(EOPNOTSUPP);

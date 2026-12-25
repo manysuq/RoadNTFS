@@ -7,6 +7,8 @@
 use super::*;
 #[path = "allocation.rs"]
 pub(crate) mod allocation;
+#[path = "posix_ea.rs"]
+pub(crate) mod posix_ea;
 #[path = "metadata_audit.rs"]
 pub(crate) mod metadata_audit;
 #[path = "times_write.rs"]

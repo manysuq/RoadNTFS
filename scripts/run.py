@@ -249,6 +249,13 @@ def initramfs(kind, guest, old_module=None):
         source="many"
         mode=kind.removeprefix("many-").replace("-","_").upper()
         extra.append("-DMANY_"+mode+"=1")
+    if kind=="index-nr-prep":source="index_nr_prep"
+    if kind.startswith("index-nr-") and kind!="index-nr-prep":
+        source="index_nr_guest"
+        mode,count=kind.removeprefix("index-nr-").rsplit("-",1)
+        if count not in ("1","2") or mode not in ("init","success","fail","recovery-fail","recover-old","recover-new","refuse","refuse-separator","refuse-wide","recovery-refuse"):
+            raise RuntimeError("Unsupported indexed nonresident unlink guest")
+        extra.extend(["-DINR_"+mode.replace("-","_").upper()+"=1","-DINR_N="+count])
     if kind.startswith("unlink-many-"):
         source="unlink_many"
         mode,count=kind.removeprefix("unlink-many-").rsplit("-",1)
@@ -314,6 +321,8 @@ def initramfs(kind, guest, old_module=None):
     if kind in ("index-allocated-separator-success","index-allocated-separator-old","index-allocated-separator-grown","index-allocated-separator-renamed","buffered-native","bufferedbench","deferred-recover","deferredbench","moveedit-init-keep","alloc-prep-cross","linkwc-smoke","linkwc-add-init","linkwc-add-fail","linkwc-remove-fail","linkwc-one","linkwc-two","readspan-compare","prepare","bench","rw","journalbench","journalfrag","journal-init","journal-recover","resident-init","resident-fail","resident-recover-old","resident-recover-new","ns-prep","alloc-prep","allocate-init","allocate-success","allocate-recover-old","allocate-recover-new","metaprep","metabench","create-init","create-fail","create-recover-old","create-recover-new","resize-init","resize-fail","resize-recover-old","resize-recover-new","nameedit-init","nameedit-rename-fail","nameedit-unlink-fail","nameedit-recover-old","nameedit-rename-new","nameedit-unlink-new","moveedit-init","moveedit-fail","moveedit-recover-old","moveedit-recover-new","diredit-init","diredit-mkdir-fail","diredit-rmdir-fail","diredit-recover-old","diredit-mkdir-new","diredit-rmdir-new","compression","attrlist","attrlist-prepare","i30bitmap","mftlist","sector","dirlist","link-prepare","link","prepare-dirperf","dirperf","large-runs-prepare","large-runs","large-runs-bench","streams","grow-success","grow-recover-old","grow-recover-new","grow-recover-shrunk","free-single","free-reallocate","free-success","free-witness","free-recover-old","free-recover-empty","blocks-review","streams-listed","statfs","statfs-rw","statfs-geometry","timestamps", "hardlinks-prepare","hardlinks-link","hardlinks","index-create-prep","index-create-success","index-create-old","index-create-new","index-resize-init","index-resize-old","index-resize-new","index-name-init","index-name-old","index-name-rename-new","index-name-unlink-new","index-deep-prep","index-deep-success","index-deep-old","index-deep-new","dos-lookup","index-promote-prep","index-promote-success","index-promote-old","index-promote-new","index-split-prep","index-split-success","index-split-old","index-split-new","timesw-init","timesw-recover-new","timesw-recover-old","timesw-fail","timesw-smoke","index-dir-mkdir-only","index-dir-success","index-dir-empty","index-dir-present","index-dir-renamed","index-dir-grow","index-crossleaf-success","index-crossleaf-old","index-crossleaf-new","linkw-smoke","linkw-two","linkw-one","linkw-remove-fail","linkw-add-fail","linkw-add-init","metadata","metadata-prepare","index-geometry","mft-count-prepare","mft-count","two-success","two-adjacent","two-back","two-recover-old","two-recover-new","two-back-recover-old","two-back-recover-new","two-adj-recover-old","two-adj-recover-new","mapped-prep3","mapped-prep4","mapped-two","mapped-three","mapped-four","mapped-recover-old","mapped-recover-new","mapped-recover-shrunk","mapped-three-recover-old","mapped-three-recover-new","mapped-four-recover-old","mapped-four-recover-new","many-adjacent","many-forward","many-back","many-recover-old","many-recover-new","many-back-recover-old","many-back-recover-new","release-zero-2","release-zero-3","release-zero-4","release-zero-trunc-2","release-zero-trunc-3","release-zero-trunc-4","release-reallocate-2","release-reallocate-3","release-reallocate-4","release-tail-2","release-tail-3","release-tail-4","release-recover-old-2","release-recover-old-3","release-recover-old-4","release-recover-zero-2","release-recover-zero-3","release-recover-zero-4","release-recover-tail-2","release-recover-tail-3","release-recover-tail-4","index-separator-success","index-separator-old","index-separator-grown","index-separator-renamed","index-deepgrow-root-success","index-deepgrow-deep-success","index-deepgrow-root-old","index-deepgrow-root-new","index-deepgrow-deep-old","index-deepgrow-deep-new","index-deepgrow-mass-prep","index-deepgrow-mass","index-deepgrow-limit-refuse"):
         get_native(root/"ntfs3.ko")
     elif kind in tuple(f"unlink-many-{mode}-{n}" for mode in ("success","reuse","recover-old","recover-new") for n in (1,2,3)):
+        get_native(root/"ntfs3.ko")
+    elif kind=="index-nr-prep" or kind in tuple(f"index-nr-{mode}-{n}" for mode in ("success","recover-old","recover-new") for n in (1,2)):
         get_native(root/"ntfs3.ko")
     if kind in ("scatterwidebench","scattersortbench"):
         baseline=regular(guest/"baseline-rust_ntfs.ko")
@@ -389,6 +398,10 @@ def qemu(archive, paths, log, writable=False, fault_config=None, cut_marker=None
     wide_modes=("mode","before","overflow","overflow-multi","fsync","rmw-fail","write-fail","flush-fail","other","sparse-before","sparse-fsync","fragment")
     for slots in (64,128):
         for mode in wide_modes:expected[f"scatterwide-{slots}-{mode}.cpio.gz"]=1
+    index_nr_modes=("init","success","fail","recovery-fail","recover-old","recover-new","refuse","refuse-separator","refuse-wide","recovery-refuse")
+    expected.update({f"index-nr-{mode}-{n}.cpio.gz":1 for mode in index_nr_modes for n in (1,2)})
+    expected["index-nr-prep.cpio.gz"]=1
+    unlink_faults+=tuple(f"index-nr-{mode}-{n}.cpio.gz" for mode in ("fail","recovery-fail") for n in (1,2))
     if writable and (expected.get(archive.name)!=len(paths) or
                      any(p.resolve().parent!=archive.resolve().parent for p in paths)):
         raise RuntimeError("Unsafe writable guest request")
