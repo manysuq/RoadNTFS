@@ -72,15 +72,16 @@ impl<'a> Bits<'a> {
         Ok(p)
     }
 }
-struct Book<const N: usize> {
+struct Book<const N: usize, const F: usize> {
     counts: [u16; 17],
     first: [u32; 17],
     starts: [u16; 17],
     symbols: [u16; N],
     min_bits: u8,
     max_bits: u8,
+    fast: [u16; F],
 }
-impl<const N: usize> Book<N> {
+impl<const N: usize, const F: usize> Book<N, F> {
     fn empty() -> Self {
         Self {
             counts: [0; 17],
@@ -89,6 +90,7 @@ impl<const N: usize> Book<N> {
             symbols: [0; N],
             min_bits: 0,
             max_bits: 0,
+            fast: [0; F],
         }
     }
     #[inline(never)]
@@ -96,6 +98,11 @@ impl<const N: usize> Book<N> {
         if lens.len() != N || max > 16 {
             return Err(EIO);
         }
+        if F == 0 || !F.is_power_of_two() || F > 256 {
+            return Err(EIO);
+        }
+        let prefix_bits = F.trailing_zeros();
+        self.fast.fill(0);
         self.counts.fill(0);
         self.first.fill(0);
         self.starts.fill(0);
@@ -156,8 +163,30 @@ impl<const N: usize> Book<N> {
                 continue;
             }
             let at = next.get_mut(l as usize).ok_or(EIO)?;
-            *self.symbols.get_mut(*at as usize).ok_or(EIO)? =
-                u16::try_from(i).map_err(|_| OVERFLOW)?;
+            let sym = u16::try_from(i).map_err(|_| OVERFLOW)?;
+            *self.symbols.get_mut(*at as usize).ok_or(EIO)? = sym;
+            if u32::from(l) <= prefix_bits {
+                let base = *self.starts.get(l as usize).ok_or(EIO)?;
+                let ordinal = at.checked_sub(base).ok_or(EIO)?;
+                let code = self
+                    .first
+                    .get(l as usize)
+                    .ok_or(EIO)?
+                    .checked_add(u32::from(ordinal))
+                    .ok_or(OVERFLOW)?;
+                let tail = prefix_bits.checked_sub(u32::from(l)).ok_or(EIO)?;
+                let first = code.checked_shl(tail).ok_or(EIO)? as usize;
+                let end = first
+                    .checked_add(1usize.checked_shl(tail).ok_or(EIO)?)
+                    .ok_or(OVERFLOW)?;
+                if sym >= 512 {
+                    return Err(EIO);
+                }
+                self.fast
+                    .get_mut(first..end)
+                    .ok_or(EIO)?
+                    .fill((u16::from(l) << 9) | sym);
+            }
             *at = at.checked_add(1).ok_or(OVERFLOW)?;
         }
         Ok(())
@@ -165,6 +194,15 @@ impl<const N: usize> Book<N> {
     fn symbol(&self, bits: &mut Bits<'_>) -> Res<usize> {
         if self.min_bits == 0 || self.max_bits < self.min_bits {
             return Err(EIO);
+        }
+        let mut probe = *bits;
+        let fast_bits = F.trailing_zeros();
+        if let Ok(prefix) = probe.get(fast_bits) {
+            let hit = *self.fast.get(prefix as usize).ok_or(EIO)?;
+            if hit != 0 {
+                bits.get(u32::from(hit >> 9))?;
+                return Ok(usize::from(hit & 511));
+            }
         }
         let mut probe = *bits;
         if let Ok(all) = probe.get(u32::from(self.max_bits)) {
@@ -213,7 +251,7 @@ fn lengths(bits: &mut Bits<'_>, dest: &mut [u8]) -> Res<()> {
     for l in &mut pre_lens {
         *l = bits.get(4)? as u8
     }
-    let mut pre = Book::<20>::empty();
+    let mut pre = Book::<20, 64>::empty();
     pre.build(&pre_lens, 15)?;
     let mut p = 0usize;
     while p < dest.len() {
@@ -275,9 +313,9 @@ fn postprocess(output: &mut [u8]) -> Res<()> {
 pub(crate) struct Workspace {
     main_lens: [u8; 496],
     len_lens: [u8; 249],
-    main: Book<496>,
-    length: Book<249>,
-    aligned: Book<8>,
+    main: Book<496, 256>,
+    length: Book<249, 256>,
+    aligned: Book<8, 64>,
 }
 #[cfg(test)]
 impl Workspace {
@@ -308,6 +346,7 @@ pub(crate) fn decode(input: &[u8], output: &mut [u8], work: &mut Workspace) -> R
     len_lens.fill(0);
     let mut recent = [1usize; 3];
     let mut p = 0usize;
+    let mut may_e8 = false;
     while p < output.len() {
         let kind = bits.get(3)?;
         let n = if bits.get(1)? != 0 {
@@ -334,6 +373,7 @@ pub(crate) fn decode(input: &[u8], output: &mut [u8], work: &mut Workspace) -> R
             if n & 1 != 0 {
                 bits.raw(1)?;
             }
+            may_e8 = true;
             p = end;
             continue;
         }
@@ -354,6 +394,7 @@ pub(crate) fn decode(input: &[u8], output: &mut [u8], work: &mut Workspace) -> R
         while p < end {
             let s = main.symbol(&mut bits)?;
             if s < 256 {
+                may_e8 |= s == 0xe8;
                 *output.get_mut(p).ok_or(EIO)? = s as u8;
                 p += 1;
                 continue;
@@ -395,7 +436,11 @@ pub(crate) fn decode(input: &[u8], output: &mut [u8], work: &mut Workspace) -> R
             p = super::lzcopy::copy_match(output, p, len, offset, end)?;
         }
     }
-    postprocess(output)
+    // No match can introduce an E8 byte without an earlier literal or raw block.
+    if may_e8 {
+        postprocess(output)?;
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -429,7 +474,7 @@ mod tests {
     }
     #[test]
     fn canonical_and_mutated_inputs_are_bounded() {
-        let mut book = Book::<4>::empty();
+        let mut book = Book::<4, 8>::empty();
         assert!(book.build(&[1, 1, 1, 1], 16).is_err());
         assert!(book.build(&[3, 3, 3, 3], 16).is_err());
         assert_eq!(book.build(&[0, 0, 0, 0], 16), Ok(()));
