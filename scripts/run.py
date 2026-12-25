@@ -152,7 +152,7 @@ def initramfs(kind, guest):
                     if lib.is_file():
                         shutil.copyfile(lib,out)
                         out.chmod(0o755)
-    if kind in ("prepare","bench","rw","journal-init","journal-recover","resident-init","resident-recover-old","resident-recover-new"):
+    if kind in ("prepare","bench","rw","journalbench","journal-init","journal-recover","resident-init","resident-recover-old","resident-recover-new"):
         get_native(root/"ntfs3.ko")
     # Python only orchestrates cpio; no host filesystem mounts or device nodes.
     listing=b"".join(os.fsencode(str(p.relative_to(root)))+b"\0"
@@ -174,7 +174,7 @@ def qemu(archive, paths, log, writable=False, fault_config=None, cut_marker=None
             raise RuntimeError("Image must be inside this experimental checkout")
     # RW is confined to fresh regular clones in the same private temporary
     # directory as the purpose-built guest archive. Never take a device path.
-    expected={"prepare.cpio.gz":1,"rw.cpio.gz":4,"fault.cpio.gz":1,"faultpart.cpio.gz":1,
+    expected={"prepare.cpio.gz":1,"journalbench.cpio.gz":2,"rw.cpio.gz":4,"fault.cpio.gz":1,"faultpart.cpio.gz":1,
               "journal-init.cpio.gz":1,"journal-fail.cpio.gz":1,
               "journal-recovery-fail.cpio.gz":1,"journal-recover.cpio.gz":1,
               "resident-init.cpio.gz":1,"resident-fail.cpio.gz":1,
