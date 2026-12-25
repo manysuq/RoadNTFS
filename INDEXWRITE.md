@@ -104,3 +104,30 @@ journal unchanged) passed. 72 additional pure journal cuts. Final guarded
 overlay iteration has no compiler panic references; targeted actual
 PREPARED/commit/CLEAN rechecks also passed. Source synthetic images unchanged.
 `results/index-resize-checks.txt` contains verified QEMU checks.
+
+## Same allocated leaf rename/unlink (kinds 15/16)
+
+Bounded singly-linked plain resident files can be renamed within their
+existing allocated leaf (no replacement, no cross-leaf or cross-directory
+move and no internal separator mutation). Source and destination each
+independently route through the verified old tree, including exact live
+FILE_NAME key for source. Remove and reinsert in one decoded leaf, check
+free space after removal, update MFT FILE_NAME and ctime, seal USA. Open
+file handles survive rename and data does not change. Closed unlink removes
+the exact leaf key, clears in-use/links, advances target sequence, and
+clears one MFT bitmap bit. Refuses removing the last key from an allocated
+non-root leaf; subtree balancing/removal not supported. Existing VFS
+open-handle and retired-slot restrictions are retained. The freed entry
+slack in the leaf is zeroed and index allocation/bitmap remain unchanged.
+Journal plans: kind15 `[dirty,target MFT,INDX]`, kind16
+`[dirty, INDX, target MFT, MFT bitmap]`, old/new verified independently.
+
+`RNTFS_CPUSET=10-11 make index-name-test` passed actual longer/shorter same-
+leaf rename, nonreplacement/cross-leaf/reserved/open-unlink refusal,
+closed indexed unlink and mount-local inode retirement. All **29** serial
+write fault ordinals (13 rename + 16 unlink), interrupted rollback for
+both, exact torn-sector old-overlay recovery, independently reconstructed
+raw MFT/FN/INDX/bitmap/dirty blocks and native stock ntfs3 remount pass.
+Original synthetic images unchanged. Pure unit tests cover last-leaf-key
+refusal and sorted rename; journal simulation includes both new kinds.
+See `results/index-name-checks.txt`.

@@ -57,6 +57,7 @@ RNTFS_CPUSET=0-3 make resize-test
 RNTFS_CPUSET=0-3 make nameedit-test
 RNTFS_CPUSET=0-3 make index-create-test
 RNTFS_CPUSET=0-3 make index-resize-test
+RNTFS_CPUSET=0-3 make index-name-test
 RNTFS_CPUSET=0-3 make readstress
 ```
 

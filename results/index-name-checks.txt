@@ -1,0 +1,1324 @@
+PASS: devtmpfs
+PASS: stock module
+PASS: stock RW seed
+PASS: wide directory
+PASS: reserve directory
+PASS: 80 empty ordinary files, forcing INDX leaves
+PASS: source for synthetic crosslink-refusal fixture
+PASS: native journal allocation
+PASS: journal zeroed
+PASS: native high-MFT sentinel
+PASS: freed initialized MFT slots
+PASS: native clean unmount
+PASS: native unload
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: mount journal
+PASS: open wide I30 directory
+PASS: exact directory membership, originals unchanged
+PASS: every pre-existing empty inode readable
+PASS: new name absent
+PASS: initialized clean journal
+INDEX_CREATE_GUEST=PASS
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: mount journal
+PASS: open wide I30 directory
+PASS: exact directory membership, originals unchanged
+PASS: every pre-existing empty inode readable
+PASS: new name absent
+PASS: actual nonresident I30 leaf create
+PASS: open wide I30 directory
+PASS: exact directory membership, originals unchanged
+PASS: every pre-existing empty inode readable
+PASS: new empty resident file exact
+PASS: folded duplicate create refused
+PASS: reserved name refused
+PASS: clean unmount
+PASS: mount journal
+PASS: open wide I30 directory
+PASS: exact directory membership, originals unchanged
+PASS: every pre-existing empty inode readable
+PASS: new empty resident file exact
+PASS: clean reopen
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount
+PASS: open wide I30 directory
+PASS: exact directory membership, originals unchanged
+PASS: every pre-existing empty inode readable
+PASS: new empty resident file exact
+PASS: stock unmount
+PASS: stock unload
+INDEX_CREATE_GUEST=PASS
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: journal mount
+PASS: open allocated-leaf file
+PASS: exact inode size
+PASS: exact bytes including zero gap
+PASS: EOF exact
+PASS: all original 80 inode sizes unchanged
+PASS: open empty file read/write
+PASS: extend actual indexed resident file
+PASS: exact inode size
+PASS: exact bytes including zero gap
+PASS: EOF exact
+PASS: pwrite extending zero gap
+PASS: exact inode size
+PASS: exact bytes including zero gap
+PASS: EOF exact
+PASS: truncate shrink
+PASS: exact inode size
+PASS: exact bytes including zero gap
+PASS: EOF exact
+PASS: truncate grow zeros
+PASS: exact inode size
+PASS: exact bytes including zero gap
+PASS: EOF exact
+PASS: oversize bounded resident truncate refused
+PASS: exact inode size
+PASS: exact bytes including zero gap
+PASS: EOF exact
+PASS: O_TRUNC actual indexed file
+PASS: exact inode size
+PASS: exact bytes including zero gap
+PASS: EOF exact
+PASS: write baseline and fsync
+PASS: exact inode size
+PASS: exact bytes including zero gap
+PASS: EOF exact
+PASS: clean resize unmount
+PASS: journal mount
+PASS: open allocated-leaf file
+PASS: exact inode size
+PASS: exact bytes including zero gap
+PASS: EOF exact
+PASS: all original 80 inode sizes unchanged
+PASS: clean reopen
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount
+PASS: open allocated-leaf file
+PASS: exact inode size
+PASS: exact bytes including zero gap
+PASS: EOF exact
+PASS: all original 80 inode sizes unchanged
+PASS: stock unmount
+PASS: stock unload
+INDEX_RESIZE_GUEST=PASS
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: journal mount
+PASS: open wide directory
+PASS: exact membership including all original 80
+PASS: all pre-existing file sizes exact
+PASS: open retained file
+PASS: inode size/data exact
+PASS: name absent
+PASS: open before rename
+PASS: longer same-leaf rename with open fd
+PASS: same MFT inode
+PASS: inode size/data exact
+PASS: open wide directory
+PASS: exact membership including all original 80
+PASS: all pre-existing file sizes exact
+PASS: open retained file
+PASS: inode size/data exact
+PASS: name absent
+PASS: cross-leaf rename refused
+PASS: replacement refused
+PASS: reserved rename refused
+PASS: open-unlink refused
+PASS: inode size/data exact
+PASS: shorter same-leaf rename
+PASS: open wide directory
+PASS: exact membership including all original 80
+PASS: all pre-existing file sizes exact
+PASS: open retained file
+PASS: inode size/data exact
+PASS: name absent
+PASS: create and write bounded erase fixture
+PASS: actual closed indexed unlink
+PASS: name absent
+PASS: retired MFT slot not reused this mount
+PASS: unlink second file
+PASS: name absent
+PASS: open wide directory
+PASS: exact membership including all original 80
+PASS: all pre-existing file sizes exact
+PASS: open retained file
+PASS: inode size/data exact
+PASS: name absent
+PASS: clean edits unmount
+PASS: journal mount
+PASS: open wide directory
+PASS: exact membership including all original 80
+PASS: all pre-existing file sizes exact
+PASS: open retained file
+PASS: inode size/data exact
+PASS: name absent
+PASS: clean reopen
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount
+PASS: open wide directory
+PASS: exact membership including all original 80
+PASS: all pre-existing file sizes exact
+PASS: open retained file
+PASS: inode size/data exact
+PASS: name absent
+PASS: stock unmount
+PASS: stock unload
+INDEX_NAME_GUEST=PASS
+Independent header parse: volume.img (44, 0, 1)
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: journal mount
+PASS: open wide directory
+PASS: exact membership including all original 80
+PASS: all pre-existing file sizes exact
+PASS: open retained file
+PASS: inode size/data exact
+PASS: name absent
+PASS: injected same-leaf rename transaction EIO
+PASS: failed transaction latch
+JOURNAL_POWER_CUT_READY
+Independent header parse: volume.img (44, 0, 1)
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: journal mount
+PASS: open wide directory
+PASS: exact membership including all original 80
+PASS: all pre-existing file sizes exact
+PASS: open retained file
+PASS: inode size/data exact
+PASS: name absent
+PASS: recovered clean
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount
+PASS: open wide directory
+PASS: exact membership including all original 80
+PASS: all pre-existing file sizes exact
+PASS: open retained file
+PASS: inode size/data exact
+PASS: name absent
+PASS: stock unmount
+PASS: stock unload
+INDEX_NAME_GUEST=PASS
+Independent header parse: volume.img (44, 0, 1)
+Exact raw index-rename rollback/finalization after write ordinal 1
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: journal mount
+PASS: open wide directory
+PASS: exact membership including all original 80
+PASS: all pre-existing file sizes exact
+PASS: open retained file
+PASS: inode size/data exact
+PASS: name absent
+PASS: injected same-leaf rename transaction EIO
+PASS: failed transaction latch
+JOURNAL_POWER_CUT_READY
+Independent header parse: volume.img (44, 0, 1)
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: journal mount
+PASS: open wide directory
+PASS: exact membership including all original 80
+PASS: all pre-existing file sizes exact
+PASS: open retained file
+PASS: inode size/data exact
+PASS: name absent
+PASS: recovered clean
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount
+PASS: open wide directory
+PASS: exact membership including all original 80
+PASS: all pre-existing file sizes exact
+PASS: open retained file
+PASS: inode size/data exact
+PASS: name absent
+PASS: stock unmount
+PASS: stock unload
+INDEX_NAME_GUEST=PASS
+Independent header parse: volume.img (44, 0, 1)
+Exact raw index-rename rollback/finalization after write ordinal 2
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: journal mount
+PASS: open wide directory
+PASS: exact membership including all original 80
+PASS: all pre-existing file sizes exact
+PASS: open retained file
+PASS: inode size/data exact
+PASS: name absent
+PASS: injected same-leaf rename transaction EIO
+PASS: failed transaction latch
+JOURNAL_POWER_CUT_READY
+Independent header parse: volume.img (44, 0, 1)
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: journal mount
+PASS: open wide directory
+PASS: exact membership including all original 80
+PASS: all pre-existing file sizes exact
+PASS: open retained file
+PASS: inode size/data exact
+PASS: name absent
+PASS: recovered clean
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount
+PASS: open wide directory
+PASS: exact membership including all original 80
+PASS: all pre-existing file sizes exact
+PASS: open retained file
+PASS: inode size/data exact
+PASS: name absent
+PASS: stock unmount
+PASS: stock unload
+INDEX_NAME_GUEST=PASS
+Independent header parse: volume.img (44, 0, 1)
+Exact raw index-rename rollback/finalization after write ordinal 3
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: journal mount
+PASS: open wide directory
+PASS: exact membership including all original 80
+PASS: all pre-existing file sizes exact
+PASS: open retained file
+PASS: inode size/data exact
+PASS: name absent
+PASS: injected same-leaf rename transaction EIO
+PASS: failed transaction latch
+JOURNAL_POWER_CUT_READY
+Independent header parse: volume.img (44, 0, 1)
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: journal mount
+PASS: open wide directory
+PASS: exact membership including all original 80
+PASS: all pre-existing file sizes exact
+PASS: open retained file
+PASS: inode size/data exact
+PASS: name absent
+PASS: recovered clean
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount
+PASS: open wide directory
+PASS: exact membership including all original 80
+PASS: all pre-existing file sizes exact
+PASS: open retained file
+PASS: inode size/data exact
+PASS: name absent
+PASS: stock unmount
+PASS: stock unload
+INDEX_NAME_GUEST=PASS
+Independent header parse: volume.img (44, 0, 1)
+Exact raw index-rename rollback/finalization after write ordinal 4
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: journal mount
+PASS: open wide directory
+PASS: exact membership including all original 80
+PASS: all pre-existing file sizes exact
+PASS: open retained file
+PASS: inode size/data exact
+PASS: name absent
+PASS: injected same-leaf rename transaction EIO
+PASS: failed transaction latch
+JOURNAL_POWER_CUT_READY
+Independent header parse: volume.img (44, 0, 1)
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: journal mount
+PASS: open wide directory
+PASS: exact membership including all original 80
+PASS: all pre-existing file sizes exact
+PASS: open retained file
+PASS: inode size/data exact
+PASS: name absent
+PASS: recovered clean
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount
+PASS: open wide directory
+PASS: exact membership including all original 80
+PASS: all pre-existing file sizes exact
+PASS: open retained file
+PASS: inode size/data exact
+PASS: name absent
+PASS: stock unmount
+PASS: stock unload
+INDEX_NAME_GUEST=PASS
+Independent header parse: volume.img (44, 0, 1)
+Exact raw index-rename rollback/finalization after write ordinal 5
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: journal mount
+PASS: open wide directory
+PASS: exact membership including all original 80
+PASS: all pre-existing file sizes exact
+PASS: open retained file
+PASS: inode size/data exact
+PASS: name absent
+PASS: injected same-leaf rename transaction EIO
+PASS: failed transaction latch
+JOURNAL_POWER_CUT_READY
+Independent header parse: volume.img (44, 0, 1)
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: journal mount
+PASS: open wide directory
+PASS: exact membership including all original 80
+PASS: all pre-existing file sizes exact
+PASS: open retained file
+PASS: inode size/data exact
+PASS: name absent
+PASS: recovered clean
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount
+PASS: open wide directory
+PASS: exact membership including all original 80
+PASS: all pre-existing file sizes exact
+PASS: open retained file
+PASS: inode size/data exact
+PASS: name absent
+PASS: stock unmount
+PASS: stock unload
+INDEX_NAME_GUEST=PASS
+Independent header parse: volume.img (44, 0, 1)
+Exact raw index-rename rollback/finalization after write ordinal 6
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: journal mount
+PASS: open wide directory
+PASS: exact membership including all original 80
+PASS: all pre-existing file sizes exact
+PASS: open retained file
+PASS: inode size/data exact
+PASS: name absent
+PASS: injected same-leaf rename transaction EIO
+PASS: failed transaction latch
+JOURNAL_POWER_CUT_READY
+Independent header parse: volume.img (44, 0, 1)
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: journal mount
+PASS: open wide directory
+PASS: exact membership including all original 80
+PASS: all pre-existing file sizes exact
+PASS: open retained file
+PASS: inode size/data exact
+PASS: name absent
+PASS: recovered clean
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount
+PASS: open wide directory
+PASS: exact membership including all original 80
+PASS: all pre-existing file sizes exact
+PASS: open retained file
+PASS: inode size/data exact
+PASS: name absent
+PASS: stock unmount
+PASS: stock unload
+INDEX_NAME_GUEST=PASS
+Independent header parse: volume.img (44, 0, 1)
+Exact raw index-rename rollback/finalization after write ordinal 7
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: journal mount
+PASS: open wide directory
+PASS: exact membership including all original 80
+PASS: all pre-existing file sizes exact
+PASS: open retained file
+PASS: inode size/data exact
+PASS: name absent
+PASS: injected same-leaf rename transaction EIO
+PASS: failed transaction latch
+JOURNAL_POWER_CUT_READY
+Independent header parse: volume.img (45, 1, 0)
+Independent header parse: volume.img (45, 1, 0)
+Independent full rename target MFT/FN, same-routed INDX remove/insert, USA and dirty blocks verified.
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: journal mount
+PASS: open wide directory
+PASS: exact membership including all original 80
+PASS: all pre-existing file sizes exact
+PASS: open retained file
+PASS: inode size/data exact
+PASS: name absent
+PASS: recovered clean
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount
+PASS: open wide directory
+PASS: exact membership including all original 80
+PASS: all pre-existing file sizes exact
+PASS: open retained file
+PASS: inode size/data exact
+PASS: name absent
+PASS: stock unmount
+PASS: stock unload
+INDEX_NAME_GUEST=PASS
+Independent header parse: volume.img (46, 0, 1)
+Exact raw index-rename rollback/finalization after write ordinal 8
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: journal mount
+PASS: open wide directory
+PASS: exact membership including all original 80
+PASS: all pre-existing file sizes exact
+PASS: open retained file
+PASS: inode size/data exact
+PASS: name absent
+PASS: injected same-leaf rename transaction EIO
+PASS: failed transaction latch
+JOURNAL_POWER_CUT_READY
+Independent header parse: volume.img (45, 1, 0)
+Independent header parse: volume.img (45, 1, 0)
+Independent full rename target MFT/FN, same-routed INDX remove/insert, USA and dirty blocks verified.
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: journal mount
+PASS: open wide directory
+PASS: exact membership including all original 80
+PASS: all pre-existing file sizes exact
+PASS: open retained file
+PASS: inode size/data exact
+PASS: name absent
+PASS: recovered clean
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount
+PASS: open wide directory
+PASS: exact membership including all original 80
+PASS: all pre-existing file sizes exact
+PASS: open retained file
+PASS: inode size/data exact
+PASS: name absent
+PASS: stock unmount
+PASS: stock unload
+INDEX_NAME_GUEST=PASS
+Independent header parse: volume.img (46, 0, 1)
+Exact raw index-rename rollback/finalization after write ordinal 9
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: journal mount
+PASS: open wide directory
+PASS: exact membership including all original 80
+PASS: all pre-existing file sizes exact
+PASS: open retained file
+PASS: inode size/data exact
+PASS: name absent
+PASS: injected same-leaf rename transaction EIO
+PASS: failed transaction latch
+JOURNAL_POWER_CUT_READY
+Independent header parse: volume.img (45, 1, 0)
+Independent header parse: volume.img (45, 1, 0)
+Independent full rename target MFT/FN, same-routed INDX remove/insert, USA and dirty blocks verified.
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: journal mount
+PASS: open wide directory
+PASS: exact membership including all original 80
+PASS: all pre-existing file sizes exact
+PASS: open retained file
+PASS: inode size/data exact
+PASS: name absent
+PASS: recovered clean
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount
+PASS: open wide directory
+PASS: exact membership including all original 80
+PASS: all pre-existing file sizes exact
+PASS: open retained file
+PASS: inode size/data exact
+PASS: name absent
+PASS: stock unmount
+PASS: stock unload
+INDEX_NAME_GUEST=PASS
+Independent header parse: volume.img (46, 0, 1)
+Exact raw index-rename rollback/finalization after write ordinal 10
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: journal mount
+PASS: open wide directory
+PASS: exact membership including all original 80
+PASS: all pre-existing file sizes exact
+PASS: open retained file
+PASS: inode size/data exact
+PASS: name absent
+PASS: injected s[    1.974317][    C0] Buffer I/O error on dev vda, logical block 8711, lost sync page write
+PASS: failed transaction latch
+JOURNAL_POWER_CUT_READY
+Independent header parse: volume.img (45, 1, 0)
+Independent header parse: volume.img (45, 1, 0)
+Independent full rename target MFT/FN, same-routed INDX remove/insert, USA and dirty blocks verified.
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: interrupted name recovery refused
+JOURNAL_POWER_CUT_READY
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: journal mount
+PASS: open wide directory
+PASS: exact membership including all original 80
+PASS: all pre-existing file sizes exact
+PASS: open retained file
+PASS: inode size/data exact
+PASS: name absent
+PASS: recovered clean
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount
+PASS: open wide directory
+PASS: exact membership including all original 80
+PASS: all pre-existing file sizes exact
+PASS: open retained file
+PASS: inode size/data exact
+PASS: name absent
+PASS: stock unmount
+PASS: stock unload
+INDEX_NAME_GUEST=PASS
+Independent exact rename torn-sector old-overlay rollback.
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: journal mount
+PASS: open wide directory
+PASS: exact membership including all original 80
+PASS: all pre-existing file sizes exact
+PASS: open retained file
+PASS: inode size/data exact
+PASS: name absent
+PASS: recovered clean
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount
+PASS: open wide directory
+PASS: exact membership including all original 80
+PASS: all pre-existing file sizes exact
+PASS: open retained file
+PASS: inode size/data exact
+PASS: name absent
+PASS: stock unmount
+PASS: stock unload
+INDEX_NAME_GUEST=PASS
+Independent header parse: volume.img (46, 0, 1)
+Exact raw index-rename rollback/finalization after write ordinal 11
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: journal mount
+PASS: open wide directory
+PASS: exact membership including all original 80
+PASS: all pre-existing file sizes exact
+PASS: open retained file
+PASS: inode size/data exact
+PASS: name absent
+PASS: injected same-leaf rename transaction EIO
+PASS: failed transaction latch
+JOURNAL_POWER_CUT_READY
+Independent header parse: volume.img (46, 2, 1)
+Independent header parse: volume.img (46, 2, 1)
+Independent full rename target MFT/FN, same-routed INDX remove/insert, USA and dirty blocks verified.
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: journal mount
+PASS: open wide directory
+PASS: exact membership including all original 80
+PASS: all pre-existing file sizes exact
+PASS: open retained file
+PASS: inode size/data exact
+PASS: name absent
+PASS: recovered clean
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount
+PASS: open wide directory
+PASS: exact membership including all original 80
+PASS: all pre-existing file sizes exact
+PASS: open retained file
+PASS: inode size/data exact
+PASS: name absent
+PASS: stock unmount
+PASS: stock unload
+INDEX_NAME_GUEST=PASS
+Independent header parse: volume.img (47, 0, 0)
+Exact raw index-rename rollback/finalization after write ordinal 12
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: journal mount
+PASS: open wide directory
+PASS: exact membership including all original 80
+PASS: all pre-existing file sizes exact
+PASS: open retained file
+PASS: inode size/data exact
+PASS: name absent
+PASS: injected s[    2.067010][    C0] Buffer I/O error on dev vda, logical block 8710, lost sync page write
+PASS: failed transaction latch
+JOURNAL_POWER_CUT_READY
+Independent header parse: volume.img (46, 2, 1)
+Independent header parse: volume.img (46, 2, 1)
+Independent full rename target MFT/FN, same-routed INDX remove/insert, USA and dirty blocks verified.
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: journal mount
+PASS: open wide directory
+PASS: exact membership including all original 80
+PASS: all pre-existing file sizes exact
+PASS: open retained file
+PASS: inode size/data exact
+PASS: name absent
+PASS: recovered clean
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount
+PASS: open wide directory
+PASS: exact membership including all original 80
+PASS: all pre-existing file sizes exact
+PASS: open retained file
+PASS: inode size/data exact
+PASS: name absent
+PASS: stock unmount
+PASS: stock unload
+INDEX_NAME_GUEST=PASS
+Independent header parse: volume.img (47, 0, 0)
+Exact raw index-rename rollback/finalization after write ordinal 13
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: journal mount
+PASS: open wide directory
+PASS: exact membership including all original 80
+PASS: all pre-existing file sizes exact
+PASS: open retained file
+PASS: inode size/data exact
+PASS: name absent
+PASS: injected closed indexed unlink transaction EIO
+PASS: failed transaction latch
+JOURNAL_POWER_CUT_READY
+Independent header parse: volume.img (44, 0, 1)
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: journal mount
+PASS: open wide directory
+PASS: exact membership including all original 80
+PASS: all pre-existing file sizes exact
+PASS: open retained file
+PASS: inode size/data exact
+PASS: name absent
+PASS: recovered clean
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount
+PASS: open wide directory
+PASS: exact membership including all original 80
+PASS: all pre-existing file sizes exact
+PASS: open retained file
+PASS: inode size/data exact
+PASS: name absent
+PASS: stock unmount
+PASS: stock unload
+INDEX_NAME_GUEST=PASS
+Independent header parse: volume.img (44, 0, 1)
+Exact raw index-unlink rollback/finalization after write ordinal 1
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: journal mount
+PASS: open wide directory
+PASS: exact membership including all original 80
+PASS: all pre-existing file sizes exact
+PASS: open retained file
+PASS: inode size/data exact
+PASS: name absent
+PASS: injected closed indexed unlink transaction EIO
+PASS: failed transaction latch
+JOURNAL_POWER_CUT_READY
+Independent header parse: volume.img (44, 0, 1)
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: journal mount
+PASS: open wide directory
+PASS: exact membership including all original 80
+PASS: all pre-existing file sizes exact
+PASS: open retained file
+PASS: inode size/data exact
+PASS: name absent
+PASS: recovered clean
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount
+PASS: open wide directory
+PASS: exact membership including all original 80
+PASS: all pre-existing file sizes exact
+PASS: open retained file
+PASS: inode size/data exact
+PASS: name absent
+PASS: stock unmount
+PASS: stock unload
+INDEX_NAME_GUEST=PASS
+Independent header parse: volume.img (44, 0, 1)
+Exact raw index-unlink rollback/finalization after write ordinal 2
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: journal mount
+PASS: open wide directory
+PASS: exact membership including all original 80
+PASS: all pre-existing file sizes exact
+PASS: open retained file
+PASS: inode size/data exact
+PASS: name absent
+PASS: injected closed indexed unlink transaction EIO
+PASS: failed transaction latch
+JOURNAL_POWER_CUT_READY
+Independent header parse: volume.img (44, 0, 1)
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: journal mount
+PASS: open wide directory
+PASS: exact membership including all original 80
+PASS: all pre-existing file sizes exact
+PASS: open retained file
+PASS: inode size/data exact
+PASS: name absent
+PASS: recovered clean
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount
+PASS: open wide directory
+PASS: exact membership including all original 80
+PASS: all pre-existing file sizes exact
+PASS: open retained file
+PASS: inode size/data exact
+PASS: name absent
+PASS: stock unmount
+PASS: stock unload
+INDEX_NAME_GUEST=PASS
+Independent header parse: volume.img (44, 0, 1)
+Exact raw index-unlink rollback/finalization after write ordinal 3
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: journal mount
+PASS: open wide directory
+PASS: exact membership including all original 80
+PASS: all pre-existing file sizes exact
+PASS: open retained file
+PASS: inode size/data exact
+PASS: name absent
+PASS: injected closed indexed unlink transaction EIO
+PASS: failed transaction latch
+JOURNAL_POWER_CUT_READY
+Independent header parse: volume.img (44, 0, 1)
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: journal mount
+PASS: open wide directory
+PASS: exact membership including all original 80
+PASS: all pre-existing file sizes exact
+PASS: open retained file
+PASS: inode size/data exact
+PASS: name absent
+PASS: recovered clean
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount
+PASS: open wide directory
+PASS: exact membership including all original 80
+PASS: all pre-existing file sizes exact
+PASS: open retained file
+PASS: inode size/data exact
+PASS: name absent
+PASS: stock unmount
+PASS: stock unload
+INDEX_NAME_GUEST=PASS
+Independent header parse: volume.img (44, 0, 1)
+Exact raw index-unlink rollback/finalization after write ordinal 4
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: journal mount
+PASS: open wide directory
+PASS: exact membership including all original 80
+PASS: all pre-existing file sizes exact
+PASS: open retained file
+PASS: inode size/data exact
+PASS: name absent
+PASS: injected closed indexed unlink transaction EIO
+PASS: failed transaction latch
+JOURNAL_POWER_CUT_READY
+Independent header parse: volume.img (44, 0, 1)
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: journal mount
+PASS: open wide directory
+PASS: exact membership including all original 80
+PASS: all pre-existing file sizes exact
+PASS: open retained file
+PASS: inode size/data exact
+PASS: name absent
+PASS: recovered clean
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount
+PASS: open wide directory
+PASS: exact membership including all original 80
+PASS: all pre-existing file sizes exact
+PASS: open retained file
+PASS: inode size/data exact
+PASS: name absent
+PASS: stock unmount
+PASS: stock unload
+INDEX_NAME_GUEST=PASS
+Independent header parse: volume.img (44, 0, 1)
+Exact raw index-unlink rollback/finalization after write ordinal 5
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: journal mount
+PASS: open wide directory
+PASS: exact membership including all original 80
+PASS: all pre-existing file sizes exact
+PASS: open retained file
+PASS: inode size/data exact
+PASS: name absent
+PASS: injected closed indexed unlink transaction EIO
+PASS: failed transaction latch
+JOURNAL_POWER_CUT_READY
+Independent header parse: volume.img (44, 0, 1)
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: journal mount
+PASS: open wide directory
+PASS: exact membership including all original 80
+PASS: all pre-existing file sizes exact
+PASS: open retained file
+PASS: inode size/data exact
+PASS: name absent
+PASS: recovered clean
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount
+PASS: open wide directory
+PASS: exact membership including all original 80
+PASS: all pre-existing file sizes exact
+PASS: open retained file
+PASS: inode size/data exact
+PASS: name absent
+PASS: stock unmount
+PASS: stock unload
+INDEX_NAME_GUEST=PASS
+Independent header parse: volume.img (44, 0, 1)
+Exact raw index-unlink rollback/finalization after write ordinal 6
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: journal mount
+PASS: open wide directory
+PASS: exact membership including all original 80
+PASS: all pre-existing file sizes exact
+PASS: open retained file
+PASS: inode size/data exact
+PASS: name absent
+PASS: injected closed indexed unlink transaction EIO
+PASS: failed transaction latch
+JOURNAL_POWER_CUT_READY
+Independent header parse: volume.img (44, 0, 1)
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: journal mount
+PASS: open wide directory
+PASS: exact membership including all original 80
+PASS: all pre-existing file sizes exact
+PASS: open retained file
+PASS: inode size/data exact
+PASS: name absent
+PASS: recovered clean
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount
+PASS: open wide directory
+PASS: exact membership including all original 80
+PASS: all pre-existing file sizes exact
+PASS: open retained file
+PASS: inode size/data exact
+PASS: name absent
+PASS: stock unmount
+PASS: stock unload
+INDEX_NAME_GUEST=PASS
+Independent header parse: volume.img (44, 0, 1)
+Exact raw index-unlink rollback/finalization after write ordinal 7
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: journal mount
+PASS: open wide directory
+PASS: exact membership including all original 80
+PASS: all pre-existing file sizes exact
+PASS: open retained file
+PASS: inode size/data exact
+PASS: name absent
+PASS: injected closed indexed unlink transaction EIO
+PASS: failed transaction latch
+JOURNAL_POWER_CUT_READY
+Independent header parse: volume.img (44, 0, 1)
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: journal mount
+PASS: open wide directory
+PASS: exact membership including all original 80
+PASS: all pre-existing file sizes exact
+PASS: open retained file
+PASS: inode size/data exact
+PASS: name absent
+PASS: recovered clean
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount
+PASS: open wide directory
+PASS: exact membership including all original 80
+PASS: all pre-existing file sizes exact
+PASS: open retained file
+PASS: inode size/data exact
+PASS: name absent
+PASS: stock unmount
+PASS: stock unload
+INDEX_NAME_GUEST=PASS
+Independent header parse: volume.img (44, 0, 1)
+Exact raw index-unlink rollback/finalization after write ordinal 8
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: journal mount
+PASS: open wide directory
+PASS: exact membership including all original 80
+PASS: all pre-existing file sizes exact
+PASS: open retained file
+PASS: inode size/data exact
+PASS: name absent
+PASS: injected closed indexed unlink transaction EIO
+PASS: failed transaction latch
+JOURNAL_POWER_CUT_READY
+Independent header parse: volume.img (44, 0, 1)
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: journal mount
+PASS: open wide directory
+PASS: exact membership including all original 80
+PASS: all pre-existing file sizes exact
+PASS: open retained file
+PASS: inode size/data exact
+PASS: name absent
+PASS: recovered clean
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount
+PASS: open wide directory
+PASS: exact membership including all original 80
+PASS: all pre-existing file sizes exact
+PASS: open retained file
+PASS: inode size/data exact
+PASS: name absent
+PASS: stock unmount
+PASS: stock unload
+INDEX_NAME_GUEST=PASS
+Independent header parse: volume.img (44, 0, 1)
+Exact raw index-unlink rollback/finalization after write ordinal 9
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: journal mount
+PASS: open wide directory
+PASS: exact membership including all original 80
+PASS: all pre-existing file sizes exact
+PASS: open retained file
+PASS: inode size/data exact
+PASS: name absent
+PASS: injected closed indexed unlink transaction EIO
+PASS: failed transaction latch
+JOURNAL_POWER_CUT_READY
+Independent header parse: volume.img (45, 1, 0)
+Independent header parse: volume.img (45, 1, 0)
+Independent full unlink target MFT/FN, same-routed INDX remove/MFT bitmap, USA and dirty blocks verified.
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: journal mount
+PASS: open wide directory
+PASS: exact membership including all original 80
+PASS: all pre-existing file sizes exact
+PASS: open retained file
+PASS: inode size/data exact
+PASS: name absent
+PASS: recovered clean
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount
+PASS: open wide directory
+PASS: exact membership including all original 80
+PASS: all pre-existing file sizes exact
+PASS: open retained file
+PASS: inode size/data exact
+PASS: name absent
+PASS: stock unmount
+PASS: stock unload
+INDEX_NAME_GUEST=PASS
+Independent header parse: volume.img (46, 0, 1)
+Exact raw index-unlink rollback/finalization after write ordinal 10
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: journal mount
+PASS: open wide directory
+PASS: exact membership including all original 80
+PASS: all pre-existing file sizes exact
+PASS: open retained file
+PASS: inode size/data exact
+PASS: name absent
+PASS: injected closed indexed unlink transaction EIO
+PASS: failed transaction latch
+JOURNAL_POWER_CUT_READY
+Independent header parse: volume.img (45, 1, 0)
+Independent header parse: volume.img (45, 1, 0)
+Independent full unlink target MFT/FN, same-routed INDX remove/MFT bitmap, USA and dirty blocks verified.
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: journal mount
+PASS: open wide directory
+PASS: exact membership including all original 80
+PASS: all pre-existing file sizes exact
+PASS: open retained file
+PASS: inode size/data exact
+PASS: name absent
+PASS: recovered clean
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount
+PASS: open wide directory
+PASS: exact membership including all original 80
+PASS: all pre-existing file sizes exact
+PASS: open retained file
+PASS: inode size/data exact
+PASS: name absent
+PASS: stock unmount
+PASS: stock unload
+INDEX_NAME_GUEST=PASS
+Independent header parse: volume.img (46, 0, 1)
+Exact raw index-unlink rollback/finalization after write ordinal 11
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: journal mount
+PASS: open wide directory
+PASS: exact membership including all original 80
+PASS: all pre-existing file sizes exact
+PASS: open retained file
+PASS: inode size/data exact
+PASS: name absent
+PASS: injected closed indexed unlink transaction EIO
+PASS: failed transaction latch
+JOURNAL_POWER_CUT_READY
+Independent header parse: volume.img (45, 1, 0)
+Independent header parse: volume.img (45, 1, 0)
+Independent full unlink target MFT/FN, same-routed INDX remove/MFT bitmap, USA and dirty blocks verified.
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: journal mount
+PASS: open wide directory
+PASS: exact membership including all original 80
+PASS: all pre-existing file sizes exact
+PASS: open retained file
+PASS: inode size/data exact
+PASS: name absent
+PASS: recovered clean
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount
+PASS: open wide directory
+PASS: exact membership including all original 80
+PASS: all pre-existing file sizes exact
+PASS: open retained file
+PASS: inode size/data exact
+PASS: name absent
+PASS: stock unmount
+PASS: stock unload
+INDEX_NAME_GUEST=PASS
+Independent header parse: volume.img (46, 0, 1)
+Exact raw index-unlink rollback/finalization after write ordinal 12
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: journal mount
+PASS: open wide directory
+PASS: exact membership including all original 80
+PASS: all pre-existing file sizes exact
+PASS: open retained file
+PASS: inode size/data exact
+PASS: name absent
+PASS: injected closed indexed unlink transaction EIO
+PASS: failed transaction latch
+JOURNAL_POWER_CUT_READY
+Independent header parse: volume.img (45, 1, 0)
+Independent header parse: volume.img (45, 1, 0)
+Independent full unlink target MFT/FN, same-routed INDX remove/MFT bitmap, USA and dirty blocks verified.
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: journal mount
+PASS: open wide directory
+PASS: exact membership including all original 80
+PASS: all pre-existing file sizes exact
+PASS: open retained file
+PASS: inode size/data exact
+PASS: name absent
+PASS: recovered clean
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount
+PASS: open wide directory
+PASS: exact membership including all original 80
+PASS: all pre-existing file sizes exact
+PASS: open retained file
+PASS: inode size/data exact
+PASS: name absent
+PASS: stock unmount
+PASS: stock unload
+INDEX_NAME_GUEST=PASS
+Independent header parse: volume.img (46, 0, 1)
+Exact raw index-unlink rollback/finalization after write ordinal 13
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: journal mount
+PASS: open wide directory
+PASS: exact membership including all original 80
+PASS: all pre-existing file sizes exact
+PASS: open retained file
+PASS: inode size/data exact
+PASS: name absent
+PASS: injected closed indexed unlink transaction EIO
+PASS: failed transaction latch
+JOURNAL_POWER_CUT_READY
+Independent header parse: volume.img (45, 1, 0)
+Independent header parse: volume.img (45, 1, 0)
+Independent full unlink target MFT/FN, same-routed INDX remove/MFT bitmap, USA and dirty blocks verified.
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: interrupted name recovery refused
+JOURNAL_POWER_CUT_READY
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: journal mount
+PASS: open wide directory
+PASS: exact membership including all original 80
+PASS: all pre-existing file sizes exact
+PASS: open retained file
+PASS: inode size/data exact
+PASS: name absent
+PASS: recovered clean
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount
+PASS: open wide directory
+PASS: exact membership including all original 80
+PASS: all pre-existing file sizes exact
+PASS: open retained file
+PASS: inode size/data exact
+PASS: name absent
+PASS: stock unmount
+PASS: stock unload
+INDEX_NAME_GUEST=PASS
+Independent exact unlink torn-sector old-overlay rollback.
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: journal mount
+PASS: open wide directory
+PASS: exact membership including all original 80
+PASS: all pre-existing file sizes exact
+PASS: open retained file
+PASS: inode size/data exact
+PASS: name absent
+PASS: recovered clean
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount
+PASS: open wide directory
+PASS: exact membership including all original 80
+PASS: all pre-existing file sizes exact
+PASS: open retained file
+PASS: inode size/data exact
+PASS: name absent
+PASS: stock unmount
+PASS: stock unload
+INDEX_NAME_GUEST=PASS
+Independent header parse: volume.img (46, 0, 1)
+Exact raw index-unlink rollback/finalization after write ordinal 14
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: journal mount
+PASS: open wide directory
+PASS: exact membership including all original 80
+PASS: all pre-existing file sizes exact
+PASS: open retained file
+PASS: inode size/data exact
+PASS: name absent
+PASS: injected closed indexed unlink transaction EIO
+PASS: failed transaction latch
+JOURNAL_POWER_CUT_READY
+Independent header parse: volume.img (46, 2, 1)
+Independent header parse: volume.img (46, 2, 1)
+Independent full unlink target MFT/FN, same-routed INDX remove/MFT bitmap, USA and dirty blocks verified.
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: journal mount
+PASS: open wide directory
+PASS: exact membership including all original 80
+PASS: all pre-existing file sizes exact
+PASS: name absent
+PASS: name absent
+PASS: recovered clean
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount
+PASS: open wide directory
+PASS: exact membership including all original 80
+PASS: all pre-existing file sizes exact
+PASS: name absent
+PASS: name absent
+PASS: stock unmount
+PASS: stock unload
+INDEX_NAME_GUEST=PASS
+Independent header parse: volume.img (47, 0, 0)
+Exact raw index-unlink rollback/finalization after write ordinal 15
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: journal mount
+PASS: open wide directory
+PASS: exact membership including all original 80
+PASS: all pre-existing file sizes exact
+PASS: open retained file
+PASS: inode size/data exact
+PASS: name absent
+PASS: injected closed indexed unlink transaction EIO
+PASS: failed transaction latch
+JOURNAL_POWER_CUT_READY
+Independent header parse: volume.img (46, 2, 1)
+Independent header parse: volume.img (46, 2, 1)
+Independent full unlink target MFT/FN, same-routed INDX remove/MFT bitmap, USA and dirty blocks verified.
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: journal mount
+PASS: open wide directory
+PASS: exact membership including all original 80
+PASS: all pre-existing file sizes exact
+PASS: name absent
+PASS: name absent
+PASS: recovered clean
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount
+PASS: open wide directory
+PASS: exact membership including all original 80
+PASS: all pre-existing file sizes exact
+PASS: name absent
+PASS: name absent
+PASS: stock unmount
+PASS: stock unload
+INDEX_NAME_GUEST=PASS
+Independent header parse: volume.img (47, 0, 0)
+Exact raw index-unlink rollback/finalization after write ordinal 16
+INDEX_NAME_SUITE=PASS: all original synthetic images unchanged.

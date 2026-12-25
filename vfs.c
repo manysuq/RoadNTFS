@@ -115,6 +115,7 @@ extern int rntfs_resident_prepare(void *, const void *, const void *, u64, u16, 
 extern int rntfs_resident_commit(void *, const void *, void *, u64, u16, u64, size_t, const u8 *, const u64 *, u8 *);
 extern int rntfs_create_prepare(void *, const void *, const void *, const u8 *, u64, u16, const u8 *, size_t, u64, const u8 *, u8 *, u8 *, u64 *, u16 *, u64 *);
 extern size_t rntfs_index_create_workspace_size(void);
+extern int rntfs_index_name_edit(void *, const void *, void *, const u8 *, u64, u16, u64, u16, const u8 *, size_t, u64, u8, u8 *, u8 *, u8 *, u8 *);
 extern int rntfs_index_resize(void *, const void *, void *, const u8 *, u64, u16, u64, u64, size_t, const u8 *, u64, u8 *, u8 *, u8 *, u8 *);
 extern int rntfs_index_create(void *, const void *, void *, const u8 *, u64, u16, const u8 *, size_t, u64, const u8 *, u8 *, u8 *, u8 *, u64 *, u16 *, u8 *);
 extern int rntfs_create_commit(void *, const void *, void *, u64, u16, u64, u16, const u8 *, const u64 *, u8 *);
@@ -1005,14 +1006,15 @@ static int rntfs_resize_locked(struct inode *inode, u64 new_size, u64 off,
 		rc = invalidate_inode_pages2(mapping);
 	if (rc)
 		goto cache_unlock;
-	if (indexed)
-        rc=rntfs_index_resize(sb,mnt->parser,mnt->journal,mnt->upcase,
-            inode->i_ino,inode->i_generation,new_size,off,count,input,time100ns,
-            blocks,scratch,index_work,&attempted);
-    else
+	if (indexed) {
+        rc = rntfs_index_resize(sb, mnt->parser, mnt->journal, mnt->upcase,
+            inode->i_ino, inode->i_generation, new_size, off, count, input, time100ns,
+            blocks, scratch, index_work, &attempted);
+    } else {
         rc = rntfs_resize_commit(sb, mnt->parser, mnt->journal, inode->i_ino,
-				   inode->i_generation, parent, parent_seq, new_size, off,
-				   count, blocks, plan, scratch);
+                 inode->i_generation, parent, parent_seq, new_size, off,
+                 count, blocks, plan, scratch);
+    }
 	if (rc) {
         if (!indexed || attempted) {
             mnt->write_failed=true;
@@ -1396,7 +1398,7 @@ static int rntfs_namespace_edit(struct inode *parent, struct dentry *source,
     struct rntfs_sb *mnt = sb->s_fs_info;
     struct inode *inode = d_inode(source);
     struct rntfs_file_data *data;
-    u8 *blocks = NULL, *scratch = NULL, attempted = 0;
+    u8 *blocks = NULL, *scratch = NULL, *index_work = NULL, attempted = 0;
     u64 time100ns = 0;
     int rc = -ENOMEM;
 
@@ -1430,6 +1432,16 @@ static int rntfs_namespace_edit(struct inode *parent, struct dentry *source,
              parent->i_ino, parent->i_generation, inode->i_ino, inode->i_generation,
              unlink ? NULL : dest->d_name.name, unlink ? 0 : dest->d_name.len,
              time100ns, unlink, blocks, scratch, &attempted);
+    if (!attempted && (rc == -EOPNOTSUPP || rc == -ENOSPC)) {
+        size_t workspace = rntfs_index_create_workspace_size();
+        if (!workspace || workspace > 16384) { rc=-EIO; goto unlock; }
+        index_work=kvmalloc(workspace,GFP_NOFS);
+        if (!index_work) { rc=-ENOMEM; goto unlock; }
+        rc=rntfs_index_name_edit(sb,mnt->parser,mnt->journal,mnt->upcase,
+            parent->i_ino,parent->i_generation,inode->i_ino,inode->i_generation,
+            unlink?NULL:dest->d_name.name,unlink?0:dest->d_name.len,
+            time100ns,unlink,blocks,scratch,index_work,&attempted);
+    }
     if (rc) {
         if (attempted)
             mnt->write_failed = true;
@@ -1443,6 +1455,7 @@ unlock:
     mutex_unlock(&mnt->write_lock);
 out:
     kvfree(blocks);
+    kvfree(index_work);
     kfree(scratch);
     return rc;
 }
