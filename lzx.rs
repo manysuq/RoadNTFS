@@ -5,12 +5,14 @@
 //! The WIM variant has no sliding dictionary across chunks.
 use super::{u16_at, u32_at, Res, EIO, OVERFLOW};
 
-#[derive(Clone, Copy)]
+/// Left-aligned reservoir of unread 16-bit little-endian/MSB-first words.
+/// A code lookup can reuse lookahead instead of reloading it. Raw block
+/// alignment uses the actual consumed bit position, not the prefetch cursor.
 struct Bits<'a> {
     input: &'a [u8],
     at: usize,
-    word: u16,
-    left: u32,
+    word: u32,
+    valid: u32,
 }
 impl<'a> Bits<'a> {
     fn new(input: &'a [u8]) -> Self {
@@ -18,52 +20,65 @@ impl<'a> Bits<'a> {
             input,
             at: 0,
             word: 0,
-            left: 0,
+            valid: 0,
         }
     }
-    fn get(&mut self, n: u32) -> Res<u32> {
+    fn ensure(&mut self, n: u32) -> Res<()> {
         if n > 16 {
             return Err(EIO);
         }
+        while self.valid < n {
+            let w = u16_at(self.input, self.at)?;
+            let shift = 16u32.checked_sub(self.valid).ok_or(EIO)?;
+            self.word |= u32::from(w).checked_shl(shift).ok_or(EIO)?;
+            self.at = self.at.checked_add(2).ok_or(OVERFLOW)?;
+            self.valid = self.valid.checked_add(16).ok_or(OVERFLOW)?;
+        }
+        Ok(())
+    }
+    fn peek(&self, n: u32) -> Res<u32> {
         if n == 0 {
             return Ok(0);
         }
-        let mut prefix = 0u32;
-        let need = if self.left < n {
-            let available = self.left;
-            let mask = 1u32
-                .checked_shl(available)
-                .and_then(|v| v.checked_sub(1))
-                .ok_or(EIO)?;
-            prefix = u32::from(self.word) & mask;
-            self.word = u16_at(self.input, self.at)?;
-            self.at = self.at.checked_add(2).ok_or(OVERFLOW)?;
-            self.left = 16;
-            n.checked_sub(available).ok_or(EIO)?
-        } else {
-            n
-        };
-        self.left = self.left.checked_sub(need).ok_or(EIO)?;
-        let mask = 1u32
-            .checked_shl(need)
-            .and_then(|v| v.checked_sub(1))
-            .ok_or(EIO)?;
-        let tail = u32::from(self.word).checked_shr(self.left).ok_or(EIO)? & mask;
-        Ok(prefix.checked_shl(need).ok_or(EIO)? | tail)
+        if n > 16 || n > self.valid {
+            return Err(EIO);
+        }
+        self.word
+            .checked_shr(32u32.checked_sub(n).ok_or(EIO)?)
+            .ok_or(EIO)
+    }
+    fn pop(&mut self, n: u32) -> Res<u32> {
+        let v = self.peek(n)?;
+        self.word = self.word.checked_shl(n).ok_or(EIO)?;
+        self.valid = self.valid.checked_sub(n).ok_or(EIO)?;
+        Ok(v)
+    }
+    fn get(&mut self, n: u32) -> Res<u32> {
+        self.ensure(n)?;
+        self.pop(n)
     }
     fn raw_align(&mut self) -> Res<()> {
-        // Uncompressed block advances to the NEXT word even if aligned.
-        if self.left == 0 {
-            self.at = self.at.checked_add(2).ok_or(OVERFLOW)?;
-        }
-        self.left = 0;
+        // Always advance to the NEXT 16-bit boundary, including the case
+        // where the actual symbol stream was already exactly aligned.
+        let consumed = self
+            .at
+            .checked_mul(8)
+            .and_then(|v| v.checked_sub(self.valid as usize))
+            .ok_or(EIO)?;
+        self.at = consumed
+            .checked_div(16)
+            .and_then(|v| v.checked_add(1))
+            .and_then(|v| v.checked_mul(2))
+            .ok_or(OVERFLOW)?;
+        self.word = 0;
+        self.valid = 0;
         if self.at > self.input.len() {
             return Err(EIO);
         }
         Ok(())
     }
     fn raw(&mut self, n: usize) -> Res<&'a [u8]> {
-        if self.left != 0 {
+        if self.valid != 0 {
             return Err(EIO);
         }
         let end = self.at.checked_add(n).ok_or(OVERFLOW)?;
@@ -195,23 +210,23 @@ impl<const N: usize, const F: usize> Book<N, F> {
         if self.min_bits == 0 || self.max_bits < self.min_bits {
             return Err(EIO);
         }
-        let mut probe = *bits;
         let fast_bits = F.trailing_zeros();
-        if let Ok(prefix) = probe.get(fast_bits) {
+        if bits.ensure(fast_bits).is_ok() {
+            let prefix = bits.peek(fast_bits)?;
             let hit = *self.fast.get(prefix as usize).ok_or(EIO)?;
             if hit != 0 {
-                bits.get(u32::from(hit >> 9))?;
+                bits.pop(u32::from(hit >> 9))?;
                 return Ok(usize::from(hit & 511));
             }
         }
-        let mut probe = *bits;
-        if let Ok(all) = probe.get(u32::from(self.max_bits)) {
+        if bits.ensure(u32::from(self.max_bits)).is_ok() {
+            let all = bits.peek(u32::from(self.max_bits))?;
             for n in self.min_bits..=self.max_bits {
                 let c = all
                     .checked_shr(u32::from(self.max_bits.checked_sub(n).ok_or(EIO)?))
                     .ok_or(EIO)?;
                 if let Some(s) = self.lookup(c, n as usize)? {
-                    bits.get(u32::from(n))?;
+                    bits.pop(u32::from(n))?;
                     return Ok(s);
                 }
             }
