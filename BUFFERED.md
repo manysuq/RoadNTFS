@@ -11,14 +11,17 @@ separate mode with its existing durable undo guarantees.
 
 ## Durability and visibility
 
-The same bounded one-window mount state holds at most 128 KiB full blocks
-of an existing, verified, allocated nonresident data range. Adjacent and
-overlapping writes coalesce; gaps/partial blocks preserve exact old bytes.
+The raw-only scatter variant holds at most 128 KiB (32 distinct complete
+logical blocks) of one existing, verified, allocated nonresident file,
+regardless of spacing. The active heap buffer is one 128 KiB allocation
+plus bounded slot arrays; no separate merge/undo buffer in raw mode.
+Overlapping writes coalesce, partial slots preserve exact old bytes, and
+holes between separately validated allocated clusters are not touched.
 No metadata, allocation growth, file creation, unlink, rename, resize or hole
 fill is newly supported. No mmap/direct/splice/NOWAIT; no timed background
 writeback worker. Close does not force durability.
 
-A read, other inode or window crossing drains the window via verified
+A read, other inode or 32-slot capacity crossing drains the pending slots via verified
 physical full-block buffer-head writes and waits all completions. It
 **does not issue a durability flush**. Read-after-write therefore sees
 latest accepted data, but the device may persist any submitted subsets

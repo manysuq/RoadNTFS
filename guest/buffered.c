@@ -25,7 +25,7 @@ static void stop(int good){printf("BUFFERED_GUEST=%s\n",good?"PASS":"FAIL");fflu
 static void ck(int x,const char *label){if(!x){fprintf(stderr,"FAIL %s errno=%d\n",label,errno);stop(0);}printf("PASS: %s\n",label);}
 static void module(const char *path){int fd=open(path,O_RDONLY);ck(fd>=0&&!syscall(SYS_finit_module,fd,"",0),path);close(fd);}
 static void __attribute__((unused)) cut(void){puts("BUFFERED_POWER_CUT_READY");fflush(stdout);for(;;)pause();}
-static void mountj(const char *opt){ck(!mount("/dev/vda","/mnt","rustntfs",0,opt),"explicit raw buffered mount");}
+static void __attribute__((unused)) mountj(const char *opt){ck(!mount("/dev/vda","/mnt","rustntfs",0,opt),"explicit raw buffered mount");}
 static void initial(void){for(size_t i=0;i<LEN;i++)expected[i]=(i*37+(i>>9)+13)%251;}
 static void __attribute__((unused)) apply(unsigned char *dst,int phase,size_t off,size_t size){
  for(size_t j=0;j<size;j++)dst[off+j]=(j*19+phase*37+73)%251;
@@ -92,6 +92,20 @@ int main(void){
  for(int i=0;i<2;i++){int fd=open(names[i],O_RDONLY);struct stat st;
   ck(fd>=0&&!fstat(fd,&st)&&st.st_size==LEN&&pread(fd,got,LEN,0)==LEN,"native exact file size/readable");close(fd);}
  ck(!umount("/mnt"),"native unmount");ck(!syscall(SYS_delete_module,"ntfs3",0),"unload native");stop(1);
+#elif defined(BUFFERED_SPARSE_BEFORE)||defined(BUFFERED_SPARSE_FSYNC)
+ mountj(OPT);int fd=open("/mnt/sparse.bin",O_RDWR);ck(fd>=0,"open true sparse file");
+ write_pattern(fd,41,13,37);
+ write_pattern(fd,42,1024*1024+7,19);
+ unsigned char gap[BLK]={0};
+ ck(pwrite(fd,gap,BLK,4096)<0&&errno==EOPNOTSUPP,"hole write refused");
+ ck(pwrite(fd,gap,20,4090)<0&&errno==EOPNOTSUPP,"cross-hole write refused");
+ #ifdef BUFFERED_SPARSE_FSYNC
+ ck(!fsync(fd),"sparse islands fsync");
+ ck(pread(fd,gap,BLK,4096)==BLK,"hole readable");
+ for(size_t i=0;i<BLK;i++)if(gap[i])ck(0,"hole byte modified");
+ ck(1,"hole remains zero");
+ #endif
+ cut();
 #elif defined(BUFFERED_STRESS)
  mountj(OPT);
  pthread_t threads[4];struct worker args[4];
@@ -117,7 +131,20 @@ int main(void){
  if(direct>=0){void *aligned=NULL;ck(!posix_memalign(&aligned,BLK,BLK),"direct test alignment");
    ck(pread(direct,aligned,BLK,0)<0&&pwrite(direct,aligned,BLK,0)<0,"direct IO refused");free(aligned);close(direct);}
 
- #if defined(BUFFERED_TAIL)
+ #if defined(BUFFERED_SCATTER_BEFORE)||defined(BUFFERED_SCATTER_FSYNC)||defined(BUFFERED_SCATTER_LIMIT)||defined(BUFFERED_SCATTER_ERROR)
+ int n=12;
+ #ifdef BUFFERED_SCATTER_LIMIT
+ n=33;
+ #endif
+ for(int i=0;i<n;i++)write_pattern(fd,20+i,(size_t)((i*17)%61)*BLK,BLK);
+ #ifdef BUFFERED_SCATTER_FSYNC
+ ck(!fsync(fd),"scatter fsync");
+ #elif defined(BUFFERED_SCATTER_ERROR)
+ ck(fsync(fd)<0&&errno==EIO,"scatter discontiguous batch error");
+ ck(syncfs(fd)<0&&errno==EIO,"scatter error latch");
+ #endif
+ cut();
+ #elif defined(BUFFERED_TAIL)
  write_pattern(fd,4,LEN-13,13);
  write_pattern(fd,5,LEN-7,7);
  ck(!fsync(fd),"tail fsync");cut();

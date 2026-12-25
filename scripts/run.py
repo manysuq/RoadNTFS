@@ -235,7 +235,7 @@ def qemu(archive, paths, log, writable=False, fault_config=None, cut_marker=None
     meta_ops=("create","resident","extend","truncate","rename","unlink","mkdir","rmdir")
     for name in (*meta_ops,"setup-empty","setup-resize","setup-victim","setup-dir","stress"):
         expected["deferredmeta-"+name+".cpio.gz"]=1
-    buffered_ops=("reject","marker","native","stress","before","close","read","fsync","syncfs","odsync","other","unmount","tail","limit","stage-read-fail","meta-refuse","rwf-dsync","mount-sync","flush-fail","write-fail")
+    buffered_ops=("reject","marker","native","stress","before","close","read","fsync","syncfs","odsync","other","unmount","tail","limit","stage-read-fail","meta-refuse","rwf-dsync","mount-sync","scatter-before","scatter-fsync","scatter-limit","scatter-error","sparse-before","sparse-fsync","flush-fail","write-fail")
     for name in buffered_ops:
         expected["buffered-"+name+".cpio.gz"]=1
     expected["bufferedbench.cpio.gz"]=3
@@ -243,7 +243,7 @@ def qemu(archive, paths, log, writable=False, fault_config=None, cut_marker=None
                      any(p.resolve().parent!=archive.resolve().parent for p in paths)):
         raise RuntimeError("Unsafe writable guest request")
     if fault_config is not None:
-        write_fault=writable and archive.name in ("buffered-write-fail.cpio.gz","buffered-flush-fail.cpio.gz","buffered-stage-read-fail.cpio.gz","deferred-fault.cpio.gz","deferred-stage-read-fail.cpio.gz","fault.cpio.gz","faultpart.cpio.gz","journal-fail.cpio.gz","journal-read-fail.cpio.gz","journal-recovery-fail.cpio.gz","resident-fail.cpio.gz","resident-recovery-fail.cpio.gz","create-fail.cpio.gz","create-recovery-fail.cpio.gz","resize-fail.cpio.gz","resize-recovery-fail.cpio.gz","nameedit-rename-fail.cpio.gz","nameedit-unlink-fail.cpio.gz","nameedit-recovery-fail.cpio.gz","diredit-mkdir-fail.cpio.gz","diredit-rmdir-fail.cpio.gz","diredit-recovery-fail.cpio.gz")
+        write_fault=writable and archive.name in ("buffered-scatter-error.cpio.gz","buffered-write-fail.cpio.gz","buffered-flush-fail.cpio.gz","buffered-stage-read-fail.cpio.gz","deferred-fault.cpio.gz","deferred-stage-read-fail.cpio.gz","fault.cpio.gz","faultpart.cpio.gz","journal-fail.cpio.gz","journal-read-fail.cpio.gz","journal-recovery-fail.cpio.gz","resident-fail.cpio.gz","resident-recovery-fail.cpio.gz","create-fail.cpio.gz","create-recovery-fail.cpio.gz","resize-fail.cpio.gz","resize-recovery-fail.cpio.gz","nameedit-rename-fail.cpio.gz","nameedit-unlink-fail.cpio.gz","nameedit-recovery-fail.cpio.gz","diredit-mkdir-fail.cpio.gz","diredit-rmdir-fail.cpio.gz","diredit-recovery-fail.cpio.gz")
         read_fault=not writable and archive.name in ("readfault.cpio.gz","readfault-once.cpio.gz","mftfault.cpio.gz")
         if not (write_fault or read_fault) or fault_config.resolve().parent!=archive.resolve().parent:
             raise RuntimeError("Fault-injection guard")
@@ -264,7 +264,7 @@ def qemu(archive, paths, log, writable=False, fault_config=None, cut_marker=None
         args+=["-drive",f"if=none,id=d{i},file={source},format=raw,cache=none,readonly={'off' if writable else 'on'}",
                "-device",f"virtio-blk-pci,drive=d{i},logical_block_size={logical_sector},physical_block_size={logical_sector}"]
     if cut_marker is not None and archive.name not in ("deferred-before.cpio.gz","deferred-close.cpio.gz","deferred-tail.cpio.gz","deferred-limit.cpio.gz","deferred-stage-read-fail.cpio.gz","deferred-read.cpio.gz","deferred-fsync.cpio.gz","deferred-syncfs.cpio.gz","deferred-odsync.cpio.gz","deferred-other.cpio.gz","deferred-fault.cpio.gz","journal-fail.cpio.gz","journal-read-fail.cpio.gz","journal-recovery-fail.cpio.gz","resident-fail.cpio.gz","resident-recovery-fail.cpio.gz","create-fail.cpio.gz","create-recovery-fail.cpio.gz","resize-fail.cpio.gz","resize-recovery-fail.cpio.gz","nameedit-rename-fail.cpio.gz","nameedit-unlink-fail.cpio.gz","nameedit-recovery-fail.cpio.gz","diredit-mkdir-fail.cpio.gz","diredit-rmdir-fail.cpio.gz","diredit-recovery-fail.cpio.gz")+tuple("deferredmeta-"+name+".cpio.gz" for name in meta_ops)+tuple("buffered-"+name+".cpio.gz" for name in
-        ("before","close","read","fsync","syncfs","odsync","other","tail","limit","stage-read-fail","meta-refuse","rwf-dsync","mount-sync","flush-fail","write-fail")):
+        ("before","close","read","fsync","syncfs","odsync","other","tail","limit","stage-read-fail","meta-refuse","rwf-dsync","mount-sync","scatter-before","scatter-fsync","scatter-limit","scatter-error","sparse-before","sparse-fsync","flush-fail","write-fail")):
         raise RuntimeError("Power-cut guard")
     if completed_marker is not None and (not cut_marker or completed_marker!="METADATA_FAULT_SWEEP_COMPLETE"
             or archive.name not in ("resident-fail.cpio.gz","create-fail.cpio.gz","resize-fail.cpio.gz",
