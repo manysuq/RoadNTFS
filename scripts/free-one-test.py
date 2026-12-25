@@ -49,10 +49,11 @@ def independent_success(seed,img,variant):
     vm.run('ntfsfix','-n',img)
     print('Independent',variant,'proof: inode/attribute instance retained, exact content and old/new physical data, bitmap ownership and duplicate FN/I30 correct.')
 
-def oracle(seed,failed,base,hdr):
+def oracle(seed,failed,base,hdr,slot=None):
     state,kind,num,seq,par,pseq,entries,old,new=hdr
     assert kind==13 and len(entries)==5 and state in (1,2)
-    raw=failed.read_bytes();slot=jt.latest(failed,base)[2]
+    raw=failed.read_bytes()
+    if slot is None:slot=jt.latest(failed,base)[2]
     assert struct.unpack_from('<QQI',raw,base+slot*B+108)==(0,0,0)
     vol=a.RawVolume(seed);lcn,size=grow.file_info(vol,num);assert size==708
     target=vol.location(num);parent=vol.location(par);dirty=vol.location(3);bit=vol.bit_location(lcn);rs=vol.rs
