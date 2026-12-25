@@ -24,6 +24,7 @@
 #include <linux/math64.h>
 #include <linux/rcupdate.h>
 #include <linux/unaligned.h>
+#include <linux/delayed_call.h>
 
 #define RNTFS_NAME "rustntfs"
 #define RNTFS_MAGIC 0x52544e46
@@ -1936,32 +1937,58 @@ static int rntfs_rename(struct mnt_idmap *idmap, struct inode *old_parent,
     return rntfs_namespace_edit(old_parent, source, new_parent, dest, 0);
 }
 
-/* Read textual relative links, but never let untrusted on-disk targets
- * escape through another symlink, mount or special file via VFS traversal. */
+/* Only Rust-validated, lexical relative link targets are returned. The VFS
+ * owns traversal/loop detection and mount-boundary policy; RCU pathwalk must
+ * retry with a referenced dentry before potentially sleeping in block I/O. */
 static const char *rntfs_get_link(struct dentry *dentry, struct inode *inode,
-                                struct delayed_call *done)
+                                  struct delayed_call *done)
 {
-    return ERR_PTR(dentry ? -EOPNOTSUPP : -ECHILD);
+    struct super_block *sb = inode->i_sb;
+    const struct rntfs_sb *mount = sb->s_fs_info;
+    u8 *scratch, *target;
+    int rc;
+
+    if (!dentry)
+        return ERR_PTR(-ECHILD);
+    if (!sb_rdonly(sb))
+        return ERR_PTR(-EOPNOTSUPP);
+    scratch = kmalloc(RNTFS_SCRATCH, GFP_NOFS);
+    target = kmalloc(RNTFS_SCRATCH, GFP_NOFS);
+    rc = -ENOMEM;
+    if (!scratch || !target)
+        goto fail;
+    rc = rntfs_readlink(sb, mount->parser, inode->i_ino,
+                         inode->i_generation, scratch, target);
+    if (rc < 0)
+        goto fail;
+    if (!rc || rc >= RNTFS_SCRATCH || rc != i_size_read(inode)) {
+        rc = -EIO;
+        goto fail;
+    }
+    target[rc] = '\0';
+    kfree(scratch);
+    set_delayed_call(done, kfree_link, target);
+    return (const char *)target;
+fail:
+    kfree(scratch);
+    kfree(target);
+    return ERR_PTR(rc);
 }
 static int rntfs_readlink_user(struct dentry *dentry, char __user *buffer, int count)
 {
-    struct inode *inode = d_inode(dentry);
-    struct super_block *sb = inode->i_sb;
-    const struct rntfs_sb *mount = sb->s_fs_info;
-    u8 *scratch = kmalloc(RNTFS_SCRATCH, GFP_NOFS);
-    u8 *out = kmalloc(RNTFS_SCRATCH, GFP_NOFS);
-    int rc = -ENOMEM;
-    if (count < 0) { rc = -EINVAL; goto done; }
-    if (!sb_rdonly(sb)) { rc = -EOPNOTSUPP; goto done; }
-    if (!scratch || !out) goto done;
-    rc = rntfs_readlink(sb, mount->parser, inode->i_ino, inode->i_generation, scratch, out);
-    if (rc >= 0) {
-        rc = min(rc, count);
-        if (copy_to_user(buffer, out, rc)) rc = -EFAULT;
-    }
-done:
-    kfree(scratch);
-    kfree(out);
+    DEFINE_DELAYED_CALL(done);
+    const char *target;
+    int rc;
+
+    if (count < 0)
+        return -EINVAL;
+    target = rntfs_get_link(dentry, d_inode(dentry), &done);
+    if (IS_ERR(target))
+        return PTR_ERR(target);
+    rc = min_t(size_t, strlen(target), count);
+    if (copy_to_user(buffer, target, rc))
+        rc = -EFAULT;
+    do_delayed_call(&done);
     return rc;
 }
 static const struct inode_operations rntfs_link_iops = {
