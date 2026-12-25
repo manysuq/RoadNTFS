@@ -386,6 +386,8 @@ def initramfs(kind, guest, old_module=None):
         get_native(root/"ntfs3.ko")
     elif kind in tuple(f"nrlink-{prefix}{mode}" for prefix in ("","cross-","native-","native-cross-","c1-","c1-cross-","c4-","c4-cross-") for mode in ("prep","init","smoke","add-init","add-fail","remove-fail","one","two")):
         get_native(root/"ntfs3.ko")
+    if kind=="readprofile":
+        get_native(root/"ntfs3.ko")
     if kind in ("scatterwidebench","scattersortbench"):
         baseline=regular(guest/"baseline-rust_ntfs.ko")
         if not baseline.resolve().is_relative_to(ROOT):raise RuntimeError("baseline module must be a private experimental copy")
