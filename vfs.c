@@ -404,7 +404,8 @@ static struct inode *rntfs_iget(struct super_block *sb, u64 number,
 		 * mapper and checked partial/sparse fallback already handle
 		 * an arbitrary folio length; cap at 64 KiB on 4 KiB systems.
 		 * Leave mutable data/mappings at order zero. */
-		if (sb_rdonly(sb) && !((struct rntfs_file_data *)inode->i_private)->resident)
+		if (sb_rdonly(sb) && !((struct rntfs_file_data *)inode->i_private)->resident &&
+		    !((struct rntfs_file_data *)inode->i_private)->compression_unit)
 			mapping_set_folio_order_range(inode->i_mapping, 0,
 						     min_t(unsigned int, MAX_PAGECACHE_ORDER, 4));
 	}
