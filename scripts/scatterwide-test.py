@@ -84,5 +84,21 @@ def main():
                     assert vm.run("ntfscat",img,"/sparse.bin",capture_output=True).stdout==content
                     print(f"SW independently verified slots={cap} case={mode}: exact raw + ntfscat, holes untouched",flush=True)
         assert vm.sha(sparse)==vm.SPARSE_SHA and vm.sha(source)==sha
+        # Native-created fragmented file, 96 slots permuted across multiple
+        # physical runs. This exercises the physically sorted batch with a
+        # nontrivial logical-to-disk association, independently verified.
+        vm.IMAGES.mkdir(exist_ok=True);vm.complex_images();fragmented=vm.IMAGES/"complex.img";oldsha=vm.sha(fragmented)
+        fr=jt.mapping(fragmented,"fragment.bin");assert len(fr)>1
+        fbase=fragmented.read_bytes();data=bytearray(vm.run("ntfscat",fragmented,"/fragment.bin",capture_output=True).stdout);assert len(data)==96*B
+        expect=bytearray(fbase)
+        for i in range(96):
+            off=((i*37+7)%96)*B;patch=pattern(260+i,B);jt.payload_at(expect,fr,off,patch);data[off:off+B]=patch
+        for cap in (64,128):
+            with tempfile.TemporaryDirectory(prefix=f"{cap}-fragment-",dir=root) as temp:
+                _,img=jt.new_guest_dir(pathlib.Path(temp),"run",fragmented);guest(cap,"fragment",img)
+                assert img.read_bytes()==expect
+                assert vm.run("ntfscat",img,"/fragment.bin",capture_output=True).stdout==data
+                print(f"SW independently verified slots={cap} case=fragment: {len(fr)} native-created physical runs, exact raw + ntfscat",flush=True)
+        assert vm.sha(fragmented)==oldsha
     print("SW_SUITE=PASS: all original synthetic fixtures unchanged.")
 if __name__=="__main__":main()

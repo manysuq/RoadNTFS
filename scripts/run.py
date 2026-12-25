@@ -273,7 +273,7 @@ def initramfs(kind, guest, old_module=None):
         extra.append("-DSTAGINGNEW_"+kind.removeprefix("stagingnew-").replace("-","_").upper()+"=1")
     if kind.startswith("scatterwide-"):
         slots,mode=kind.removeprefix("scatterwide-").split("-",1)
-        if slots not in ("64","128") or mode not in ("mode","before","overflow","overflow-multi","fsync","rmw-fail","write-fail","flush-fail","other","native","sparse-before","sparse-fsync"):
+        if slots not in ("64","128") or mode not in ("mode","before","overflow","overflow-multi","fsync","rmw-fail","write-fail","flush-fail","other","native","sparse-before","sparse-fsync","fragment"):
             raise RuntimeError("invalid bounded scatter test")
         extra.extend(("-DSW_SLOTS="+slots,"-DSW_"+mode.replace("-","_").upper()+"=1"))
     run("cc","-Wall","-Wextra","-O2","-static","-pthread",*extra,ROOT/"guest"/(source+".c"),"-o",root/"init")
@@ -308,7 +308,7 @@ def initramfs(kind, guest, old_module=None):
         get_native(root/"ntfs3.ko")
     elif kind in tuple(f"unlink-many-{mode}-{n}" for mode in ("success","reuse","recover-old","recover-new") for n in (1,2,3)):
         get_native(root/"ntfs3.ko")
-    if kind=="scatterwidebench":
+    if kind in ("scatterwidebench","scattersortbench"):
         baseline=regular(guest/"baseline-rust_ntfs.ko")
         if not baseline.resolve().is_relative_to(ROOT):raise RuntimeError("baseline module must be a private experimental copy")
         shutil.copyfile(baseline,root/"rust_ntfs_baseline.ko")
@@ -375,8 +375,8 @@ def qemu(archive, paths, log, writable=False, fault_config=None, cut_marker=None
     expected["deferredbench.cpio.gz"]=3;expected["bufferedbench.cpio.gz"]=3
     stagingnew_ops=("alloc","grow","free","move","move-data","index-create","index-resize","index-rename","index-unlink","refuse","grow-fail","recover-grow","mode-raw","mode-journal")
     for name in stagingnew_ops:expected["stagingnew-"+name+".cpio.gz"]=1
-    expected["scatterwidebench.cpio.gz"]=5
-    wide_modes=("mode","before","overflow","overflow-multi","fsync","rmw-fail","write-fail","flush-fail","other","sparse-before","sparse-fsync")
+    expected["scatterwidebench.cpio.gz"]=5;expected["scattersortbench.cpio.gz"]=7
+    wide_modes=("mode","before","overflow","overflow-multi","fsync","rmw-fail","write-fail","flush-fail","other","sparse-before","sparse-fsync","fragment")
     for slots in (64,128):
         for mode in wide_modes:expected[f"scatterwide-{slots}-{mode}.cpio.gz"]=1
     if writable and (expected.get(archive.name)!=len(paths) or
