@@ -54,7 +54,7 @@ static void *__attribute__((unused)) worker(void *arg){
  if(fd<0) return (void*)1;
  for(int k=0;k<16;k++){
   unsigned char data[257];for(int j=0;j<257;j++)data[j]=(w->i*17+k*11+j*5)%251;
-  size_t off=32*BLK+(w->i/2)*65536+k*BLK+123;
+  size_t off=16*BLK+(w->i/2)*65536+k*BLK+123;
   if(pwrite(fd,data,sizeof(data),off)!=sizeof(data)){close(fd);return (void*)1;}
  }
  close(fd);return NULL;
@@ -62,7 +62,7 @@ static void *__attribute__((unused)) worker(void *arg){
 static void __attribute__((unused)) stress_expected(int file){
  initial();
  for(int i=file;i<4;i+=2)for(int k=0;k<16;k++){
-  size_t off=32*BLK+(i/2)*65536+k*BLK+123;
+  size_t off=16*BLK+(i/2)*65536+k*BLK+123;
   for(int j=0;j<257;j++)expected[off+j]=(i*17+k*11+j*5)%251;
  }
 }

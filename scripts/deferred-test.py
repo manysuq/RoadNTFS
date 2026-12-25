@@ -19,7 +19,7 @@ def staged(raw,runs):
 def stress(raw,runs,file):
     for i in range(file,4,2):
         for k in range(16):
-            off=32*B+(i//2)*65536+k*B+123
+            off=16*B+(i//2)*65536+k*B+123
             jt.payload_at(raw,runs,off,bytes((i*17+k*11+j*5)%251 for j in range(257)))
 def main():
     if os.geteuid()==0:raise RuntimeError("no root")
