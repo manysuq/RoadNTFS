@@ -24,3 +24,9 @@ tmp/staging-indexdeep.log:Actual deep-tree stack-safe recovery and raw/native or
 tmp/staging-indexdeep.log:INDEX_DEEP_SUITE=PASS: native multi-level tree, all original images unchanged.
 Move observed ordinals: 9
 Index name exact ordinal recovery checks: 29
+
+Additional backwards compatibility:
+Original fixtures unchanged; all supported mutations verified byte-for-byte.
+JOURNAL_SUITE=PASS: all original fixtures unchanged.
+READSTRESS_SUITE=PASS: all original/read-only clones unchanged.
+COMPRESSION_GUEST=PASS
