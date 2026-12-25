@@ -62,6 +62,7 @@ extern int rntfs_open(void *, void *, u64, u8 *, size_t);
 extern u64 rntfs_record_count(const void *);
 extern int rntfs_requires_ro(const void *);
 extern int rntfs_info(void *, const void *, u64, u8 *, size_t, struct rntfs_info *);
+extern int rntfs_readlink(void *, const void *, u64, u16, u8 *, u8 *);
 extern size_t rntfs_index_workspace_size(void);
 extern int rntfs_index_iterate(void *, const void *, u64, u16, u64, u8 *, u8 *, void *);
 extern int rntfs_index_lookup(void *, const void *, u64, u16, const u8 *, const u8 *,
@@ -151,7 +152,7 @@ void rntfs_readahead_disk(void *ctx, u64 off, size_t count)
 		sb_breadahead(sb, block);
 }
 
-static const struct inode_operations rntfs_dir_iops, rntfs_file_iops;
+static const struct inode_operations rntfs_dir_iops, rntfs_file_iops, rntfs_link_iops;
 static const struct file_operations rntfs_dir_fops, rntfs_file_fops;
 static const struct address_space_operations rntfs_aops;
 
@@ -252,13 +253,16 @@ static struct inode *rntfs_iget(struct super_block *sb, u64 number,
 		return inode;
 	}
 	inode_init_owner(&nop_mnt_idmap, inode, NULL,
-			 info->directory ? S_IFDIR | 0555 :
+			 info->reserved[0] ? S_IFLNK | 0777 : info->directory ? S_IFDIR | 0555 :
 			 S_IFREG | (((struct rntfs_sb *)sb->s_fs_info)->experimental_overwrite ? 0644 : 0444));
 	inode->i_generation = info->sequence;
 	i_size_write(inode, info->size);
 	inode->i_blocks = DIV_ROUND_UP_ULL(info->size, 512);
 	simple_inode_init_ts(inode);
-	if (info->directory) {
+	if (info->reserved[0]) {
+		set_nlink(inode, 1);
+		inode->i_op = &rntfs_link_iops;
+	} else if (info->directory) {
 		set_nlink(inode, 2);
 		inode->i_op = &rntfs_dir_iops;
 		inode->i_fop = &rntfs_dir_fops;
@@ -326,7 +330,7 @@ int rntfs_emit_index(void *context, u64 record, const u8 *name, size_t len, u8 d
 	}
 	if (len > 255 || !len)
 		return -EIO;
-	if (!dir_emit(ctx, name, len, record, directory ? DT_DIR : DT_REG))
+	if (!dir_emit(ctx, name, len, record, directory == 2 ? DT_UNKNOWN : directory ? DT_DIR : DT_REG))
 		return 0;
 	ctx->pos++;
 	return 1;
@@ -786,6 +790,38 @@ static int rntfs_deny_setattr(struct mnt_idmap *idmap, struct dentry *dentry,
 static const struct address_space_operations rntfs_aops = {
 	.read_folio = rntfs_read_folio,
 	.readahead = rntfs_readahead,
+};
+
+/* Read textual relative links, but never let untrusted on-disk targets
+ * escape through another symlink, mount or special file via VFS traversal. */
+static const char *rntfs_get_link(struct dentry *dentry, struct inode *inode,
+                                struct delayed_call *done)
+{
+    return ERR_PTR(dentry ? -EOPNOTSUPP : -ECHILD);
+}
+static int rntfs_readlink_user(struct dentry *dentry, char __user *buffer, int count)
+{
+    struct inode *inode = d_inode(dentry);
+    struct super_block *sb = inode->i_sb;
+    const struct rntfs_sb *mount = sb->s_fs_info;
+    u8 *scratch = kmalloc(RNTFS_SCRATCH, GFP_NOFS);
+    u8 *out = kmalloc(RNTFS_SCRATCH, GFP_NOFS);
+    int rc = -ENOMEM;
+    if (count < 0) { rc = -EINVAL; goto done; }
+    if (!scratch || !out) goto done;
+    rc = rntfs_readlink(sb, mount->parser, inode->i_ino, inode->i_generation, scratch, out);
+    if (rc >= 0) {
+        rc = min(rc, count);
+        if (copy_to_user(buffer, out, rc)) rc = -EFAULT;
+    }
+done:
+    kfree(scratch);
+    kfree(out);
+    return rc;
+}
+static const struct inode_operations rntfs_link_iops = {
+    .get_link = rntfs_get_link,
+    .readlink = rntfs_readlink_user,
 };
 
 static const struct inode_operations rntfs_dir_iops = {
