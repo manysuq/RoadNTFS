@@ -1,0 +1,79 @@
+round 0 rust mkdir_rmdir_syncfs 17.044155 ms/op
+round 0 rust create_fsync_syncfs 20.251232 ms/op
+round 0 rust same_leaf_rename 20.104461 ms/op
+round 0 rust cross_leaf_rename 24.085826 ms/op
+round 0 rust internal_separator_rename 21.054215 ms/op
+round 0 rust internal_separator_resize 150.761930 ms/op
+round 0 rust unlink_syncfs 20.919710 ms/op
+round 0 ntfs3 mkdir_rmdir_syncfs 3.143127 ms/op
+round 0 ntfs3 create_fsync_syncfs 5.449317 ms/op
+round 0 ntfs3 same_leaf_rename 3.521168 ms/op
+round 0 ntfs3 cross_leaf_rename 3.391155 ms/op
+round 0 ntfs3 internal_separator_rename 3.632690 ms/op
+round 0 ntfs3 internal_separator_resize 3.280934 ms/op
+round 0 ntfs3 unlink_syncfs 2.911527 ms/op
+round 1 ntfs3 mkdir_rmdir_syncfs 3.505486 ms/op
+round 1 ntfs3 create_fsync_syncfs 5.923160 ms/op
+round 1 ntfs3 same_leaf_rename 3.775463 ms/op
+round 1 ntfs3 cross_leaf_rename 3.443010 ms/op
+round 1 ntfs3 internal_separator_rename 3.641600 ms/op
+round 1 ntfs3 internal_separator_resize 3.196975 ms/op
+round 1 ntfs3 unlink_syncfs 2.995106 ms/op
+round 1 rust mkdir_rmdir_syncfs 16.570430 ms/op
+round 1 rust create_fsync_syncfs 50.988201 ms/op
+round 1 rust same_leaf_rename 19.975948 ms/op
+round 1 rust cross_leaf_rename 24.404472 ms/op
+round 1 rust internal_separator_rename 117.832231 ms/op
+round 1 rust internal_separator_resize 25.200725 ms/op
+round 1 rust unlink_syncfs 22.884718 ms/op
+round 2 rust mkdir_rmdir_syncfs 19.659678 ms/op
+round 2 rust create_fsync_syncfs 56.468193 ms/op
+round 2 rust same_leaf_rename 22.850508 ms/op
+round 2 rust cross_leaf_rename 30.178210 ms/op
+round 2 rust internal_separator_rename 69.014975 ms/op
+round 2 rust internal_separator_resize 26.159264 ms/op
+round 2 rust unlink_syncfs 20.263266 ms/op
+round 2 ntfs3 mkdir_rmdir_syncfs 3.473518 ms/op
+round 2 ntfs3 create_fsync_syncfs 6.808502 ms/op
+round 2 ntfs3 same_leaf_rename 5.072328 ms/op
+round 2 ntfs3 cross_leaf_rename 4.594112 ms/op
+round 2 ntfs3 internal_separator_rename 4.613662 ms/op
+round 2 ntfs3 internal_separator_resize 4.696134 ms/op
+round 2 ntfs3 unlink_syncfs 3.447475 ms/op
+round 3 ntfs3 mkdir_rmdir_syncfs 33.169382 ms/op
+round 3 ntfs3 create_fsync_syncfs 16.589923 ms/op
+round 3 ntfs3 same_leaf_rename 3.854681 ms/op
+round 3 ntfs3 cross_leaf_rename 3.574444 ms/op
+round 3 ntfs3 internal_separator_rename 3.717781 ms/op
+round 3 ntfs3 internal_separator_resize 3.313443 ms/op
+round 3 ntfs3 unlink_syncfs 3.069650 ms/op
+round 3 rust mkdir_rmdir_syncfs 16.017756 ms/op
+round 3 rust create_fsync_syncfs 35.536289 ms/op
+round 3 rust same_leaf_rename 19.024740 ms/op
+round 3 rust cross_leaf_rename 26.723706 ms/op
+round 3 rust internal_separator_rename 25.253915 ms/op
+round 3 rust internal_separator_resize 70.199240 ms/op
+round 3 rust unlink_syncfs 19.597859 ms/op
+round 4 rust mkdir_rmdir_syncfs 104.897078 ms/op
+round 4 rust create_fsync_syncfs 26.323133 ms/op
+round 4 rust same_leaf_rename 67.454496 ms/op
+round 4 rust cross_leaf_rename 29.491012 ms/op
+round 4 rust internal_separator_rename 24.815850 ms/op
+round 4 rust internal_separator_resize 69.546562 ms/op
+round 4 rust unlink_syncfs 25.196004 ms/op
+round 4 ntfs3 mkdir_rmdir_syncfs 3.749860 ms/op
+round 4 ntfs3 create_fsync_syncfs 6.991867 ms/op
+round 4 ntfs3 same_leaf_rename 4.179761 ms/op
+round 4 ntfs3 cross_leaf_rename 3.867578 ms/op
+round 4 ntfs3 internal_separator_rename 4.784046 ms/op
+round 4 ntfs3 internal_separator_resize 3.338886 ms/op
+round 4 ntfs3 unlink_syncfs 3.174009 ms/op
+MATCHED INDEX NAMESPACE BENCH, 5 paired rounds, median/min/max ms per explicit operation
+create_fsync_syncfs            Rust    35.536 [20.251,56.468] ntfs3     6.809 [5.449,16.590] Rust/native time 5.219x
+cross_leaf_rename              Rust    26.724 [24.086,30.178] ntfs3     3.574 [3.391,4.594] Rust/native time 7.476x
+internal_separator_rename      Rust    25.254 [21.054,117.832] ntfs3     3.718 [3.633,4.784] Rust/native time 6.793x
+internal_separator_resize      Rust    69.547 [25.201,150.762] ntfs3     3.313 [3.197,4.696] Rust/native time 20.989x
+mkdir_rmdir_syncfs             Rust    17.044 [16.018,104.897] ntfs3     3.505 [3.143,33.169] Rust/native time 4.862x
+same_leaf_rename               Rust    20.104 [19.025,67.454] ntfs3     3.855 [3.521,5.072] Rust/native time 5.216x
+unlink_syncfs                  Rust    20.920 [19.598,25.196] ntfs3     3.070 [2.912,3.447] Rust/native time 6.815x
+INDEX_NS_BENCH_SUITE=PASS; source hash unchanged; both native remounts exact in every round.
