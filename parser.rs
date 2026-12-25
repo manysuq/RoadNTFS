@@ -510,6 +510,181 @@ fn data_attr(record: &[u8]) -> Res<Option<Attr<'_>>> {
     Ok(result)
 }
 
+// Reader-only list discovery. Keep data_attr() strict for all metadata and
+// writer callers; an attribute-list file can never enter their overwrite proof.
+fn attr_list(record: &[u8]) -> Res<Option<Attr<'_>>> {
+    let mut list = None;
+    visit(record, |a| {
+        if a.kind == REPARSE_POINT {
+            return Err(EOPNOTSUPP);
+        }
+        if a.kind == ATTR_LIST {
+            if list.is_some() || a.named || a.flags != 0 {
+                return Err(EIO);
+            }
+            list = Some(a);
+        }
+        Ok(())
+    })?;
+    Ok(list)
+}
+fn load_attr_list(v: &Volume, ctx: *mut c_void, list: Attr<'_>, out: &mut [u8]) -> Res<usize> {
+    if list.resident {
+        let data = list.value()?;
+        out.get_mut(..data.len())
+            .ok_or(EOPNOTSUPP)?
+            .copy_from_slice(data);
+        Ok(data.len())
+    } else {
+        let (runs, size, init) = list.nonresident(v.geometry, false)?;
+        if size != init || size > out.len() as u64 {
+            return Err(EOPNOTSUPP);
+        }
+        runs.read(ctx, v.geometry, 0, out.get_mut(..size as usize).ok_or(EIO)?)?;
+        Ok(size as usize)
+    }
+}
+#[derive(Clone, Copy)]
+struct ListEntry {
+    kind: u32,
+    vcn: u64,
+    reference: u64,
+    id: u16,
+    named: bool,
+}
+fn next_list_entry(list: &[u8], at: &mut usize) -> Res<Option<ListEntry>> {
+    if *at == list.len() {
+        return Ok(None);
+    }
+    let raw = list.get(*at..).ok_or(EIO)?;
+    let len = u16_at(raw, 4)? as usize;
+    if len < 26 || len % 8 != 0 {
+        return Err(EIO);
+    }
+    let entry = raw.get(..len).ok_or(EIO)?;
+    let name_len = *entry.get(6).ok_or(EIO)? as usize;
+    if name_len != 0 {
+        let name_off = *entry.get(7).ok_or(EIO)? as usize;
+        if name_off < 26 {
+            return Err(EIO);
+        }
+        bytes(entry, name_off, name_len.checked_mul(2).ok_or(OVERFLOW)?)?;
+    }
+    let kind = u32_at(entry, 0)?;
+    if kind == 0 || kind == END_ATTR || kind == ATTR_LIST {
+        return Err(EIO);
+    }
+    let reference = u64_at(entry, 16)?;
+    if reference >> 48 == 0 {
+        return Err(EIO);
+    }
+    let e = ListEntry {
+        kind,
+        vcn: u64_at(entry, 8)?,
+        reference,
+        id: u16_at(entry, 24)?,
+        named: name_len != 0,
+    };
+    *at = at.checked_add(len).ok_or(OVERFLOW)?;
+    Ok(Some(e))
+}
+fn listed_attr(record: &[u8], entry: ListEntry) -> Res<Attr<'_>> {
+    let mut found = None;
+    visit(record, |a| {
+        if u16_at(a.raw, 14)? == entry.id {
+            if found.is_some() || a.kind != DATA || a.named {
+                return Err(EIO);
+            }
+            if if a.resident {
+                entry.vcn != 0
+            } else {
+                u64_at(a.raw, 16)? != entry.vcn
+            } {
+                return Err(EIO);
+            }
+            found = Some(a);
+        }
+        Ok(())
+    })?;
+    found.ok_or(EIO)
+}
+// Every unnamed DATA attribute in a visited record must have exactly
+// one corresponding list entry. In particular, an omitted base DATA
+// must not be silently ignored when VCN0 points at an extension.
+fn verify_listed_record_data(record: &[u8], list: &[u8], reference: u64) -> Res<()> {
+    visit(record, |a| {
+        if a.kind != DATA || a.named {
+            return Ok(());
+        }
+        let id = u16_at(a.raw, 14)?;
+        let vcn = if a.resident { 0 } else { u64_at(a.raw, 16)? };
+        let mut at = 0;
+        let mut found = false;
+        while let Some(e) = next_list_entry(list, &mut at)? {
+            if e.reference == reference && e.kind == DATA && !e.named && e.id == id && e.vcn == vcn
+            {
+                if found {
+                    return Err(EIO);
+                }
+                found = true;
+            }
+        }
+        if !found {
+            return Err(EIO);
+        }
+        Ok(())
+    })
+}
+fn listed_extent(
+    v: &Volume,
+    ctx: *mut c_void,
+    number: u64,
+    seq: u16,
+    entry: ListEntry,
+    scratch: &mut [u8],
+) -> Res<()> {
+    let target = entry.reference & REF_MASK;
+    let rec = v.raw_record(ctx, target, scratch)?;
+    if u16_at(rec, 16)? as u64 != entry.reference >> 48 || u16_at(rec, 22)? & 2 != 0 {
+        return Err(EIO);
+    }
+    let base = u64_at(rec, 32)?;
+    if target == number {
+        if base != 0 {
+            return Err(EIO);
+        }
+    } else if base != (number | ((seq as u64) << 48)) {
+        return Err(EIO);
+    }
+    // No nested attribute lists in extent records. The base list is the
+    // sole traversal authority, so references cannot recurse or cycle.
+    if target != number && attr_list(rec)?.is_some() {
+        return Err(EOPNOTSUPP);
+    }
+    Ok(())
+}
+fn append_listed_runs(all: &mut Runs, piece: Runs) -> Res<()> {
+    if piece.count == 0 {
+        return Err(EIO);
+    }
+    let base = all.covered;
+    for r in piece.values.get(..piece.count).ok_or(EIO)? {
+        let new = Run {
+            logical: base.checked_add(r.logical).ok_or(OVERFLOW)?,
+            bytes: r.bytes,
+            disk: r.disk,
+        };
+        for old in all.values.get(..all.count).ok_or(EIO)? {
+            if overlap(*old, new)? {
+                return Err(EUCLEAN);
+            }
+        }
+        *all.values.get_mut(all.count).ok_or(EOPNOTSUPP)? = new;
+        all.count = all.count.checked_add(1).ok_or(OVERFLOW)?;
+    }
+    all.covered = base.checked_add(piece.covered).ok_or(OVERFLOW)?;
+    Ok(())
+}
 fn check_volume_info(record: &[u8]) -> Res<()> {
     let mut found = false;
     visit(record, |attr| {
@@ -759,7 +934,8 @@ fn read_file(
 const INDEX_DEPTH: usize = 8;
 const INDEX_BLOCK_MAX: usize = 4096;
 const INDEX_VISITED: usize = 1024; // up to 8192 allocated index blocks
-const INDEX_WORK: usize = INDEX_DEPTH * INDEX_BLOCK_MAX + INDEX_VISITED;
+const INDEX_TREE_WORK: usize = INDEX_DEPTH * INDEX_BLOCK_MAX + INDEX_VISITED;
+const INDEX_WORK: usize = INDEX_TREE_WORK + MAX_RECORD;
 
 struct IndexTree<'a> {
     root: &'a [u8],
@@ -1014,9 +1190,7 @@ fn walk_index_filtered(
     }
     let tree = IndexTree::open(record, v.geometry)?;
     let root = tree.root;
-    if work.len() != INDEX_WORK {
-        return Err(EINVAL);
-    }
+    let work = work.get_mut(..INDEX_TREE_WORK).ok_or(EINVAL)?;
     let (visited, scratch) = work.split_at_mut(INDEX_VISITED);
     visited.fill(0);
     let mut walk = IndexWalk {
@@ -1077,6 +1251,10 @@ fn index_lookup(
     let mut folded = [0u16; 255];
     let len = folded_name(table, wanted, &mut folded)?;
     let wanted_folded = folded.get(..len).ok_or(EIO)?;
+    if work.len() != INDEX_WORK {
+        return Err(EINVAL);
+    }
+    let (work, list_scratch) = work.split_at_mut(INDEX_TREE_WORK);
     walk_index_filtered(
         v,
         ctx,
@@ -1093,13 +1271,25 @@ fn index_lookup(
             }
             let number = reference & REF_MASK;
             let record = v.record(ctx, number, file_record)?;
-            let metadata = info(record)?;
-            if metadata.sequence != (reference >> 48) as u16
-                || (metadata.directory != 0) != is_dir
+            let file_seq = u16_at(record, 16)?;
+            let dir = u16_at(record, 22)? & 2 != 0;
+            if file_seq != (reference >> 48) as u16
+                || dir != is_dir
                 || !record_has_name(record, parent, seq, name)?
             {
                 return Err(EIO);
             }
+            let metadata = if !dir && attr_list(record)?.is_some() {
+                let map = FileMapping::new(v, ctx, number, file_seq, file_record, list_scratch)?;
+                FileInfo {
+                    size: map.size,
+                    sequence: file_seq,
+                    directory: 0,
+                    reserved: [0; 5],
+                }
+            } else {
+                info(record)?
+            };
             if let Some((old, _)) = selected {
                 if old != number {
                     return Err(EOPNOTSUPP);
@@ -1224,6 +1414,7 @@ struct FileMapping {
     resident_len: Option<usize>,
     runs: Runs,
     compression_unit: u64,
+    listed: bool,
 }
 impl FileMapping {
     fn new(
@@ -1235,6 +1426,13 @@ impl FileMapping {
         resident: &mut [u8],
     ) -> Res<Self> {
         let record = v.record(ctx, number, scratch)?;
+        if u16_at(record, 16)? != seq || u16_at(record, 22)? & 2 != 0 {
+            return Err(EIO);
+        }
+        if let Some(list) = attr_list(record)? {
+            let n = load_attr_list(v, ctx, list, resident)?;
+            return Self::from_list(v, ctx, number, seq, scratch, resident, n);
+        }
         let metadata = info(record)?;
         if metadata.sequence != seq || metadata.directory != 0 {
             return Err(EIO);
@@ -1257,6 +1455,7 @@ impl FileMapping {
                     resident_len: Some(bytes.len()),
                     runs: empty,
                     compression_unit: 0,
+                    listed: false,
                 })
             }
             Some(a) => {
@@ -1272,6 +1471,7 @@ impl FileMapping {
                     resident_len: None,
                     runs,
                     compression_unit,
+                    listed: false,
                 })
             }
             None => Ok(Self {
@@ -1280,8 +1480,175 @@ impl FileMapping {
                 resident_len: Some(0),
                 runs: empty,
                 compression_unit: 0,
+                listed: false,
             }),
         }
+    }
+
+    fn from_list(
+        v: &Volume,
+        ctx: *mut c_void,
+        number: u64,
+        seq: u16,
+        scratch: &mut [u8],
+        list_buf: &mut [u8],
+        n: usize,
+    ) -> Res<Self> {
+        let list = list_buf.get(..n).ok_or(EIO)?;
+        let base = v.record(ctx, number, scratch)?;
+        verify_listed_record_data(base, list, number | ((seq as u64) << 48))?;
+        let mut at = 0usize;
+        let mut all = Runs {
+            values: [EMPTY_RUN; MAX_RUNS],
+            count: 0,
+            covered: 0,
+        };
+        let mut meta = None;
+        let mut resident_entry = None;
+        let mut entries = 0usize;
+        let mut data_entries = 0usize;
+        let mut last_kind = 0u32;
+        while let Some(e) = next_list_entry(list, &mut at)? {
+            entries = entries.checked_add(1).ok_or(OVERFLOW)?;
+            if entries > 128 || e.kind < last_kind {
+                return Err(EIO);
+            }
+            last_kind = e.kind;
+            if e.kind != DATA || e.named {
+                continue;
+            }
+            data_entries = data_entries.checked_add(1).ok_or(OVERFLOW)?;
+            if data_entries > MAX_RUNS || resident_entry.is_some() {
+                return Err(EOPNOTSUPP);
+            }
+            if e.vcn != all.covered.checked_div(v.geometry.cluster).ok_or(EIO)? {
+                return Err(EIO);
+            }
+            listed_extent(v, ctx, number, seq, e, scratch)?;
+            let rec = scratch.get(..v.geometry.record_size).ok_or(EIO)?;
+            verify_listed_record_data(rec, list, e.reference)?;
+            let a = listed_attr(rec, e)?;
+            if a.flags & !0x8001 != 0 {
+                return Err(EOPNOTSUPP);
+            }
+            if a.resident {
+                if meta.is_some() || data_entries != 1 {
+                    return Err(EIO);
+                }
+                resident_entry = Some(e);
+                continue;
+            }
+            // NTFS mapping pairs restart their LCN accumulator per extent.
+            let start = u16_at(a.raw, 32)? as usize;
+            if start < 64 {
+                return Err(EIO);
+            }
+            let piece = Runs::decode(a.raw.get(start..).ok_or(EIO)?, v.geometry, true)?;
+            let clusters = piece.covered.checked_div(v.geometry.cluster).ok_or(EIO)?;
+            if clusters == 0
+                || e.vcn.checked_add(clusters).ok_or(OVERFLOW)?
+                    != u64_at(a.raw, 24)?.checked_add(1).ok_or(OVERFLOW)?
+            {
+                return Err(EIO);
+            }
+            let unit = if a.flags & 1 != 0 {
+                let exponent = u16_at(a.raw, 34)?;
+                // First segment owns compression metadata. Later segments
+                // legitimately carry either zero (stock ntfs3) or four
+                // (ntfs-3g/Windows); both inherit the first segment's unit.
+                if a.flags != 1
+                    || v.geometry.cluster > 4096
+                    || (e.vcn == 0 && exponent != 4)
+                    || (e.vcn != 0 && exponent != 0 && exponent != 4)
+                {
+                    return Err(EOPNOTSUPP);
+                }
+                v.geometry.cluster.checked_mul(16).ok_or(OVERFLOW)?
+            } else {
+                0
+            };
+            if e.vcn == 0 {
+                if unit != 0 && start < 72 {
+                    return Err(EIO);
+                }
+                let alloc = u64_at(a.raw, 40)?;
+                let size = u64_at(a.raw, 48)?;
+                let initialized = u64_at(a.raw, 56)?;
+                let compressed = if unit != 0 { u64_at(a.raw, 64)? } else { 0 };
+                if initialized > size || size > i64::MAX as u64 || size > alloc {
+                    return Err(EIO);
+                }
+                meta = Some((a.flags, unit, alloc, size, initialized, compressed));
+            } else {
+                let (flags, first_unit, _, _, _, _) = meta.ok_or(EIO)?;
+                if flags != a.flags || first_unit != unit {
+                    return Err(EIO);
+                }
+            }
+            append_listed_runs(&mut all, piece)?;
+        }
+        if data_entries == 0 {
+            return Err(EOPNOTSUPP);
+        }
+        if let Some(e) = resident_entry {
+            listed_extent(v, ctx, number, seq, e, scratch)?;
+            let a = listed_attr(scratch.get(..v.geometry.record_size).ok_or(EIO)?, e)?;
+            let value = a.value()?;
+            list_buf
+                .get_mut(..value.len())
+                .ok_or(EIO)?
+                .copy_from_slice(value);
+            return Ok(Self {
+                size: value.len() as u64,
+                initialized: value.len() as u64,
+                resident_len: Some(value.len()),
+                runs: all,
+                compression_unit: 0,
+                listed: true,
+            });
+        }
+        let (flags, unit, alloc, size, initialized, compressed) = meta.ok_or(EIO)?;
+        if all.covered != alloc || size > all.covered {
+            return Err(EIO);
+        }
+        if unit != 0 {
+            if all.covered.checked_rem(unit).ok_or(EIO)? != 0 {
+                return Err(EIO);
+            }
+            let mut used = 0u64;
+            let mut sparse = false;
+            for r in all.values.get(..all.count).ok_or(EIO)? {
+                if r.disk == SPARSE {
+                    sparse = true;
+                } else {
+                    if sparse && r.logical.checked_rem(unit).ok_or(EIO)? != 0 {
+                        return Err(EIO);
+                    }
+                    sparse = false;
+                    used = used.checked_add(r.bytes).ok_or(OVERFLOW)?;
+                }
+            }
+            if used != compressed {
+                return Err(EIO);
+            }
+        } else if flags == 0
+            && all
+                .values
+                .get(..all.count)
+                .ok_or(EIO)?
+                .iter()
+                .any(|r| r.disk == SPARSE)
+        {
+            return Err(EIO);
+        }
+        Ok(Self {
+            size,
+            initialized,
+            resident_len: None,
+            runs: all,
+            compression_unit: unit,
+            listed: true,
+        })
     }
 
     #[cfg(test)]
@@ -1436,6 +1803,7 @@ fn overlap(a: Run, b: Run) -> Res<bool> {
 
 fn check_plain_map(v: &Volume, number: u64, f: &FileMapping) -> Res<()> {
     if number < 16
+        || f.listed
         || f.compression_unit != 0
         || f.resident_len.is_some()
         || f.size == 0
@@ -2984,6 +3352,27 @@ mod tests {
             data[8..12].copy_from_slice(&(n as u32).to_le_bytes());
             data[12] = 0;
             let _ = walker.node(&data[..n], 0, &mut workspace, &mut |_, _, _| Ok(true));
+        }
+    }
+    #[test]
+    fn malformed_attribute_list_entries_no_panic() {
+        let mut raw = [0u8; 256];
+        let mut rand = 0x9e3779b9u32;
+        for n in 0..1024 {
+            for b in raw.iter_mut() {
+                rand ^= rand << 13;
+                rand ^= rand >> 17;
+                rand ^= rand << 5;
+                *b = rand as u8;
+            }
+            let mut off = 0;
+            let data = &raw[..n % 256];
+            for _ in 0..128 {
+                match next_list_entry(data, &mut off) {
+                    Ok(Some(_)) => {}
+                    _ => break,
+                }
+            }
         }
     }
 }
