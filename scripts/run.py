@@ -274,6 +274,10 @@ def initramfs(kind, guest, old_module=None):
     if kind=="prepare-dirperf":source="prepare_dirperf"
     if kind=="readmixed-prep":
         source="readmixed";extra.append("-DREADMIXED_PREP=1")
+    if kind=="readmixed-compare":
+        source="readmixed";extra.append("-DREADMIXED_COMPARE=1")
+    if kind in ("readtail-native","readtail-perm","readtail-once"):
+        source="readtail";extra.append("-DREADTAIL_"+kind.removeprefix("readtail-").upper()+"=1")
     if kind.startswith("allocate-"):
         source="allocate"
         mode=kind.removeprefix("allocate-").replace("-","_").upper()
@@ -394,9 +398,9 @@ def initramfs(kind, guest, old_module=None):
         get_native(root/"ntfs3.ko")
     elif kind in tuple(f"nrlink-{prefix}{mode}" for prefix in ("","cross-","native-","native-cross-","c1-","c1-cross-","c4-","c4-cross-") for mode in ("prep","init","smoke","add-init","add-fail","remove-fail","one","two")):
         get_native(root/"ntfs3.ko")
-    if kind in ("readprofile","prepare-prefixmix","prefixedge-prep","readparallelbench","readmixed-prep","readmixed"):
+    if kind in ("readprofile","prepare-prefixmix","prefixedge-prep","readparallelbench","readmixed-prep","readmixed","readtail-native"):
         get_native(root/"ntfs3.ko")
-    if kind in ("scatterwidebench","scattersortbench","readcompactbench","prefixbench","prefixblockbench","mftprefetchbench","mountreadbench"):
+    if kind in ("scatterwidebench","scattersortbench","readcompactbench","prefixbench","prefixblockbench","mftprefetchbench","mountreadbench","readmixed-compare"):
         baseline=regular(guest/"baseline-rust_ntfs.ko")
         if not baseline.resolve().is_relative_to(ROOT):raise RuntimeError("baseline module must be a private experimental copy")
         shutil.copyfile(baseline,root/"rust_ntfs_baseline.ko")
@@ -505,7 +509,7 @@ def qemu(archive, paths, log, writable=False, fault_config=None, cut_marker=None
         write_fault=write_fault or (writable and archive.name in stagingfinal2_faults)
         write_fault=write_fault or (writable and archive.name in tuple(f"scatterwide-{slots}-{mode}.cpio.gz" for slots in (64,128) for mode in ("rmw-fail","write-fail","flush-fail")))
         write_fault=write_fault or (writable and archive.name in nr_faults)
-        read_fault=not writable and archive.name in ("readfault.cpio.gz","readfault-once.cpio.gz","mftfault.cpio.gz","readspan-fault.cpio.gz","readspan-once.cpio.gz","mountreadfault.cpio.gz")
+        read_fault=not writable and archive.name in ("readfault.cpio.gz","readfault-once.cpio.gz","mftfault.cpio.gz","readspan-fault.cpio.gz","readspan-once.cpio.gz","mountreadfault.cpio.gz","readtail-perm.cpio.gz","readtail-once.cpio.gz")
         if not (write_fault or read_fault) or fault_config.resolve().parent!=archive.resolve().parent:
             raise RuntimeError("Fault-injection guard")
     if fault_config is not None:
@@ -518,7 +522,9 @@ def qemu(archive, paths, log, writable=False, fault_config=None, cut_marker=None
     if cpus:
         args=["taskset","-c",cpus]+args
     if logical_sector not in (512,1024,2048,4096):raise RuntimeError("Bad logical sector")
-    if logical_sector!=512 and archive.name not in ("sector.cpio.gz","sector-rw-refuse.cpio.gz","statfs-geometry.cpio.gz"):raise RuntimeError("Nonstandard sector only in explicit sector suite")
+    if logical_sector!=512 and archive.name not in ("sector.cpio.gz","sector-rw-refuse.cpio.gz","statfs-geometry.cpio.gz"):
+        if writable or archive.name not in ("readtail.cpio.gz","readtail-native.cpio.gz","readtail-once.cpio.gz","readtail-perm.cpio.gz"):
+            raise RuntimeError("Nonstandard sector only in explicit sector suite")
     for i,p in enumerate(paths):
         assert "," not in str(p)
         source=f"blkdebug:{fault_config}:{p}" if fault_config is not None else str(p)

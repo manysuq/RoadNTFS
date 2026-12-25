@@ -11,6 +11,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/mount.h>
+#include <sys/mman.h>
 #include <sys/reboot.h>
 #include <sys/resource.h>
 #include <sys/stat.h>
@@ -78,6 +79,14 @@ static void group(struct job*j,unsigned g,unsigned char*b){
    ck(b[bytes-1]==expected(g,f,at+bytes-1),"last byte oracle");j->c.sum+=b[bytes-1];j->c.bytes+=bytes;at+=bytes;
   }
   if(j->mode==1){t=now();ck(pread(fd,b,1,len)==0,"exact EOF");j->c.read+=now()-t;}
+  if(!j->timed && len%PAGE) {
+   size_t start=len & ~(PAGE-1), valid=len-start;
+   const unsigned char *map=mmap(NULL,PAGE,PROT_READ,MAP_PRIVATE,fd,start);
+   ck(map!=MAP_FAILED,"mmap last partial page");
+   for(size_t k=0;k<valid;k++)ck(map[k]==expected(g,f,start+k),"mmap valid bytes");
+   for(size_t k=valid;k<PAGE;k++)ck(map[k]==0,"mmap zero tail");
+   ck(!munmap((void*)map,PAGE),"munmap");
+  }
   t=now();ck(!close(fd),"close asset");j->c.open+=now()-t;
  }ck(!close(d),"close group");
 }
@@ -90,8 +99,8 @@ static void work(const char *driver,unsigned rep,unsigned n,unsigned mode,int wa
  double ms=now()-t;uint64_t io1=sectors();ck(!getrusage(RUSAGE_SELF,&r1)&&io1>=io,"rusage and sectors");
  ck(c.files==GROUPS*FILES,"exact file count");ck(!pthread_barrier_destroy(&start),"barrier destroy");printf("MIXED%s driver=%s mode=%u threads=%u rep=%u cache=%s ms=%.3f files=%llu bytes=%llu sum=%llu sectors=%llu list_ms=%.3f stat_ms=%.3f open_ms=%.3f read_ms=%.3f user_ms=%.3f kernel_ms=%.3f\n",phase==2?"VERIFY":phase==1?"PROFILE":"BENCH",driver,mode,n,rep,warm?"warm":"cold",ms,(unsigned long long)c.files,(unsigned long long)c.bytes,(unsigned long long)c.sum,(unsigned long long)(io1-io),c.list,c.stat,c.open,c.read,(usec(r1.ru_utime)-usec(r0.ru_utime))/1000,(usec(r1.ru_stime)-usec(r0.ru_stime))/1000);
 }
-static void trace_stats(const char*driver,int mode){unsigned found=0;for(int cpu=0;cpu<2;cpu++){char p[128],line[512];snprintf(p,sizeof(p),"/trace/trace_stat/function%d",cpu);FILE*f=fopen(p,"r");ck(f!=NULL,"trace stats");while(fgets(line,sizeof(line),f)){if(!strstr(line,!strcmp(driver,"rustntfs")?"rntfs_":"ntfs_"))continue;printf("MIXEDTRACE driver=%s mode=%d cpu=%d %s",driver,mode,cpu,line);found++;}fclose(f);}ck(found>0,"trace records");}
-static void variant(int rust,unsigned rep){const char *driver=rust?"rustntfs":"ntfs3";load(rust?"/rust_ntfs.ko":"/ntfs3.ko");ck(!mount("/dev/vda","/mnt",driver,MS_RDONLY,rust?NULL:"iocharset=utf8"),"RO mount");
+static void trace_stats(const char*driver,int mode){unsigned found=0;for(int cpu=0;cpu<2;cpu++){char p[128],line[512];snprintf(p,sizeof(p),"/trace/trace_stat/function%d",cpu);FILE*f=fopen(p,"r");ck(f!=NULL,"trace stats");while(fgets(line,sizeof(line),f)){if(!strstr(line,strcmp(driver,"ntfs3")?"rntfs_":"ntfs_"))continue;printf("MIXEDTRACE driver=%s mode=%d cpu=%d %s",driver,mode,cpu,line);found++;}fclose(f);}ck(found>0,"trace records");}
+static void variant(int rust,unsigned rep){const char *driver=rust==2?"baseline":rust?"rustntfs":"ntfs3";load(rust==2?"/rust_ntfs_baseline.ko":rust?"/rust_ntfs.ko":"/ntfs3.ko");ck(!mount("/dev/vda","/mnt",rust?"rustntfs":"ntfs3",MS_RDONLY,rust?NULL:"iocharset=utf8"),"RO mount");
  for(unsigned n=1;n<=4;n*=4)for(unsigned mode=0;mode<3;mode++){drop();work(driver,rep,n,mode,0,0);work(driver,rep,n,mode,1,0);}
  if(rep==0){drop();work(driver,rep,1,1,0,2);setting("/trace/set_ftrace_filter",rust?"rntfs_*\n":"ntfs_*\n");for(int mode=0;mode<3;mode++){drop();setting("/trace/function_profile_enabled","1\n");work(driver,rep,1,mode,0,1);setting("/trace/function_profile_enabled","0\n");trace_stats(driver,mode);}setting("/trace/set_ftrace_filter","\n");}
  ck(!umount("/mnt"),"clean unmount");ck(!syscall(SYS_delete_module,rust?"rust_ntfs":"ntfs3",0),"unload");drop();}
@@ -100,6 +109,12 @@ int main(void){if(getpid()!=1)return 125;setvbuf(stdout,NULL,_IONBF,0);setvbuf(s
 #ifdef READMIXED_PREP
  prepare();
 #else
- mkdir("/proc",0755);mkdir("/sys",0755);mkdir("/trace",0755);ck(!mount("proc","/proc","proc",0,NULL),"proc");ck(!mount("sysfs","/sys","sysfs",0,NULL),"sysfs");ck(!mount("tracefs","/trace","tracefs",0,NULL),"tracefs");for(unsigned rep=0;rep<4;rep++){variant(!(rep%2),rep);variant(rep%2,rep);}stop(1);
+ mkdir("/proc",0755);mkdir("/sys",0755);mkdir("/trace",0755);ck(!mount("proc","/proc","proc",0,NULL),"proc");ck(!mount("sysfs","/sys","sysfs",0,NULL),"sysfs");ck(!mount("tracefs","/trace","tracefs",0,NULL),"tracefs");for(unsigned rep=0;rep<6;rep++){
+#ifdef READMIXED_COMPARE
+ for(unsigned v=0;v<3;v++)variant((rep+v)%3,rep);
+#else
+ if(rep==4)break;variant(!(rep%2),rep);variant(rep%2,rep);
+#endif
+ }stop(1);
 #endif
 }

@@ -3727,6 +3727,52 @@ fn map_direct_span<T: AsRef<[Run]>>(
     Ok(None)
 }
 
+// Read-only VFS EOF optimization. A complete final folio may be larger
+// than the file and its final logical block is often only partly valid.
+// The caller must zero *all* bytes after valid before unlocking the folio.
+// Never read beyond the proven physical run, even if the image has slack.
+fn map_direct_tail<T: AsRef<[Run]>>(
+    v: &Volume, f: &FileMapping<T>, off: u64, len: usize, align: usize,
+) -> Res<Option<(u64, usize, usize)>> {
+    if f.compression_unit != 0 || f.resident_len.is_some() ||
+       f.initialized != f.size || !align.is_power_of_two() ||
+       !(512..=4096).contains(&align) || len == 0 || len > 65536 ||
+       len % align != 0 || off % align as u64 != 0 {
+        return Ok(None);
+    }
+    let valid = f.size.saturating_sub(off);
+    if valid == 0 || valid >= len as u64 { return Ok(None); }
+    let valid = usize::try_from(valid).map_err(|_| OVERFLOW)?;
+    let transfer = valid.checked_add(align - 1).ok_or(OVERFLOW)? & !(align - 1);
+    let end = off.checked_add(transfer as u64).ok_or(OVERFLOW)?;
+    if let Some(r) = f.runs.from_offset(off)?.first() {
+        let run_end = r.logical.checked_add(r.bytes).ok_or(OVERFLOW)?;
+        if off >= r.logical && end <= run_end && r.disk != SPARSE {
+            let phys = r.disk.checked_add(off.checked_sub(r.logical).ok_or(EIO)?).ok_or(OVERFLOW)?;
+            if phys % align as u64 != 0 { return Ok(None); }
+            if phys.checked_add(transfer as u64).ok_or(OVERFLOW)? > v.geometry.volume_bytes {
+                return Err(EIO);
+            }
+            return Ok(Some((phys, transfer, valid)));
+        }
+    }
+    Ok(None)
+}
+#[no_mangle]
+pub unsafe extern "C" fn rntfs_map_direct_tail(
+    state: *const c_void, file_state: *const c_void, off: u64, len: usize,
+    align: usize, physical: *mut u64, transfer: *mut usize, valid: *mut usize,
+) -> i32 {
+    if physical.is_null() || transfer.is_null() || valid.is_null() { return EINVAL; }
+    let Some(v) = (unsafe { state.cast::<Volume>().as_ref() }) else { return EINVAL; };
+    let f = match unsafe { cached_mapping(file_state) } { Ok(f) => f, Err(e) => return e };
+    match map_direct_tail(v, &f, off, len, align) {
+        Ok(Some((p, n, k))) => { unsafe { physical.write(p); transfer.write(n); valid.write(k); } 1 },
+        Ok(None) => 0,
+        Err(e) => e,
+    }
+}
+
 fn map_direct_read<T: AsRef<[Run]>>(v:&Volume,f:&FileMapping<T>,off:u64,len:usize)->Res<Option<u64>> {
     Ok(map_direct_span(v,f,off,len)?.map(|(physical,_)|physical))
 }
@@ -7162,6 +7208,45 @@ mod tests {
             &mut file
         )
         .is_err());
+    }
+
+    #[test]
+    fn direct_partial_eof_requires_initialized_contiguous_aligned_run() {
+        let v = Volume {
+            geometry: geometry(),
+            mft: Runs { values: [EMPTY_RUN; MAX_RUNS], count: 0, covered: 0 },
+            records: 0, mft_listed: false, root_listed: false,
+            large_boot_index: false, bootstrap_mirror: false,
+        };
+        let mut values = [EMPTY_RUN; MAX_RUNS];
+        values[0] = Run { logical: 0, bytes: 8192, disk: 4096 };
+        let mut f = FileMapping { size: 5123, initialized: 5123, resident_len: None,
+            runs: Runs { values, count: 1, covered: 8192 }, compression_unit: 0, listed: false };
+        assert_eq!(map_direct_tail(&v, &f, 4096, 4096, 512), Ok(Some((8192,1536,1027))));
+        assert_eq!(map_direct_tail(&v, &f, 4096, 4096, 4096), Ok(Some((8192,4096,1027))));
+        assert_eq!(map_direct_tail(&v, &f, 0, 16384, 512), Ok(Some((4096,5632,5123))));
+        assert_eq!(map_direct_tail(&v, &f, 0, 4096, 512), Ok(None));
+        assert_eq!(map_direct_tail(&v, &f, 8192, 4096, 512), Ok(None));
+        assert_eq!(map_direct_tail(&v, &f, 4097, 4096, 512), Ok(None));
+        assert_eq!(map_direct_tail(&v, &f, 4096, 4096, 513), Ok(None));
+        assert_eq!(map_direct_tail(&v, &f, 4096, 4096, 0), Ok(None));
+        f.initialized -= 1;
+        assert_eq!(map_direct_tail(&v, &f, 4096, 4096, 512), Ok(None));
+        f.initialized += 1;
+        f.compression_unit = 65536;
+        assert_eq!(map_direct_tail(&v, &f, 4096, 4096, 512), Ok(None));
+        f.compression_unit = 0;
+        f.resident_len = Some(2);
+        assert_eq!(map_direct_tail(&v, &f, 4096, 4096, 512), Ok(None));
+        f.resident_len = None;
+        f.runs.values[0].disk = SPARSE;
+        assert_eq!(map_direct_tail(&v, &f, 4096, 4096, 512), Ok(None));
+        f.runs.values[0].disk = 4096;
+        f.runs.values[0].bytes = 5123; // rounded final sector crosses run limit
+        assert_eq!(map_direct_tail(&v, &f, 4096, 4096, 512), Ok(None));
+        f.runs.values[0].bytes = 8192;
+        f.runs.values[0].disk = v.geometry.volume_bytes - 4096;
+        assert_eq!(map_direct_tail(&v, &f, 4096, 4096, 512), Err(EIO));
     }
 
     #[test]

@@ -199,6 +199,7 @@ extern int rntfs_cache_file_checked_record(const void *, u16, const u8 *, void *
 extern int rntfs_verify_overwrite(void *, const void *, const void *, u64, u16, u8 *, u8 *);
 extern int rntfs_map_direct_read(const void *, const void *, u64, size_t, u64 *);
 extern int rntfs_map_direct_span(const void *, const void *, u64, size_t, u64 *, u64 *);
+extern int rntfs_map_direct_tail(const void *, const void *, u64, size_t, size_t, u64 *, size_t *, size_t *);
 extern u32 rntfs_preferred_folio_order(const void *, size_t, u32);
 extern int rntfs_plan_overwrite(const void *, const void *, u64, u64, size_t, u64 *, size_t);
 extern size_t rntfs_journal_state_size(void);
@@ -1233,6 +1234,76 @@ fail:
     return false;
 }
 
+/*
+ * A readonly partial EOF folio can be read directly through the last
+ * allocated logical block, with the entire invalid tail cleared while
+ * it is still locked and not uptodate. No mutable mapping, uninitialized
+ * extent, sparse run, or compression here. The completion owns no
+ * inode/parser/superblock pointer. Failed BIOs never publish the folio.
+ */
+struct rntfs_tail_read {
+    struct folio *folio;
+    size_t valid;
+};
+static void rntfs_tail_end_io(struct bio *bio)
+{
+    struct rntfs_tail_read *state = bio->bi_private;
+    struct folio *folio = state->folio;
+    bool success = !bio->bi_status;
+    rcu_read_lock();
+    // Includes both bytes received beyond EOF in the last sector and
+    // folio bytes not covered by the BIO.
+    folio_zero_segment(folio, state->valid, folio_size(folio));
+    bio_put(bio);
+    kfree(state);
+    folio_end_read(folio, success);
+    rcu_read_unlock();
+}
+static bool rntfs_try_folio_tail(struct folio *folio, blk_opf_t opf)
+{
+    struct inode *inode = folio->mapping->host;
+    struct super_block *sb = inode->i_sb;
+    struct rntfs_sb *mnt = sb->s_fs_info;
+    struct rntfs_file_data *data = inode->i_private;
+    struct rntfs_tail_read *state;
+    struct bio *bio;
+    size_t size = folio_size(folio), transfer, valid;
+    u64 phys, end, pos = folio_pos(folio);
+    loff_t eof = i_size_read(inode);
+    unsigned int align = bdev_logical_block_size(sb->s_bdev);
+    if (!sb_rdonly(sb) || !data || data->resident || data->compression_unit ||
+        !align || eof <= 0 || pos >= eof || eof - pos >= size ||
+        rntfs_map_direct_tail(mnt->parser, data->parser, pos, size, align,
+                              &phys, &transfer, &valid) != 1 ||
+        valid != eof - pos || !valid || valid >= size ||
+        transfer < valid || transfer > size ||
+        !IS_ALIGNED(phys, align) || !IS_ALIGNED(transfer, align) ||
+        check_add_overflow(phys, (u64)transfer, &end) ||
+        end > bdev_nr_bytes(sb->s_bdev))
+        return false;
+    state = kmalloc(sizeof(*state), GFP_NOWAIT | __GFP_NOWARN);
+    if (!state)
+        return false;
+    bio = bio_alloc(sb->s_bdev, DIV_ROUND_UP(transfer, PAGE_SIZE),
+                    opf, GFP_NOWAIT | __GFP_NOWARN);
+    if (!bio)
+        goto free_state;
+    bio->bi_iter.bi_sector = phys >> 9;
+    if (!bio_add_folio(bio, folio, transfer, 0)) {
+        bio_put(bio);
+        goto free_state;
+    }
+    state->folio = folio;
+    state->valid = valid;
+    bio->bi_private = state;
+    bio->bi_end_io = rntfs_tail_end_io;
+    submit_bio(bio);
+    return true;
+free_state:
+    kfree(state);
+    return false;
+}
+
 static int rntfs_read_folio(struct file *file, struct folio *folio)
 {
 	struct super_block *sb = folio->mapping->host->i_sb;
@@ -1255,7 +1326,8 @@ static int rntfs_read_folio(struct file *file, struct folio *folio)
 			bio_put(bio);
 		}
 	}
-	if (rntfs_try_folio_multi(folio, REQ_OP_READ))
+	if (rntfs_try_folio_tail(folio, REQ_OP_READ) ||
+	    rntfs_try_folio_multi(folio, REQ_OP_READ))
 		return 0;
 	scratch = kmalloc(RNTFS_SCRATCH, GFP_NOFS);
 	if (!scratch) {
@@ -1337,7 +1409,8 @@ static void rntfs_readahead(struct readahead_control *rac)
 		}
 		if (!direct) {
 			if (!plugging) { blk_start_plug(&plug); plugging = true; }
-			if (rntfs_try_folio_multi(folio, REQ_OP_READ | REQ_RAHEAD))
+			if (rntfs_try_folio_tail(folio, REQ_OP_READ | REQ_RAHEAD) ||
+			    rntfs_try_folio_multi(folio, REQ_OP_READ | REQ_RAHEAD))
 				continue;
 		}
 		// Synchronous sparse/partial/compressed fallback must not wait

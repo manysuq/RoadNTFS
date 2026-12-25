@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Real nested mixed-size read tree, native-created private image. No host loads."""
-import collections,pathlib,tempfile,statistics
+import collections,pathlib,tempfile,statistics,sys,shutil
 import run as vm
 
 def seed():
@@ -21,7 +21,10 @@ def main():
         p.mkdir(exist_ok=True)
     vm.run('make','-j2');img=seed();before=vm.sha(img)
     with tempfile.TemporaryDirectory(prefix='readmixedbench-',dir=vm.TMP) as path:
-        d=pathlib.Path(path);log=d/'mixed.log';vm.qemu(vm.initramfs('readmixed',d),[img],log,writable=False)
+        d=pathlib.Path(path);log=d/'mixed.log'
+        compare='--compare' in sys.argv
+        if compare:shutil.copyfile(vm.regular(vm.TMP/'readmixed-baseline.ko'),d/'baseline-rust_ntfs.ko')
+        vm.qemu(vm.initramfs('readmixed-compare' if compare else 'readmixed',d),[img],log,writable=False)
         output=log.read_text();assert 'READMIXED_GUEST=PASS' in output
         samples=collections.defaultdict(dict);sums=collections.defaultdict(set);verify=[]
         for line in output.splitlines():
@@ -31,8 +34,9 @@ def main():
                     assert rep not in samples[key];samples[key][rep]=t;sums[t['mode'],rep].add((t['files'],t['bytes'],t['sum']))
                 if line.startswith('MIXEDVERIFY '):verify.append((t['files'],t['bytes'],t['sum']))
                 print(line)
-        assert len(samples)==24 and all(set(t)==set(range(4)) for t in samples.values());assert len(sums)==12 and all(len(s)==1 for s in sums.values())
-        assert len(verify)==2 and len(set(verify))==1 and verify[0] in sums['1',0]
+        assert len(samples)==(36 if compare else 24) and all(set(t)==set(range(6 if compare else 4)) for t in samples.values())
+        assert len(sums)==(18 if compare else 12) and all(len(s)==1 for s in sums.values())
+        assert len(verify)==(3 if compare else 2) and len(set(verify))==1 and verify[0] in sums['1',0]
         for key,v in sorted(samples.items()):
             print('MEDIAN',*key,*[f'{k}={statistics.median(float(t[k]) for t in v.values()):.3f}' for k in ('ms','sectors','list_ms','stat_ms','open_ms','read_ms','user_ms','kernel_ms')])
         assert vm.sha(img)==before;vm.persist(log,'readmixedbench')
