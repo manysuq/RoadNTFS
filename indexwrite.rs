@@ -2,6 +2,8 @@
 //! Experimental insertion into an already allocated, unsplit I30 leaf.
 //! No index growth, split, balance, allocation or parent-record mutation.
 use super::*;
+#[path = "allocated_separator.rs"]
+pub(crate) mod allocated_separator;
 #[path = "separator.rs"]
 pub(crate) mod separator;
 #[path = "crossleaf.rs"]
@@ -483,7 +485,7 @@ struct Route {
 enum Search<'a> {
     Insert { fit: bool },
     Existing { reference: u64, key: &'a [u8] },
-    Separator { reference: u64, key: &'a [u8], new_name: Option<&'a [u8]> },
+    Separator { reference: u64, key: &'a [u8], new_name: Option<&'a [u8]>, allocated: bool },
 }
 
 // Entire index is visited in strict collation order, including internal keys
@@ -607,7 +609,8 @@ fn route(
             } else {
                 cmp_raw(table, e.name, wanted)?
             };
-            if cmp == core::cmp::Ordering::Equal && !(is_root && matches!(search,Search::Separator { .. })) {
+            let separator_here = matches!(search,Search::Separator {allocated,..} if allocated != is_root);
+            if cmp == core::cmp::Ordering::Equal && !separator_here {
                 // An existing internal separator is not a leaf mutation.
                 return Err(if matches!(search, Search::Insert { .. }) {
                     EEXIST
@@ -672,10 +675,10 @@ fn route(
                     }
                     matched = true;
                 }
-                Search::Separator { reference,key,new_name } => {
-                    // Only the resident root, not an arbitrary internal
-                    // allocated node, is writable in this operation.
-                    if !is_root || !internal { return Err(EOPNOTSUPP); }
+                Search::Separator { reference,key,new_name,allocated } => {
+                    // Distinguish the existing resident-root and new
+                    // allocated-internal operations: no leaf mutation here.
+                    if !internal || allocated == is_root { return Err(EOPNOTSUPP); }
                     if matched || e.reference!=reference || e.key!=key { return Err(EUCLEAN); }
                     if let Some(name)=new_name {
                         // The preceding key is the maximum of the left
@@ -685,7 +688,10 @@ fn route(
                         }
                     }
                     matched=true;
-                    selected=Some(Route{disk:mft_block(v,parent)?.disk,vcn:ROOT,depth:0,ancestor_vcn:ROOT,ancestor_disk:mft_block(v,parent)?.disk,security});
+                    let disk=if is_root {mft_block(v,parent)?.disk}else{leaf_physical(v,&tree,frame.id)?};
+                    let ancestor_vcn=if is_root{ROOT}else{stack.get(depth.checked_sub(1).ok_or(EIO)?).ok_or(EIO)?.id};
+                    let ancestor_disk=if ancestor_vcn==ROOT{mft_block(v,parent)?.disk}else{leaf_physical(v,&tree,ancestor_vcn)?};
+                    selected=Some(Route{disk,vcn:frame.id,depth,ancestor_vcn,ancestor_disk,security});
                 }
             }
         }

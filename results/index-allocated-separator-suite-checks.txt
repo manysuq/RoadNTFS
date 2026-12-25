@@ -1,0 +1,39 @@
+Below predecessor, above successor, and separator deletion all refused unchanged.
+Mismatched duplicate allocated separator FILE_NAME refuses resize/rename, entire image unchanged.
+Physical crosslink to allocated internal separator node refused unchanged.
+Exact raw separator resize rollback/finalization after write ordinal 1
+Exact raw separator resize rollback/finalization after write ordinal 2
+Exact raw separator resize rollback/finalization after write ordinal 3
+Exact raw separator resize rollback/finalization after write ordinal 4
+Exact raw separator resize rollback/finalization after write ordinal 5
+Exact raw separator resize rollback/finalization after write ordinal 6
+Exact raw separator resize rollback/finalization after write ordinal 7
+Exact raw separator resize rollback/finalization after write ordinal 8
+Exact raw separator resize rollback/finalization after write ordinal 9
+Exact raw separator resize rollback/finalization after write ordinal 10
+Exact separator resize mixed-sector old-overlay rollback.
+CRC-valid forged separator physical leaf target refused unchanged.
+Exact raw separator resize rollback/finalization after write ordinal 11
+Exact raw separator resize rollback/finalization after write ordinal 12
+Exact raw separator resize rollback/finalization after write ordinal 13
+Exact raw separator rename rollback/finalization after write ordinal 1
+Exact raw separator rename rollback/finalization after write ordinal 2
+Exact raw separator rename rollback/finalization after write ordinal 3
+Exact raw separator rename rollback/finalization after write ordinal 4
+Exact raw separator rename rollback/finalization after write ordinal 5
+Exact raw separator rename rollback/finalization after write ordinal 6
+Exact raw separator rename rollback/finalization after write ordinal 7
+Exact raw separator rename rollback/finalization after write ordinal 8
+Exact raw separator rename rollback/finalization after write ordinal 9
+Exact raw separator rename rollback/finalization after write ordinal 10
+Exact separator rename mixed-sector old-overlay rollback.
+CRC-valid forged separator physical leaf target refused unchanged.
+Exact raw separator rename rollback/finalization after write ordinal 11
+Exact raw separator rename rollback/finalization after write ordinal 12
+Exact raw separator rename rollback/finalization after write ordinal 13
+INDEX_ALLOCATED_SEPARATOR_SUITE=PASS
+test result: ok. 62 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.97s
+RNTFS_GUEST_RESULT=PASS
+All attached read-only images unchanged.
+
+Undefined panic symbols: none

@@ -206,6 +206,8 @@ extern int rntfs_index_root_promote(void *, const void *, void *, const u8 *, u6
 extern int rntfs_index_deep_split(void *, const void *, void *, const u8 *, u64, u16, const u8 *, size_t, const u8 *, u8 *, u8 *, u8 *, u8 *);
 extern int rntfs_index_split(void *, const void *, void *, const u8 *, u64, u16, const u8 *, size_t, const u8 *, u8 *, u8 *, u8 *, u8 *);
 extern int rntfs_index_promote(void *, const void *, void *, const u8 *, u64, u16, const u8 *, size_t, const u8 *, u8 *, u8 *, u8 *, u8 *);
+extern int rntfs_index_allocated_separator_rename(void *, const void *, void *, const u8 *, u64, u16, u64, u16, const u8 *, size_t, u64, u8 *, u8 *, u8 *, u8 *);
+extern int rntfs_index_allocated_separator_resize(void *, const void *, void *, const u8 *, u64, u16, u64, u64, size_t, const u8 *, u64, u8 *, u8 *, u8 *, u8 *);
 extern int rntfs_index_separator_rename(void *, const void *, void *, const u8 *, u64, u16, u64, u16, const u8 *, size_t, u64, u8 *, u8 *, u8 *, u8 *);
 extern int rntfs_index_separator_resize(void *, const void *, void *, const u8 *, u64, u16, u64, u64, size_t, const u8 *, u64, u8 *, u8 *, u8 *, u8 *);
 extern int rntfs_index_crossleaf_rename(void *, const void *, void *, const u8 *, u64, u16, u64, u16, const u8 *, size_t, u64, u8 *, u8 *, u8 *, u8 *);
@@ -2424,6 +2426,11 @@ static int rntfs_resize_locked(struct inode *inode, u64 new_size, u64 off,
                 inode->i_ino,inode->i_generation,new_size,off,count,input,time100ns,
                 blocks,scratch,index_work,&attempted);
         }
+        if (!attempted && (rc == -EOPNOTSUPP || rc == -ENOSPC)) {
+            rc=rntfs_index_allocated_separator_resize(sb,mnt->parser,mnt->journal,mnt->upcase,
+                inode->i_ino,inode->i_generation,new_size,off,count,input,time100ns,
+                blocks,scratch,index_work,&attempted);
+        }
 	} else {
 		rc = rntfs_resize_commit(sb, mnt->parser, mnt->journal, inode->i_ino,
 			inode->i_generation, parent, parent_seq, new_size, off, count, blocks, plan, scratch);
@@ -3102,6 +3109,11 @@ static int rntfs_namespace_edit(struct inode *parent, struct dentry *source,
         }
         if (!directory && !unlink && !attempted && (rc == -EOPNOTSUPP || rc == -ENOSPC)) {
             rc=rntfs_index_separator_rename(sb,mnt->parser,mnt->journal,mnt->upcase,
+                parent->i_ino,parent->i_generation,inode->i_ino,inode->i_generation,
+                dest->d_name.name,dest->d_name.len,time100ns,blocks,scratch,index_work,&attempted);
+        }
+        if (!directory && !unlink && !attempted && (rc == -EOPNOTSUPP || rc == -ENOSPC)) {
+            rc=rntfs_index_allocated_separator_rename(sb,mnt->parser,mnt->journal,mnt->upcase,
                 parent->i_ino,parent->i_generation,inode->i_ino,inode->i_generation,
                 dest->d_name.name,dest->d_name.len,time100ns,blocks,scratch,index_work,&attempted);
         }
