@@ -47,6 +47,11 @@ int main(void){
  ck(!mount("/dev/vda","/mnt2","rustntfs",0,OPTIONS),"equal explicit capacity shares");ck(!umount("/mnt2"),"shared unmount");
  ck(mount(NULL,"/mnt","rustntfs",MS_REMOUNT,"experimental_buffered_slots=32")<0&&errno==EOPNOTSUPP,"live capacity change refused");
  ck(!umount("/mnt"),"clean unmount");ck(!syscall(SYS_delete_module,"rust_ntfs",0),"clean unload");stop(1);
+#elif defined(SW_FRAGMENT)
+ module("/rust_ntfs.ko");ck(!mount("/dev/vda","/mnt","rustntfs",0,OPTIONS),"expanded fragmented mount");
+ int fd=open("/mnt/fragment.bin",O_RDWR);ck(fd>=0,"plain fragmented file");
+ for(unsigned i=0;i<96;i++){pattern(buf,260+i,B);if(pwrite(fd,buf,B,(off_t)((i*37+7)%96)*B)!=B)stop(0);}
+ ck(!fsync(fd),"96 discontiguous logical/physical slots durable");cut();
 #elif defined(SW_SPARSE_BEFORE)||defined(SW_SPARSE_FSYNC)
  module("/rust_ntfs.ko");ck(!mount("/dev/vda","/mnt","rustntfs",0,OPTIONS),"expanded raw sparse mount");
  int fd=open("/mnt/sparse.bin",O_RDWR);ck(fd>=0,"true allocated islands");

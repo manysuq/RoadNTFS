@@ -204,7 +204,7 @@ def initramfs(kind, guest):
         extra.append("-DSTAGINGNEW_"+kind.removeprefix("stagingnew-").replace("-","_").upper()+"=1")
     if kind.startswith("scatterwide-"):
         slots,mode=kind.removeprefix("scatterwide-").split("-",1)
-        if slots not in ("64","128") or mode not in ("mode","before","overflow","overflow-multi","fsync","rmw-fail","write-fail","flush-fail","other","native","sparse-before","sparse-fsync"):
+        if slots not in ("64","128") or mode not in ("mode","before","overflow","overflow-multi","fsync","rmw-fail","write-fail","flush-fail","other","native","sparse-before","sparse-fsync","fragment"):
             raise RuntimeError("invalid bounded scatter test")
         extra.extend(("-DSW_SLOTS="+slots,"-DSW_"+mode.replace("-","_").upper()+"=1"))
     run("cc","-Wall","-Wextra","-O2","-static","-pthread",*extra,ROOT/"guest"/(source+".c"),"-o",root/"init")
@@ -229,7 +229,7 @@ def initramfs(kind, guest):
                         out.chmod(0o755)
     if kind in ("buffered-native","bufferedbench","deferred-recover","deferredbench","prepare","bench","rw","journalbench","journalfrag","journal-init","journal-recover","resident-init","resident-fail","resident-recover-old","resident-recover-new","ns-prep","alloc-prep","allocate-init","allocate-success","allocate-recover-old","allocate-recover-new","metaprep","metabench","create-init","create-fail","create-recover-old","create-recover-new","resize-init","resize-fail","resize-recover-old","resize-recover-new","nameedit-init","nameedit-rename-fail","nameedit-unlink-fail","nameedit-recover-old","nameedit-rename-new","nameedit-unlink-new","moveedit-init","moveedit-init-keep","moveedit-fail","moveedit-recover-old","moveedit-recover-new","diredit-init","diredit-mkdir-fail","diredit-rmdir-fail","diredit-recover-old","diredit-mkdir-new","diredit-rmdir-new","compression","attrlist","attrlist-prepare","i30bitmap","mftlist","sector","dirlist","link-prepare","link","prepare-dirperf","dirperf","large-runs-prepare","large-runs","large-runs-bench","streams","grow-success","grow-recover-old","grow-recover-new","grow-recover-shrunk","free-single","free-reallocate","free-success","free-witness","free-recover-old","free-recover-empty","index-create-prep","index-create-success","index-create-old","index-create-new","index-resize-init","index-resize-old","index-resize-new","index-name-init","index-name-old","index-name-rename-new","index-name-unlink-new","index-deep-prep","index-deep-success","index-deep-old","index-deep-new"):
         get_native(root/"ntfs3.ko")
-    if kind=="scatterwidebench":
+    if kind in ("scatterwidebench","scattersortbench"):
         baseline=regular(guest/"baseline-rust_ntfs.ko")
         if not baseline.resolve().is_relative_to(ROOT):raise RuntimeError("baseline module must be a private experimental copy")
         shutil.copyfile(baseline,root/"rust_ntfs_baseline.ko")
@@ -293,8 +293,8 @@ def qemu(archive, paths, log, writable=False, fault_config=None, cut_marker=None
     expected["deferredbench.cpio.gz"]=3;expected["bufferedbench.cpio.gz"]=3
     stagingnew_ops=("alloc","grow","free","move","move-data","index-create","index-resize","index-rename","index-unlink","refuse","grow-fail","recover-grow","mode-raw","mode-journal")
     for name in stagingnew_ops:expected["stagingnew-"+name+".cpio.gz"]=1
-    expected["scatterwidebench.cpio.gz"]=5
-    wide_modes=("mode","before","overflow","overflow-multi","fsync","rmw-fail","write-fail","flush-fail","other","sparse-before","sparse-fsync")
+    expected["scatterwidebench.cpio.gz"]=5;expected["scattersortbench.cpio.gz"]=7
+    wide_modes=("mode","before","overflow","overflow-multi","fsync","rmw-fail","write-fail","flush-fail","other","sparse-before","sparse-fsync","fragment")
     for slots in (64,128):
         for mode in wide_modes:expected[f"scatterwide-{slots}-{mode}.cpio.gz"]=1
     if writable and (expected.get(archive.name)!=len(paths) or
