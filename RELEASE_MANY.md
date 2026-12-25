@@ -64,5 +64,7 @@ only. Linux stock NTFS3 and native parser checks are not Windows certification.
 
 Run: `RNTFS_CPUSET=8-9 python3 scripts/release-test.py` (choose a local valid
 CPU set; all fixtures private). See `results/release-suite-checks.txt` and
-`results/release-model-tests.txt`. Previous same-count resize and ownership
-regressions are running independently and will be recorded separately.
+`results/release-model-tests.txt`. Previous same-count resize regression (including 2-cluster full faults and
+3/4-cluster committed/old recovery), single-free actual smoke, and all 12
+preflight/pending touched-MFT ownership alias tests also PASS. See
+`results/release-prior-regression.txt`.

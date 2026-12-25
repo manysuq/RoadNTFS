@@ -1,0 +1,32 @@
+MAPPED_SMOKE=PASS (actual retained 2/3/4 clusters, within last allocated cluster shrink, zero gaps, concurrent appends, native unchanged bitmap/statfs).
+Exact whole-volume rollback after dirty interruption.
+Exact whole-volume rollback after first-data interruption.
+Exact whole-volume rollback after second-data interruption.
+Exact whole-volume rollback after target interruption.
+Exact whole-volume rollback after parent interruption.
+Exact whole-volume rollback after commit interruption.
+Exact whole-volume finalization after dirty-clear interruption.
+Exact whole-volume finalization after clean-header interruption.
+Exact whole-volume rollback after shrink-commit interruption.
+Exact whole-volume finalization after shrink-dirty-clear interruption.
+MAPPED_FAULT_SUITE=PASS all 2-cluster writes, shrink/recovery, owner and CRC-valid dishonest-log refusal.
+Exact three cluster whole-volume rollback with native remount.
+Exact three cluster whole-volume finalization with native remount.
+Exact four cluster whole-volume rollback with native remount.
+Exact four cluster whole-volume finalization with native remount.
+MAPPED_LARGER_REPLAY=PASS (3/4 cluster shrink commit boundary).
+Independent witness proof: inode/attribute instance retained, exact content and old/new physical data, bitmap ownership and duplicate FN/I30 correct.
+FREE_SMOKE=PASS (single free, same inode reallocation, O_TRUNC, native statfs + independent bytes, forbidden live witness write).
+alloc7 dirty MFT block crosslink refused before transaction, full image SHA unchanged.
+alloc7 target MFT block crosslink refused before transaction, full image SHA unchanged.
+alloc7 parent MFT block crosslink refused before transaction, full image SHA unchanged.
+alloc7 dirty old-overlay recovery crosslink refused, full image SHA unchanged.
+alloc7 target old-overlay recovery crosslink refused, full image SHA unchanged.
+alloc7 parent old-overlay recovery crosslink refused, full image SHA unchanged.
+grow12 dirty MFT block crosslink refused before transaction, full image SHA unchanged.
+grow12 target MFT block crosslink refused before transaction, full image SHA unchanged.
+grow12 parent MFT block crosslink refused before transaction, full image SHA unchanged.
+grow12 dirty old-overlay recovery crosslink refused, full image SHA unchanged.
+grow12 target old-overlay recovery crosslink refused, full image SHA unchanged.
+grow12 parent old-overlay recovery crosslink refused, full image SHA unchanged.
+MFT_BLOCK_OWNERSHIP_SUITE=PASS (six preflight + six pending recovery corrupt aliases, whole images unchanged).
