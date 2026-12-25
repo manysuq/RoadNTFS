@@ -55,8 +55,8 @@ def payload_at(raw,runs,offset,data):
         if not remaining:break
     assert not remaining
 
-def conf(path,sector):
-    vm.exclusive(path,data=(f'[inject-error]\nevent = "write_aio"\nerrno = "5"\nonce = "on"\nimmediately = "on"\nsector = "{sector}"\n').encode())
+def conf(path,sector,event="write_aio"):
+    vm.exclusive(path,data=(f'[inject-error]\nevent = "{event}"\nerrno = "5"\nonce = "on"\nimmediately = "on"\nsector = "{sector}"\n').encode())
     return path
 
 def guest(variant,disk,config=None,cut=False):
@@ -110,6 +110,16 @@ def main():
         clean_baseline=normalized(clean,jbase)
         clean_slot=state[2]
         prep_slot=1-clean_slot
+        # Old-data capture itself must fail before any log/header mutation.
+        d,failed_read=new_guest_dir(root,"old-read-failure",clean)
+        original_read=vm.sha(failed_read)
+        guest("read-fail",failed_read,conf(d/"fault.conf",(first+B)//512,"read_aio"),cut=True)
+        assert latest(failed_read,jbase)==state
+        assert vm.sha(failed_read)==original_read
+        d,recovered_read=new_guest_dir(root,"old-read-recovered",failed_read)
+        guest("recover",recovered_read)
+        assert vm.sha(recovered_read)==original_read
+        print("Old-data capture failure leaves every raw byte unchanged.")
         # PREPARED header failure: no target data touched.
         # Batch target write failure: merged I/O may fail the entire request,
         # or any complete target block may reach storage. PREPARED must undo.
