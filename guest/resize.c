@@ -21,6 +21,7 @@ static void __attribute__((unused)) cut(void){puts("JOURNAL_POWER_CUT_READY");ff
 static void __attribute__((unused)) mountjournal(const char *opt){ck(!mount("/dev/vda","/mnt","rustntfs",0,opt),"explicit journal mount");}
 static void verify_fd(int fd){
  struct stat st;ck(!fstat(fd,&st)&&st.st_size==(off_t)size,"resident size exact");
+ ck(st.st_blocks==0,"resident resize owns zero separate blocks");
  ck(pread(fd,b,sizeof(b),0)==(ssize_t)size&&!memcmp(b,expected,size),"resident contents exact incl zero fill");
  ck(pread(fd,b,1,size)==0,"EOF exact");
 }

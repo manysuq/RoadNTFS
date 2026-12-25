@@ -28,6 +28,7 @@ static void __attribute__((unused)) trunc_expected(int grown){memset(expected,0,
 static void verify_fd(int fd){
  struct stat st;ck(!fstat(fd,&st)&&st.st_size==(off_t)size,"logical size exact");
  if(size>512)ck(st.st_blocks==8,"allocated size exactly one 4KiB cluster");
+ else ck(st.st_blocks==0,"resident data owns zero separate blocks");
  ck(pread(fd,b,sizeof(b),0)==(ssize_t)size&&!memcmp(b,expected,size),"file bytes incl zero gap exact");
  ck(pread(fd,b,1,size)==0,"EOF exact");
 }
