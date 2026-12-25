@@ -1747,13 +1747,14 @@ struct IndexWalk<'a> {
     seq: u16,
     visited: &'a mut [u8],
     search: Option<(&'a [u8], &'a [u16])>,
+    include_dos: bool,
 }
 impl IndexWalk<'_> {
     fn child(
         &mut self,
         vcn: u64,
         work: &mut [u8],
-        visitor: &mut impl FnMut(u64, &[u8], u32) -> Res<bool>,
+        visitor: &mut impl FnMut(u64, &[u8], u32, u8) -> Res<bool>,
     ) -> Res<bool> {
         let (runs, initialized) = self.tree.allocation.as_ref().ok_or(EIO)?;
         let offset = vcn.checked_mul(self.tree.vcn_unit).ok_or(OVERFLOW)?;
@@ -1794,7 +1795,7 @@ impl IndexWalk<'_> {
         node: &[u8],
         header: usize,
         work: &mut [u8],
-        visitor: &mut impl FnMut(u64, &[u8], u32) -> Res<bool>,
+        visitor: &mut impl FnMut(u64, &[u8], u32, u8) -> Res<bool>,
     ) -> Res<bool> {
         let h = node.get(header..).ok_or(EIO)?;
         let first = u32_at(h, 0)? as usize;
@@ -1879,9 +1880,9 @@ impl IndexWalk<'_> {
                 // The key carries the FILE_NAME and directory attribute; no
                 // target MFT read during readdir. Lookup subsequently checks
                 // sequence, type and the corresponding live FILE_NAME.
-                if namespace != 2 && ordering == core::cmp::Ordering::Equal {
+                if (namespace != 2 || self.include_dos || self.search.is_some()) && ordering == core::cmp::Ordering::Equal {
                     let attributes = u32_at(key, 56)?;
-                    if !visitor(reference, name, attributes)? {
+                    if !visitor(reference, name, attributes, namespace)? {
                         return Ok(false);
                     }
                 }
@@ -1909,7 +1910,8 @@ fn walk_index_filtered(
     record_scratch: &mut [u8],
     work: &mut [u8],
     search: Option<(&[u8], &[u16])>,
-    mut visitor: impl FnMut(u64, &[u8], u32) -> Res<bool>,
+    include_dos: bool,
+    mut visitor: impl FnMut(u64, &[u8], u32, u8) -> Res<bool>,
 ) -> Res<bool> {
     let record = v.record(ctx, parent, record_scratch)?;
     if u16_at(record, 22)? & 2 == 0 || u16_at(record, 16)? != seq {
@@ -1951,6 +1953,7 @@ fn walk_index_filtered(
         seq,
         visited,
         search,
+        include_dos,
     };
     walk.node(root, 16, scratch, &mut visitor)
 }
@@ -1962,43 +1965,41 @@ fn walk_index(
     seq: u16,
     record_scratch: &mut [u8],
     work: &mut [u8],
-    visitor: impl FnMut(u64, &[u8], u32) -> Res<bool>,
+    mut visitor: impl FnMut(u64, &[u8], u32) -> Res<bool>,
 ) -> Res<bool> {
-    walk_index_filtered(v, ctx, parent, seq, record_scratch, work, None, visitor)
+    walk_index_filtered(v, ctx, parent, seq, record_scratch, work, None, false,
+                        |reference,name,attrs,_namespace| visitor(reference,name,attrs))
 }
 
-fn record_has_name(record: &[u8], parent: u64, parent_seq: u16, name: &[u8]) -> Res<bool> {
+fn record_has_name(record: &[u8], parent: u64, parent_seq: u16, name: &[u8], namespace:u8) -> Res<bool> {
     let mut found = false;
     visit(record, |a| {
-        if a.kind != FILE_NAME {
-            return Ok(());
-        }
-        let value = a.value()?;
+        if a.kind != FILE_NAME { return Ok(()); }
+        let value = filename_value(a)?;
         let r = u64_at(value, 0)?;
         if r & REF_MASK == parent && (r >> 48) as u16 == parent_seq {
             let n = *value.get(64).ok_or(EIO)? as usize;
-            if bytes(value, 66, n * 2)? == name {
+            if bytes(value, 66, n.checked_mul(2).ok_or(OVERFLOW)?)? == name {
+                if found || *value.get(65).ok_or(EIO)? != namespace {return Err(EIO);}
                 found = true;
             }
         }
         Ok(())
     })?;
+    // A directory alias also needs a verified DOS/Win32 pair. Regular info
+    // already checks counts; rechecking rare aliases keeps the same rule.
+    if found && namespace==2 {record_nlink(record)?;}
     Ok(found)
 }
 
-fn record_has_link_name(record: &[u8], parent: u64, seq: u16, name: &[u8]) -> Res<bool> {
+fn record_has_link_name(record: &[u8], parent: u64, seq: u16, name: &[u8], namespace:u8) -> Res<bool> {
     let mut found = false;
     visit(record, |a| {
-        if a.kind != FILE_NAME {
-            return Ok(());
-        }
-        let value = a.value()?;
+        if a.kind != FILE_NAME { return Ok(()); }
+        let value = filename_value(a)?;
         let n = *value.get(64).ok_or(EIO)? as usize;
-        if u64_at(value, 0)? == (parent | ((seq as u64) << 48)) && bytes(value, 66, n * 2)? == name
-        {
-            if u32_at(value, 56)? & 0x400 == 0 || u32_at(value, 60)? != 0xa000000c {
-                return Err(EIO);
-            }
+        if u64_at(value, 0)? == (parent | ((seq as u64) << 48)) && bytes(value, 66, n.checked_mul(2).ok_or(OVERFLOW)?)? == name {
+            if found || *value.get(65).ok_or(EIO)? != namespace || u32_at(value, 56)? & 0x400 == 0 || u32_at(value, 60)? != 0xa000000c { return Err(EIO); }
             found = true;
         }
         Ok(())
@@ -2024,11 +2025,11 @@ fn verify_listed_record_names(record:&[u8],list:&[u8],reference:u64)->Res<()> {
 // DOS/Win32 pairs can live in different extension records. Validate the
 // parent pairing over the bounded attribute list; no pointers to record
 // scratch survive another read. Ordinary listed POSIX files skip this pass.
-fn verify_listed_dos_parents(v:&Volume,ctx:*mut c_void,num:u64,seq:u16,list:&[u8],scratch:&mut[u8])->Res<()> {
+fn verify_listed_dos_parents(v:&Volume,ctx:*mut c_void,num:u64,seq:u16,directory:bool,list:&[u8],scratch:&mut[u8])->Res<()> {
     let mut at=0usize;
     while let Some(e)=next_list_entry(list,&mut at)? {
         if e.kind!=FILE_NAME || e.named {continue;}
-        listed_record(v,ctx,num,seq,false,e,scratch)?;
+        listed_record(v,ctx,num,seq,directory,e,scratch)?;
         let a=listed_stream_attr(scratch.get(..v.geometry.record_size).ok_or(EIO)?,e)?;
         let value=filename_value(a)?;
         if *value.get(65).ok_or(EIO)?!=2 {continue;}
@@ -2036,7 +2037,7 @@ fn verify_listed_dos_parents(v:&Volume,ctx:*mut c_void,num:u64,seq:u16,list:&[u8
         let mut pos=0usize;let mut dos=0u16;let mut win=0u16;
         while let Some(other)=next_list_entry(list,&mut pos)? {
             if other.kind!=FILE_NAME || other.named {continue;}
-            listed_record(v,ctx,num,seq,false,other,scratch)?;
+            listed_record(v,ctx,num,seq,directory,other,scratch)?;
             let a=listed_stream_attr(scratch.get(..v.geometry.record_size).ok_or(EIO)?,other)?;
             let val=filename_value(a)?;
             if u64_at(val,0)?==parent {
@@ -2056,6 +2057,7 @@ fn listed_record_has_name(
     parent: u64,
     parent_seq: u16,
     name: &[u8],
+    namespace:u8,
     scratch: &mut [u8],
     list_buf: &mut [u8],
 ) -> Res<(bool,u16)> {
@@ -2065,7 +2067,8 @@ fn listed_record_has_name(
     let n = load_attr_list(v, ctx, list, list_buf)?;
     let list = list_buf.get(..n).ok_or(EIO)?;
     let mut links=FileLinks::default();
-    if !directory {verify_listed_record_names(record,list,number|((file_seq as u64)<<48))?;}
+    let check_links = !directory || namespace==2;
+    if check_links {verify_listed_record_names(record,list,number|((file_seq as u64)<<48))?;}
     let mut at = 0usize;
     let mut count = 0usize;
     let mut found = false;
@@ -2080,7 +2083,7 @@ fn listed_record_has_name(
         listed_record(v, ctx, number, file_seq, directory, e, scratch)?;
         let rec = scratch.get(..v.geometry.record_size).ok_or(EIO)?;
         let a = listed_stream_attr(rec, e)?;
-        if !directory {
+        if check_links {
             verify_listed_record_names(rec,list,e.reference)?;
             links.observe(a)?;
         }
@@ -2096,13 +2099,15 @@ fn listed_record_has_name(
         if reference == (parent | ((parent_seq as u64) << 48))
             && bytes(value, 66, n.checked_mul(2).ok_or(OVERFLOW)?)? == name
         {
+            if found || *value.get(65).ok_or(EIO)? != namespace {return Err(EIO);}
             found = true;
         }
     }
-    let nlink=if directory {2} else {
-        if links.dos!=0 {verify_listed_dos_parents(v,ctx,number,file_seq,list,scratch)?;}
+    let real=if check_links {
+        if links.dos!=0 {verify_listed_dos_parents(v,ctx,number,file_seq,directory,list,scratch)?;}
         links.finish(raw_count)?
-    };
+    } else {2};
+    let nlink=if directory {2} else {real};
     Ok((found,nlink))
 }
 // Directory lookup only needs the listed stream's VCN-zero logical size.
@@ -2179,7 +2184,8 @@ fn index_lookup(
         dir_record,
         work,
         Some((table, wanted_folded)),
-        |reference, name, attributes| {
+        false,
+        |reference, name, attributes, namespace| {
             let is_dir = attributes & 0x10000000 != 0;
             let mut utf8 = [0u8; 255];
             let n = utf16_name(name, &mut utf8)?;
@@ -2195,7 +2201,7 @@ fn index_lookup(
             }
             let metadata = if attributes & 0x400 != 0 {
                 let size = reparse_target(record, list_scratch)?.ok_or(EIO)?;
-                if !record_has_link_name(record, parent, seq, name)? {
+                if !record_has_link_name(record, parent, seq, name, namespace)? {
                     return Err(EIO);
                 }
                 let times = standard_times(record)?;
@@ -2217,6 +2223,7 @@ fn index_lookup(
                     parent,
                     seq,
                     name,
+                    namespace,
                     file_record,
                     list_scratch,
                 )?;
@@ -2238,16 +2245,12 @@ fn index_lookup(
                     times: times.ticks,
                 }
             } else {
-                if !record_has_name(record, parent, seq, name)? {
+                if !record_has_name(record, parent, seq, name, namespace)? {
                     return Err(EIO);
                 }
                 info(record)?
             };
-            if let Some((old, _)) = selected {
-                if old != number {
-                    return Err(EOPNOTSUPP);
-                } // case-sensitive collision
-            }
+            if selected.is_some() { return Err(EOPNOTSUPP); } // any duplicate/fold collision
             selected = Some((number, metadata));
             Ok(true)
         },
@@ -2384,7 +2387,10 @@ struct CachedDirEntry {
     raw_len: u16,
     utf8_len: u16,
     directory: u8,
+    namespace: u8,
+    visible_rank: u16, // number of preceding non-DOS entries
 }
+const _: () = assert!(size_of::<CachedDirEntry>() == 24);
 #[cfg(test)]
 const EMPTY_CACHED_ENTRY: CachedDirEntry = CachedDirEntry {
     reference: 0,
@@ -2392,6 +2398,8 @@ const EMPTY_CACHED_ENTRY: CachedDirEntry = CachedDirEntry {
     raw_len: 0,
     utf8_len: 0,
     directory: 0,
+    namespace: 0,
+    visible_rank: 0,
 };
 
 impl CachedDirEntry {
@@ -2458,17 +2466,20 @@ fn collect_dir_cache(
     arena: &mut [u8],
 ) -> Res<usize> {
     let mut count = 0usize;
+    let mut visible = 0u16;
     let mut used = 0usize;
     let mut previous = [0u16; 255];
     let mut previous_len = 0usize;
-    walk_index(
+    walk_index_filtered(
         v,
         ctx,
         parent,
         seq,
         dir_record,
         work,
-        |reference, name, directory| {
+        None,
+        true, // keep DOS aliases for lookup, not readdir
+        |reference, name, directory, namespace| {
             if count != 0
                 && compare_index_name(table, name, previous.get(..previous_len).ok_or(EIO)?)?
                     == core::cmp::Ordering::Less
@@ -2496,6 +2507,9 @@ fn collect_dir_cache(
             entry.raw_len = u16::try_from(name.len()).map_err(|_| OVERFLOW)?;
             entry.utf8_len = u16::try_from(utf8_len).map_err(|_| OVERFLOW)?;
             entry.directory = if directory & 0x400 != 0 { 2 } else { (directory & 0x10000000 != 0) as u8 };
+            entry.namespace = namespace;
+            entry.visible_rank = visible;
+            if namespace != 2 { visible = visible.checked_add(1).ok_or(OVERFLOW)?; }
             previous_len = folded;
             count = count.checked_add(1).ok_or(OVERFLOW)?;
             Ok(true)
@@ -2546,19 +2560,16 @@ fn cached_dir_lookup(
         }
         let number = e.reference & REF_MASK;
         let record = v.record_prefetch(ctx, number, file_record)?;
+        if e.namespace > 3 {return Err(EIO);}
         if e.directory == 2 { return Err(EOPNOTSUPP); }
         let metadata = info(record)?;
         if metadata.sequence != (e.reference >> 48) as u16
             || metadata.directory != e.directory
-            || !record_has_name(record, parent, seq, raw)?
+            || !record_has_name(record, parent, seq, raw, e.namespace)?
         {
             return Err(EIO);
         }
-        if let Some((old, _)) = selected {
-            if old != number {
-                return Err(EOPNOTSUPP);
-            }
-        }
+        if selected.is_some() { return Err(EOPNOTSUPP); }
         selected = Some((number, metadata));
     }
     Ok(selected)
@@ -2711,11 +2722,14 @@ pub unsafe extern "C" fn rntfs_cached_dir_iterate(
         return 0;
     }
     let entries = unsafe { slice::from_raw_parts(cache.cast::<CachedDirEntry>(), count) };
-    let Some(entries) = entries.get(skip as usize..) else {
-        return EIO;
-    };
+    // ctx cookie counts visible entries only; hidden aliases do not consume
+    // a cookie. Binary search the monotonic visible rank for exact resumption.
+    let start = entries.partition_point(|e| (e.visible_rank as u64) < skip);
+    let Some(entries) = entries.get(start..) else {return EIO;};
     let names = unsafe { slice::from_raw_parts(names, name_capacity) };
     for e in entries {
+        if e.namespace > 3 || e.visible_rank as usize > count {return EIO;}
+        if e.namespace == 2 {continue;}
         let Ok(name) = e.utf8(names) else {
             return EIO;
         };
@@ -5762,6 +5776,44 @@ mod tests {
         let raw=filename(4);assert!(links.observe(Attr{kind:FILE_NAME,raw:&raw,resident:true,named:false,flags:0}).is_err());
     }
 
+    #[test]
+    #[ignore = "requires native DOS alias fixture generated by scripts/dos-lookup-test.py"]
+    fn native_dos_alias_cache_fixture() {
+        let path=std::env::var("RNTFS_DOS_TEST_IMAGE").unwrap();
+        let mut image=fs::read(path).unwrap();let ctx=(&mut image as *mut Vec<u8>).cast();
+        let mut dir=[0u8;MAX_RECORD];let mut file=[0u8;MAX_RECORD];let mut work=vec![0;INDEX_WORK];
+        let v=Volume::open(ctx,image.len() as u64,&mut dir).unwrap();let table=table_for(&v,ctx,&mut dir);
+        let (wide,meta)=lookup_test(&v,ctx,5,&table,"WIDE~1");
+        let mut bitmap=[0u8;INDEX_VISITED];let (cap,namecap)=dir_cache_capacity(&v,ctx,wide,meta.sequence,&mut dir,&mut bitmap).unwrap();
+        let mut cache=vec![EMPTY_CACHED_ENTRY;cap];let mut names=vec![0;namecap];
+        let n=collect_dir_cache(&v,ctx,wide,meta.sequence,&table,&mut dir,&mut work,&mut cache,&mut names).unwrap();cache.truncate(n);
+        assert_eq!(n,183);assert_eq!(cache.iter().filter(|e|e.namespace==2).count(),3);
+        let mut visible=0u16;
+        for e in &cache {assert_eq!(e.visible_rank,visible);if e.namespace!=2 {visible+=1;}}
+        assert_eq!(visible,180);
+        for skip in 0..180u16 {
+            let start=cache.partition_point(|e|e.visible_rank<skip);
+            let next=cache[start..].iter().find(|e|e.namespace!=2).unwrap();
+            assert_eq!(next.utf8(&names).unwrap(),format!("entry-{skip:03}-long-name.txt").as_bytes());
+        }
+        for i in [0,90,179] {
+            let alias=format!("e{i:03}~1.txt");let (num,a)=cached_dir_lookup(&v,ctx,wide,meta.sequence,&table,alias.as_bytes(),&cache,&names,&mut file).unwrap().unwrap();
+            let (n,b)=lookup_test(&v,ctx,wide,&table,&format!("entry-{i:03}-long-name.txt"));assert_eq!(num,n);assert_eq!(a.nlink,1);assert_eq!(b.nlink,1);
+        }
+        let alias=b"E090~1.TXT";
+        let i=cache.iter().position(|e|e.utf8(&names).unwrap()==alias).unwrap();
+        let mut corrupt=cache.clone();corrupt[i].namespace=1;
+        assert!(cached_dir_lookup(&v,ctx,wide,meta.sequence,&table,alias,&corrupt,&names,&mut file).is_err());
+        let mut duplicate=cache.clone();duplicate.insert(i,cache[i]);
+        assert_eq!(cached_dir_lookup(&v,ctx,wide,meta.sequence,&table,alias,&duplicate,&names,&mut file).err(),Some(EOPNOTSUPP));
+        assert!(cached_dir_lookup(&v,ctx,wide,meta.sequence,&table,b"absent~1.txt",&cache,&names,&mut file).unwrap().is_none());
+        let path=std::env::var("RNTFS_DOS_LISTED_IMAGE").unwrap();
+        let mut image=fs::read(path).unwrap();let ctx=(&mut image as *mut Vec<u8>).cast();
+        let v=Volume::open(ctx,image.len() as u64,&mut dir).unwrap();let table=table_for(&v,ctx,&mut dir);let (wide,meta)=lookup_test(&v,ctx,5,&table,"wide");
+        assert_eq!(dir_cache_capacity(&v,ctx,wide,meta.sequence,&mut dir,&mut bitmap).err(),Some(EOPNOTSUPP));
+        let (alias,a)=lookup_test(&v,ctx,wide,&table,"E179~1.TXT");let (long,b)=lookup_test(&v,ctx,wide,&table,"entry-179-long-name.txt");assert_eq!(alias,long);assert_eq!(a.nlink,1);assert_eq!(b.nlink,1);
+    }
+
     fn geometry() -> Geometry {
         Geometry {
             volume_bytes: 4096 * 1000,
@@ -6010,9 +6062,7 @@ mod tests {
         let mut dir = [0u8; MAX_RECORD];
         let mut file = [0u8; MAX_RECORD];
         let mut work = vec![0; INDEX_WORK];
-        let seq = info(v.record(ctx, parent, &mut dir).unwrap())
-            .unwrap()
-            .sequence;
+        let seq = u16_at(v.record(ctx, parent, &mut dir).unwrap(),16).unwrap();
         index_lookup(
             v,
             ctx,
@@ -6024,8 +6074,8 @@ mod tests {
             &mut file,
             &mut work,
         )
-        .unwrap()
-        .unwrap()
+        .unwrap_or_else(|e| panic!("lookup {parent}/{name}: {e}"))
+        .unwrap_or_else(|| panic!("missing {parent}/{name}"))
     }
 
     #[test]
@@ -6591,6 +6641,7 @@ mod tests {
             seq: 1,
             visited: &mut visited,
             search: None,
+            include_dos: false,
         };
         let mut r = 0x5ca1ab1eu32;
         let mut data = [0u8; 4096];
@@ -6604,7 +6655,7 @@ mod tests {
             data[4..8].copy_from_slice(&(n as u32).to_le_bytes());
             data[8..12].copy_from_slice(&(n as u32).to_le_bytes());
             data[12] = 0;
-            let _ = walker.node(&data[..n], 0, &mut workspace, &mut |_, _, _| Ok(true));
+            let _ = walker.node(&data[..n], 0, &mut workspace, &mut |_, _, _, _| Ok(true));
         }
     }
     #[test]
