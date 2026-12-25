@@ -14,6 +14,7 @@
 #include <sys/syscall.h>
 #include <time.h>
 #include <unistd.h>
+#include "wofbench-pattern.h"
 #define TOTAL (32u<<20)
 #define BUFFER (1u<<20)
 #define RANDOM_N 2048u
@@ -21,7 +22,13 @@ static void stop(int good){printf("WOF_GUEST=%s\n",good?"PASS":"FAIL");fflush(st
 static void ck(int x,const char*what){if(!x){fprintf(stderr,"FAIL %s (%m)\n",what);stop(0);}}
 static void module(const char*p){int fd=open(p,O_RDONLY);ck(fd>=0&&!syscall(SYS_finit_module,fd,"",0),p);close(fd);}
 static uint64_t ns(void){struct timespec t;ck(!clock_gettime(CLOCK_MONOTONIC,&t),"clock");return (uint64_t)t.tv_sec*1000000000+t.tv_nsec;}
-static unsigned char expected(size_t off,size_t u){size_t chunk=off/u,rel=off%u;switch(chunk%4){case 0:return 'A';case 1:return (rel*37+19)%251;case 2:if(u==32768){static const unsigned char v[]={0xe8,0x32,0,0,0,0xe8,0xea,0xff,0xff,0xff,'A','B','C'};return v[rel%sizeof(v)];}return ((rel%73)*17+23)%251;default:return 'B';}}
+static unsigned char expected(size_t off,size_t u){
+#ifdef WOF_BENCH_VARIED
+return varied_byte(off,u);
+#else
+size_t chunk=off/u,rel=off%u;switch(chunk%4){case 0:return 'A';case 1:return (rel*37+19)%251;case 2:if(u==32768){static const unsigned char v[]={0xe8,0x32,0,0,0,0xe8,0xea,0xff,0xff,0xff,'A','B','C'};return v[rel%sizeof(v)];}return ((rel%73)*17+23)%251;default:return 'B';}
+#endif
+}
 static void drop(void){int fd=open("/proc/sys/vm/drop_caches",O_WRONLY);ck(fd>=0,"drop cache open");ck(write(fd,"3\n",2)==2,"drop guest caches");ck(!close(fd),"drop close");}
 static int open_file(void){int fd=open("/mnt/wof.bin",O_RDONLY);struct stat st;ck(fd>=0&&!fstat(fd,&st)&&S_ISREG(st.st_mode)&&st.st_size==TOTAL,"benchmark WOF open/size");return fd;}
 static void verify(size_t unit){int fd=open_file();unsigned char *p=mmap(NULL,TOTAL,PROT_READ,MAP_PRIVATE,fd,0);ck(p!=MAP_FAILED,"verify mmap");for(size_t i=0;i<TOTAL;i++)if(p[i]!=expected(i,unit)){fprintf(stderr,"verify mismatch offset=%zu got=%u expected=%u\n",i,p[i],expected(i,unit));stop(0);}ck(!munmap(p,TOTAL),"verify unmmap");close(fd);}
