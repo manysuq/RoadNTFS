@@ -1,0 +1,632 @@
+PASS: devtmpfs
+PASS: stock module
+PASS: stock RW seed
+PASS: wide directory
+PASS: reserve directory
+PASS: 80 empty ordinary files, forcing INDX leaves
+PASS: source for synthetic crosslink-refusal fixture
+PASS: native journal allocation
+PASS: journal zeroed
+PASS: native high-MFT sentinel
+PASS: freed initialized MFT slots
+PASS: native clean unmount
+PASS: native unload
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: mount journal
+PASS: open wide I30 directory
+PASS: exact directory membership, originals unchanged
+PASS: every pre-existing empty inode readable
+PASS: new name absent
+PASS: initialized clean journal
+INDEX_CREATE_GUEST=PASS
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: mount journal
+PASS: open wide I30 directory
+PASS: exact directory membership, originals unchanged
+PASS: every pre-existing empty inode readable
+PASS: new name absent
+PASS: actual nonresident I30 leaf create
+PASS: open wide I30 directory
+PASS: exact directory membership, originals unchanged
+PASS: every pre-existing empty inode readable
+PASS: new empty resident file exact
+PASS: folded duplicate create refused
+PASS: reserved name refused
+PASS: clean unmount
+PASS: mount journal
+PASS: open wide I30 directory
+PASS: exact directory membership, originals unchanged
+PASS: every pre-existing empty inode readable
+PASS: new empty resident file exact
+PASS: clean reopen
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount
+PASS: open wide I30 directory
+PASS: exact directory membership, originals unchanged
+PASS: every pre-existing empty inode readable
+PASS: new empty resident file exact
+PASS: stock unmount
+PASS: stock unload
+INDEX_CREATE_GUEST=PASS
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: journal mount
+PASS: open allocated-leaf file
+PASS: exact inode size
+PASS: exact bytes including zero gap
+PASS: EOF exact
+PASS: all original 80 inode sizes unchanged
+PASS: open empty file read/write
+PASS: extend actual indexed resident file
+PASS: exact inode size
+PASS: exact bytes including zero gap
+PASS: EOF exact
+PASS: pwrite extending zero gap
+PASS: exact inode size
+PASS: exact bytes including zero gap
+PASS: EOF exact
+PASS: truncate shrink
+PASS: exact inode size
+PASS: exact bytes including zero gap
+PASS: EOF exact
+PASS: truncate grow zeros
+PASS: exact inode size
+PASS: exact bytes including zero gap
+PASS: EOF exact
+PASS: oversize bounded resident truncate refused
+PASS: exact inode size
+PASS: exact bytes including zero gap
+PASS: EOF exact
+PASS: O_TRUNC actual indexed file
+PASS: exact inode size
+PASS: exact bytes including zero gap
+PASS: EOF exact
+PASS: write baseline and fsync
+PASS: exact inode size
+PASS: exact bytes including zero gap
+PASS: EOF exact
+PASS: clean resize unmount
+PASS: journal mount
+PASS: open allocated-leaf file
+PASS: exact inode size
+PASS: exact bytes including zero gap
+PASS: EOF exact
+PASS: all original 80 inode sizes unchanged
+PASS: clean reopen
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount
+PASS: open allocated-leaf file
+PASS: exact inode size
+PASS: exact bytes including zero gap
+PASS: EOF exact
+PASS: all original 80 inode sizes unchanged
+PASS: stock unmount
+PASS: stock unload
+INDEX_RESIZE_GUEST=PASS
+Independent header parse: volume.img (23, 0, 0)
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: journal mount
+PASS: open allocated-leaf file
+PASS: exact inode size
+PASS: exact bytes including zero gap
+PASS: EOF exact
+PASS: all original 80 inode sizes unchanged
+PASS: open resize fault target
+PASS: injected index-resize transaction EIO
+PASS: failed transaction latch
+PASS: failed read refused
+JOURNAL_POWER_CUT_READY
+Independent header parse: volume.img (23, 0, 0)
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: journal mount
+PASS: open allocated-leaf file
+PASS: exact inode size
+PASS: exact bytes including zero gap
+PASS: EOF exact
+PASS: all original 80 inode sizes unchanged
+PASS: recovered clean
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount
+PASS: open allocated-leaf file
+PASS: exact inode size
+PASS: exact bytes including zero gap
+PASS: EOF exact
+PASS: all original 80 inode sizes unchanged
+PASS: stock unmount
+PASS: stock unload
+INDEX_RESIZE_GUEST=PASS
+Independent header parse: volume.img (23, 0, 0)
+Exact raw index-resize rollback/finalization after write ordinal 1
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: journal mount
+PASS: open allocated-leaf file
+PASS: exact inode size
+PASS: exact bytes including zero gap
+PASS: EOF exact
+PASS: all original 80 inode sizes unchanged
+PASS: open resize fault target
+PASS: injected index-resize transaction EIO
+PASS: failed transaction latch
+PASS: failed read refused
+JOURNAL_POWER_CUT_READY
+Independent header parse: volume.img (23, 0, 0)
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: journal mount
+PASS: open allocated-leaf file
+PASS: exact inode size
+PASS: exact bytes including zero gap
+PASS: EOF exact
+PASS: all original 80 inode sizes unchanged
+PASS: recovered clean
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount
+PASS: open allocated-leaf file
+PASS: exact inode size
+PASS: exact bytes including zero gap
+PASS: EOF exact
+PASS: all original 80 inode sizes unchanged
+PASS: stock unmount
+PASS: stock unload
+INDEX_RESIZE_GUEST=PASS
+Independent header parse: volume.img (23, 0, 0)
+Exact raw index-resize rollback/finalization after write ordinal 2
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: journal mount
+PASS: open allocated-leaf file
+PASS: exact inode size
+PASS: exact bytes including zero gap
+PASS: EOF exact
+PASS: all original 80 inode sizes unchanged
+PASS: open resize fault target
+PASS: injected index-resize transaction EIO
+PASS: failed transaction latch
+PASS: failed read refused
+JOURNAL_POWER_CUT_READY
+Independent header parse: volume.img (23, 0, 0)
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: journal mount
+PASS: open allocated-leaf file
+PASS: exact inode size
+PASS: exact bytes including zero gap
+PASS: EOF exact
+PASS: all original 80 inode sizes unchanged
+PASS: recovered clean
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount
+PASS: open allocated-leaf file
+PASS: exact inode size
+PASS: exact bytes including zero gap
+PASS: EOF exact
+PASS: all original 80 inode sizes unchanged
+PASS: stock unmount
+PASS: stock unload
+INDEX_RESIZE_GUEST=PASS
+Independent header parse: volume.img (23, 0, 0)
+Exact raw index-resize rollback/finalization after write ordinal 3
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: journal mount
+PASS: open allocated-leaf file
+PASS: exact inode size
+PASS: exact bytes including zero gap
+PASS: EOF exact
+PASS: all original 80 inode sizes unchanged
+PASS: open resize fault target
+PASS: injected index-resize transaction EIO
+PASS: failed transaction latch
+PASS: failed read refused
+JOURNAL_POWER_CUT_READY
+Independent header parse: volume.img (23, 0, 0)
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: journal mount
+PASS: open allocated-leaf file
+PASS: exact inode size
+PASS: exact bytes including zero gap
+PASS: EOF exact
+PASS: all original 80 inode sizes unchanged
+PASS: recovered clean
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount
+PASS: open allocated-leaf file
+PASS: exact inode size
+PASS: exact bytes including zero gap
+PASS: EOF exact
+PASS: all original 80 inode sizes unchanged
+PASS: stock unmount
+PASS: stock unload
+INDEX_RESIZE_GUEST=PASS
+Independent header parse: volume.img (23, 0, 0)
+Exact raw index-resize rollback/finalization after write ordinal 4
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: journal mount
+PASS: open allocated-leaf file
+PASS: exact inode size
+PASS: exact bytes including zero gap
+PASS: EOF exact
+PASS: all original 80 inode sizes unchanged
+PASS: open resize fault target
+PASS: injected index-resize transaction EIO
+PASS: failed transaction latch
+PASS: failed read refused
+JOURNAL_POWER_CUT_READY
+Independent header parse: volume.img (23, 0, 0)
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: journal mount
+PASS: open allocated-leaf file
+PASS: exact inode size
+PASS: exact bytes including zero gap
+PASS: EOF exact
+PASS: all original 80 inode sizes unchanged
+PASS: recovered clean
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount
+PASS: open allocated-leaf file
+PASS: exact inode size
+PASS: exact bytes including zero gap
+PASS: EOF exact
+PASS: all original 80 inode sizes unchanged
+PASS: stock unmount
+PASS: stock unload
+INDEX_RESIZE_GUEST=PASS
+Independent header parse: volume.img (23, 0, 0)
+Exact raw index-resize rollback/finalization after write ordinal 5
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: journal mount
+PASS: open allocated-leaf file
+PASS: exact inode size
+PASS: exact bytes including zero gap
+PASS: EOF exact
+PASS: all original 80 inode sizes unchanged
+PASS: open resize fault target
+PASS: injected index-resize transaction EIO
+PASS: failed transaction latch
+PASS: failed read refused
+JOURNAL_POWER_CUT_READY
+Independent header parse: volume.img (23, 0, 0)
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: journal mount
+PASS: open allocated-leaf file
+PASS: exact inode size
+PASS: exact bytes including zero gap
+PASS: EOF exact
+PASS: all original 80 inode sizes unchanged
+PASS: recovered clean
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount
+PASS: open allocated-leaf file
+PASS: exact inode size
+PASS: exact bytes including zero gap
+PASS: EOF exact
+PASS: all original 80 inode sizes unchanged
+PASS: stock unmount
+PASS: stock unload
+INDEX_RESIZE_GUEST=PASS
+Independent header parse: volume.img (23, 0, 0)
+Exact raw index-resize rollback/finalization after write ordinal 6
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: journal mount
+PASS: open allocated-leaf file
+PASS: exact inode size
+PASS: exact bytes including zero gap
+PASS: EOF exact
+PASS: all original 80 inode sizes unchanged
+PASS: open resize fault target
+PASS: injected index-resize transaction EIO
+PASS: failed transaction latch
+PASS: failed read refused
+JOURNAL_POWER_CUT_READY
+Independent header parse: volume.img (23, 0, 0)
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: journal mount
+PASS: open allocated-leaf file
+PASS: exact inode size
+PASS: exact bytes including zero gap
+PASS: EOF exact
+PASS: all original 80 inode sizes unchanged
+PASS: recovered clean
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount
+PASS: open allocated-leaf file
+PASS: exact inode size
+PASS: exact bytes including zero gap
+PASS: EOF exact
+PASS: all original 80 inode sizes unchanged
+PASS: stock unmount
+PASS: stock unload
+INDEX_RESIZE_GUEST=PASS
+Independent header parse: volume.img (23, 0, 0)
+Exact raw index-resize rollback/finalization after write ordinal 7
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: journal mount
+PASS: open allocated-leaf file
+PASS: exact inode size
+PASS: exact bytes including zero gap
+PASS: EOF exact
+PASS: all original 80 inode sizes unchanged
+PASS: open resize fault target
+PASS: injected index-resize transaction EIO
+PASS: failed transaction latch
+PASS: failed read refused
+JOURNAL_POWER_CUT_READY
+Independent header parse: volume.img (24, 1, 1)
+Independent header parse: volume.img (24, 1, 1)
+Independent exact growing resident DATA/zero gap, FN sizes+times, matching routed INDX duplicate key and dirty USA verified.
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: journal mount
+PASS: open allocated-leaf file
+PASS: exact inode size
+PASS: exact bytes including zero gap
+PASS: EOF exact
+PASS: all original 80 inode sizes unchanged
+PASS: recovered clean
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount
+PASS: open allocated-leaf file
+PASS: exact inode size
+PASS: exact bytes including zero gap
+PASS: EOF exact
+PASS: all original 80 inode sizes unchanged
+PASS: stock unmount
+PASS: stock unload
+INDEX_RESIZE_GUEST=PASS
+Independent header parse: volume.img (25, 0, 0)
+Exact raw index-resize rollback/finalization after write ordinal 8
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: journal mount
+PASS: open allocated-leaf file
+PASS: exact inode size
+PASS: exact bytes including zero gap
+PASS: EOF exact
+PASS: all original 80 inode sizes unchanged
+PASS: open resize fault target
+PASS: injected index-resize transaction EIO
+PASS: failed transaction latch
+PASS: failed read refused
+JOURNAL_POWER_CUT_READY
+Independent header parse: volume.img (24, 1, 1)
+Independent header parse: volume.img (24, 1, 1)
+Independent exact growing resident DATA/zero gap, FN sizes+times, matching routed INDX duplicate key and dirty USA verified.
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: journal mount
+PASS: open allocated-leaf file
+PASS: exact inode size
+PASS: exact bytes including zero gap
+PASS: EOF exact
+PASS: all original 80 inode sizes unchanged
+PASS: recovered clean
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount
+PASS: open allocated-leaf file
+PASS: exact inode size
+PASS: exact bytes including zero gap
+PASS: EOF exact
+PASS: all original 80 inode sizes unchanged
+PASS: stock unmount
+PASS: stock unload
+INDEX_RESIZE_GUEST=PASS
+Independent header parse: volume.img (25, 0, 0)
+Exact raw index-resize rollback/finalization after write ordinal 9
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: journal mount
+PASS: open allocated-leaf file
+PASS: exact inode size
+PASS: exact bytes including zero gap
+PASS: EOF exact
+PASS: all original 80 inode sizes unchanged
+PASS: open resize fault target
+PASS: injected index-resize transaction EIO
+PASS: failed transaction latch
+PASS: failed read refused
+JOURNAL_POWER_CUT_READY
+Independent header parse: volume.img (24, 1, 1)
+Independent header parse: volume.img (24, 1, 1)
+Independent exact growing resident DATA/zero gap, FN sizes+times, matching routed INDX duplicate key and dirty USA verified.
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: journal mount
+PASS: open allocated-leaf file
+PASS: exact inode size
+PASS: exact bytes including zero gap
+PASS: EOF exact
+PASS: all original 80 inode sizes unchanged
+PASS: recovered clean
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount
+PASS: open allocated-leaf file
+PASS: exact inode size
+PASS: exact bytes including zero gap
+PASS: EOF exact
+PASS: all original 80 inode sizes unchanged
+PASS: stock unmount
+PASS: stock unload
+INDEX_RESIZE_GUEST=PASS
+Independent header parse: volume.img (25, 0, 0)
+Exact raw index-resize rollback/finalization after write ordinal 10
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: journal mount
+PASS: open allocated-leaf file
+PASS: exact inode size
+PASS: exact bytes including zero gap
+PASS: EOF exact
+PASS: all original 80 inode sizes unchanged
+PASS: open resize fault target
+PASS: injected index-resize transaction EIO
+PASS: failed transaction latch
+PASS: failed read refused
+JOURNAL_POWER_CUT_READY
+Independent header parse: volume.img (24, 1, 1)
+Independent header parse: volume.img (24, 1, 1)
+Independent exact growing resident DATA/zero gap, FN sizes+times, matching routed INDX duplicate key and dirty USA verified.
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: interrupted resize recovery refused
+JOURNAL_POWER_CUT_READY
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: journal mount
+PASS: open allocated-leaf file
+PASS: exact inode size
+PASS: exact bytes including zero gap
+PASS: EOF exact
+PASS: all original 80 inode sizes unchanged
+PASS: recovered clean
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount
+PASS: open allocated-leaf file
+PASS: exact inode size
+PASS: exact bytes including zero gap
+PASS: EOF exact
+PASS: all original 80 inode sizes unchanged
+PASS: stock unmount
+PASS: stock unload
+INDEX_RESIZE_GUEST=PASS
+Exact resize rollback of synthetic mixed-sector torn FILE/INDX.
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: journal mount
+PASS: open allocated-leaf file
+PASS: exact inode size
+PASS: exact bytes including zero gap
+PASS: EOF exact
+PASS: all original 80 inode sizes unchanged
+PASS: recovered clean
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount
+PASS: open allocated-leaf file
+PASS: exact inode size
+PASS: exact bytes including zero gap
+PASS: EOF exact
+PASS: all original 80 inode sizes unchanged
+PASS: stock unmount
+PASS: stock unload
+INDEX_RESIZE_GUEST=PASS
+Independent header parse: volume.img (25, 0, 0)
+Exact raw index-resize rollback/finalization after write ordinal 11
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: journal mount
+PASS: open allocated-leaf file
+PASS: exact inode size
+PASS: exact bytes including zero gap
+PASS: EOF exact
+PASS: all original 80 inode sizes unchanged
+PASS: open resize fault target
+PASS: injected index-resize transaction EIO
+PASS: failed transaction latch
+PASS: failed read refused
+JOURNAL_POWER_CUT_READY
+Independent header parse: volume.img (25, 2, 0)
+Independent header parse: volume.img (25, 2, 0)
+Independent exact growing resident DATA/zero gap, FN sizes+times, matching routed INDX duplicate key and dirty USA verified.
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: journal mount
+PASS: open allocated-leaf file
+PASS: exact inode size
+PASS: exact bytes including zero gap
+PASS: EOF exact
+PASS: all original 80 inode sizes unchanged
+PASS: recovered clean
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount
+PASS: open allocated-leaf file
+PASS: exact inode size
+PASS: exact bytes including zero gap
+PASS: EOF exact
+PASS: all original 80 inode sizes unchanged
+PASS: stock unmount
+PASS: stock unload
+INDEX_RESIZE_GUEST=PASS
+Independent header parse: volume.img (26, 0, 1)
+Exact raw index-resize rollback/finalization after write ordinal 12
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: journal mount
+PASS: open allocated-leaf file
+PASS: exact inode size
+PASS: exact bytes including zero gap
+PASS: EOF exact
+PASS: all original 80 inode sizes unchanged
+PASS: open resize fault target
+PASS: injected index-resize transaction EIO
+PASS: failed transaction latch
+PASS: failed read refused
+JOURNAL_POWER_CUT_READY
+Independent header parse: volume.img (25, 2, 0)
+Independent header parse: volume.img (25, 2, 0)
+Independent exact growing resident DATA/zero gap, FN sizes+times, matching routed INDX duplicate key and dirty USA verified.
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: journal mount
+PASS: open allocated-leaf file
+PASS: exact inode size
+PASS: exact bytes including zero gap
+PASS: EOF exact
+PASS: all original 80 inode sizes unchanged
+PASS: recovered clean
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount
+PASS: open allocated-leaf file
+PASS: exact inode size
+PASS: exact bytes including zero gap
+PASS: EOF exact
+PASS: all original 80 inode sizes unchanged
+PASS: stock unmount
+PASS: stock unload
+INDEX_RESIZE_GUEST=PASS
+Independent header parse: volume.img (26, 0, 1)
+Exact raw index-resize rollback/finalization after write ordinal 13
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: journal mount
+PASS: open allocated-leaf file
+PASS: exact inode size
+PASS: exact bytes including zero gap
+PASS: EOF exact
+PASS: all original 80 inode sizes unchanged
+PASS: open mismatched duplicate key file
+PASS: mismatched old I30 key refused
+PASS: exact inode size
+PASS: exact bytes including zero gap
+PASS: EOF exact
+PASS: clean refusal unmount
+INDEX_RESIZE_GUEST=PASS
+Mismatched duplicate key refusal: entire image/journal unchanged.
+INDEX_RESIZE_SUITE=PASS: original synthetic image unchanged.

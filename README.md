@@ -58,6 +58,10 @@ RNTFS_CPUSET=0-3 make resize-test
 RNTFS_CPUSET=0-3 make nameedit-test
 RNTFS_CPUSET=0-3 make diredit-test
 RNTFS_CPUSET=0-3 make moveedit-test
+
+RNTFS_CPUSET=0-3 make index-create-test
+RNTFS_CPUSET=0-3 make index-resize-test
+RNTFS_CPUSET=0-3 make index-name-test
 RNTFS_CPUSET=0-3 make readstress
 ```
 
@@ -488,3 +492,7 @@ Integrated one-cluster allocation: [ALLOCATION.md](ALLOCATION.md).
 Existing one-cluster positive resize and append: [GROW_ONE.md](GROW_ONE.md).
 
 Truncate-to-zero / one-cluster deallocation: [FREE_ONE.md](FREE_ONE.md).
+
+Allocated-I30 bounded empty-file insertion is an experimental journal-only
+path; see [INDEXWRITE.md](INDEXWRITE.md) for strict validation, limitations,
+stack audit and full QEMU recovery results.
