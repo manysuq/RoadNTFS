@@ -7,6 +7,9 @@ use super::*;
 use crate::journal::{Io, MftInitImages};
 use namespace::metadata_audit::{self, Overlay};
 
+#[path="mft_allocate.rs"]
+pub(crate) mod allocate;
+
 const B: usize = journal::BLOCK;
 const RS: usize = 1024;
 const PER_BLOCK: u64 = (B / RS) as u64;
@@ -227,7 +230,8 @@ fn free_record(rec: &mut [u8], number: u64) -> Res<()> {
     p32(rec, 56, END_ATTR)?;
     seal_usa(rec)
 }
-fn reconstruct_new(l: Layout, old: &[u8], new: &mut [u8]) -> Res<()> {
+fn reconstruct_new(l: Layout, old: &[u8], new: &mut [u8]) -> Res<()> { reconstruct_new_mode(l,old,new,false) }
+fn reconstruct_new_mode(l: Layout, old: &[u8], new: &mut [u8], allocate:bool) -> Res<()> {
     if old.len() != IMAGE_BYTES || new.len() != IMAGE_BYTES {
         return Err(EINVAL);
     }
@@ -243,6 +247,25 @@ fn reconstruct_new(l: Layout, old: &[u8], new: &mut [u8]) -> Res<()> {
         .checked_sub(rec.as_ptr() as usize)
         .ok_or(EIO)?;
     let end = l.new_count.checked_mul(RS as u64).ok_or(OVERFLOW)?;
+    if allocate {
+        // Narrow single-extent subset: preserve existing mapping-pair
+        // length width and offset encoding, require room for +1 cluster.
+        let old_end=l.old_count.checked_mul(RS as u64).ok_or(OVERFLOW)?;
+        if u64_at(a.raw,40)?!=old_end || old_end%B as u64!=0 {return Err(EUCLEAN);}
+        let off=u16_at(a.raw,32)? as usize;
+        let head=*a.raw.get(off).ok_or(EIO)?;
+        let width=(head&15) as usize;let ow=(head>>4) as usize;
+        if !(1..=8).contains(&width)||!(1..=8).contains(&ow){return Err(EUCLEAN);}
+        let pos=off.checked_add(1).ok_or(OVERFLOW)?;
+        let count=little_var(bytes(a.raw,pos,width)?)?;
+        if count!=old_end/B as u64 || a.raw.get(pos.checked_add(width).and_then(|n|n.checked_add(ow)).ok_or(OVERFLOW)?)!=Some(&0){return Err(EUCLEAN);}
+        let increased=count.checked_add(1).ok_or(OVERFLOW)?;
+        if width<8 && increased >= 1u64.checked_shl((8*width) as u32).ok_or(OVERFLOW)?{return Err(EOPNOTSUPP);}
+        let len_at=at.checked_add(pos).ok_or(OVERFLOW)?;
+        p64(rec,at.checked_add(24).ok_or(OVERFLOW)?,count)?;
+        p64(rec,at.checked_add(40).ok_or(OVERFLOW)?,end)?;
+        put(rec,len_at,increased.to_le_bytes().get(..width).ok_or(EIO)?)?;
+    }
     p64(rec, at.checked_add(48).ok_or(OVERFLOW)?, end)?;
     p64(rec, at.checked_add(56).ok_or(OVERFLOW)?, end)?;
     seal_usa(rec)?;

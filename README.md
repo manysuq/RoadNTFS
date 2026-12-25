@@ -510,3 +510,10 @@ already allocated, previously uninitialized FILE slots before exposing the
 filesystem. It preserves allocation/bitmap mappings and uses dedicated
 primary/mirror crash recovery (kind 36). See [MFT_INIT.md](MFT_INIT.md) for
 the strict geometry, protocol, verified native interoperability and limitations.
+
+### Mount-only adjacent MFT allocation
+
+`experimental_mft_allocate` can extend a full single-extent MFT by one proven
+free adjacent cluster (four initialized FILE slots), reserving precisely one
+volume-bitmap bit with dedicated crash recovery kind 53. See
+[MFT_ALLOCATE.md](MFT_ALLOCATE.md). This is not online/general MFT growth.

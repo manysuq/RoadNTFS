@@ -141,7 +141,7 @@ pub(crate) fn prove(v:&Volume,ctx:*mut c_void,old:Option<Overlay<'_>>,mft_buf:&m
     prove_inner(v,ctx,old,None,mft_buf,volume_buf,scratch)
 }
 #[derive(Clone,Copy)]
-struct SpareInit { mirror:u64, new_records:u64, log:journal::Desc }
+struct SpareInit { mirror:u64, new_records:u64, log:journal::Desc, allocate:Option<u64> }
 /// Added proof for the mount-only MFT spare operation. The existing full
 /// MFT allocation is already exclusively checked by prove_inner; prove the
 /// independent record1 mirror allocation and that the newly initialized
@@ -151,7 +151,33 @@ pub(crate) fn prove_mft_init(v:&Volume,ctx:*mut c_void,old:Option<Overlay<'_>>,m
     if v.geometry.cluster!=4096 || v.geometry.record_size!=1024 || v.geometry.sector!=512
         || new_records<=v.records || new_records.checked_sub(v.records).ok_or(EIO)?>4
         || new_records>MAX_RECORDS || new_records%4!=0 {return Err(EOPNOTSUPP);}
-    prove_inner(v,ctx,old,Some(SpareInit{mirror,new_records,log:*log}),mft_buf,volume_buf,scratch)
+    prove_inner(v,ctx,old,Some(SpareInit{mirror,new_records,log:*log,allocate:None}),mft_buf,volume_buf,scratch)
+}
+/// Resolve one full physical $Bitmap block for a candidate LCN. The
+/// metadata ownership proof below independently validates the exact old bit.
+#[inline(never)]
+pub(crate) fn mft_allocate_bitmap(v:&Volume,ctx:*mut c_void,lcn:u64,scratch:&mut[u8])->Res<(u64,usize,u8)> {
+    let r=v.record(ctx,6,scratch)?;
+    if u64_at(r,32)?!=0{return Err(EUCLEAN);}
+    let clusters=v.geometry.volume_bytes.checked_div(v.geometry.cluster).ok_or(EIO)?;
+    if lcn<16 || lcn>=clusters.checked_sub(1).ok_or(EIO)?{return Err(EOPNOTSUPP);}
+    let b=Bitmap::open(data_attr(r)?.ok_or(EUCLEAN)?,v,clusters)?;
+    let Bitmap::Disk{list,size}=b else{return Err(EOPNOTSUPP);};
+    let byte=lcn/8;if byte>=size{return Err(EIO);}
+    let start=byte&!4095;let end=start.checked_add(B as u64).ok_or(OVERFLOW)?;
+    let mut disk=None;
+    list.each(|_,r|{if start>=r.logical && end<=r.logical.checked_add(r.bytes).ok_or(OVERFLOW)?{
+        let p=r.disk.checked_add(start.checked_sub(r.logical).ok_or(EIO)?).ok_or(OVERFLOW)?;
+        if r.disk==SPARSE || disk.replace(p).is_some(){return Err(EUCLEAN);}
+    }Ok(())})?;
+    Ok((disk.ok_or(EUCLEAN)?,usize::try_from(byte.checked_sub(start).ok_or(EIO)?).map_err(|_|OVERFLOW)?,1u8<<(lcn%8)))
+}
+#[inline(never)]
+pub(crate) fn prove_mft_allocate(v:&Volume,ctx:*mut c_void,old:Option<Overlay<'_>>,mirror:u64,new_records:u64,log:&journal::Desc,candidate:u64,mft_buf:&mut[u8],volume_buf:&mut[u8],scratch:&mut[u8])->Res<()> {
+    if v.geometry.cluster!=4096 || v.geometry.record_size!=1024 || v.geometry.sector!=512
+      || v.records%4!=0 || v.records.checked_add(4)!=Some(new_records) || new_records>MAX_RECORDS
+      || candidate%4096!=0 || candidate<16*4096 || candidate.checked_add(4096).ok_or(OVERFLOW)?>=v.geometry.volume_bytes {return Err(EOPNOTSUPP);}
+    prove_inner(v,ctx,old,Some(SpareInit{mirror,new_records,log:*log,allocate:Some(candidate)}),mft_buf,volume_buf,scratch)
 }
 #[inline(never)]
 fn prove_inner(v:&Volume,ctx:*mut c_void,old:Option<Overlay<'_>>,spare:Option<SpareInit>,mft_buf:&mut [u8],volume_buf:&mut [u8],scratch:&mut [u8])->Res<()> {
@@ -168,6 +194,8 @@ fn prove_inner(v:&Volume,ctx:*mut c_void,old:Option<Overlay<'_>>,spare:Option<Sp
     let vol=old_record(v,ctx,6,volume_buf,old)?;
     let clusters=v.geometry.volume_bytes.checked_div(v.geometry.cluster).ok_or(EIO)?;
     let vb=Bitmap::open(data_attr(vol)?.ok_or(EUCLEAN)?,v,clusters)?;
+    let candidate=spare.and_then(|s|s.allocate).map(|disk|Run{logical:0,disk,bytes:B as u64});
+    if let Some(r)=candidate {if Cursor::new().bit(vb,v,ctx,r.disk/v.geometry.cluster,old)?{return Err(EUCLEAN);}}
     let mirror = if let Some(s)=spare {
         let root_seq=u16_at(old_record(v,ctx,5,scratch,old)?,16)?;
         let r=old_record(v,ctx,1,scratch,old)?;
@@ -230,6 +258,7 @@ fn prove_inner(v:&Volume,ctx:*mut c_void,old:Option<Overlay<'_>>,spare:Option<Sp
             let list=RunList::new(a,v.geometry,true)?;
             let (_,covered)=list.each(|_,r|{
                 if r.disk==SPARSE{return Ok(());}
+                if let Some(c)=candidate{if overlap(r,c)?{return Err(EUCLEAN);}}
                 if !mft_owner {for other in v.mft.all()? {if overlap(r,*other)?{return Err(EUCLEAN);}}}
                 if !mb_owner&&mb.overlaps(r)?{return Err(EUCLEAN);}
                 if !vb_owner&&vb.overlaps(r)?{return Err(EUCLEAN);}

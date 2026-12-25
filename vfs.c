@@ -98,6 +98,7 @@ struct rntfs_context {
 	bool experimental_journal;
 	bool initialize_journal;
 	bool initialize_mft_spare;
+	bool allocate_mft_cluster;
 };
 
 struct rntfs_info {
@@ -155,7 +156,7 @@ extern int rntfs_plan_overwrite(const void *, const void *, u64, u64, size_t, u6
 extern size_t rntfs_journal_state_size(void);
 extern size_t rntfs_metadata_workspace_size(size_t);
 extern int rntfs_journal_reserved(void *, const void *, const u8 *, u8 *, u8 *, u8 *);
-extern int rntfs_journal_attach(void *, void *, const u8 *, u8 *, u8 *, u8 *, u8 *, u8 *, void *, u8, u8, u64 *);
+extern int rntfs_journal_attach(void *, void *, const u8 *, u8 *, u8 *, u8 *, u8 *, u8 *, void *, u8, u8, u8, u64 *);
 extern int rntfs_journal_transact(void *, const void *, const void *, void *, u64, u16, u64, size_t, const u64 *, size_t, const u8 *, u8 *, u8 *);
 extern int rntfs_resident_prepare(void *, const void *, const void *, u64, u16, u64, size_t, const u8 *, u8 *, u64 *);
 extern int rntfs_resident_commit(void *, const void *, void *, u64, u16, u64, size_t, const u8 *, const u64 *, u8 *);
@@ -2517,7 +2518,7 @@ static int rntfs_setup_journal(struct super_block *sb, struct rntfs_sb *mnt,
 	int rc = -ENOMEM;
 	if (!mnt->experimental_overwrite && opt->experimental_journal)
 		return -EROFS;
-	if (opt->initialize_journal && opt->initialize_mft_spare)
+	if (opt->initialize_journal + opt->initialize_mft_spare + opt->allocate_mft_cluster > 1)
 		return -EINVAL;
 	if (!work_size || work_size > 65536 || !state_size || state_size > 4096)
 		return -EINVAL;
@@ -2541,7 +2542,7 @@ static int rntfs_setup_journal(struct super_block *sb, struct rntfs_sb *mnt,
 		goto out;
 	rc = rntfs_journal_attach(sb, mnt->parser, mnt->upcase, dir, file, work,
 				  aux, block, mnt->journal, opt->initialize_journal,
-				  opt->initialize_mft_spare, &mnt->journal_number);
+				  opt->initialize_mft_spare, opt->allocate_mft_cluster, &mnt->journal_number);
 out:
 	if (rc) {
 		kfree(mnt->journal);
@@ -2692,7 +2693,8 @@ static int rntfs_parse_param(struct fs_context *fc, struct fs_parameter *p)
 	if (strcmp(p->key, "experimental_overwrite") &&
 	    strcmp(p->key, "experimental_journal") &&
 	    strcmp(p->key, "experimental_journal_init") &&
-	    strcmp(p->key, "experimental_mft_init"))
+	    strcmp(p->key, "experimental_mft_init") &&
+	    strcmp(p->key, "experimental_mft_allocate"))
 		return -ENOPARAM;
 	if (p->type != fs_value_is_flag)
 		return -EINVAL;
@@ -2703,6 +2705,8 @@ static int rntfs_parse_param(struct fs_context *fc, struct fs_parameter *p)
 		opt->initialize_journal = true;
 	if (!strcmp(p->key, "experimental_mft_init"))
 		opt->initialize_mft_spare = true;
+	if (!strcmp(p->key, "experimental_mft_allocate"))
+		opt->allocate_mft_cluster = true;
 	return 0;
 }
 

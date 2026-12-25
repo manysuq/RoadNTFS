@@ -51,6 +51,7 @@ pub(crate) const KIND_INDEX_CROSSLEAF_RENAME: u32 = 25;
 pub(crate) const KIND_LINK_ADD: u32 = 33;
 pub(crate) const KIND_LINK_REMOVE: u32 = 34;
 pub(crate) const KIND_MFT_INIT: u32 = 36;
+pub(crate) const KIND_MFT_ALLOCATE: u32 = 53;
 #[path = "mft_init_journal.rs"]
 mod mft_init;
 pub(crate) use mft_init::MftInitImages;
@@ -218,7 +219,7 @@ impl Header {
                 return Err(EUCLEAN);
             }
         } else if self.state == PREPARED || self.state == COMMITTED {
-            if (self.target_number < 16 && self.kind != KIND_MFT_INIT)
+            if (self.target_number < 16 && !matches!(self.kind,KIND_MFT_INIT|KIND_MFT_ALLOCATE))
                 || self.target_number == d.number
                 || self.target_sequence == 0
                 || self.length == 0
@@ -228,18 +229,19 @@ impl Header {
                 return Err(EUCLEAN);
             }
             let end = self.offset.checked_add(self.length).ok_or(OVERFLOW)?;
-            if !matches!(self.kind, KIND_RESIZE | KIND_ALLOCATE | KIND_MOVE | KIND_GROW_ONE | KIND_INDEX_RESIZE | KIND_MFT_INIT)
+            if !matches!(self.kind, KIND_RESIZE | KIND_ALLOCATE | KIND_MOVE | KIND_GROW_ONE | KIND_INDEX_RESIZE | KIND_MFT_INIT | KIND_MFT_ALLOCATE)
                 && (self.argument != 0 || self.write_offset != 0 || self.write_length != 0)
             {
                 return Err(EUCLEAN);
             }
-            if self.kind == KIND_MFT_INIT {
+            if matches!(self.kind,KIND_MFT_INIT|KIND_MFT_ALLOCATE) {
                 // The system MFT record is the only permitted target-0
                 // operation. offset/length are old initialized-record count
                 // and additional slots (complete one already allocated 4K
                 // FILE block). argument/write_offset carry the two logged
                 // intermediate primary dirty block CRCs; no user payload.
-                if self.target_number != 0 || self.count != 3
+                if self.target_number != 0 || self.count != if self.kind==KIND_MFT_INIT{3}else{4}
+                    || (self.kind==KIND_MFT_ALLOCATE && (self.offset%4!=0 || self.length!=4))
                     || self.offset < 24 || self.length > 4
                     || end > super::MAX_RECORDS || end % 4 != 0
                     || self.argument > u32::MAX as u64
@@ -654,7 +656,7 @@ impl Journal {
                 | KIND_INDEX_RESIZE
                 | KIND_INDEX_CREATE
                 | KIND_INDEX_UNLINK | KIND_INDEX_MKDIR | KIND_INDEX_RMDIR | KIND_INDEX_CROSSLEAF_RENAME
-                | KIND_INDEX_PROMOTE | KIND_INDEX_SPLIT | KIND_LINK_ADD | KIND_LINK_REMOVE | KIND_MFT_INIT
+                | KIND_INDEX_PROMOTE | KIND_INDEX_SPLIT | KIND_LINK_ADD | KIND_LINK_REMOVE | KIND_MFT_INIT | KIND_MFT_ALLOCATE
         ) || scratch.len() != BLOCK
             || index >= self.header.count
         {
@@ -679,7 +681,7 @@ impl Journal {
         plan: &[u64],
         scratch: &mut [u8],
     ) -> Res<()> {
-        if self.header.kind == KIND_MFT_INIT { return Err(EINVAL); }
+        if matches!(self.header.kind,KIND_MFT_INIT|KIND_MFT_ALLOCATE) { return Err(EINVAL); }
         self.compare_plan(plan)?;
         let h = self.header;
         let items = h.items.get(..h.count).ok_or(EIO)?;
@@ -2793,6 +2795,43 @@ mod tests {
         // Committed recovery must not undo/guess an unexpectedly changed spare.
         let(mut io,old,new,old_dirty,new_dirty)=mft_sim();let images=MftInitImages{old:&old,new:&new,old_dirty:&old_dirty,new_dirty:&new_dirty};let mut j=Journal::open(&mut io,desc(),false,&mut scratch).unwrap();io.step=0;io.fail=Some((22,Cut::Torn));assert!(j.transact_mft_init(&mut io,1,68,4,&MFT_PLAN,images,&mut scratch).is_err());io.crash();let mut j=Journal::open(&mut io,desc(),false,&mut scratch).unwrap();assert!(j.header.committed());
         io.live[MFT_PLAN[1] as usize]^=1;io.durable[MFT_PLAN[1] as usize]^=1;let baseline=io.durable.clone();assert_eq!(j.recover_mft_init(&mut io,&MFT_PLAN,images,&mut scratch),Err(EUCLEAN));assert_eq!(io.durable,baseline);
+    }
+
+    const MFT_ALLOC_PLAN:[u64;4]=[64*1024,128*1024,192*1024,256*1024];
+    fn mft_alloc_sim()->(Sim,Vec<u8>,Vec<u8>,Vec<u8>,Vec<u8>){
+        let(mut io,mut old,mut new,od,nd)=mft_sim();old.extend_from_slice(&vec![0x31;BLOCK]);new.extend_from_slice(&vec![0x31;BLOCK]);new[3*BLOCK+13]^=0x40;
+        let at=MFT_ALLOC_PLAN[3] as usize;io.live[at..at+BLOCK].copy_from_slice(&old[3*BLOCK..]);io.durable.clone_from(&io.live);io.crash();(io,old,new,od,nd)
+    }
+    fn alloc_assert(io:&Sim,expected:&[u8]){for(i,p) in MFT_ALLOC_PLAN.iter().enumerate(){assert_eq!(&io.durable[*p as usize..*p as usize+BLOCK],&expected[i*BLOCK..(i+1)*BLOCK]);}}
+    #[test]
+    fn mft_allocate_every_forward_cut_and_repeated_torn_recovery(){
+        let mut pending_checks=0;
+        for cut in [Cut::Before,Cut::After,Cut::Torn]{for step in 1..=34{
+            let(mut io,old,new,od,nd)=mft_alloc_sim();let images=MftInitImages{old:&old,new:&new,old_dirty:&od,new_dirty:&nd};let mut scratch=[0;BLOCK];let mut j=Journal::open(&mut io,desc(),false,&mut scratch).unwrap();io.step=0;io.fail=Some((step,cut));
+            let result=j.transact_mft_init(&mut io,1,76,4,&MFT_ALLOC_PLAN,images,&mut scratch);io.crash();let mut j=Journal::open(&mut io,desc(),false,&mut scratch).unwrap();
+            let committed=j.header.committed();
+            if j.header.pending(){
+                assert_eq!(j.header.kind,KIND_MFT_ALLOCATE);
+                assert_eq!(j.recover(&mut io,&MFT_ALLOC_PLAN,&mut scratch),Err(EINVAL));
+                j.validate_mft_history(&mut io,&MFT_ALLOC_PLAN,images,&mut scratch).unwrap_or_else(|e|panic!("forward {cut:?}/{step}: {e}"));
+                let pending=io.durable.clone();
+                j.recover_mft_init(&mut io,&MFT_ALLOC_PLAN,images,&mut scratch).unwrap();alloc_assert(&io,if committed{&new}else{&old});
+                if matches!(cut,Cut::Torn){for retry in [Cut::Before,Cut::After,Cut::Torn]{for at in 1..=18{
+                    io.durable.clone_from(&pending);io.crash();let mut j=Journal::open(&mut io,desc(),false,&mut scratch).unwrap();io.step=0;io.fail=Some((at,retry));let _=j.recover_mft_init(&mut io,&MFT_ALLOC_PLAN,images,&mut scratch);io.crash();let mut j=Journal::open(&mut io,desc(),false,&mut scratch).unwrap();
+                    if j.header.pending(){j.recover_mft_init(&mut io,&MFT_ALLOC_PLAN,images,&mut scratch).unwrap_or_else(|e|panic!("forward {step} recovery {retry:?}/{at}: {e}"));}
+                    alloc_assert(&io,if committed{&new}else{&old});assert!(!j.header.pending());pending_checks+=1;
+                }}}
+            }else if result.is_ok() || io.durable[MFT_ALLOC_PLAN[0] as usize]==new[0] {alloc_assert(&io,&new);}else{alloc_assert(&io,&old);}
+        }}
+        assert!(pending_checks>=300);println!("KIND53 repeated cut cases {pending_checks}");
+    }
+
+    #[test]
+    fn mft_allocate_rejects_unrelated_bitmap_damage_before_writes(){
+        let(mut io,old,mut new,od,nd)=mft_alloc_sim();let mut scratch=[0;BLOCK];let mut j=Journal::open(&mut io,desc(),false,&mut scratch).unwrap();
+        new[3*BLOCK+12]^=1;let images=MftInitImages{old:&old,new:&new,old_dirty:&od,new_dirty:&nd};let before=io.durable.clone();assert_eq!(j.transact_mft_init(&mut io,1,76,4,&MFT_ALLOC_PLAN,images,&mut scratch),Err(EUCLEAN));assert_eq!(io.durable,before);
+        new[3*BLOCK+12]^=1;let images=MftInitImages{old:&old,new:&new,old_dirty:&od,new_dirty:&nd};io.step=0;io.fail=Some((16,Cut::Torn));assert!(j.transact_mft_init(&mut io,1,76,4,&MFT_ALLOC_PLAN,images,&mut scratch).is_err());io.crash();let mut j=Journal::open(&mut io,desc(),false,&mut scratch).unwrap();assert!(j.header.pending());
+        let pos=MFT_ALLOC_PLAN[3] as usize+12;io.live[pos]^=1;io.durable[pos]^=1;let before=io.durable.clone();assert_eq!(j.recover_mft_init(&mut io,&MFT_ALLOC_PLAN,images,&mut scratch),Err(EUCLEAN));assert_eq!(io.durable,before);
     }
 
 }

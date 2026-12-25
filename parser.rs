@@ -980,7 +980,7 @@ impl Volume {
             Ok(v)=>Ok(v),
             // A torn MFT0 can prevent discovering the journal. Only this
             // explicit recovery entry point may construct a candidate from
-            // MFTMirr, and attach must independently prove pending kind36
+            // MFTMirr, and attach must independently prove pending kind36/53
             // before any write or exposing the candidate as a filesystem.
             Err(primary) if matches!(primary,EIO|EUCLEAN|EOPNOTSUPP|ENOENT)=>
                 Self::open_source(ctx,disk_size,scratch,true,true).map_err(|_|primary),
@@ -1567,7 +1567,8 @@ const INDEX_VISITED: usize = 1024; // up to 8192 allocated index blocks
 const INDEX_FIXED_WORK: usize = 2 * INDEX_VISITED + 3 * MAX_RECORD;
 const INDEX_TREE_WORK: usize = INDEX_DEPTH * INDEX_BLOCK_MAX + INDEX_FIXED_WORK;
 const INDEX_WORK: usize = INDEX_TREE_WORK + MAX_RECORD;
-const JOURNAL_WORK: usize = if INDEX_WORK > 2 * namespace::allocation::ALLOC_BYTES { INDEX_WORK } else { 2 * namespace::allocation::ALLOC_BYTES };
+const JOURNAL_BASE_WORK: usize = if INDEX_WORK > 2 * namespace::allocation::ALLOC_BYTES { INDEX_WORK } else { 2 * namespace::allocation::ALLOC_BYTES };
+const JOURNAL_WORK: usize = if JOURNAL_BASE_WORK > 14 * 4096 { JOURNAL_BASE_WORK } else { 14 * 4096 };
 const _: () = assert!(JOURNAL_WORK >= INDEX_WORK && JOURNAL_WORK <= 65536);
 const INDEX_WORK_BOUND: usize = INDEX_DEPTH * INDEX_LARGE_BLOCK_MAX + INDEX_FIXED_WORK + MAX_RECORD;
 fn valid_index_work(size: usize) -> bool {
@@ -4213,6 +4214,7 @@ pub unsafe extern "C" fn rntfs_journal_attach(
     storage: *mut c_void,
     initialize: u8,
     mft_initialize: u8,
+    mft_allocate: u8,
     number: *mut u64,
 ) -> i32 {
     if ctx.is_null()
@@ -4224,13 +4226,13 @@ pub unsafe extern "C" fn rntfs_journal_attach(
         || block.is_null()
         || storage.is_null()
         || number.is_null()
-        || initialize > 1 || mft_initialize > 1 || (initialize != 0 && mft_initialize != 0)
+        || initialize > 1 || mft_initialize > 1 || mft_allocate > 1 || u16::from(initialize)+u16::from(mft_initialize)+u16::from(mft_allocate)>1
     {
         return EINVAL;
     }
     // SAFETY: C calls attach exactly once before root publication. This
-    // mount-private state is exclusively borrowed; only kind36 changes
-    // the initialized-record count, before any VFS inode may reference it.
+    // mount-private state is exclusively borrowed; only kind36/53 change
+    // the initialized-record count and (kind53) MFT extent length, before any VFS inode may reference it.
     let Some(v) = (unsafe { state.cast::<Volume>().as_mut() }) else {
         return EINVAL;
     };
@@ -4280,10 +4282,12 @@ pub unsafe extern "C" fn rntfs_journal_attach(
         };
         let mut j = journal::Journal::open(&mut io, desc, initialize != 0, b)?;
         let pending = j.header.pending();
-        if v.bootstrap_mirror && (!pending || j.header.kind!=journal::KIND_MFT_INIT) {return Err(EUCLEAN);}
+        if v.bootstrap_mirror && (!pending || !matches!(j.header.kind,journal::KIND_MFT_INIT|journal::KIND_MFT_ALLOCATE)) {return Err(EUCLEAN);}
         if pending {
             if j.header.kind == journal::KIND_MFT_INIT {
                 mft_init::recover(v,ctx,&mut j,&mut io,w,d,f,a,b)?;
+            } else if j.header.kind==journal::KIND_MFT_ALLOCATE {
+                mft_init::allocate::recover(v,ctx,&mut j,&mut io,w,d,f,a,b)?;
             } else if j.header.kind == journal::KIND_RESIDENT {
                 let plan = resident_recovery_validate(v, &mut io, &j, d, f, a)?;
                 recover_checked_metadata(v,ctx,&mut j,&mut io,&plan,w,d,f,a,b)?;
@@ -4367,8 +4371,8 @@ pub unsafe extern "C" fn rntfs_journal_attach(
         // A recovery mount finishes only the pending transaction, even if
         // the explicit spare option is repeated. A clean existing journal
         // is the only starting point for one additional initialization.
-        if mft_initialize != 0 && !pending {
-            mft_init::initialize(v,ctx,&mut j,&mut io,w,d,f,a,b)?;
+        if (mft_initialize != 0 || mft_allocate != 0) && !pending {
+            if mft_allocate!=0 {mft_init::allocate::initialize(v,ctx,&mut j,&mut io,w,d,f,a,b)?;} else {mft_init::initialize(v,ctx,&mut j,&mut io,w,d,f,a,b)?;}
             check_volume_info(v.record(ctx,3,d)?)?;
             verify_write_mapping(v,ctx,n,i.sequence,&map,d,a)?;
             namespace::metadata_audit::prove(v,ctx,None,d,f,a)?;
