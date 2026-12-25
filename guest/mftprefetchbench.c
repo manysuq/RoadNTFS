@@ -39,7 +39,7 @@ static void workloads(const char *driver,int rep){
   }
  }
 }
-static void variant(int which,int rep){const char *names[]={"original32","adaptive","ntfs3"};const char *mods[]={"/rust_ntfs_baseline.ko","/rust_ntfs.ko","/ntfs3.ko"};int rust=which<2;
+static void variant(int which,int rep){const char *names[]={"baseline","reuse_attr","ntfs3"};const char *mods[]={"/rust_ntfs_baseline.ko","/rust_ntfs.ko","/ntfs3.ko"};int rust=which<2;
  load(mods[which]);ck(!mount("/dev/vda","/mnt",rust?"rustntfs":"ntfs3",MS_RDONLY,rust?NULL:"iocharset=utf8"),"readonly mount");workloads(names[which],rep);ck(!umount("/mnt"),"clean unmount");ck(!syscall(SYS_delete_module,rust?"rust_ntfs":"ntfs3",0),"unload");drop();
 }
 int main(void){

@@ -1430,7 +1430,10 @@ fn record_nlink(record:&[u8])->Res<u16>{
     if links.dos!=0 {verify_dos_parents(record)?;}
     links.finish(u16_at(record,18)?)
 }
-fn info(record: &[u8]) -> Res<FileInfo> {
+// Keep the full strict metadata/name/link/DATA traversal. Callers that also
+// need the unnamed DATA attribute can reuse the borrowed, already validated
+// result instead of walking precisely the same immutable record a second time.
+fn info_inner<'a>(record: &'a [u8], data_out: Option<&mut Option<Attr<'a>>>) -> Res<FileInfo> {
     let directory = ((u16_at(record, 22)? & 2) != 0) as u8;
     let mut times = StandardTimes::default();
     let mut links = FileLinks::default();
@@ -1462,14 +1465,27 @@ fn info(record: &[u8]) -> Res<FileInfo> {
     if size > i64::MAX as u64 {
         return Err(EIO);
     }
-    Ok(FileInfo {
+    let metadata = FileInfo {
         size,
         sequence: u16_at(record, 16)?,
         directory,
         reserved: [0, times.valid, 0],
         nlink,
         times: times.ticks,
-    })
+    };
+    if let Some(out) = data_out { *out = attr; }
+    Ok(metadata)
+}
+
+#[inline]
+fn info(record: &[u8]) -> Res<FileInfo> {
+    info_inner(record, None)
+}
+
+fn info_with_data(record: &[u8]) -> Res<(FileInfo, Option<Attr<'_>>)> {
+    let mut attr = None;
+    let metadata = info_inner(record, Some(&mut attr))?;
+    Ok((metadata, attr))
 }
 
 fn utf16_name(raw: &[u8], out: &mut [u8; 255]) -> Res<usize> {
@@ -1537,7 +1553,7 @@ fn read_file(
     scratch: &mut [u8],
 ) -> Res<usize> {
     let record = v.record(ctx, number, scratch)?;
-    let metadata = info(record)?;
+    let (metadata, attr) = info_with_data(record)?;
     if metadata.sequence != seq || metadata.directory != 0 {
         return Err(EIO);
     }
@@ -1546,7 +1562,7 @@ fn read_file(
         return Ok(0);
     }
     let output = out.get_mut(..n).ok_or(EIO)?;
-    let a = data_attr(record)?.ok_or(EIO)?;
+    let a = attr.ok_or(EIO)?;
     if a.resident {
         let off = usize::try_from(off).map_err(|_| OVERFLOW)?;
         output.copy_from_slice(bytes(a.value()?, off, n)?);
@@ -2969,12 +2985,12 @@ impl<T: AsRef<[Run]> + AsMut<[Run]>> FileMapping<T> {
         if attr_list(record)?.is_some() || u64_at(record, 32)? != 0 {
             return Err(EOPNOTSUPP);
         }
-        let metadata = info(record)?;
+        let (metadata, attr) = info_with_data(record)?;
         if metadata.sequence != seq || metadata.directory != 0 {
             return Err(EIO);
         }
         let mut runs = RunStorage::empty(storage);
-        match data_attr(record)? {
+        match attr {
             Some(a) if a.resident => {
                 let bytes = a.value()?;
                 resident
@@ -7018,6 +7034,14 @@ mod tests {
             assert_eq!(meta.sequence, meta2.sequence);
             assert_eq!(meta.size, meta2.size);
             assert_eq!(entry.utf8(&names).unwrap(), want.to_lowercase().as_bytes());
+            let checked = &file[..v.geometry.record_size];
+            let (combined, attr) = info_with_data(checked).unwrap();
+            let a = attr.unwrap();
+            let original = data_attr(checked).unwrap().unwrap();
+            assert_eq!(a.raw, original.raw);
+            assert_eq!((a.kind,a.resident,a.named,a.flags), (original.kind,original.resident,original.named,original.flags));
+            assert_eq!((combined.size, combined.sequence, combined.directory, combined.nlink),
+                (meta.size, meta.sequence, meta.directory, meta.nlink));
             let mut resident = [0u8; MAX_RECORD];
             let cached_mapping = FileMapping::from_record(
                 &v,

@@ -59,7 +59,7 @@ static void blockwork(const char *driver,int rep){const char *name[]={"common120
   printf("BLOCKBENCH driver=%s workload=%s rep=%d ms=%.3f units=%u sum=%llu dentries_before=%llu dentries_after=%llu read_sectors=%llu\n",driver,name[w],rep,elapsed,count[w],(unsigned long long)result,before,after,io1-io0);
  }
 }
-static void variant(int which,int rep){const char *names[]={"word-base","prefix-cache","ntfs3"};const char *mods[]={"/rust_ntfs_baseline.ko","/rust_ntfs.ko","/ntfs3.ko"};int rust=which<2;
+static void variant(int which,int rep){const char *names[]={"baseline","reuse-attr","ntfs3"};const char *mods[]={"/rust_ntfs_baseline.ko","/rust_ntfs.ko","/ntfs3.ko"};int rust=which<2;
  load(mods[which]);if(mount("/dev/vda","/mnt",rust?"rustntfs":"ntfs3",MS_RDONLY,rust?NULL:"iocharset=utf8"))die("readonly fixture mount");blockwork(names[which],rep);
  if(umount("/mnt"))die("clean unmount");
  ck(!syscall(SYS_delete_module,rust?"rust_ntfs":"ntfs3",0),"unload");drop();

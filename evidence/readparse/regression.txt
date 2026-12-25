@@ -1,0 +1,8 @@
+test result: ok. 108 passed; 0 failed; 2 ignored; 0 measured; 0 filtered out; finished in 12.16s
+RNTFS_GUEST_RESULT=PASS
+All attached read-only images unchanged.
+READSTRESS_GUEST=PASS
+READSTRESS_GUEST=PASS
+READSTRESS_GUEST=PASS
+READSTRESS_GUEST=PASS
+READSTRESS_SUITE=PASS: all original/read-only clones unchanged.

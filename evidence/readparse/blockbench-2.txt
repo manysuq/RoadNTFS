@@ -1,0 +1,110 @@
+DENTRYDROP driver=baseline workload=common1200 before=1925 after=724
+BLOCKBENCH driver=baseline workload=common1200 rep=0 ms=27.239 units=1200 sum=48000 dentries_before=1925 dentries_after=724 read_sectors=0
+DENTRYDROP driver=baseline workload=varied1200 before=1932 after=731
+BLOCKBENCH driver=baseline workload=varied1200 rep=0 ms=26.518 units=1200 sum=39600 dentries_before=1932 dentries_after=731 read_sectors=0
+DENTRYDROP driver=baseline workload=longprefix200 before=927 after=726
+BLOCKBENCH driver=baseline workload=longprefix200 rep=0 ms=4.437 units=200 sum=6600 dentries_before=927 dentries_after=726 read_sectors=0
+DENTRYDROP driver=reuse-attr workload=common1200 before=1932 after=731
+BLOCKBENCH driver=reuse-attr workload=common1200 rep=0 ms=23.060 units=1200 sum=48000 dentries_before=1932 dentries_after=731 read_sectors=0
+DENTRYDROP driver=reuse-attr workload=varied1200 before=1927 after=726
+BLOCKBENCH driver=reuse-attr workload=varied1200 rep=0 ms=25.725 units=1200 sum=39600 dentries_before=1927 dentries_after=726 read_sectors=0
+DENTRYDROP driver=reuse-attr workload=longprefix200 before=932 after=731
+BLOCKBENCH driver=reuse-attr workload=longprefix200 rep=0 ms=4.318 units=200 sum=6600 dentries_before=932 dentries_after=731 read_sectors=0
+DENTRYDROP driver=ntfs3 workload=common1200 before=1927 after=726
+BLOCKBENCH driver=ntfs3 workload=common1200 rep=0 ms=35.496 units=1200 sum=48000 dentries_before=1927 dentries_after=726 read_sectors=0
+DENTRYDROP driver=ntfs3 workload=varied1200 before=1932 after=731
+BLOCKBENCH driver=ntfs3 workload=varied1200 rep=0 ms=35.464 units=1200 sum=39600 dentries_before=1932 dentries_after=731 read_sectors=0
+DENTRYDROP driver=ntfs3 workload=longprefix200 before=927 after=726
+BLOCKBENCH driver=ntfs3 workload=longprefix200 rep=0 ms=6.095 units=200 sum=6600 dentries_before=927 dentries_after=726 read_sectors=0
+DENTRYDROP driver=reuse-attr workload=common1200 before=1932 after=731
+BLOCKBENCH driver=reuse-attr workload=common1200 rep=1 ms=22.990 units=1200 sum=48000 dentries_before=1932 dentries_after=731 read_sectors=0
+DENTRYDROP driver=reuse-attr workload=varied1200 before=1927 after=726
+BLOCKBENCH driver=reuse-attr workload=varied1200 rep=1 ms=21.944 units=1200 sum=39600 dentries_before=1927 dentries_after=726 read_sectors=0
+DENTRYDROP driver=reuse-attr workload=longprefix200 before=932 after=731
+BLOCKBENCH driver=reuse-attr workload=longprefix200 rep=1 ms=4.228 units=200 sum=6600 dentries_before=932 dentries_after=731 read_sectors=0
+DENTRYDROP driver=ntfs3 workload=common1200 before=1927 after=726
+BLOCKBENCH driver=ntfs3 workload=common1200 rep=1 ms=35.357 units=1200 sum=48000 dentries_before=1927 dentries_after=726 read_sectors=0
+DENTRYDROP driver=ntfs3 workload=varied1200 before=1932 after=731
+BLOCKBENCH driver=ntfs3 workload=varied1200 rep=1 ms=35.370 units=1200 sum=39600 dentries_before=1932 dentries_after=731 read_sectors=0
+DENTRYDROP driver=ntfs3 workload=longprefix200 before=927 after=726
+BLOCKBENCH driver=ntfs3 workload=longprefix200 rep=1 ms=6.312 units=200 sum=6600 dentries_before=927 dentries_after=726 read_sectors=0
+DENTRYDROP driver=baseline workload=common1200 before=1932 after=731
+BLOCKBENCH driver=baseline workload=common1200 rep=1 ms=22.466 units=1200 sum=48000 dentries_before=1932 dentries_after=731 read_sectors=0
+DENTRYDROP driver=baseline workload=varied1200 before=1927 after=726
+BLOCKBENCH driver=baseline workload=varied1200 rep=1 ms=22.662 units=1200 sum=39600 dentries_before=1927 dentries_after=726 read_sectors=0
+DENTRYDROP driver=baseline workload=longprefix200 before=932 after=731
+BLOCKBENCH driver=baseline workload=longprefix200 rep=1 ms=4.187 units=200 sum=6600 dentries_before=932 dentries_after=731 read_sectors=0
+DENTRYDROP driver=ntfs3 workload=common1200 before=1927 after=726
+BLOCKBENCH driver=ntfs3 workload=common1200 rep=2 ms=33.824 units=1200 sum=48000 dentries_before=1927 dentries_after=726 read_sectors=0
+DENTRYDROP driver=ntfs3 workload=varied1200 before=1932 after=731
+BLOCKBENCH driver=ntfs3 workload=varied1200 rep=2 ms=33.734 units=1200 sum=39600 dentries_before=1932 dentries_after=731 read_sectors=0
+DENTRYDROP driver=ntfs3 workload=longprefix200 before=927 after=726
+BLOCKBENCH driver=ntfs3 workload=longprefix200 rep=2 ms=5.786 units=200 sum=6600 dentries_before=927 dentries_after=726 read_sectors=0
+DENTRYDROP driver=baseline workload=common1200 before=1932 after=731
+BLOCKBENCH driver=baseline workload=common1200 rep=2 ms=22.401 units=1200 sum=48000 dentries_before=1932 dentries_after=731 read_sectors=0
+DENTRYDROP driver=baseline workload=varied1200 before=1927 after=726
+BLOCKBENCH driver=baseline workload=varied1200 rep=2 ms=21.964 units=1200 sum=39600 dentries_before=1927 dentries_after=726 read_sectors=0
+DENTRYDROP driver=baseline workload=longprefix200 before=932 after=731
+BLOCKBENCH driver=baseline workload=longprefix200 rep=2 ms=4.531 units=200 sum=6600 dentries_before=932 dentries_after=731 read_sectors=0
+DENTRYDROP driver=reuse-attr workload=common1200 before=1927 after=726
+BLOCKBENCH driver=reuse-attr workload=common1200 rep=2 ms=22.690 units=1200 sum=48000 dentries_before=1927 dentries_after=726 read_sectors=0
+DENTRYDROP driver=reuse-attr workload=varied1200 before=1932 after=731
+BLOCKBENCH driver=reuse-attr workload=varied1200 rep=2 ms=22.042 units=1200 sum=39600 dentries_before=1932 dentries_after=731 read_sectors=0
+DENTRYDROP driver=reuse-attr workload=longprefix200 before=927 after=726
+BLOCKBENCH driver=reuse-attr workload=longprefix200 rep=2 ms=4.486 units=200 sum=6600 dentries_before=927 dentries_after=726 read_sectors=0
+DENTRYDROP driver=baseline workload=common1200 before=1932 after=731
+BLOCKBENCH driver=baseline workload=common1200 rep=3 ms=23.507 units=1200 sum=48000 dentries_before=1932 dentries_after=731 read_sectors=0
+DENTRYDROP driver=baseline workload=varied1200 before=1927 after=726
+BLOCKBENCH driver=baseline workload=varied1200 rep=3 ms=22.560 units=1200 sum=39600 dentries_before=1927 dentries_after=726 read_sectors=0
+DENTRYDROP driver=baseline workload=longprefix200 before=932 after=731
+BLOCKBENCH driver=baseline workload=longprefix200 rep=3 ms=3.833 units=200 sum=6600 dentries_before=932 dentries_after=731 read_sectors=0
+DENTRYDROP driver=ntfs3 workload=common1200 before=1927 after=726
+BLOCKBENCH driver=ntfs3 workload=common1200 rep=3 ms=34.600 units=1200 sum=48000 dentries_before=1927 dentries_after=726 read_sectors=0
+DENTRYDROP driver=ntfs3 workload=varied1200 before=1932 after=731
+BLOCKBENCH driver=ntfs3 workload=varied1200 rep=3 ms=33.126 units=1200 sum=39600 dentries_before=1932 dentries_after=731 read_sectors=0
+DENTRYDROP driver=ntfs3 workload=longprefix200 before=927 after=726
+BLOCKBENCH driver=ntfs3 workload=longprefix200 rep=3 ms=5.907 units=200 sum=6600 dentries_before=927 dentries_after=726 read_sectors=0
+DENTRYDROP driver=reuse-attr workload=common1200 before=1932 after=731
+BLOCKBENCH driver=reuse-attr workload=common1200 rep=3 ms=22.295 units=1200 sum=48000 dentries_before=1932 dentries_after=731 read_sectors=0
+DENTRYDROP driver=reuse-attr workload=varied1200 before=1927 after=726
+BLOCKBENCH driver=reuse-attr workload=varied1200 rep=3 ms=21.713 units=1200 sum=39600 dentries_before=1927 dentries_after=726 read_sectors=0
+DENTRYDROP driver=reuse-attr workload=longprefix200 before=932 after=731
+BLOCKBENCH driver=reuse-attr workload=longprefix200 rep=3 ms=4.001 units=200 sum=6600 dentries_before=932 dentries_after=731 read_sectors=0
+DENTRYDROP driver=ntfs3 workload=common1200 before=1927 after=726
+BLOCKBENCH driver=ntfs3 workload=common1200 rep=4 ms=35.484 units=1200 sum=48000 dentries_before=1927 dentries_after=726 read_sectors=0
+DENTRYDROP driver=ntfs3 workload=varied1200 before=1932 after=731
+BLOCKBENCH driver=ntfs3 workload=varied1200 rep=4 ms=33.882 units=1200 sum=39600 dentries_before=1932 dentries_after=731 read_sectors=0
+DENTRYDROP driver=ntfs3 workload=longprefix200 before=927 after=726
+BLOCKBENCH driver=ntfs3 workload=longprefix200 rep=4 ms=5.836 units=200 sum=6600 dentries_before=927 dentries_after=726 read_sectors=0
+DENTRYDROP driver=reuse-attr workload=common1200 before=1932 after=731
+BLOCKBENCH driver=reuse-attr workload=common1200 rep=4 ms=22.609 units=1200 sum=48000 dentries_before=1932 dentries_after=731 read_sectors=0
+DENTRYDROP driver=reuse-attr workload=varied1200 before=1927 after=726
+BLOCKBENCH driver=reuse-attr workload=varied1200 rep=4 ms=22.794 units=1200 sum=39600 dentries_before=1927 dentries_after=726 read_sectors=0
+DENTRYDROP driver=reuse-attr workload=longprefix200 before=932 after=731
+BLOCKBENCH driver=reuse-attr workload=longprefix200 rep=4 ms=4.409 units=200 sum=6600 dentries_before=932 dentries_after=731 read_sectors=0
+DENTRYDROP driver=baseline workload=common1200 before=1927 after=726
+BLOCKBENCH driver=baseline workload=common1200 rep=4 ms=23.093 units=1200 sum=48000 dentries_before=1927 dentries_after=726 read_sectors=0
+DENTRYDROP driver=baseline workload=varied1200 before=1932 after=731
+BLOCKBENCH driver=baseline workload=varied1200 rep=4 ms=23.500 units=1200 sum=39600 dentries_before=1932 dentries_after=731 read_sectors=0
+DENTRYDROP driver=baseline workload=longprefix200 before=927 after=726
+BLOCKBENCH driver=baseline workload=longprefix200 rep=4 ms=4.162 units=200 sum=6600 dentries_before=927 dentries_after=726 read_sectors=0
+DENTRYDROP driver=reuse-attr workload=common1200 before=1932 after=731
+BLOCKBENCH driver=reuse-attr workload=common1200 rep=5 ms=23.801 units=1200 sum=48000 dentries_before=1932 dentries_after=731 read_sectors=0
+DENTRYDROP driver=reuse-attr workload=varied1200 before=1927 after=726
+BLOCKBENCH driver=reuse-attr workload=varied1200 rep=5 ms=22.746 units=1200 sum=39600 dentries_before=1927 dentries_after=726 read_sectors=0
+DENTRYDROP driver=reuse-attr workload=longprefix200 before=932 after=731
+BLOCKBENCH driver=reuse-attr workload=longprefix200 rep=5 ms=4.225 units=200 sum=6600 dentries_before=932 dentries_after=731 read_sectors=0
+DENTRYDROP driver=baseline workload=common1200 before=1927 after=726
+BLOCKBENCH driver=baseline workload=common1200 rep=5 ms=22.879 units=1200 sum=48000 dentries_before=1927 dentries_after=726 read_sectors=0
+DENTRYDROP driver=baseline workload=varied1200 before=1932 after=731
+BLOCKBENCH driver=baseline workload=varied1200 rep=5 ms=22.953 units=1200 sum=39600 dentries_before=1932 dentries_after=731 read_sectors=0
+DENTRYDROP driver=baseline workload=longprefix200 before=927 after=726
+BLOCKBENCH driver=baseline workload=longprefix200 rep=5 ms=4.086 units=200 sum=6600 dentries_before=927 dentries_after=726 read_sectors=0
+DENTRYDROP driver=ntfs3 workload=common1200 before=1932 after=731
+BLOCKBENCH driver=ntfs3 workload=common1200 rep=5 ms=35.679 units=1200 sum=48000 dentries_before=1932 dentries_after=731 read_sectors=0
+DENTRYDROP driver=ntfs3 workload=varied1200 before=1927 after=726
+BLOCKBENCH driver=ntfs3 workload=varied1200 rep=5 ms=36.777 units=1200 sum=39600 dentries_before=1927 dentries_after=726 read_sectors=0
+DENTRYDROP driver=ntfs3 workload=longprefix200 before=932 after=731
+BLOCKBENCH driver=ntfs3 workload=longprefix200 rep=5 ms=5.880 units=200 sum=6600 dentries_before=932 dentries_after=731 read_sectors=0
+Actual sectors read in all timed phases: 0
+PREFIXBLOCKBENCH_SUITE=PASS: all synthetic images unchanged.
