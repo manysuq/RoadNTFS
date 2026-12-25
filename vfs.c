@@ -134,6 +134,7 @@ extern int rntfs_create_commit(void *, const void *, void *, u64, u16, u64, u16,
 extern size_t rntfs_index_create_workspace_size(void);
 extern int rntfs_index_split(void *, const void *, void *, const u8 *, u64, u16, const u8 *, size_t, const u8 *, u8 *, u8 *, u8 *, u8 *);
 extern int rntfs_index_promote(void *, const void *, void *, const u8 *, u64, u16, const u8 *, size_t, const u8 *, u8 *, u8 *, u8 *, u8 *);
+extern int rntfs_index_crossleaf_rename(void *, const void *, void *, const u8 *, u64, u16, u64, u16, const u8 *, size_t, u64, u8 *, u8 *, u8 *, u8 *);
 extern int rntfs_index_name_edit(void *, const void *, void *, const u8 *, u64, u16, u64, u16, const u8 *, size_t, u64, u8, u8, u8 *, u8 *, u8 *, u8 *);
 extern int rntfs_index_resize(void *, const void *, void *, const u8 *, u64, u16, u64, u64, size_t, const u8 *, u64, u8 *, u8 *, u8 *, u8 *);
 extern int rntfs_index_create(void *, const void *, void *, const u8 *, u64, u16, const u8 *, size_t, u64, const u8 *, u8, u8 *, u8 *, u8 *, u64 *, u16 *, u8 *);
@@ -1776,7 +1777,7 @@ static int rntfs_namespace_edit(struct inode *parent, struct dentry *source,
             return rc;
     }
     rc = -ENOMEM;
-    blocks = kvmalloc((unlink || cross ? 4 : 3) * RNTFS_SCRATCH, GFP_NOFS);
+    blocks = kvmalloc(4 * RNTFS_SCRATCH, GFP_NOFS);
     scratch = kvmalloc(rntfs_metadata_workspace_size(unlink || cross ? 4 : 3), GFP_NOFS);
     if (!blocks || !scratch)
         goto out;
@@ -1812,6 +1813,11 @@ static int rntfs_namespace_edit(struct inode *parent, struct dentry *source,
             parent->i_ino,parent->i_generation,inode->i_ino,inode->i_generation,
             unlink?NULL:dest->d_name.name,unlink?0:dest->d_name.len,
             time100ns,unlink,directory,blocks,scratch,index_work,&attempted);
+        if (!directory && !unlink && !attempted && (rc == -EOPNOTSUPP || rc == -ENOSPC)) {
+            rc=rntfs_index_crossleaf_rename(sb,mnt->parser,mnt->journal,mnt->upcase,
+                parent->i_ino,parent->i_generation,inode->i_ino,inode->i_generation,
+                dest->d_name.name,dest->d_name.len,time100ns,blocks,scratch,index_work,&attempted);
+        }
     }
     if (rc) {
         if (attempted)
