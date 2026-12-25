@@ -125,6 +125,7 @@ def initramfs(kind, guest):
     root.mkdir()
     source="fault" if kind=="faultpart" else kind
     extra=["-DRNTFS_FAULT_PARTIAL=1"] if kind=="faultpart" else []
+    if kind=="prepare-dirperf":source="prepare_dirperf"
     if kind in ("readstress","readfault","readfault-once","mftfault"):
         source="readstress"
         if kind in ("readfault","readfault-once"):extra=["-DRNTFS_READ_FAULT=1"]
@@ -133,7 +134,7 @@ def initramfs(kind, guest):
         if kind=="readstress":extra=["-DRNTFS_EXPECT_LARGE=1"]
 
     run("cc","-Wall","-Wextra","-O2","-static","-pthread",*extra,ROOT/"guest"/(source+".c"),"-o",root/"init")
-    if kind!="prepare":
+    if kind not in ("prepare","prepare-dirperf"):
         shutil.copyfile(ROOT/"rust_ntfs.ko",root/"rust_ntfs.ko")
     if kind in ("init","bench","rw"):
         for cmd in ("ls","cat","sha256sum"):
@@ -152,7 +153,7 @@ def initramfs(kind, guest):
                     if lib.is_file():
                         shutil.copyfile(lib,out)
                         out.chmod(0o755)
-    if kind in ("prepare","bench","rw"):
+    if kind in ("prepare","bench","rw","prepare-dirperf","dirperf"):
         get_native(root/"ntfs3.ko")
     # Python only orchestrates cpio; no host filesystem mounts or device nodes.
     listing=b"".join(os.fsencode(str(p.relative_to(root)))+b"\0"
@@ -174,7 +175,7 @@ def qemu(archive, paths, log, writable=False, fault_config=None):
             raise RuntimeError("Image must be inside this experimental checkout")
     # RW is confined to fresh regular clones in the same private temporary
     # directory as the purpose-built guest archive. Never take a device path.
-    expected={"prepare.cpio.gz":1,"rw.cpio.gz":3,"fault.cpio.gz":1,"faultpart.cpio.gz":1}
+    expected={"prepare.cpio.gz":1,"prepare-dirperf.cpio.gz":1,"rw.cpio.gz":3,"fault.cpio.gz":1,"faultpart.cpio.gz":1}
     if writable and (expected.get(archive.name)!=len(paths) or
                      any(p.resolve().parent!=archive.resolve().parent for p in paths)):
         raise RuntimeError("Unsafe writable guest request")
