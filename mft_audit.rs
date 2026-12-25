@@ -15,16 +15,19 @@ pub(super) enum OverlayMode {
 struct Group {
     logical: u64,
     overlaid: bool,
+    raw_identity: *const u8,
 }
 impl Group {
     fn new() -> Self {
         Self {
             logical: u64::MAX,
             overlaid: false,
+            raw_identity: core::ptr::null(),
         }
     }
     fn invalidate(&mut self) {
         self.logical = u64::MAX;
+        self.raw_identity = core::ptr::null();
     }
     fn supported(v: &Volume, buf: &[u8]) -> bool {
         let rs = v.geometry.record_size;
@@ -57,7 +60,9 @@ impl Group {
             .map_err(|_| OVERFLOW)?
             .checked_mul(rs)
             .ok_or(OVERFLOW)?;
-        if self.logical != group {
+        if self.logical != group || self.raw_identity != buf.as_ptr() {
+            // Failed reads cannot make the prior cached identity usable.
+            self.invalidate();
             // A whole logical group may lie within one validated MFT
             // mapping run; decode only initialized records actually
             // requested by the caller, never trailing preallocation.
@@ -76,6 +81,7 @@ impl Group {
                 self.overlaid = false;
             }
             self.logical = group;
+            self.raw_identity = buf.as_ptr();
         }
         Ok(inner)
     }
