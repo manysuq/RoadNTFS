@@ -37,7 +37,9 @@ static void check_file(size_t unit,int mode,int concurrency){size_t len=(mode==2
  for(size_t k=0;k<37;k++){size_t off=(k*1777+91)%(len-31);ck(pread(fd,b,31,off)==31,"random WOF pread");for(size_t i=0;i<31;i++)if(b[i]!=expected(off+i,unit,mode))stop(0);}
  ck(pread(fd,b,sizeof(b),len-17)==17&&pread(fd,b,sizeof(b),len)==0,"WOF partial EOF exact");for(size_t i=0;i<17;i++)if(b[i]!=expected(len-17+i,unit,mode))stop(0);close(fd);}
 static void __attribute__((unused)) check_all(const char *driver){
- #ifdef WOF_XPRESS_ORACLE
+ #ifdef WOF_GEOMETRY
+ const size_t units[]={4096,8192,16384,8192,4096};const int modes[]={1,1,1,1,1};const int count=5;
+ #elif defined(WOF_XPRESS_ORACLE)
  const size_t units[]={4096,8192,16384};const int modes[]={7,7,7};const int count=3;
  #elif defined(WOF_LISTED)
  const size_t units[]={8192,8192,4096,8192,8192,8192};const int modes[]={1,1,2,1,1,1};const int count=6;
