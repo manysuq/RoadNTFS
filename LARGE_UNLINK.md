@@ -78,3 +78,9 @@ full sweep then passed on fresh images. This is measured x86_64 stack
 usage on this build, not a proof for every kernel/compiler configuration.
 See `results/unlink-large57-stack-regression.txt`,
 `results/unlink-large57-checks.txt`, and `results/unlink-large57-model-tests.txt`.
+
+Fresh regressions on this exact change: existing kind35 full old 1..3
+cluster fault/refusal suite (`--skip-wide`) and existing kind43 indexed
+1/2-cluster native/raw smoke both exit zero. The earlier isolated
+kind35/43 valid 256 MiB multi-bitmap refusal evidence remains documented.
+See `results/unlink-large57-legacy-regressions.txt`.
