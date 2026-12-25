@@ -5,6 +5,8 @@
 //! the cluster. Every write is journaled as five exact physical blocks.
 #![cfg_attr(test, allow(dead_code))]
 use super::*;
+#[path = "grow_one.rs"]
+pub(crate) mod grow_one;
 
 pub(crate) const ALLOC_BLOCKS: usize = 5;
 pub(crate) const ALLOC_BYTES: usize = ALLOC_BLOCKS * 4096;
@@ -171,6 +173,28 @@ fn select_lcn(v: &Volume, ctx: *mut c_void, b: &BitmapMap, scratch: &mut [u8]) -
     Err(ENOSPC)
 }
 
+#[derive(Clone, Copy)]
+struct AuditOverlay<'a> {
+    blocks: &'a [u8],
+    mft: [(u64, usize); 3], // physical disk offset, index in old snapshot
+    bitmap: Option<(u64, usize)>,
+}
+impl<'a> AuditOverlay<'a> {
+    fn allocation(p: AllocationPlacement, blocks: &'a [u8]) -> Self {
+        Self {
+            blocks,
+            mft: [(p.dirty.disk, 0), (p.target.disk, 3), (p.parent.disk, 4)],
+            bitmap: Some((p.bitmap.disk, 2)),
+        }
+    }
+    fn grow(p: AllocationPlacement, blocks: &'a [u8]) -> Self {
+        Self {
+            blocks,
+            mft: [(p.dirty.disk, 0), (p.target.disk, 2), (p.parent.disk, 3)],
+            bitmap: None,
+        }
+    }
+}
 // During recovery use logged OLD MFT block images for the three affected
 // blocks: the live target may already contain the new run, or a torn record.
 // Neighbours within these blocks must be byte-identical in reconstruction.
@@ -179,18 +203,16 @@ fn audit_record<'a>(
     v: &Volume,
     ctx: *mut c_void,
     n: u64,
-    p: AllocationPlacement,
-    old: Option<&[u8]>,
+    old: Option<AuditOverlay<'_>>,
     scratch: &'a mut [u8],
 ) -> Res<&'a [u8]> {
     if let Some(old) = old {
         let m = mft_block(v, n)?;
-        let plan = p.plan();
-        for i in [0usize, 3, 4] {
-            if m.disk != *plan.get(i).ok_or(EIO)? {
+        for (disk, i) in old.mft {
+            if m.disk != disk {
                 continue;
             }
-            let block = bytes(old, i.checked_mul(4096).ok_or(OVERFLOW)?, 4096)?;
+            let block = bytes(old.blocks, i.checked_mul(4096).ok_or(OVERFLOW)?, 4096)?;
             let rec = scratch.get_mut(..v.geometry.record_size).ok_or(EIO)?;
             rec.copy_from_slice(bytes(block, m.inner, v.geometry.record_size)?);
             if rec.get(..4) == Some(&[0, 0, 0, 0]) {
@@ -214,14 +236,15 @@ fn volume_bit(
     ctx: *mut c_void,
     b: &BitmapMap,
     lcn: u64,
-    p: AllocationPlacement,
-    old: Option<&[u8]>,
+    old: Option<AuditOverlay<'_>>,
 ) -> Res<bool> {
     let where_ = bitmap_block(v, b, lcn)?;
     if let Some(old) = old {
-        if where_.disk == p.bitmap.disk {
-            let block = bytes(old, 2 * 4096, 4096)?;
-            return Ok(*block.get(where_.inner).ok_or(EIO)? & where_.mask != 0);
+        if let Some((disk, i)) = old.bitmap {
+            if where_.disk == disk {
+                let block = bytes(old.blocks, i.checked_mul(4096).ok_or(OVERFLOW)?, 4096)?;
+                return Ok(*block.get(where_.inner).ok_or(EIO)? & where_.mask != 0);
+            }
         }
     }
     let mut one = [0u8; 1];
@@ -243,11 +266,34 @@ fn audit_candidate(
     old: Option<&[u8]>,
     scratch: &mut [u8],
 ) -> Res<()> {
-    if volume_bit(v, ctx, b, p.data / CLUSTER, p, old)? {
+    audit_run(
+        v,
+        ctx,
+        b,
+        p,
+        None,
+        old.map(|blocks| AuditOverlay::allocation(p, blocks)),
+        scratch,
+    )
+}
+
+// General ownership proof: allocation expects a clear bit and zero owners;
+// bounded resize of an already allocated cluster expects the set bit and
+// exactly one plain unnamed DATA run belonging to the target record.
+fn audit_run(
+    v: &Volume,
+    ctx: *mut c_void,
+    b: &BitmapMap,
+    p: AllocationPlacement,
+    expected_owner: Option<u64>,
+    old: Option<AuditOverlay<'_>>,
+    scratch: &mut [u8],
+) -> Res<()> {
+    if volume_bit(v, ctx, b, p.data / CLUSTER, old)? != expected_owner.is_some() {
         return Err(EUCLEAN);
     }
     for disk in [p.dirty.disk, p.target.disk, p.parent.disk, p.bitmap.disk] {
-        if !volume_bit(v, ctx, b, disk / CLUSTER, p, old)? {
+        if !volume_bit(v, ctx, b, disk / CLUSTER, old)? {
             return Err(EUCLEAN);
         }
     }
@@ -269,13 +315,14 @@ fn audit_candidate(
     let mut bits = [0u8; 1];
     let mut bit_at = u64::MAX;
     let mut found_bitmap = false;
+    let mut found_data_owner = false;
     for n in 0..v.records {
         if n / 8 != bit_at {
             bit_at = n / 8;
             mft_bits.runs.read(ctx, v.geometry, bit_at, &mut bits)?;
         }
         let used = bits[0] & (1u8 << (n % 8)) != 0;
-        let rec = match audit_record(v, ctx, n, p, old, scratch) {
+        let rec = match audit_record(v, ctx, n, old, scratch) {
             Ok(x) => {
                 if !used {
                     return Err(EUCLEAN);
@@ -323,15 +370,27 @@ fn audit_candidate(
                 }
                 found_bitmap = true;
             }
+            let data_owner = expected_owner == Some(n) && a.kind == DATA && !a.named;
+            if data_owner {
+                if found_data_owner
+                    || a.flags != 0
+                    || count != 1
+                    || runs.count != 1
+                    || runs.values.first().ok_or(EIO)? != &target
+                {
+                    return Err(EUCLEAN);
+                }
+                found_data_owner = true;
+            }
             for r in runs.values.get(..runs.count).ok_or(EIO)? {
-                if overlap(*r, target)? || (!owner && overlap(*r, bitmap)?) {
+                if (!data_owner && overlap(*r, target)?) || (!owner && overlap(*r, bitmap)?) {
                     return Err(EUCLEAN);
                 }
             }
             Ok(())
         })?;
     }
-    if !found_bitmap {
+    if !found_bitmap || found_data_owner != expected_owner.is_some() {
         return Err(EUCLEAN);
     }
     Ok(())

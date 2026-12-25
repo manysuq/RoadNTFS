@@ -56,9 +56,9 @@ int main(void){
  ck(pwrite(fd,"X",1,4096)<0,"oversize write refused before allocation");verify_fd(fd);
  ck(pwrite(fd,"NEWDATA!",8,OFFSET)==8,"resident promotion extending write");converted(0);verify_fd(fd);verify_path(PATH);
  ck(pwrite(fd,"POST",4,4)==4,"existing FD uses refreshed nonresident mapping");converted(1);verify_fd(fd);
- ck(ftruncate(fd,SIZE+1)<0,"post-promotion nonresident extension refused");
- ck(ftruncate(fd,4)<0,"nonresident deallocation refused");
- ck(pwrite(fd,"X",1,SIZE)<0,"nonresident end extension refused");verify_fd(fd);
+ ck(ftruncate(fd,4097)<0,"post-promotion extension past cluster refused");
+ ck(ftruncate(fd,0)<0,"nonresident deallocation refused");
+ ck(pwrite(fd,"X",1,4096)<0,"nonresident extension past cluster refused");verify_fd(fd);
  ck(!fsync(fd),"post-promotion overwrite fsync");close(fd);
  fd=open(TRUNC_PATH,O_RDWR);ck(fd>=0,"second resident fd");trunc_expected(0);verify_fd(fd);
  ck(!ftruncate(fd,4096),"resident ftruncate promotes to full cluster");memcpy(expected,"KEEP",4);size=4096;verify_fd(fd);

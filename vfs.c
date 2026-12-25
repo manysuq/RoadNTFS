@@ -117,6 +117,9 @@ extern int rntfs_file_allocated_blocks(const void *, u64 *);
 extern int rntfs_alloc_prepare(void *, const void *, const void *, u64, u16, u64, u64, size_t, const u8 *, u64, u8 *, u8 *, u64 *, u16 *, u64 *);
 extern int rntfs_alloc_commit(void *, const void *, void *, u64, u16, u64, u16, u64, u64, size_t, const u8 *, const u64 *, u8 *);
 extern int rntfs_alloc_refresh(void *, const void *, void *, u64, u16, u64, u64, u8 *, u8 *);
+extern int rntfs_grow_prepare(void *, const void *, const void *, u64, u16, u64, u64, size_t, const u8 *, u64, u8 *, u8 *, u64 *, u16 *, u64 *);
+extern int rntfs_grow_commit(void *, const void *, void *, u64, u16, u64, u16, u64, u64, size_t, const u8 *, const u64 *, u8 *);
+
 
 int rntfs_write_disk_raw(void *, u64, const u8 *, size_t);
 int rntfs_flush_disk(void *);
@@ -872,6 +875,7 @@ int rntfs_flush_disk(void *ctx)
 #define RNTFS_MAX_RESIDENT_SIZE 512
 #define RNTFS_MAX_ALLOCATION_SIZE 4096
 #define RNTFS_ALLOCATION_BLOCKS 5
+#define RNTFS_GROW_BLOCKS 4
 
 static int rntfs_time100ns(u64 *out)
 {
@@ -886,7 +890,7 @@ static int rntfs_time100ns(u64 *out)
 	return 0;
 }
 
-/* One bounded cluster, no nonresident realloc/truncate. Both locks are
+/* One bounded new cluster. Both locks are
  * held, mmap/splice refused in journal mode. All scratch is allocated
  * before the durable transaction; refresh checked mapping without OOM or
  * publish until commit. On any ambiguous failure latch reads/writes off. */
@@ -947,6 +951,67 @@ out:
 	return rc;
 }
 
+/* Existing one-cluster resize, no new allocation/free; retain mapping
+ * on positive-size shrink. Preallocate all buffers before commit. */
+static int rntfs_grow_one_locked(struct inode *inode, u64 new_size, u64 off,
+				const u8 *input, size_t count)
+{
+	struct super_block *sb = inode->i_sb;
+	struct rntfs_sb *mnt = sb->s_fs_info;
+	struct rntfs_file_data *data = inode->i_private;
+	struct address_space *mapping = inode->i_mapping;
+	u64 parent, plan[RNTFS_GROW_BLOCKS], time100ns, old_size = i_size_read(inode);
+	u16 parent_seq;
+	u8 *blocks = NULL, *scratch = NULL, *inline_buf = NULL;
+	int rc;
+	if (!mnt->journal || !data || data->resident || data->compression_unit ||
+	    !old_size || old_size > RNTFS_MAX_ALLOCATION_SIZE ||
+	    !new_size || new_size > RNTFS_MAX_ALLOCATION_SIZE ||
+	    off > new_size || count > new_size - off)
+		return -EOPNOTSUPP;
+	if (new_size == old_size && !count)
+		return 0;
+	rc = rntfs_time100ns(&time100ns);
+	if (rc)
+		return rc;
+	blocks = kvmalloc(RNTFS_GROW_BLOCKS * RNTFS_SCRATCH, GFP_NOFS);
+	scratch = kmalloc(RNTFS_SCRATCH, GFP_NOFS);
+	inline_buf = kmalloc(RNTFS_SCRATCH, GFP_NOFS);
+	if (!blocks || !scratch || !inline_buf) { rc = -ENOMEM; goto out; }
+	rc = rntfs_grow_prepare(sb, mnt->parser, mnt->journal, inode->i_ino,
+				inode->i_generation, new_size, off, count, input,
+				time100ns, blocks, scratch, &parent, &parent_seq, plan);
+	if (rc)
+		goto out;
+	filemap_invalidate_lock(mapping);
+	rc = filemap_write_and_wait(mapping);
+	if (!rc)
+		rc = invalidate_inode_pages2(mapping);
+	if (rc)
+		goto cache_unlock;
+	rc = rntfs_grow_commit(sb, mnt->parser, mnt->journal, inode->i_ino,
+			       inode->i_generation, parent, parent_seq, new_size, off,
+			       count, blocks, plan, scratch);
+	if (!rc)
+		rc = rntfs_alloc_refresh(sb, mnt->parser, data->parser, inode->i_ino,
+					 inode->i_generation, new_size, plan[1], scratch, inline_buf);
+	if (rc) {
+		WRITE_ONCE(mnt->write_failed, true);
+		mapping_set_error(mapping, rc);
+		goto cache_unlock;
+	}
+	data->write_verified = false;
+	i_size_write(inode, new_size);
+	inode->i_blocks = RNTFS_SCRATCH / 512;
+cache_unlock:
+	filemap_invalidate_unlock(mapping);
+out:
+	kvfree(blocks);
+	kfree(scratch);
+	kfree(inline_buf);
+	return rc;
+}
+
 /* Caller holds inode_lock and mount write_lock. No mmap/splice in journal
  * mode, reads use the same mount mutex. Invalidate all tiny resident
  * file folios before committing its data/FILENAME/parent-index size update. */
@@ -961,6 +1026,8 @@ static int rntfs_resize_locked(struct inode *inode, u64 new_size, u64 off,
 	u16 parent_seq;
 	u8 *blocks = NULL, *scratch = NULL;
 	int rc;
+	if (data && !data->resident)
+		return rntfs_grow_one_locked(inode, new_size, off, input, count);
 	if (new_size > RNTFS_MAX_RESIDENT_SIZE)
 		return rntfs_alloc_locked(inode, new_size, off, input, count);
 	if (!mnt->journal || !data || !data->resident ||
@@ -1039,18 +1106,12 @@ static ssize_t rntfs_write_iter(struct kiocb *iocb, struct iov_iter *from)
 		return -EROFS;
 	if (!count)
 		return 0;
-	if (iocb->ki_flags & (IOCB_DIRECT | IOCB_NOWAIT | IOCB_APPEND | IOCB_HIPRI))
+	if (iocb->ki_flags & (IOCB_DIRECT | IOCB_NOWAIT | IOCB_HIPRI))
 		return -EOPNOTSUPP;
-	if (pos < 0 || count > RNTFS_BATCH ||
-	    check_add_overflow((u64)pos, (u64)count, &end) ||
-	    check_add_overflow(end, (u64)RNTFS_SCRATCH - 1, &aligned_end))
+	if ((iocb->ki_flags & IOCB_APPEND) && !mnt->journal)
+		return -EOPNOTSUPP;
+	if (count > RNTFS_BATCH)
 		return -EINVAL;
-	aligned_pos = round_down((u64)pos, (u64)RNTFS_SCRATCH);
-	aligned_end = round_down(aligned_end, (u64)RNTFS_SCRATCH);
-	if (aligned_end > MAX_LFS_FILESIZE || aligned_end < aligned_pos ||
-	    aligned_end - aligned_pos > RNTFS_BATCH)
-		return -EINVAL;
-	plan_len = aligned_end - aligned_pos;
 	/* Copy before locking the cache: source may be a mmap of this file. */
 	input = kvmalloc(count, GFP_NOFS);
 	if (!input)
@@ -1069,14 +1130,30 @@ static ssize_t rntfs_write_iter(struct kiocb *iocb, struct iov_iter *from)
 	/* A concurrent resident conversion may precede this writer. Observe
 	 * the current mapping only after both locks. */
 	resident = mnt->journal && data->resident;
-	/* Only resident resize or a one-cluster conversion may extend. */
-	if ((u64)pos + count > rlimit(RLIMIT_FSIZE)) {
+	/* Append position and all range checks use the current size while
+	 * both locks are held. Concurrent appenders cannot choose the same EOF. */
+	if (iocb->ki_flags & IOCB_APPEND)
+		pos = i_size_read(inode);
+	if (pos < 0 || check_add_overflow((u64)pos, (u64)count, &end) ||
+	    check_add_overflow(end, (u64)RNTFS_SCRATCH - 1, &aligned_end)) {
+		rc = -EINVAL;
+		goto unlock;
+	}
+	aligned_pos = round_down((u64)pos, (u64)RNTFS_SCRATCH);
+	aligned_end = round_down(aligned_end, (u64)RNTFS_SCRATCH);
+	if (aligned_end > MAX_LFS_FILESIZE || aligned_end < aligned_pos ||
+	    aligned_end - aligned_pos > RNTFS_BATCH) {
+		rc = -EINVAL;
+		goto unlock;
+	}
+	plan_len = aligned_end - aligned_pos;
+	/* Only the bounded resident / already allocated cluster may extend. */
+	if (end > rlimit(RLIMIT_FSIZE)) {
 		rc = -EFBIG;
 		goto unlock;
 	}
 	if ((u64)pos > i_size_read(inode) ||
 	    count > i_size_read(inode) - (u64)pos) {
-		if (!resident) { rc = -EOPNOTSUPP; goto unlock; }
 		rc = rntfs_resize_locked(inode, end, pos, input, count);
 		if (!rc) {
 			done = count;

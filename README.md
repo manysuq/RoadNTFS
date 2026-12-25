@@ -383,3 +383,5 @@ operations before their consistency is proven would be irresponsible.
 License: GPL-2.0-only. The Linux kernel and stock ntfs3 are not vendored.
 
 Separate branch allocation experiment: [ALLOCATION.md](ALLOCATION.md).
+
+Existing one-cluster positive resize and append: [GROW_ONE.md](GROW_ONE.md).
