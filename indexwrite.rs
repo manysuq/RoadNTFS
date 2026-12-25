@@ -16,7 +16,7 @@ struct Overlay<'a> {
 }
 impl<'a> Overlay<'a> {
     fn block(&self, disk: u64) -> Res<Option<&'a [u8]>> {
-        if self.plan.len() > CREATE_BLOCKS {
+        if self.plan.len() > 5 {
             return Err(EINVAL);
         }
         for i in 0..self.plan.len() {
@@ -470,6 +470,7 @@ const EMPTY: Frame = Frame {
 struct Route {
     disk: u64,
     vcn: u64,
+    depth: usize,
     security: u32,
 }
 #[derive(Clone, Copy)]
@@ -578,6 +579,7 @@ fn route(
                     selected = Some(Route {
                         disk: leaf_physical(v, &tree, frame.id)?,
                         vcn: frame.id,
+                        depth,
                         security,
                     });
                 }
@@ -886,7 +888,7 @@ fn audit_ownership(
     record: &mut [u8],
     old: Option<Overlay<'_>>,
 ) -> Res<()> {
-    if !(3..=4).contains(&plan.len())
+    if !(3..=5).contains(&plan.len())
         || roles.len() != plan.len()
         || (volume.is_none()
             && roles
@@ -895,7 +897,7 @@ fn audit_ownership(
     {
         return Err(EINVAL);
     }
-    let mut owners = [0u8; 4];
+    let mut owners = [0u8; 5];
     let mut cached = u64::MAX;
     let mut bits = 0u8;
     for n in 0..v.records {
@@ -2355,6 +2357,7 @@ mod tests {
             time: 55,
         };
         let r = Route {
+            depth: 1,
             disk: 81920,
             vcn: 2,
             security: 257,
@@ -2391,6 +2394,7 @@ mod tests {
         let v = v();
         let t = table();
         let r = Route {
+            depth: 1,
             disk: 81920,
             vcn: 2,
             security: 257,

@@ -40,7 +40,9 @@ int main(void){
 #elif defined(IP_OLD) || defined(IP_NEW)
  journal();verify(5);ck(!umount("/mnt"),"recovered clean");native(5);stop(1);
 #elif defined(IP_REFUSE)
- journal();verify(5);ck(create(5)<0,"unsafe promotion refused");verify(5);ck(!umount("/mnt"),"no attempted transaction");stop(1);
+ if(mount("/dev/vda","/mnt","rustntfs",0,"experimental_journal")<0){
+    ck(errno==EUCLEAN||errno==EIO||errno==EOPNOTSUPP,"stronger mount ownership refusal");stop(1);
+ }verify(5);ck(create(5)<0,"unsafe promotion refused");verify(5);ck(!umount("/mnt"),"no attempted transaction");stop(1);
 #else
 #error variant required
 #endif
