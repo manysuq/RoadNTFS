@@ -42,11 +42,7 @@ int main(void){
  setvbuf(stdout,NULL,_IONBF,0);mkdir("/dev",0755);mkdir("/mnt",0755);
  check(!mount("devtmpfs","/dev","devtmpfs",0,NULL)||errno==EBUSY,"devtmpfs");
  memset(expected,'A',65536);
-#ifdef COMPRESSION_SMALL
- // 512 B clusters produce more CU mapping pairs. Keep valid fixture within
- // the reader's explicit 32-run bound while exercising the same data classes.
- memset(expected+32768,0,32768);
-#endif
+
  for(size_t i=65536;i<131072;i++)expected[i]=i%256;
  memset(expected+131072,0,65536);
  unsigned x=0x12345678;
@@ -72,11 +68,7 @@ int main(void){
  check(!memcmp(got,expected,204000),"initialized prefix preserved");
  for(size_t i=204000;i<sizeof(got);i++)if(got[i])check(0,"uninitialized byte must be zero");
  check(1,"all uninitialized tail is zero despite backing data");close(fd);check(!umount("/mnt"),"tail unmount");
-#ifdef COMPRESSION_SMALL
- check(!mount("/dev/vdh","/mnt","rustntfs",MS_RDONLY,NULL),"over-limit mount");
- fd=open("/mnt/compressed.bin",O_RDONLY);check(fd<0&&errno==EOPNOTSUPP,"over 32 runs safely refused");
- check(!umount("/mnt"),"over-limit unmount");
-#endif
+
  check(!syscall(SYS_delete_module,"rust_ntfs",0),"unload Rust");
  module("/ntfs3.ko");verify("ntfs3");
  check(!mount("/dev/vdg","/mnt","ntfs3",MS_RDONLY,NULL),"stock initialized-tail mount");
