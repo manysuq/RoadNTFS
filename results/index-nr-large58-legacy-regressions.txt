@@ -1,0 +1,50 @@
+Fresh legacy KIND43 full fault suite exit 0:
+INDEX_NR_SMOKE=PASS 1/2 clusters, allocated leaf exact membership/native statfs/remount.
+Exact whole-volume indexed-unlink1 rollback after commit
+Exact whole-volume indexed-unlink1 finalization after dirty-clear
+INDEX_NR_FAULT_SUITE=PASS indexed-unlink1
+Exact unchanged image and name on PREPARED publication failure.
+Exact whole-volume indexed-unlink2 rollback after target-0
+Exact whole-volume indexed-unlink2 rollback after target-1
+Exact whole-volume indexed-unlink2 rollback after target-2
+Exact whole-volume indexed-unlink2 rollback after target-3
+Exact whole-volume indexed-unlink2 rollback after target-4
+Exact whole-volume indexed-unlink2 rollback after commit
+Exact whole-volume indexed-unlink2 finalization after dirty-clear
+Exact whole-volume indexed-unlink2 finalization after clean-header
+CRC-valid dishonest new block 1 refused SHA-identically.
+CRC-valid dishonest new block 3 refused SHA-identically.
+CRC-valid dishonest new block 4 refused SHA-identically.
+CRC-valid dishonest new block 5 refused SHA-identically.
+Changed immutable live data witness refused SHA-identically.
+Pending physical owner alias 1 refused SHA-identically.
+Pending physical owner alias 3 refused SHA-identically.
+Pending physical owner alias 4 refused SHA-identically.
+Pending physical owner alias 5 refused SHA-identically.
+Preflight index alias refused SHA-identically.
+Preflight data alias refused SHA-identically.
+Preflight mftbitmap alias refused SHA-identically.
+Preflight volbitmap alias refused SHA-identically.
+Preflight dirty alias refused SHA-identically.
+Preflight target alias refused SHA-identically.
+Preflight false allocation mft refused SHA-identically.
+Preflight false allocation volume refused SHA-identically.
+Preflight malformed resident native EA-need refused SHA-identically.
+Preflight malformed resident native EA-unknown-name refused SHA-identically.
+Preflight malformed resident native EA-wrong-mode refused SHA-identically.
+INDEX_NR_FAULT_SUITE=PASS indexed-unlink2
+Exact indexed deletion recovery from mixed old/new sectors in all five mutable blocks (INDX, FILE, both bitmaps and dirty).
+Valid mapped internal separator unlink refused, all name/data/image bytes unchanged.
+
+Fresh legacy KIND43 wide 256MiB exit 0:
+Valid relocated synthetic mapped leaf spans two native volume bitmap blocks: [33100, 292]
+Valid allocated-index multi-bitmap deletion refused EOPNOTSUPP, complete image and named data unchanged.
+
+Fresh local KIND57 ordinary large smoke exit 0:
+LARGE_UNLINK_SUCCESS_EXACT=PASS 4 0 entire volume outside journal matches committed pictures
+LARGE_UNLINK_SUCCESS_EXACT=PASS 5 0 entire volume outside journal matches committed pictures
+LARGE_UNLINK_SUCCESS_EXACT=PASS 8 2 entire volume outside journal matches committed pictures
+LARGE_UNLINK_SUCCESS_EXACT=PASS 11 1 entire volume outside journal matches committed pictures
+Valid 12-cluster source refused atomically (17 blocks exceed journal cap); full SHA unchanged.
+LARGE_UNLINK_SMOKE=PASS closed 4/5/8 native/11 fragmented, open EBUSY, reuse, cap12
+LARGE_UNLINK_SUITE=PASS

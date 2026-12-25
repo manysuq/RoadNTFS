@@ -94,3 +94,8 @@ and 17-block refusal. Fresh smoke and complete fault suite now pass.
 See `results/index-nr-large58-checks.txt`,
 `results/index-nr-large58-model-tests.txt`,
 `results/index-nr-large58-overlay-regression.txt`.
+
+Fresh final legacy regressions on this commit: kind43 small 1/2-cluster
+full actual fault/refusal suite and separate valid 256 MiB wide case;
+kind57 ordinary 4/5/8/11-cluster current native/raw smoke. All exit zero.
+See `results/index-nr-large58-legacy-regressions.txt`.
