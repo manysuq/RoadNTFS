@@ -38,6 +38,13 @@ extern "C" {
     fn rntfs_write_disk_raw(ctx: *mut c_void, offset: u64, buf: *const u8, len: usize) -> i32;
     #[cfg(not(test))]
     fn rntfs_flush_disk(ctx: *mut c_void) -> i32;
+    fn rntfs_read_disk_window(
+        ctx: *mut c_void,
+        offset: u64,
+        buf: *mut u8,
+        len: usize,
+        window: usize,
+    ) -> i32;
     fn rntfs_readahead_disk(ctx: *mut c_void, offset: u64, len: usize);
     fn rntfs_emit_index(
         ctx: *mut c_void,
@@ -549,6 +556,16 @@ impl Volume {
         number: u64,
         scratch: &'a mut [u8],
     ) -> Res<&'a [u8]> {
+        self.raw_record_mode(ctx, number, scratch, false)
+    }
+
+    fn raw_record_mode<'a>(
+        &self,
+        ctx: *mut c_void,
+        number: u64,
+        scratch: &'a mut [u8],
+        prefetch: bool,
+    ) -> Res<&'a [u8]> {
         if number >= self.records {
             return Err(ENOENT);
         }
@@ -556,7 +573,47 @@ impl Volume {
         let at = number
             .checked_mul(self.geometry.record_size as u64)
             .ok_or(OVERFLOW)?;
-        self.mft.read(ctx, self.geometry, at, rec)?;
+        let end = at.checked_add(rec.len() as u64).ok_or(OVERFLOW)?;
+        let mut read = false;
+        if prefetch {
+            let mft_end = self
+                .records
+                .checked_mul(self.geometry.record_size as u64)
+                .ok_or(OVERFLOW)?;
+            for run in self.mft.values.get(..self.mft.count).ok_or(EIO)? {
+                let run_end = run.logical.checked_add(run.bytes).ok_or(OVERFLOW)?;
+                if run.disk != SPARSE && at >= run.logical && end <= run_end {
+                    let disk = run
+                        .disk
+                        .checked_add(at.checked_sub(run.logical).ok_or(EIO)?)
+                        .ok_or(OVERFLOW)?;
+                    // Bounded speculation of adjacent initialized MFT records,
+                    // strictly inside the same validated physical run.
+                    let window = (run_end.min(mft_end).checked_sub(at).ok_or(EIO)?).min(32 * 1024);
+                    if window >= rec.len() as u64
+                        && disk.checked_add(window).ok_or(OVERFLOW)? <= self.geometry.volume_bytes
+                    {
+                        let rc = unsafe {
+                            rntfs_read_disk_window(
+                                ctx,
+                                disk,
+                                rec.as_mut_ptr(),
+                                rec.len(),
+                                window as usize,
+                            )
+                        };
+                        if rc != 0 {
+                            return Err(EIO);
+                        }
+                        read = true;
+                    }
+                    break;
+                }
+            }
+        }
+        if !read {
+            self.mft.read(ctx, self.geometry, at, rec)?;
+        }
         // Uninitialized or unused records do not represent directory entries.
         if rec.get(..4) == Some(&[0, 0, 0, 0]) {
             return Err(ENOENT);
@@ -567,6 +624,19 @@ impl Volume {
         }
         if u16_at(rec, 16)? == 0 {
             return Err(EIO);
+        }
+        Ok(rec)
+    }
+
+    fn record_prefetch<'a>(
+        &self,
+        ctx: *mut c_void,
+        number: u64,
+        scratch: &'a mut [u8],
+    ) -> Res<&'a [u8]> {
+        let rec = self.raw_record_mode(ctx, number, scratch, true)?;
+        if u64_at(rec, 32)? != 0 {
+            return Err(ENOENT);
         }
         Ok(rec)
     }
@@ -1315,7 +1385,7 @@ fn cached_dir_lookup(
             return Err(EIO);
         }
         let number = e.reference & REF_MASK;
-        let record = v.record(ctx, number, file_record)?;
+        let record = v.record_prefetch(ctx, number, file_record)?;
         let metadata = info(record)?;
         if metadata.sequence != (e.reference >> 48) as u16
             || metadata.directory != e.directory
@@ -3020,6 +3090,18 @@ mod tests {
         };
         unsafe { slice::from_raw_parts_mut(buf, len) }.copy_from_slice(source);
         0
+    }
+
+    #[no_mangle]
+    unsafe extern "C" fn rntfs_read_disk_window(
+        ctx: *mut c_void,
+        off: u64,
+        out: *mut u8,
+        len: usize,
+        window: usize,
+    ) -> i32 {
+        assert!(window >= len && window <= 32 * 1024);
+        unsafe { rntfs_read_disk(ctx, off, out, len) }
     }
 
     #[no_mangle]
