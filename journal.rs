@@ -64,6 +64,8 @@ pub(crate) const KIND_CROSS_LINK_REMOVE: u32 = 40;
 pub(crate) const KIND_NR_UNLINK:u32=35;
 pub(crate) const KIND_INDEX_NR_UNLINK:u32=43;
 pub(crate) const KIND_GROW_BULK:u32=46;
+pub(crate) const KIND_BULK_RESIZE:u32=47;
+pub(crate) const KIND_BULK_FREE:u32=48;
 const ENTRY_AT: usize = 128;
 const ENTRY_SIZE: usize = 16;
 const CRC_AT: usize = BLOCK - 4;
@@ -249,6 +251,7 @@ impl Header {
                     | KIND_MAPPED_RESIZE
                     | KIND_GROW_MANY
                     | KIND_GROW_BULK
+                    | KIND_BULK_RESIZE
                     | KIND_TAIL_FREE
             ) && (self.argument != 0 || self.write_offset != 0 || self.write_length != 0)
             {
@@ -332,6 +335,18 @@ impl Header {
                 {
                     return Err(EUCLEAN);
                 }
+            } else if matches!(self.kind,KIND_BULK_RESIZE|KIND_BULK_FREE) {
+                // 5..12 old clusters, one bitmap image, max16 blocks.
+                // Size-zero releases all data; positive shrink may remove
+                // suffix, same-count growth keeps immutable bitmap witness.
+                if !(9..=16).contains(&self.count)||self.target_number<24
+                    || self.offset<16||self.offset==self.target_number||self.offset==d.number||self.length>u16::MAX as u64
+                    || (self.kind==KIND_BULK_FREE && (self.argument!=0||self.write_offset!=0||self.write_length!=0))
+                    || (self.kind==KIND_BULK_RESIZE && (self.argument==0||self.argument>(self.count-4) as u64*BLOCK as u64
+                        ||(self.write_length==0&&self.write_offset!=0)
+                        ||(self.write_length!=0&&(self.argument<=(self.count-5) as u64*BLOCK as u64
+                            ||self.write_offset.checked_add(self.write_length as u64).ok_or(OVERFLOW)?!=self.argument))))
+                {return Err(EUCLEAN);}
             } else if self.kind==KIND_GROW_BULK {
                 // 5..12 total mapped clusters, at most 16 blocks. The old
                 // 1..4 prefix count is derived from the exact old FILE.
@@ -622,6 +637,13 @@ fn immutable_item(kind:u32, count:usize, argument:u64, i: usize) -> Res<bool> {
         KIND_FREE_ONE => Ok(i == 4),
         KIND_FREE_MANY => Ok(i >= 4),
         KIND_NR_UNLINK | KIND_INDEX_NR_UNLINK => Ok(i>=5),
+        KIND_BULK_RESIZE | KIND_BULK_FREE => {
+            let n=count.checked_sub(4).ok_or(EUCLEAN)?;
+            if !(5..=12).contains(&n){return Err(EUCLEAN);}
+            let keep=if kind==KIND_BULK_FREE {if argument!=0{return Err(EUCLEAN);}0}else{if argument==0{return Err(EUCLEAN);}usize::try_from((argument-1)/BLOCK as u64+1).map_err(|_|OVERFLOW)?};
+            if keep>n{return Err(EUCLEAN);}
+            Ok((i>keep&&i<=n)||(keep==n&&i==n+1))
+        }
         KIND_TAIL_FREE => {
             let n = count.checked_sub(4).ok_or(EUCLEAN)?;
             if argument == 0 {
@@ -789,6 +811,8 @@ impl Journal {
                 | KIND_MAPPED_RESIZE
                 | KIND_GROW_MANY
                 | KIND_GROW_BULK
+                | KIND_BULK_RESIZE
+                | KIND_BULK_FREE
                 | KIND_FREE_MANY
                 | KIND_TAIL_FREE
                 | KIND_NR_UNLINK
@@ -844,6 +868,8 @@ impl Journal {
                     | KIND_MAPPED_RESIZE
                     | KIND_GROW_MANY
                     | KIND_GROW_BULK
+                    | KIND_BULK_RESIZE
+                    | KIND_BULK_FREE
                     | KIND_FREE_MANY
                     | KIND_TAIL_FREE
                     | KIND_NR_UNLINK
@@ -887,6 +913,8 @@ impl Journal {
                     | KIND_MAPPED_RESIZE
                     | KIND_GROW_MANY
                     | KIND_GROW_BULK
+                    | KIND_BULK_RESIZE
+                    | KIND_BULK_FREE
                     | KIND_FREE_MANY
                     | KIND_TAIL_FREE
                     | KIND_NR_UNLINK
@@ -978,18 +1006,16 @@ impl Journal {
                 let item=items.get(i).ok_or(EIO)?;
                 self.read_old(io,i,scratch)?;io.write(item.target,scratch)?;io.flush()?;
             }
-        } else if h.kind == KIND_TAIL_FREE {
+        } else if matches!(h.kind,KIND_TAIL_FREE|KIND_BULK_RESIZE|KIND_BULK_FREE) {
             // Reserve all old trailing allocation bits, restore retained
             // original data, then restore old mapping/parent. Released
             // witnesses never written.
             let n = h.count.checked_sub(4).ok_or(EUCLEAN)?;
-            let keep =
-                usize::try_from((h.argument - 1) / BLOCK as u64 + 1).map_err(|_| OVERFLOW)?;
+            let keep=if h.kind==KIND_BULK_FREE{0}else{usize::try_from((h.argument-1)/BLOCK as u64+1).map_err(|_|OVERFLOW)?};
             let bitmap = n + 1;
-            let item = items.get(bitmap).ok_or(EIO)?;
-            self.read_old(io, bitmap, scratch)?;
-            io.write(item.target, scratch)?;
-            io.flush()?;
+            if keep<n {
+                let item=items.get(bitmap).ok_or(EIO)?;self.read_old(io,bitmap,scratch)?;io.write(item.target,scratch)?;io.flush()?;
+            }
             for i in 1..=keep {
                 let item = items.get(i).ok_or(EIO)?;
                 self.read_old(io, i, scratch)?;
@@ -1530,6 +1556,7 @@ impl Journal {
             KIND_MAPPED_RESIZE if (5..=7).contains(&plan.len()) => plan.len(),
             KIND_GROW_MANY if (7..=8).contains(&plan.len()) => plan.len(),
             KIND_GROW_BULK if (9..=16).contains(&plan.len()) => plan.len(),
+            KIND_BULK_RESIZE | KIND_BULK_FREE if (9..=16).contains(&plan.len()) => plan.len(),
             KIND_FREE_MANY | KIND_TAIL_FREE | KIND_NR_UNLINK if (6..=8).contains(&plan.len()) => plan.len(),
             KIND_INDEX_NR_UNLINK if (6..=7).contains(&plan.len()) => plan.len(),
             _ => return Err(EINVAL),
@@ -1662,12 +1689,11 @@ impl Journal {
         io.flush()?;
         let targets = plan.get(1..).ok_or(EIO)?;
         let data = new_data.get(BLOCK..).ok_or(EIO)?;
-        if h.kind == KIND_TAIL_FREE {
+        if matches!(h.kind,KIND_TAIL_FREE|KIND_BULK_RESIZE|KIND_BULK_FREE) {
             // Live order differs from log order: retained data first,
             // remove trailing mapping before clearing any allocation bits.
             let n = count.checked_sub(4).ok_or(EUCLEAN)?;
-            let keep =
-                usize::try_from((h.argument - 1) / BLOCK as u64 + 1).map_err(|_| OVERFLOW)?;
+            let keep=if h.kind==KIND_BULK_FREE{0}else{usize::try_from((h.argument-1)/BLOCK as u64+1).map_err(|_|OVERFLOW)?};
             for i in 1..=keep {
                 let at = i.checked_mul(BLOCK).ok_or(OVERFLOW)?;
                 io.write(
@@ -1688,14 +1714,10 @@ impl Journal {
                 )?;
             }
             io.flush()?;
-            let i = n + 1;
-            let at = i.checked_mul(BLOCK).ok_or(OVERFLOW)?;
-            io.write(
-                *plan.get(i).ok_or(EIO)?,
-                new_data
-                    .get(at..at.checked_add(BLOCK).ok_or(OVERFLOW)?)
-                    .ok_or(EIO)?,
-            )?;
+            if keep<n {
+                let i=n+1;let at=i.checked_mul(BLOCK).ok_or(OVERFLOW)?;
+                io.write(*plan.get(i).ok_or(EIO)?,new_data.get(at..at.checked_add(BLOCK).ok_or(OVERFLOW)?).ok_or(EIO)?)?;
+            }
         } else if matches!(
             h.kind,
             KIND_ALLOCATE
@@ -1705,6 +1727,8 @@ impl Journal {
                 | KIND_MAPPED_RESIZE
                 | KIND_GROW_MANY
                 | KIND_GROW_BULK
+                | KIND_BULK_RESIZE
+                | KIND_BULK_FREE
                 | KIND_FREE_MANY | KIND_INDEX_PROMOTE | KIND_INDEX_SPLIT | KIND_INDEX_ROOT_PROMOTE | KIND_INDEX_DEEP_SPLIT | KIND_INDEX_MKDIR | KIND_INDEX_RMDIR | KIND_INDEX_DIR_RENAME | KIND_INDEX_CROSSLEAF_RENAME | KIND_INDEX_SEPARATOR_RESIZE | KIND_INDEX_SEPARATOR_RENAME | KIND_NR_UNLINK | KIND_INDEX_NR_UNLINK
         ) {
             // Allocation data and bitmap reservation must each be durable
@@ -4215,6 +4239,68 @@ mod tests {
         assert_eq!(j.transact_namespace(&mut io,KIND_GROW_BULK,63,7,70,2,11*BLOCK as u64,0,0,&plan,&new,&mut scratch),Err(EUCLEAN));
         assert_eq!(j.transact_namespace(&mut io,KIND_GROW_BULK,63,7,70,2,12*BLOCK as u64,0,1,&plan,&new,&mut scratch),Err(EUCLEAN));
         assert_eq!(before,io.durable);assert!(!j.header.pending());
+    }
+
+    fn large_life_model(n:usize,keep:usize)->(Sim,Vec<u64>,Vec<u8>,Vec<u8>){
+        let (mut io,plan,old,mut new)=bulk_model(n);
+        for (i,p) in plan.iter().enumerate(){if (i>keep&&i<=n)||(keep==n&&i==n+1){io.forbidden_many.push(*p);new[i*BLOCK..(i+1)*BLOCK].copy_from_slice(&old[i*BLOCK..(i+1)*BLOCK]);}}
+        (io,plan,old,new)
+    }
+    fn large_life_tx(j:&mut Journal,io:&mut impl Io,keep:usize,plan:&[u64],new:&[u8],work:&mut [u8])->Res<()>{
+        let size=if keep==0{0}else{(keep-1) as u64*BLOCK as u64+300};
+        j.transact_namespace(io,if keep==0{KIND_BULK_FREE}else{KIND_BULK_RESIZE},63,7,70,2,size,0,0,plan,new,work)
+    }
+    #[test]
+    fn large_life_zero_tail_and_retained_serial_batched_all_cut_points(){
+        for n in [5,8,12] {
+            for keep in [0,1,n/2,n] {
+                for batch in [false,true] {
+                    for cut in [Cut::Before,Cut::After,Cut::Torn] {
+                        for step in 1..=76 {
+                            let (mut io,plan,old,new)=large_life_model(n,keep);let count=plan.len();let mut work=vec![0;if batch{metadata_workspace_bytes(count).unwrap()}else{BLOCK}];let mut scratch=[0;BLOCK];
+                            let mut j=Journal::open(&mut io,desc(),false,&mut scratch).unwrap();io.step=0;io.fail=Some((step,cut));let result=large_life_tx(&mut j,&mut io,keep,&plan,&new,&mut work);io.crash();
+                            let read=|p:u64| &io.durable[p as usize..p as usize+BLOCK];let bi=n+1;
+                            if (n+2..count).any(|i|read(plan[i])!=&old[i*BLOCK..(i+1)*BLOCK]) {for i in 1..=keep{assert_eq!(read(plan[i]),&new[i*BLOCK..(i+1)*BLOCK],"retained data durable first n {n} keep {keep} {cut:?} {step}");}}
+                            if read(plan[bi])!=&old[bi*BLOCK..(bi+1)*BLOCK]{assert!(keep<n);for i in n+2..count {assert_eq!(read(plan[i]),&new[i*BLOCK..(i+1)*BLOCK],"remove released mapping before bitmap");}}
+                            let mut j=Journal::open(&mut io,desc(),false,&mut scratch).unwrap();let committed=j.header.committed();if j.header.pending(){j.recover(&mut io,&plan,&mut scratch).unwrap();}
+                            let mut got=vec![0;count*BLOCK];for (i,p) in plan.iter().enumerate(){let v=*p as usize;got[i*BLOCK..(i+1)*BLOCK].copy_from_slice(&io.durable[v..v+BLOCK]);}
+                            assert_eq!(got[..BLOCK],old[..BLOCK]);assert!(got[BLOCK..]==old[BLOCK..]||got[BLOCK..]==new[BLOCK..]);if committed||result.is_ok(){assert_eq!(got[BLOCK..],new[BLOCK..]);}assert!(!j.header.pending());
+                        }
+                    }
+                }
+            }
+        }
+    }
+    #[test]
+    fn large_life_repeated_undo_reserves_released_bits_and_restores_data_before_map(){
+        for n in [5,8,12] {
+            for keep in [0,1,n/2,n] {
+                let (mut io,plan,old,new)=large_life_model(n,keep);let mut scratch=[0;BLOCK];let mut j=Journal::open(&mut io,desc(),false,&mut scratch).unwrap();
+                let commit=2*plan.len()+keep+if keep<n{12}else{11};io.step=0;io.fail=Some((commit,Cut::Before));assert!(large_life_tx(&mut j,&mut io,keep,&plan,&new,&mut scratch).is_err());io.crash();let pending=io.durable.clone();let forbid=io.forbidden_many.clone();
+                for cut in [Cut::Before,Cut::After,Cut::Torn] {
+                    for step in 1..=34 {
+                        let mut io=Sim::new();io.live.clone_from(&pending);io.durable.clone_from(&pending);io.forbidden_many.clone_from(&forbid);
+                        let mut j=Journal::open(&mut io,desc(),false,&mut scratch).unwrap();assert!(j.header.pending()&&!j.header.committed());
+                        io.step=0;io.fail=Some((step,cut));let _=j.recover(&mut io,&plan,&mut scratch);io.crash();let read=|p:u64| &io.durable[p as usize..p as usize+BLOCK];let bi=n+1;
+                        if (n+2..plan.len()).any(|i|read(plan[i])!=&new[i*BLOCK..(i+1)*BLOCK]) {assert_eq!(read(plan[bi]),&old[bi*BLOCK..(bi+1)*BLOCK],"reserve old bitmap before old map");for i in 1..=keep{assert_eq!(read(plan[i]),&old[i*BLOCK..(i+1)*BLOCK],"restore old retained bytes before old map");}}
+                        if (1..=keep).any(|i|read(plan[i])!=&new[i*BLOCK..(i+1)*BLOCK]){assert_eq!(read(plan[bi]),&old[bi*BLOCK..(bi+1)*BLOCK]);}
+                        let mut j=Journal::open(&mut io,desc(),false,&mut scratch).unwrap();if j.header.pending(){j.recover(&mut io,&plan,&mut scratch).unwrap();}assert!(!j.header.pending());
+                        for (i,p) in plan.iter().enumerate(){let v=*p as usize;assert_eq!(&io.durable[v..v+BLOCK],&old[i*BLOCK..(i+1)*BLOCK]);}
+                    }
+                }
+            }
+        }
+    }
+    #[test]
+    fn large_life_refuses_changed_released_data_or_same_count_bitmap_witness(){
+        for n in [5,8,12] {
+            for keep in [0,1,n/2,n] {
+                let (mut io,plan,_old,new)=large_life_model(n,keep);let mut scratch=[0;BLOCK];let mut j=Journal::open(&mut io,desc(),false,&mut scratch).unwrap();
+                let commit=2*plan.len()+keep+if keep<n{12}else{11};io.step=0;io.fail=Some((commit,Cut::Before));assert!(large_life_tx(&mut j,&mut io,keep,&plan,&new,&mut scratch).is_err());io.crash();
+                let witness=*io.forbidden_many.last().unwrap() as usize;io.live[witness]^=0x40;io.durable.clone_from(&io.live);let before=io.durable.clone();let mut j=Journal::open(&mut io,desc(),false,&mut scratch).unwrap();
+                assert_eq!(j.recover(&mut io,&plan,&mut scratch),Err(EUCLEAN));assert_eq!(before,io.durable);assert!(j.header.pending());
+            }
+        }
     }
 
 }

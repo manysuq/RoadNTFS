@@ -234,6 +234,13 @@ def initramfs(kind, guest, old_module=None):
         source="many"
         mode=kind.removeprefix("many-").replace("-","_").upper()
         extra.append("-DMANY_"+mode+"=1")
+    if kind.startswith("large-life-"):
+        source="large"
+        mode,prefix,n,keep=kind.removeprefix("large-life-").rsplit("-",3)
+        modes=("same","append","tail","zero","zero-trunc","realloc","fail-same","fail-tail","fail-zero","recovery-fail","recover-old","recover-same","recover-tail","recover-zero","refuse-same","refuse-tail","refuse-zero","refuse-wide-tail","refuse-wide-zero","recovery-refuse")
+        if prefix not in tuple(str(i) for i in range(1,5)) or n not in tuple(str(i) for i in range(5,13)) or keep not in tuple(str(i) for i in range(1,13)) or int(keep)>int(n) or mode not in modes:
+            raise RuntimeError("Unsupported large lifecycle guest")
+        extra.extend(["-DLARGE_"+mode.replace("-","_").upper()+"=1","-DLARGE_PREFIX="+prefix,"-DLARGE_N="+n,"-DLARGE_KEEP="+keep])
     if kind.startswith("bulk-"):
         source="bulk"
         mode,old,new=kind.removeprefix("bulk-").rsplit("-",2)
@@ -302,6 +309,8 @@ def initramfs(kind, guest, old_module=None):
         get_native(root/"ntfs3.ko")
     elif kind in tuple(f"bulk-{mode}-{old}-{new}" for mode in ("pwrite","truncate","append","overwrite","recover-old","recover-new") for old in range(1,5) for new in range(5,13)):
         get_native(root/"ntfs3.ko")
+    elif kind in tuple(f"large-life-{mode}-{prefix}-{n}-{keep}" for mode in ("same","append","tail","zero","zero-trunc","realloc","recover-old","recover-same","recover-tail","recover-zero") for prefix in range(1,5) for n in range(5,13) for keep in range(1,n+1)):
+        get_native(root/"ntfs3.ko")
     # Python only orchestrates cpio; no host filesystem mounts or device nodes.
     listing=b"".join(os.fsencode(str(p.relative_to(root)))+b"\0"
                      for p in sorted(root.rglob("*")))
@@ -359,6 +368,9 @@ def qemu(archive, paths, log, writable=False, fault_config=None, cut_marker=None
     bulk_modes=("pwrite","truncate","append","overwrite","fail","recovery-fail","recover-old","recover-new","refuse","recovery-refuse")
     expected.update({f"bulk-{mode}-{old}-{new}.cpio.gz":1 for mode in bulk_modes for old in range(1,5) for new in range(5,13)})
     unlink_faults+=tuple(f"bulk-{mode}-{old}-{new}.cpio.gz" for mode in ("fail","recovery-fail") for old in range(1,5) for new in range(5,13))
+    life_modes=("same","append","tail","zero","zero-trunc","realloc","fail-same","fail-tail","fail-zero","recovery-fail","recover-old","recover-same","recover-tail","recover-zero","refuse-same","refuse-tail","refuse-zero","refuse-wide-tail","refuse-wide-zero","recovery-refuse")
+    expected.update({f"large-life-{mode}-{prefix}-{n}-{keep}.cpio.gz":1 for mode in life_modes for prefix in range(1,5) for n in range(5,13) for keep in range(1,n+1)})
+    unlink_faults+=tuple(f"large-life-{mode}-{prefix}-{n}-{keep}.cpio.gz" for mode in ("fail-same","fail-tail","fail-zero","recovery-fail") for prefix in range(1,5) for n in range(5,13) for keep in range(1,n+1))
     if writable and (expected.get(archive.name)!=len(paths) or
                      any(p.resolve().parent!=archive.resolve().parent for p in paths)):
         raise RuntimeError("Unsafe writable guest request")

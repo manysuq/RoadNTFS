@@ -73,3 +73,5 @@ Native interop verification is not Windows certification.
 
 Run: `RNTFS_CPUSET=8-9 python3 scripts/bulk-test.py` with locally valid CPU
 affinity. See `results/bulk-growth-checks.txt` and `results/bulk-model-tests.txt`.
+
+Follow-up: kinds 47/48 implement positive resize within already allocated large capacity, real tail release, and full zero truncate under their strict bitmap geometry proof. See [LARGE_LIFECYCLE.md](LARGE_LIFECYCLE.md).

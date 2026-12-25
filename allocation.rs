@@ -397,24 +397,29 @@ fn audit_claims_full(
     claims:&[DataClaim],mft_target:Option<BitmapBlock>,old:Option<AuditOverlay<'_>>,
     scratch:&mut [u8],
 )->Res<()> {
-    audit_claims_bound(v,ctx,b,p,claims,mft_target,old,scratch,false)
+    audit_claims_bound(v,ctx,b,p,claims,mft_target,old,scratch,0)
 }
 fn audit_claims_bulk(v:&Volume,ctx:*mut c_void,b:&BitmapMap,p:AllocationPlacement,claims:&[DataClaim],old:Option<AuditOverlay<'_>>,scratch:&mut [u8])->Res<()> {
-    audit_claims_bound(v,ctx,b,p,claims,None,old,scratch,true)
+    audit_claims_bound(v,ctx,b,p,claims,None,old,scratch,1)
+}
+fn audit_claims_large(v:&Volume,ctx:*mut c_void,b:&BitmapMap,p:AllocationPlacement,claims:&[DataClaim],old:Option<AuditOverlay<'_>>,scratch:&mut [u8])->Res<()> {
+    audit_claims_bound(v,ctx,b,p,claims,None,old,scratch,2)
 }
 #[inline(never)]
-fn audit_claims_bound(v:&Volume,ctx:*mut c_void,b:&BitmapMap,p:AllocationPlacement,claims:&[DataClaim],mft_target:Option<BitmapBlock>,old:Option<AuditOverlay<'_>>,scratch:&mut [u8],bulk:bool)->Res<()> {
+fn audit_claims_bound(v:&Volume,ctx:*mut c_void,b:&BitmapMap,p:AllocationPlacement,claims:&[DataClaim],mft_target:Option<BitmapBlock>,old:Option<AuditOverlay<'_>>,scratch:&mut [u8],mode:u8)->Res<()> {
 
     if claims.is_empty()
-        || claims.len() > if bulk {mapped::MAX_BULK_CLUSTERS}else{mapped::MAX_CLUSTERS_MAPPED}
+        || claims.len() > if mode!=0 {mapped::MAX_BULK_CLUSTERS}else{mapped::MAX_CLUSTERS_MAPPED}
         || !claims.iter().any(|c| c.disk == p.data)
     {
         return Err(EUCLEAN);
     }
     let expected_owner = claims.iter().find_map(|c| c.owner);
     let old_count = claims.iter().filter(|c| c.owner.is_some()).count();
-    if (bulk && (!(1..=mapped::MAX_CLUSTERS_MAPPED).contains(&old_count)||claims.len()<5||old_count>=claims.len()))
-        || (!bulk && claims.iter().filter(|c| c.owner.is_none()).count() > 1)
+    if mode>2
+        || (mode==1 && (!(1..=mapped::MAX_CLUSTERS_MAPPED).contains(&old_count)||claims.len()<5||old_count>=claims.len()))
+        || (mode==2 && (old_count<5||old_count!=claims.len()))
+        || (mode==0 && claims.iter().filter(|c| c.owner.is_none()).count() > 1)
         || claims
             .iter()
             .any(|c| c.owner.is_some() && c.owner != expected_owner)
@@ -556,7 +561,7 @@ fn audit_claims_bound(v:&Volume,ctx:*mut c_void,b:&BitmapMap,p:AllocationPlaceme
                 if found_data_owner || a.flags != 0 || count != old_count as u64 {
                     return Err(EUCLEAN);
                 }
-                let (actual, actual_count) = mapped::expand_runs(&runs)?;
+                let (actual, actual_count) = mapped::expand_runs_bounded::<{mapped::MAX_BULK_CLUSTERS},_>(&runs)?;
                 if actual_count != old_count
                     || !actual
                         .get(..actual_count)
@@ -1214,3 +1219,6 @@ pub(crate) mod unlink_many;
 
 #[path = "grow_bulk.rs"]
 pub(crate) mod grow_bulk;
+
+#[path = "large_resize.rs"]
+pub(crate) mod large_resize;

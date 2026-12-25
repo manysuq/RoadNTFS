@@ -1,0 +1,111 @@
+Independent large same 5 old physical map [292, 294, 295, 296, 297] retained [292, 294, 295, 296, 297] released [] exact native bits/data/FN/I30.
+Independent large append 8 old physical map [292, 294, 295, 296, 297, 298, 299, 300] retained [292, 294, 295, 296, 297, 298, 299, 300] released [] exact native bits/data/FN/I30.
+Independent large tail 8 old physical map [292, 294, 295, 296, 297, 298, 299, 300] retained [292, 294] released [295, 296, 297, 298, 299, 300] exact native bits/data/FN/I30.
+Independent large tail 12 old physical map [292, 294, 296, 293, 298, 299, 300, 301, 302, 303, 304, 305] retained [292, 294, 296, 293, 298, 299] released [300, 301, 302, 303, 304, 305] exact native bits/data/FN/I30.
+Independent large tail 12 old physical map [292, 294, 296, 293, 298, 299, 300, 301, 302, 303, 304, 305] retained [292] released [294, 296, 293, 298, 299, 300, 301, 302, 303, 304, 305] exact native bits/data/FN/I30.
+Independent large zero 5 old physical map [292, 294, 295, 296, 297] retained [] released [292, 294, 295, 296, 297] exact native bits/data/FN/I30.
+Independent large zero-trunc 8 old physical map [292, 294, 295, 296, 297, 298, 299, 300] retained [] released [292, 294, 295, 296, 297, 298, 299, 300] exact native bits/data/FN/I30.
+Independent large realloc 12 old physical map [292, 294, 296, 293, 298, 299, 300, 301, 302, 303, 304, 305] retained [] released [292, 294, 296, 293, 298, 299, 300, 301, 302, 303, 304, 305] exact native bits/data/FN/I30.
+LARGE_SMOKE=PASS actual same-count resize and concurrent append, tail to 1/2/6, zero/O_TRUNC/reallocate.
+Exact large-same-5 whole-volume rollback after commit
+Exact large-same-5 whole-volume finalization after dirty-clear
+LARGE_FAULT_SUITE=PASS large-same-5
+Exact large-tail-5 whole-volume rollback after commit
+Exact large-tail-5 whole-volume finalization after dirty-clear
+LARGE_FAULT_SUITE=PASS large-tail-5
+Exact large-zero-5 whole-volume rollback after commit
+Exact large-zero-5 whole-volume finalization after dirty-clear
+LARGE_FAULT_SUITE=PASS large-zero-5
+Exact large-same-8 whole-volume rollback after commit
+Exact large-same-8 whole-volume finalization after dirty-clear
+LARGE_FAULT_SUITE=PASS large-same-8
+Exact large-tail-8 whole-volume rollback after commit
+Exact large-tail-8 whole-volume finalization after dirty-clear
+LARGE_FAULT_SUITE=PASS large-tail-8
+Exact large-zero-8 whole-volume rollback after commit
+Exact large-zero-8 whole-volume finalization after dirty-clear
+LARGE_FAULT_SUITE=PASS large-zero-8
+same PREPARED publication failure unchanged.
+Exact large-same-12 whole-volume rollback after target-0
+Exact large-same-12 whole-volume rollback after target-1
+Exact large-same-12 whole-volume rollback after target-2
+Exact large-same-12 whole-volume rollback after target-3
+Exact large-same-12 whole-volume rollback after target-4
+Exact large-same-12 whole-volume rollback after target-5
+Exact large-same-12 whole-volume rollback after target-6
+Exact large-same-12 whole-volume rollback after target-7
+Exact large-same-12 whole-volume rollback after target-8
+Exact large-same-12 whole-volume rollback after target-9
+Exact large-same-12 whole-volume rollback after target-10
+Exact large-same-12 whole-volume rollback after target-11
+Exact large-same-12 whole-volume rollback after target-12
+Exact large-same-12 whole-volume rollback after target-14
+Exact large-same-12 whole-volume rollback after target-15
+Exact mixed-sector old-overlay rollback same
+Exact large-same-12 whole-volume rollback after commit
+Exact large-same-12 whole-volume finalization after dirty-clear
+Exact large-same-12 whole-volume finalization after clean-header
+CRC-valid dishonest same new block 13 refused SHA-identically.
+Changed live witness same refused SHA-identically.
+Pending owner alias same 13 refused SHA-identically.
+Pending owner alias same 14 refused SHA-identically.
+Preflight same old-data alias refused SHA-identically.
+Preflight same volume-bitmap alias refused SHA-identically.
+False old bit same refused SHA-identically.
+Touched MFT alias same dirty refused SHA-identically.
+Touched MFT alias same target refused SHA-identically.
+Touched MFT alias same parent refused SHA-identically.
+LARGE_FAULT_SUITE=PASS large-same-12
+tail PREPARED publication failure unchanged.
+Exact large-tail-12 whole-volume rollback after target-0
+Exact large-tail-12 whole-volume rollback after target-1
+Exact large-tail-12 whole-volume rollback after target-2
+Exact large-tail-12 whole-volume rollback after target-3
+Exact large-tail-12 whole-volume rollback after target-4
+Exact large-tail-12 whole-volume rollback after target-5
+Exact large-tail-12 whole-volume rollback after target-6
+Exact large-tail-12 whole-volume rollback after target-14
+Exact large-tail-12 whole-volume rollback after target-15
+Exact large-tail-12 whole-volume rollback after target-13
+Exact mixed-sector old-overlay rollback tail
+Exact large-tail-12 whole-volume rollback after commit
+Exact large-tail-12 whole-volume finalization after dirty-clear
+Exact large-tail-12 whole-volume finalization after clean-header
+CRC-valid dishonest tail new block 13 refused SHA-identically.
+CRC-valid dishonest tail new block 7 refused SHA-identically.
+Changed live witness tail refused SHA-identically.
+Pending owner alias tail 13 refused SHA-identically.
+Pending owner alias tail 14 refused SHA-identically.
+Pending owner alias tail 7 refused SHA-identically.
+Preflight tail old-data alias refused SHA-identically.
+Preflight tail volume-bitmap alias refused SHA-identically.
+False old bit tail refused SHA-identically.
+Touched MFT alias tail dirty refused SHA-identically.
+Touched MFT alias tail target refused SHA-identically.
+Touched MFT alias tail parent refused SHA-identically.
+LARGE_FAULT_SUITE=PASS large-tail-12
+zero PREPARED publication failure unchanged.
+Exact large-zero-12 whole-volume rollback after target-0
+Exact large-zero-12 whole-volume rollback after target-14
+Exact large-zero-12 whole-volume rollback after target-15
+Exact large-zero-12 whole-volume rollback after target-13
+Exact mixed-sector old-overlay rollback zero
+Exact large-zero-12 whole-volume rollback after commit
+Exact large-zero-12 whole-volume finalization after dirty-clear
+Exact large-zero-12 whole-volume finalization after clean-header
+CRC-valid dishonest zero new block 1 refused SHA-identically.
+CRC-valid dishonest zero new block 13 refused SHA-identically.
+Changed live witness zero refused SHA-identically.
+Pending owner alias zero 1 refused SHA-identically.
+Pending owner alias zero 13 refused SHA-identically.
+Pending owner alias zero 14 refused SHA-identically.
+Preflight zero old-data alias refused SHA-identically.
+Preflight zero volume-bitmap alias refused SHA-identically.
+False old bit zero refused SHA-identically.
+Touched MFT alias zero dirty refused SHA-identically.
+Touched MFT alias zero target refused SHA-identically.
+Touched MFT alias zero parent refused SHA-identically.
+LARGE_FAULT_SUITE=PASS large-zero-12
+Valid relocated large map crosses native bitmap blocks: [292, 294, 295, 296, 297, 298, 299, 300, 301, 302, 303, 33162]
+Valid multi-bitmap tail refused actual EOPNOTSUPP with name/data/full SHA unchanged.
+Valid multi-bitmap zero refused actual EOPNOTSUPP with name/data/full SHA unchanged.
