@@ -43,6 +43,7 @@ RNTFS_CPUSET=0-3 make test
 RNTFS_CPUSET=0-3 make bench
 RNTFS_CPUSET=0-3 make rw-test
 RNTFS_CPUSET=0-3 make journal-test
+RNTFS_CPUSET=0-3 make resident-test
 ```
 
 Omit `RNTFS_CPUSET` if pinning is not wanted. Prerequisites: matching
@@ -80,7 +81,7 @@ Fresh source-only reproduction, 2026-12-25:
 
 - Real external rust_ntfs.ko linked via Kbuild and loaded in an isolated
   Linux VM. No kernel panic/warning during successful guest runs.
-- Fifteen Rust parser and undo-journal tests passed with overflow checks enabled, including
+- Eighteen Rust parser and journal/metadata tests passed with overflow checks enabled, including
   thousands of deterministic malformed metadata/index inputs, true
   sparse holes, fragments, checked USA fixup, all 180 indexed names
   and their uppercase spellings, nested Unicode, corrupted INDX,
@@ -153,7 +154,7 @@ physical 4 KiB block must already be allocated. Existing allocated ranges
 in sparse files and the final incomplete allocated block are supported;
 any request touching an unallocated hole is refused entirely before I/O.
 Partial blocks are read/modified/written, preserving other bytes and slack.
-No append, extend, shrink, resident write, metadata change,
+No append, extend, shrink, resident write (except explicit journal mode below), metadata change,
 O_DIRECT, shared writable mmap, named stream write, create or delete.
 Attribute-list layout on the volume prevents the conservative ownership
 audit. Before first write per inode, Rust scans all initialized active
@@ -212,7 +213,7 @@ does not update metadata, and does not provide equivalent full NTFS write
 semantics. No claim of general performance superiority. See
 `results/overwrite-v2-bench.csv`; earlier result retained in overwrite-bench.csv.
 
-## Experimental undo-journal mode (ordinary file data only)
+## Experimental undo-journal mode
 
 For a **specially prepared disposable image** with the reserved ordinary
 file `.rustntfs-journal` (exactly 256 KiB, one contiguous initialized
@@ -231,8 +232,7 @@ journal location, target MFT sequence, independent live allocation
 mapping and all old payload CRCs before restoring any old block.
 Rollback is idempotent while PREPARED remains durable.
 Failed transaction returns EIO with a mount-wide failure latch; no
-subsequent read/write through journal mode until recovery. Successful data
-transactions do not modify any NTFS metadata.
+subsequent read/write through journal mode until recovery. Successful ordinary-data transactions do not modify any NTFS metadata.
 Do not mount an interrupted custom journal volume with stock ntfs3,
 ntfs-3g or Windows before explicit recovery.
 
@@ -251,6 +251,40 @@ exercise 36 transaction cut/tear scenarios and 18 interrupted recovery
 scenarios, tampered payload and invalid target/identity refusals.
 Actual physical power loss and native NTFS journal compatibility are
 not claimed. See `results/journal-suite-checks.txt`.
+
+### Resident metadata overwrite with dirty-marker transaction
+
+Journal v2 adds a separate resident same-length overwrite path. An ordinary
+plain resident data value may be changed only if its live MFT record lies
+within a single verified 4 KiB MFT block, distinct from the block containing
+the journal anchor record, root and NTFS volume flags record. No file
+growth or allocation. Rust decodes and validates USA, preserves other
+attributes and all neighboring MFT records, adjusts only the requested
+resident bytes, and serializes USA with a fresh marker.
+
+The resident protocol is PREPARED → flush NTFS volume dirty flag →
+flush target MFT block → COMMITTED → restore original clean volume
+flag block → CLEAN, each publish/order boundary durable. Recovery of
+PREPARED restores the original target before clearing dirty; COMMITTED
+verifies the new target CRC and only finalizes dirty flag. Explicit
+journal recovery can defer the normal dirty check, but validates the
+original MFT/volume record structure, exact allowed raw byte differences,
+physical plan, old images and new target CRC before I/O, and verifies
+a clean volume + reserved journal ownership before exposing a mount.
+
+`make resident-test` used an independent Python raw MFT/USA oracle and
+real QEMU block faults at: dirty flag write, target record write,
+COMMITTED header, clearing dirty flag and CLEAN header, plus rollback
+I/O failure. The harness abruptly killed each own VM without guest
+unmount/sync. Independent oracle confirmed native NTFS dirty flag while
+pending (ntfsinfo without force refused dirty volumes), exact expected
+raw image on every pending/finalized transition, restored old resident
+data for PREPARED failures and preserved the committed new data for
+COMMITTED failures. Each recovered volume was mounted with stock ntfs3,
+which returned exact expected payload/size. Original images unchanged.
+The pure protocol additionally checks 51 metadata cut/tear scenarios and
+a tampered committed target CRC. No native $LogFile interop or physical
+power-loss guarantee. See `results/resident-suite-checks.txt`.
 
 The next stage is supporting creation/resize/metadata only after proving
 allocation/bitmap and MFT/index updates, NTFS durability ordering,

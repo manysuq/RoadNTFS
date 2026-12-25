@@ -495,6 +495,14 @@ struct Volume {
 }
 impl Volume {
     fn open(ctx: *mut c_void, disk_size: u64, scratch: &mut [u8]) -> Res<Self> {
+        Self::open_mode(ctx, disk_size, scratch, false)
+    }
+    fn open_mode(
+        ctx: *mut c_void,
+        disk_size: u64,
+        scratch: &mut [u8],
+        journal_recovery: bool,
+    ) -> Res<Self> {
         let boot = scratch.get_mut(..512).ok_or(EINVAL)?;
         disk_read(ctx, disk_size, 0, boot)?;
         let g = Geometry::parse(boot, disk_size)?;
@@ -520,10 +528,13 @@ impl Volume {
             mft,
             records,
         };
-        // A dirty volume may contain a namespace inconsistent with the MFT.
-        // This driver neither replays the journal nor clears flags.
-        let volume_record = v.record(ctx, 3, scratch)?;
-        check_volume_info(volume_record)?;
+        // The normal path never accepts a dirty volume. Only an explicit
+        // experimental journal mount may defer record 3 validation until
+        // its authenticated-by-identity/checksum custom recovery completes.
+        if !journal_recovery {
+            let volume_record = v.record(ctx, 3, scratch)?;
+            check_volume_info(volume_record)?;
+        }
         let root = v.record(ctx, 5, scratch)?;
         if info(root)?.directory == 0 {
             return Err(EIO);
@@ -1662,6 +1673,338 @@ pub unsafe extern "C" fn rntfs_map_direct_read(
     }
 }
 
+// A resident overwrite updates exactly one MFT record inside one physical
+// 4 KiB block, and a separate MFT record-3 dirty-flag block. Other bytes of
+// both blocks are unchanged. Metadata update requires the custom journal.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct MftBlock {
+    disk: u64,
+    inner: usize,
+}
+fn mft_block(v: &Volume, number: u64) -> Res<MftBlock> {
+    let rs = v.geometry.record_size as u64;
+    if number >= v.records || rs < 1024 || v.geometry.cluster < 4096 {
+        return Err(EOPNOTSUPP);
+    }
+    let logical = number.checked_mul(rs).ok_or(OVERFLOW)?;
+    let start = logical & !4095;
+    let inner = logical.checked_sub(start).ok_or(EIO)?;
+    if inner.checked_add(rs).ok_or(OVERFLOW)? > 4096 {
+        return Err(EOPNOTSUPP);
+    }
+    let end = start.checked_add(4096).ok_or(OVERFLOW)?;
+    for r in v.mft.values.get(..v.mft.count).ok_or(EIO)? {
+        if start >= r.logical && end <= r.logical.checked_add(r.bytes).ok_or(OVERFLOW)? {
+            if r.disk == SPARSE {
+                return Err(EUCLEAN);
+            }
+            let disk = r
+                .disk
+                .checked_add(start.checked_sub(r.logical).ok_or(EIO)?)
+                .ok_or(OVERFLOW)?;
+            if disk % 4096 != 0 || disk.checked_add(4096).ok_or(OVERFLOW)? > v.geometry.volume_bytes
+            {
+                return Err(EUCLEAN);
+            }
+            return Ok(MftBlock {
+                disk,
+                inner: inner as usize,
+            });
+        }
+    }
+    Err(EOPNOTSUPP)
+}
+fn resident_blocks(v: &Volume, j: &journal::Desc, number: u64) -> Res<[MftBlock; 2]> {
+    if number < 16 || number == j.number {
+        return Err(EOPNOTSUPP);
+    }
+    let dirty = mft_block(v, 3)?;
+    let target = mft_block(v, number)?;
+    let anchor = mft_block(v, j.number)?;
+    let root = mft_block(v, 5)?;
+    if target.disk == dirty.disk
+        || target.disk == anchor.disk
+        || dirty.disk == anchor.disk
+        || target.disk == root.disk
+        || dirty.disk == root.disk
+    {
+        return Err(EOPNOTSUPP);
+    }
+    Ok([dirty, target])
+}
+
+// Convert a fully fixed-up record back to its on-disk update-sequence form.
+// The old trailer values may include resident user data changed by this
+// transaction. Rebuild all USA entries and bump the marker; never edit an
+// unchecked raw record.
+fn seal_usa(record: &mut [u8]) -> Res<()> {
+    if record.get(..4) != Some(b"FILE") || record.len() < 512 || record.len() % 512 != 0 {
+        return Err(EIO);
+    }
+    let offset = u16_at(record, 4)? as usize;
+    let count = u16_at(record, 6)? as usize;
+    let before = u16_at(record, 20)? as usize;
+    let usa_end = offset
+        .checked_add(count.checked_mul(2).ok_or(OVERFLOW)?)
+        .ok_or(OVERFLOW)?;
+    if count != record.len() / 512 + 1 || offset < 42 || usa_end > 510 || usa_end > before {
+        return Err(EIO);
+    }
+    let old = u16_at(record, offset)?;
+    let mut marker = old.wrapping_add(1);
+    if marker == 0 || marker == 0xffff {
+        marker = 1;
+    }
+    for i in 1..count {
+        let trailer = i
+            .checked_mul(512)
+            .and_then(|x| x.checked_sub(2))
+            .ok_or(EIO)?;
+        let value = u16_at(record, trailer)?.to_le_bytes();
+        let usa = offset
+            .checked_add(i.checked_mul(2).ok_or(OVERFLOW)?)
+            .ok_or(OVERFLOW)?;
+        record
+            .get_mut(usa..usa.checked_add(2).ok_or(OVERFLOW)?)
+            .ok_or(EIO)?
+            .copy_from_slice(&value);
+        record
+            .get_mut(trailer..trailer.checked_add(2).ok_or(OVERFLOW)?)
+            .ok_or(EIO)?
+            .copy_from_slice(&marker.to_le_bytes());
+    }
+    record
+        .get_mut(offset..offset.checked_add(2).ok_or(OVERFLOW)?)
+        .ok_or(EIO)?
+        .copy_from_slice(&marker.to_le_bytes());
+    Ok(())
+}
+fn block_record<'a>(v: &Volume, where_: MftBlock, raw: &'a mut [u8]) -> Res<&'a mut [u8]> {
+    if raw.len() != 4096 {
+        return Err(EINVAL);
+    }
+    let end = where_
+        .inner
+        .checked_add(v.geometry.record_size)
+        .ok_or(OVERFLOW)?;
+    raw.get_mut(where_.inner..end).ok_or(EIO)
+}
+fn value_offset(record: &[u8], a: Attr<'_>) -> Res<(usize, usize)> {
+    if !a.resident {
+        return Err(EOPNOTSUPP);
+    }
+    let attr = (a.raw.as_ptr() as usize)
+        .checked_sub(record.as_ptr() as usize)
+        .ok_or(EIO)?;
+    let at = attr
+        .checked_add(u16_at(a.raw, 20)? as usize)
+        .ok_or(OVERFLOW)?;
+    let len = a.value()?.len();
+    bytes(record, at, len)?;
+    Ok((at, len))
+}
+fn set_dirty_record(v: &Volume, where_: MftBlock, raw: &mut [u8]) -> Res<()> {
+    let rec = block_record(v, where_, raw)?;
+    fixup(rec)?;
+    if u16_at(rec, 22)? & 1 == 0 || u64_at(rec, 32)? != 0 {
+        return Err(EUCLEAN);
+    }
+    let mut at = None;
+    visit(rec, |a| {
+        if a.kind == VOLUME_INFORMATION {
+            if at.is_some() {
+                return Err(EIO);
+            }
+            let b = a.value()?;
+            if bytes(b, 8, 2)? != [3, 1] || u16_at(b, 10)? != 0 {
+                return Err(EUCLEAN);
+            }
+            at = Some(value_offset(rec, a)?.0.checked_add(10).ok_or(OVERFLOW)?);
+        }
+        Ok(())
+    })?;
+    let at = at.ok_or(EIO)?;
+    rec.get_mut(at..at.checked_add(2).ok_or(OVERFLOW)?)
+        .ok_or(EIO)?
+        .copy_from_slice(&1u16.to_le_bytes());
+    seal_usa(rec)
+}
+fn resident_value(record: &[u8], seq: u16) -> Res<(usize, usize)> {
+    if u16_at(record, 22)? & 3 != 1
+        || u16_at(record, 16)? != seq
+        || seq == 0
+        || u64_at(record, 32)? != 0
+    {
+        return Err(EUCLEAN);
+    }
+    let mut si = false;
+    visit(record, |a| {
+        if a.kind == 0x10 {
+            let attrs = u32_at(a.value()?, 32)?;
+            if attrs & (0x1 | 0x4 | 0x200 | 0x400 | 0x800 | 0x4000) != 0 {
+                return Err(EOPNOTSUPP);
+            }
+            si = true;
+        }
+        Ok(())
+    })?;
+    if !si {
+        return Err(EUCLEAN);
+    }
+    let a = data_attr(record)?.ok_or(EOPNOTSUPP)?;
+    if !a.resident || a.flags != 0 {
+        return Err(EOPNOTSUPP);
+    }
+    value_offset(record, a)
+}
+fn patch_resident(
+    v: &Volume,
+    where_: MftBlock,
+    raw: &mut [u8],
+    seq: u16,
+    off: u64,
+    input: &[u8],
+) -> Res<()> {
+    let rec = block_record(v, where_, raw)?;
+    fixup(rec)?;
+    let (at, len) = resident_value(rec, seq)?;
+    let o = usize::try_from(off).map_err(|_| OVERFLOW)?;
+    if o.checked_add(input.len()).ok_or(OVERFLOW)? > len {
+        return Err(EOPNOTSUPP);
+    }
+    let start = at.checked_add(o).ok_or(OVERFLOW)?;
+    rec.get_mut(start..start.checked_add(input.len()).ok_or(OVERFLOW)?)
+        .ok_or(EIO)?
+        .copy_from_slice(input);
+    seal_usa(rec)
+}
+fn resident_prepare(
+    v: &Volume,
+    ctx: *mut c_void,
+    desc: &journal::Desc,
+    number: u64,
+    seq: u16,
+    off: u64,
+    input: &[u8],
+    out: &mut [u8],
+) -> Res<[u64; 2]> {
+    if input.is_empty() || input.len() > MAX_RECORD || out.len() != 8192 {
+        return Err(EINVAL);
+    }
+    let [dirty, target] = resident_blocks(v, desc, number)?;
+    let (dirty_buf, target_buf) = out.split_at_mut(4096);
+    disk_read(ctx, v.geometry.volume_bytes, dirty.disk, dirty_buf)?;
+    disk_read(ctx, v.geometry.volume_bytes, target.disk, target_buf)?;
+    set_dirty_record(v, dirty, dirty_buf)?;
+    patch_resident(v, target, target_buf, seq, off, input)?;
+    Ok([dirty.disk, target.disk])
+}
+
+// A pending resident log is allowed to restore only the original valid
+// resident record. All non-target bytes of the *current* raw MFT block must
+// match the saved block. Only the exact data range, USA array and sector
+// trailers can differ during a torn write. For COMMITTED the journal
+// additionally verifies the new full target block CRC.
+fn validate_resident_current(
+    v: &Volume,
+    where_: MftBlock,
+    old: &[u8],
+    decoded: &mut [u8],
+    current: &[u8],
+    seq: u16,
+    off: u64,
+    len: u64,
+) -> Res<()> {
+    if old.len() != 4096 || decoded.len() != 4096 || current.len() != 4096 {
+        return Err(EINVAL);
+    }
+    decoded.copy_from_slice(old);
+    let rec = block_record(v, where_, decoded)?;
+    fixup(rec)?;
+    let (value, size) = resident_value(rec, seq)?;
+    let offset = usize::try_from(off).map_err(|_| OVERFLOW)?;
+    let len = usize::try_from(len).map_err(|_| OVERFLOW)?;
+    if offset.checked_add(len).ok_or(OVERFLOW)? > size || len == 0 {
+        return Err(EUCLEAN);
+    }
+    let start = value.checked_add(offset).ok_or(OVERFLOW)?;
+    let end = start.checked_add(len).ok_or(OVERFLOW)?;
+    let usa = u16_at(rec, 4)? as usize;
+    let usa_end = usa
+        .checked_add((u16_at(rec, 6)? as usize).checked_mul(2).ok_or(OVERFLOW)?)
+        .ok_or(OVERFLOW)?;
+    let record_end = where_
+        .inner
+        .checked_add(v.geometry.record_size)
+        .ok_or(OVERFLOW)?;
+    for i in 0..4096 {
+        let a = old.get(i).ok_or(EIO)?;
+        let b = current.get(i).ok_or(EIO)?;
+        if a == b {
+            continue;
+        }
+        if i < where_.inner || i >= record_end {
+            return Err(EUCLEAN);
+        }
+        let rel = i.checked_sub(where_.inner).ok_or(EIO)?;
+        if !(rel >= start && rel < end || rel >= usa && rel < usa_end || rel % 512 >= 510) {
+            return Err(EUCLEAN);
+        }
+    }
+    Ok(())
+}
+
+#[cfg(not(test))]
+fn resident_recovery_validate(
+    v: &Volume,
+    io: &mut KernelJournalIo,
+    j: &journal::Journal,
+    old: &mut [u8],
+    expected: &mut [u8],
+    current: &mut [u8],
+) -> Res<[u64; 2]> {
+    use journal::Io;
+    let h = j.header;
+    let [dirty, target] = resident_blocks(v, &j.desc, h.target_number)?;
+    let plan = [dirty.disk, target.disk];
+    j.compare_plan(&plan)?;
+    j.read_old(io, 0, old)?;
+    if old.len() != 4096 || expected.len() != 4096 || current.len() != 4096 {
+        return Err(EINVAL);
+    }
+    for (dst, src) in expected.iter_mut().zip(old.iter()) {
+        *dst = *src;
+    }
+    set_dirty_record(v, dirty, expected)?;
+    if journal::crc32c(expected) != h.items.first().ok_or(EIO)?.new_checksum {
+        return Err(EUCLEAN);
+    }
+    io.read(dirty.disk, current)?;
+    // Current dirty block may be original, dirty, or torn between the two;
+    // no unrelated MFT bytes may differ.
+    for i in 0..4096 {
+        let a = old.get(i).ok_or(EIO)?;
+        let b = expected.get(i).ok_or(EIO)?;
+        let c = current.get(i).ok_or(EIO)?;
+        if c != a && c != b {
+            return Err(EUCLEAN);
+        }
+    }
+    j.read_old(io, 1, old)?;
+    io.read(target.disk, current)?;
+    validate_resident_current(
+        v,
+        target,
+        old,
+        expected,
+        current,
+        h.target_sequence,
+        h.offset,
+        h.length,
+    )?;
+    Ok(plan)
+}
+
 // Optional, explicitly non-native undo journal. Discovery and recovery are
 // possible without touching any NTFS metadata because this first phase
 // journals ordinary data only. The reserved journal is an ordinary,
@@ -1802,7 +2145,11 @@ pub unsafe extern "C" fn rntfs_journal_attach(
         if r.logical != 0 || r.disk == SPARSE || r.bytes != journal::JOURNAL_BYTES {
             return Err(EOPNOTSUPP);
         }
-        verify_write_mapping(v, ctx, n, i.sequence, &map, d, a)?;
+        check_plain_map(v, n, &map)?;
+        if initialize != 0 {
+            check_volume_info(v.record(ctx, 3, d)?)?;
+            verify_write_mapping(v, ctx, n, i.sequence, &map, d, a)?;
+        }
         let desc = journal::Desc {
             base: r.disk,
             bytes: map.size,
@@ -1818,23 +2165,33 @@ pub unsafe extern "C" fn rntfs_journal_attach(
         };
         let mut j = journal::Journal::open(&mut io, desc, initialize != 0, b)?;
         if j.header.pending() {
-            // Reject forged/stale physical plans even if their CRC is valid.
-            // Revalidate the live data stream and allocation ownership.
-            let h = j.header;
-            let target = FileMapping::new(v, ctx, h.target_number, h.target_sequence, f, a)?;
-            verify_write_mapping(v, ctx, h.target_number, h.target_sequence, &target, d, a)?;
-            let mut plan = [0u64; journal::MAX_BLOCKS];
-            let p = plan.get_mut(..h.count).ok_or(EIO)?;
-            plan_overwrite(
-                v,
-                h.target_number,
-                &target,
-                h.offset,
-                usize::try_from(h.length).map_err(|_| OVERFLOW)?,
-                p,
-            )?;
-            j.recover(&mut io, p, b)?;
+            if j.header.kind == journal::KIND_RESIDENT {
+                let plan = resident_recovery_validate(v, &mut io, &j, d, f, a)?;
+                j.recover(&mut io, &plan, b)?;
+            } else {
+                check_volume_info(v.record(ctx, 3, d)?)?;
+                verify_write_mapping(v, ctx, n, i.sequence, &map, d, a)?;
+                // Independent revalidation of the original ordinary-data plan.
+                let h = j.header;
+                let target = FileMapping::new(v, ctx, h.target_number, h.target_sequence, f, a)?;
+                verify_write_mapping(v, ctx, h.target_number, h.target_sequence, &target, d, a)?;
+                let mut plan = [0u64; journal::MAX_BLOCKS];
+                let p = plan.get_mut(..h.count).ok_or(EIO)?;
+                plan_overwrite(
+                    v,
+                    h.target_number,
+                    &target,
+                    h.offset,
+                    usize::try_from(h.length).map_err(|_| OVERFLOW)?,
+                    p,
+                )?;
+                j.recover(&mut io, p, b)?;
+            }
         }
+        // Never expose a journal mount until the volume is verified clean,
+        // and audit the reserved file's ownership after metadata recovery.
+        check_volume_info(v.record(ctx, 3, d)?)?;
+        verify_write_mapping(v, ctx, n, i.sequence, &map, d, a)?;
         Ok(j)
     };
     match attach() {
@@ -1907,6 +2264,97 @@ pub unsafe extern "C" fn rntfs_journal_transact(
         limit: v.geometry.volume_bytes,
     };
     match j.transact(&mut io, number, seq, off, len as u64, p, new, b) {
+        Ok(()) => 0,
+        Err(e) => e,
+    }
+}
+
+#[cfg(not(test))]
+#[no_mangle]
+pub unsafe extern "C" fn rntfs_resident_prepare(
+    ctx: *mut c_void,
+    state: *const c_void,
+    storage: *const c_void,
+    number: u64,
+    seq: u16,
+    off: u64,
+    len: usize,
+    input: *const u8,
+    new_blocks: *mut u8,
+    plan: *mut u64,
+) -> i32 {
+    if ctx.is_null()
+        || input.is_null()
+        || new_blocks.is_null()
+        || plan.is_null()
+        || len > MAX_RECORD
+    {
+        return EINVAL;
+    }
+    let Some(v) = (unsafe { state.cast::<Volume>().as_ref() }) else {
+        return EINVAL;
+    };
+    let Some(j) = (unsafe { storage.cast::<journal::Journal>().as_ref() }) else {
+        return EINVAL;
+    };
+    if j.header.pending() {
+        return EUCLEAN;
+    }
+    let data = unsafe { slice::from_raw_parts(input, len) };
+    let blocks = unsafe { slice::from_raw_parts_mut(new_blocks, 8192) };
+    let p = unsafe { slice::from_raw_parts_mut(plan, 2) };
+    match resident_prepare(v, ctx, &j.desc, number, seq, off, data, blocks) {
+        Ok(result) => {
+            p.copy_from_slice(&result);
+            0
+        }
+        Err(e) => e,
+    }
+}
+
+#[cfg(not(test))]
+#[no_mangle]
+pub unsafe extern "C" fn rntfs_resident_commit(
+    ctx: *mut c_void,
+    state: *const c_void,
+    storage: *mut c_void,
+    number: u64,
+    seq: u16,
+    off: u64,
+    len: usize,
+    new_blocks: *const u8,
+    plan: *const u64,
+    scratch: *mut u8,
+) -> i32 {
+    if ctx.is_null()
+        || new_blocks.is_null()
+        || plan.is_null()
+        || scratch.is_null()
+        || len > MAX_RECORD
+    {
+        return EINVAL;
+    }
+    let Some(v) = (unsafe { state.cast::<Volume>().as_ref() }) else {
+        return EINVAL;
+    };
+    let Some(j) = (unsafe { storage.cast::<journal::Journal>().as_mut() }) else {
+        return EINVAL;
+    };
+    let p = unsafe { slice::from_raw_parts(plan, 2) };
+    let expected = match resident_blocks(v, &j.desc, number) {
+        Ok([a, b]) => [a.disk, b.disk],
+        Err(e) => return e,
+    };
+    if p != expected {
+        return EUCLEAN;
+    }
+    let new = unsafe { slice::from_raw_parts(new_blocks, 8192) };
+    let b = unsafe { slice::from_raw_parts_mut(scratch, journal::BLOCK) };
+    let mut io = KernelJournalIo {
+        ctx,
+        limit: v.geometry.volume_bytes,
+    };
+    match j.transact_resident(&mut io, number, seq, off, len as u64, p, new, b) {
         Ok(()) => 0,
         Err(e) => e,
     }
@@ -2115,6 +2563,27 @@ pub unsafe extern "C" fn rntfs_open(
     // SAFETY: the C glue owns these allocations; scratch is distinct from state.
     let scratch = unsafe { slice::from_raw_parts_mut(buf, len) };
     match Volume::open(ctx, disk_size, scratch) {
+        Ok(v) => {
+            unsafe { state.cast::<Volume>().write(v) };
+            0
+        }
+        Err(e) => e,
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn rntfs_open_recovery(
+    ctx: *mut c_void,
+    state: *mut c_void,
+    disk_size: u64,
+    buf: *mut u8,
+    len: usize,
+) -> i32 {
+    if ctx.is_null() || state.is_null() || buf.is_null() || len != MAX_RECORD {
+        return EINVAL;
+    }
+    let scratch = unsafe { slice::from_raw_parts_mut(buf, len) };
+    match Volume::open_mode(ctx, disk_size, scratch, true) {
         Ok(v) => {
             unsafe { state.cast::<Volume>().write(v) };
             0
@@ -2639,6 +3108,96 @@ mod tests {
             assert_eq!(value, if i % (1024 * 1024) == 0 { b'X' } else { 0 });
         }
         assert_eq!(f.read(&v, ctx, f.size, &mut out, None).unwrap(), 0);
+    }
+
+    #[test]
+    fn resident_mft_dirty_and_usa_exact_mutation_proof() {
+        let mut image = fs::read("images/good.img").unwrap();
+        let ctx = (&mut image as *mut Vec<u8>).cast();
+        let mut scratch = [0; MAX_RECORD];
+        let v = Volume::open(ctx, image.len() as u64, &mut scratch).unwrap();
+        let table = table_for(&v, ctx, &mut scratch);
+        let (n, i) = lookup_test(&v, ctx, 5, &table, "hello.txt");
+        let desc = journal::Desc {
+            base: 1024 * 1024,
+            bytes: journal::JOURNAL_BYTES,
+            volume_bytes: v.geometry.volume_bytes,
+            serial: v.geometry.serial,
+            number: 16,
+            sequence: 1,
+            reserved: [0; 6],
+        };
+        let [dirty, target] = resident_blocks(&v, &desc, n).unwrap();
+        let mut new = [0u8; 8192];
+        let plan = resident_prepare(&v, ctx, &desc, n, i.sequence, 6, b"TEST", &mut new).unwrap();
+        assert_eq!(plan, [dirty.disk, target.disk]);
+        let old_dirty = &image[dirty.disk as usize..dirty.disk as usize + 4096];
+        let old_target = &image[target.disk as usize..target.disk as usize + 4096];
+        let mut dirty_decode = new[..4096].to_vec();
+        let rec = block_record(&v, dirty, &mut dirty_decode).unwrap();
+        fixup(rec).unwrap();
+        assert_eq!(check_volume_info(rec), Err(EUCLEAN));
+        let mut target_decode = new[4096..].to_vec();
+        let rec = block_record(&v, target, &mut target_decode).unwrap();
+        fixup(rec).unwrap();
+        let (at, len) = resident_value(rec, i.sequence).unwrap();
+        let mut expected = fs::read("images/hello.txt").unwrap();
+        expected[6..10].copy_from_slice(b"TEST");
+        assert_eq!(bytes(rec, at, len).unwrap(), expected);
+        let mut checked = [0u8; 4096];
+        assert_eq!(
+            validate_resident_current(
+                &v,
+                target,
+                old_target,
+                &mut checked,
+                &new[4096..],
+                i.sequence,
+                6,
+                4
+            ),
+            Ok(())
+        );
+        // A torn new/old mixture is recoverable; unrelated bytes fail closed.
+        let mut torn = old_target.to_vec();
+        let half = target.inner + v.geometry.record_size / 2;
+        torn[..half].copy_from_slice(&new[4096..4096 + half]);
+        assert_eq!(
+            validate_resident_current(
+                &v,
+                target,
+                old_target,
+                &mut checked,
+                &torn,
+                i.sequence,
+                6,
+                4
+            ),
+            Ok(())
+        );
+        let unrelated = if target.inner == 0 { 4095 } else { 0 };
+        torn[unrelated] ^= 1;
+        assert_eq!(
+            validate_resident_current(
+                &v,
+                target,
+                old_target,
+                &mut checked,
+                &torn,
+                i.sequence,
+                6,
+                4
+            ),
+            Err(EUCLEAN)
+        );
+        assert_eq!(
+            &image[dirty.disk as usize..dirty.disk as usize + 4096],
+            old_dirty
+        );
+        // journal anchor cannot share the target record's block.
+        let mut bad = desc;
+        bad.number = n;
+        assert!(resident_blocks(&v, &bad, n).is_err());
     }
 
     #[test]

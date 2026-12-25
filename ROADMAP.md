@@ -17,16 +17,20 @@
   verification and independent stock ntfs3 remount. Normal RO/RW regression
   green. Not native NTFS $LogFile.
 
+- Resident same-length metadata overwrite: v2 dirty-marker transaction,
+  real exact MFT/USA independent oracle and five actual QEMU fault phases
+  plus interrupted undo/recovery; PREPARED rollback, COMMITTED finalize,
+  stock NTFS3 remount verified. 18 Rust tests + RO/RW/data journal suites
+  green. No kernel panic references in parser.o.
+
 Next work, in order:
 1. Broader RO compatibility, especially native LZNT1 compressed data and
    attribute lists, test independently with stock ntfs3 and real fixtures.
-2. Upgrade the proven data undo log to metadata transaction state machine:
-   PREPARED -> NTFS dirty flag durable -> mutation durable -> COMMITTED ->
-   clear dirty flag durable -> CLEAN. Recovery of PREPARED rolls back target
-   blocks before clearing the dirty flag; COMMITTED only finalizes dirty flag.
-   Validate old/current resident MFT and dirty-marker records with USA and
-   exact permitted byte-difference proof; test cuts before any allocation or
-   directory operations. Native $LogFile compatibility remains unproven.
+2. Extend journal metadata transactions with old+new block images and
+   independent reconstruction of bounded create from old record/bitmap/
+   parent directory + new name/security/time. Free initialized MFT entry,
+   resident leaf I30 parent only, no MFT/index expansion. Test PREPARED
+   rollback and COMMITTED finalization before enabling more operations.
 3. After the transaction engine is proven, add resident overwrite, then
    bounded resident create/unlink/rename/truncate via exact NTFS MFT and
    resident I30 mutations. Verify with stock ntfs3, ntfscat and independent

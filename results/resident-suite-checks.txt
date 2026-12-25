@@ -1,0 +1,224 @@
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open resident verification file
+PASS: entire resident payload exact
+PASS: resident size preserved
+PASS: open resident data
+PASS: resident same-length transaction committed
+PASS: same inode cached resident bytes updated
+PASS: resident commit durable
+PASS: open resident verification file
+PASS: entire resident payload exact
+PASS: resident size preserved
+PASS: unmount resident transaction
+PASS: explicit journal mount
+PASS: open resident verification file
+PASS: entire resident payload exact
+PASS: resident size preserved
+PASS: reopen resident journal clean
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount after clean metadata
+PASS: open resident verification file
+PASS: entire resident payload exact
+PASS: resident size preserved
+PASS: native unmount
+PASS: native unload
+RESIDENT_GUEST=PASS
+Independent header parse: volume.img (5, 0, 0)
+Independent metadata journal state 5 0 0 0
+Abrupt QEMU power-cut after marker: JOURNAL_POWER_CUT_READY
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open resident verification file
+PASS: entire resident payload exact
+PASS: resident size preserved
+PASS: open resident transaction
+[    1.690240][    C1] I/O error, dev vda, sector 32 op 0x1:(WRITE) flags 0x800800 phys_seg 1 prio class 2
+[    1.690336][    C1] Buffer I/O error on dev vda, logical block 4, lost sync page write
+PASS: injected metadata transaction failure returned EIO
+PASS: metadata failure latch
+PASS: later resident writes refused
+PASS: reads refused until metadata recovery
+Independent header parse: volume.img (6, 1, 1)
+Independent metadata journal state 6 1 2 1
+Independent NTFS volume clean flag confirmed.
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: ordinary RO may not bypass journal recovery
+PASS: explicit journal mount
+PASS: open resident verification file
+PASS: entire resident payload exact
+PASS: resident size preserved
+PASS: recovered clean journal unmount
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount after clean metadata
+PASS: open resident verification file
+PASS: entire resident payload exact
+PASS: resident size preserved
+PASS: native unmount
+PASS: native unload
+RESIDENT_GUEST=PASS
+Independent header parse: volume.img (7, 0, 0)
+Independent metadata journal state 7 0 0 0
+Exact metadata rollback/finalization after dirty-write interruption.
+Abrupt QEMU power-cut after marker: JOURNAL_POWER_CUT_READY
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open resident verification file
+PASS: entire resident payload exact
+PASS: resident size preserved
+PASS: open resident transaction
+[    1.612899][    C1] I/O error, dev vda, sector 160 op 0x1:(WRITE) flags 0x800800 phys_seg 1 prio class 2
+[    1.613004][    C1] Buffer I/O error on dev vda, logical block 20, lost sync page write
+PASS: injected metadata transaction failure returned EIO
+PASS: metadata failure latch
+PASS: later resident writes refused
+PASS: reads refused until metadata recovery
+Independent header parse: volume.img (6, 1, 1)
+Independent metadata journal state 6 1 2 1
+Independent NTFS volume dirty flag set; ntfsinfo rc= 1
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: ordinary RO may not bypass journal recovery
+PASS: explicit journal mount
+PASS: open resident verification file
+PASS: entire resident payload exact
+PASS: resident size preserved
+PASS: recovered clean journal unmount
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount after clean metadata
+PASS: open resident verification file
+PASS: entire resident payload exact
+PASS: resident size preserved
+PASS: native unmount
+PASS: native unload
+RESIDENT_GUEST=PASS
+Independent header parse: volume.img (7, 0, 0)
+Independent metadata journal state 7 0 0 0
+Exact metadata rollback/finalization after target interruption.
+Abrupt QEMU power-cut after marker: JOURNAL_POWER_CUT_READY
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open resident verification file
+PASS: entire resident payload exact
+PASS: resident size preserved
+PASS: open resident transaction
+PASS: injected metadata transaction failure returned EIO
+[    1.646266][    C1] I/O error, dev vda, sector 37368 op 0x1:(WRITE) flags 0x800800 phys_seg 1 prio class 2
+[    1.646363][    C1] Buffer I/O error on dev vda, logical block 4671, lost sync page write
+PASS: metadata failure latch
+PASS: later resident writes refused
+PASS: reads refused until metadata recovery
+Independent header parse: volume.img (6, 1, 1)
+Independent metadata journal state 6 1 2 1
+Independent NTFS volume dirty flag set; ntfsinfo rc= 1
+Abrupt QEMU power-cut after marker: JOURNAL_POWER_CUT_READY
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+[    1.592153][    C0] I/O error, dev vda, sector 160 op 0x1:(WRITE) flags 0x800800 phys_seg 1 prio class 2
+[    1.592274][    C0] Buffer I/O error on dev vda, logical block 20, lost sync page write
+PASS: injected resident rollback fault refuses mount
+Independent header parse: volume.img (6, 1, 1)
+Independent metadata journal state 6 1 2 1
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: ordinary RO may not bypass journal recovery
+PASS: explicit journal mount
+PASS: open resident verification file
+PASS: entire resident payload exact
+PASS: resident size preserved
+PASS: recovered clean journal unmount
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount after clean metadata
+PASS: open resident verification file
+PASS: entire resident payload exact
+PASS: resident size preserved
+PASS: native unmount
+PASS: native unload
+RESIDENT_GUEST=PASS
+Independent header parse: volume.img (7, 0, 0)
+Independent metadata journal state 7 0 0 0
+Exact metadata rollback/finalization after commit interruption.
+Abrupt QEMU power-cut after marker: JOURNAL_POWER_CUT_READY
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open resident verification file
+PASS: entire resident payload exact
+PASS: resident size preserved
+PASS: open resident transaction
+PASS: injected metadata transaction failure returned EIO
+[    1.695106][    C0] I/O error, dev vda, sector 32 op 0x1:(WRITE) flags 0x800800 phys_seg 1 prio class 2
+[    1.695210][    C0] Buffer I/O error on dev vda, logical block 4, lost sync page write
+PASS: metadata failure latch
+PASS: later resident writes refused
+PASS: reads refused until metadata recovery
+Independent header parse: volume.img (7, 2, 0)
+Independent metadata journal state 7 2 2 0
+Independent NTFS volume dirty flag set; ntfsinfo rc= 1
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: ordinary RO may not bypass journal recovery
+PASS: explicit journal mount
+PASS: open resident verification file
+PASS: entire resident payload exact
+PASS: resident size preserved
+PASS: recovered clean journal unmount
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount after clean metadata
+PASS: open resident verification file
+PASS: entire resident payload exact
+PASS: resident size preserved
+PASS: native unmount
+PASS: native unload
+RESIDENT_GUEST=PASS
+Independent header parse: volume.img (8, 0, 1)
+Independent metadata journal state 8 0 0 1
+Exact metadata rollback/finalization after dirty-clear interruption.
+Abrupt QEMU power-cut after marker: JOURNAL_POWER_CUT_READY
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open resident verification file
+PASS: entire resident payload exact
+PASS: resident size preserved
+PASS: open resident transaction
+[    1.704704][    C0] I/O error, dev vda, sector 37376 op 0x1:(WRITE) flags 0x800800 phys_seg 1 prio class 2
+[    1.704806][    C0] Buffer I/O error on dev vda, logical block 4672, lost sync page write
+PASS: injected metadata transaction failure returned EIO
+PASS: metadata failure latch
+PASS: later resident writes refused
+PASS: reads refused until metadata recovery
+Independent header parse: volume.img (7, 2, 0)
+Independent metadata journal state 7 2 2 0
+Independent NTFS volume clean flag confirmed.
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: ordinary RO may not bypass journal recovery
+PASS: explicit journal mount
+PASS: open resident verification file
+PASS: entire resident payload exact
+PASS: resident size preserved
+PASS: recovered clean journal unmount
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount after clean metadata
+PASS: open resident verification file
+PASS: entire resident payload exact
+PASS: resident size preserved
+PASS: native unmount
+PASS: native unload
+RESIDENT_GUEST=PASS
+Independent header parse: volume.img (8, 0, 1)
+Independent metadata journal state 8 0 0 1
+Exact metadata rollback/finalization after clean-header interruption.
+RESIDENT_SUITE=PASS: original synthetic seed unchanged.

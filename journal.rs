@@ -9,9 +9,12 @@ pub(crate) const BLOCK: usize = 4096;
 pub(crate) const MAX_BLOCKS: usize = 32;
 pub(crate) const JOURNAL_BYTES: u64 = 256 * 1024;
 const MAGIC: &[u8; 8] = b"RNTFSU01";
-const VERSION: u32 = 1;
+const VERSION: u32 = 2;
 const CLEAN: u32 = 0;
 const PREPARED: u32 = 1;
+const COMMITTED: u32 = 2;
+pub(crate) const KIND_DATA: u32 = 1;
+pub(crate) const KIND_RESIDENT: u32 = 2;
 const ENTRY_AT: usize = 128;
 const ENTRY_SIZE: usize = 16;
 const CRC_AT: usize = BLOCK - 4;
@@ -68,16 +71,19 @@ impl Desc {
 pub(crate) struct Item {
     pub target: u64,
     pub checksum: u32,
+    pub new_checksum: u32,
 }
 const EMPTY_ITEM: Item = Item {
     target: 0,
     checksum: 0,
+    new_checksum: 0,
 };
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) struct Header {
     pub generation: u64,
     pub state: u32,
+    pub kind: u32,
     pub target_number: u64,
     pub target_sequence: u16,
     pub offset: u64,
@@ -119,6 +125,7 @@ impl Header {
         Self {
             generation,
             state: CLEAN,
+            kind: 0,
             target_number: 0,
             target_sequence: 0,
             offset: 0,
@@ -128,7 +135,10 @@ impl Header {
         }
     }
     pub(crate) fn pending(&self) -> bool {
-        self.state == PREPARED
+        self.state != CLEAN
+    }
+    pub(crate) fn committed(&self) -> bool {
+        self.state == COMMITTED
     }
     fn validate(&self, d: &Desc) -> Res<()> {
         d.check()?;
@@ -136,7 +146,8 @@ impl Header {
             return Err(EUCLEAN);
         }
         if self.state == CLEAN {
-            if self.target_number != 0
+            if self.kind != 0
+                || self.target_number != 0
                 || self.target_sequence != 0
                 || self.offset != 0
                 || self.length != 0
@@ -144,7 +155,7 @@ impl Header {
             {
                 return Err(EUCLEAN);
             }
-        } else if self.state == PREPARED {
+        } else if self.state == PREPARED || self.state == COMMITTED {
             if self.target_number < 16
                 || self.target_number == d.number
                 || self.target_sequence == 0
@@ -155,9 +166,23 @@ impl Header {
                 return Err(EUCLEAN);
             }
             let end = self.offset.checked_add(self.length).ok_or(OVERFLOW)?;
-            let start = self.offset & !(BLOCK as u64 - 1);
-            let aligned = end.checked_add(BLOCK as u64 - 1).ok_or(OVERFLOW)? & !(BLOCK as u64 - 1);
-            if aligned.checked_sub(start).ok_or(EUCLEAN)? / BLOCK as u64 != self.count as u64 {
+            if self.kind == KIND_DATA {
+                if self.state != PREPARED {
+                    return Err(EUCLEAN);
+                }
+                let start = self.offset & !(BLOCK as u64 - 1);
+                let aligned =
+                    end.checked_add(BLOCK as u64 - 1).ok_or(OVERFLOW)? & !(BLOCK as u64 - 1);
+                if aligned.checked_sub(start).ok_or(EUCLEAN)? / BLOCK as u64 != self.count as u64 {
+                    return Err(EUCLEAN);
+                }
+            } else if self.kind == KIND_RESIDENT {
+                // First item is the NTFS dirty-flag MFT block, second the
+                // single target resident MFT block. No arbitrary metadata op.
+                if self.count != 2 || end > BLOCK as u64 {
+                    return Err(EUCLEAN);
+                }
+            } else {
                 return Err(EUCLEAN);
             }
             let entries = self.items.get(..self.count).ok_or(EIO)?;
@@ -207,20 +232,23 @@ impl Header {
         p16(out, 80, self.target_sequence)?;
         p64(out, 88, self.offset)?;
         p64(out, 96, self.length)?;
+        p32(out, 104, self.kind)?;
         for (i, e) in self.items.iter().enumerate() {
             let at = ENTRY_AT
                 .checked_add(i.checked_mul(ENTRY_SIZE).ok_or(OVERFLOW)?)
                 .ok_or(OVERFLOW)?;
             p64(out, at, e.target)?;
             p32(out, at.checked_add(8).ok_or(OVERFLOW)?, e.checksum)?;
+            p32(out, at.checked_add(12).ok_or(OVERFLOW)?, e.new_checksum)?;
         }
         let crc = crc32c(out.get(..CRC_AT).ok_or(EIO)?);
         p32(out, CRC_AT, crc)
     }
     fn parse(d: &Desc, b: &[u8]) -> Res<Self> {
+        let version = u32_at(b, 8)?;
         if b.len() != BLOCK
             || bytes(b, 0, 8)? != MAGIC
-            || u32_at(b, 8)? != VERSION
+            || (version != 1 && version != VERSION)
             || u32_at(b, CRC_AT)? != crc32c(b.get(..CRC_AT).ok_or(EIO)?)
             || u64_at(b, 24)? != d.serial
             || u64_at(b, 32)? != d.volume_bytes
@@ -231,11 +259,25 @@ impl Header {
         {
             return Err(EUCLEAN);
         }
-        if bytes(b, 66, 2)? != [0; 2] || bytes(b, 82, 6)? != [0; 6] || bytes(b, 104, 24)? != [0; 24]
+        if bytes(b, 66, 2)? != [0; 2] || bytes(b, 82, 6)? != [0; 6] || bytes(b, 108, 20)? != [0; 20]
         {
             return Err(EUCLEAN);
         }
+        let state = u32_at(b, 12)?;
+        let kind = if version == 1 {
+            if u32_at(b, 104)? != 0 {
+                return Err(EUCLEAN);
+            }
+            if state == CLEAN {
+                0
+            } else {
+                KIND_DATA
+            }
+        } else {
+            u32_at(b, 104)?
+        };
         let mut h = Self {
+            kind,
             generation: u64_at(b, 16)?,
             state: u32_at(b, 12)?,
             target_number: u64_at(b, 72)?,
@@ -251,7 +293,8 @@ impl Header {
                 .ok_or(OVERFLOW)?;
             e.target = u64_at(b, at)?;
             e.checksum = u32_at(b, at.checked_add(8).ok_or(OVERFLOW)?)?;
-            if u32_at(b, at.checked_add(12).ok_or(OVERFLOW)?)? != 0 {
+            e.new_checksum = u32_at(b, at.checked_add(12).ok_or(OVERFLOW)?)?;
+            if version == 1 && e.new_checksum != 0 {
                 return Err(EUCLEAN);
             }
         }
@@ -353,6 +396,20 @@ impl Journal {
     /// on the same volume and computed the same physical plan. Validate ALL
     /// payload checksums before restoring even a single block; recovery is
     /// idempotent while PREPARED remains the latest durable header.
+    pub(crate) fn read_old(&self, io: &mut impl Io, index: usize, scratch: &mut [u8]) -> Res<()> {
+        if scratch.len() != BLOCK || index >= self.header.count {
+            return Err(EINVAL);
+        }
+        let item = self.header.items.get(index).ok_or(EIO)?;
+        io.read(
+            self.desc.block(index.checked_add(2).ok_or(OVERFLOW)?)?,
+            scratch,
+        )?;
+        if crc32c(scratch) != item.checksum {
+            return Err(EUCLEAN);
+        }
+        Ok(())
+    }
     pub(crate) fn recover(
         &mut self,
         io: &mut impl Io,
@@ -360,21 +417,44 @@ impl Journal {
         scratch: &mut [u8],
     ) -> Res<()> {
         self.compare_plan(plan)?;
-        let items = self.header.items.get(..self.header.count).ok_or(EIO)?;
-        for (i, item) in items.iter().enumerate() {
-            io.read(self.desc.block(i.checked_add(2).ok_or(OVERFLOW)?)?, scratch)?;
-            if crc32c(scratch) != item.checksum {
+        let h = self.header;
+        let items = h.items.get(..h.count).ok_or(EIO)?;
+        for i in 0..h.count {
+            self.read_old(io, i, scratch)?;
+        }
+        if h.committed() {
+            if h.kind != KIND_RESIDENT {
                 return Err(EUCLEAN);
             }
-        }
-        for (i, item) in items.iter().enumerate() {
-            io.read(self.desc.block(i.checked_add(2).ok_or(OVERFLOW)?)?, scratch)?;
-            if crc32c(scratch) != item.checksum {
-                return Err(EUCLEAN);
+            // COMMITTED proves new target blocks durable. Verify their exact
+            // CRC before clearing the dirty marker. Never roll them back.
+            for item in items.get(1..).ok_or(EIO)? {
+                io.read(item.target, scratch)?;
+                if crc32c(scratch) != item.new_checksum {
+                    return Err(EUCLEAN);
+                }
             }
-            io.write(item.target, scratch)?;
+        } else if h.kind == KIND_DATA {
+            for (i, item) in items.iter().enumerate() {
+                self.read_old(io, i, scratch)?;
+                io.write(item.target, scratch)?;
+            }
+            io.flush()?;
+        } else {
+            // Restore metadata target(s) and flush before clearing the
+            // original dirty marker. Repeated recovery remains idempotent.
+            for i in 1..h.count {
+                let item = items.get(i).ok_or(EIO)?;
+                self.read_old(io, i, scratch)?;
+                io.write(item.target, scratch)?;
+            }
+            io.flush()?;
         }
-        io.flush()?;
+        if h.kind == KIND_RESIDENT {
+            self.read_old(io, 0, scratch)?;
+            io.write(items.first().ok_or(EIO)?.target, scratch)?;
+            io.flush()?;
+        }
         self.clear(io, scratch)
     }
 
@@ -409,6 +489,7 @@ impl Journal {
         let mut h = Header {
             generation,
             state: PREPARED,
+            kind: KIND_DATA,
             target_number: number,
             target_sequence: seq,
             offset,
@@ -416,8 +497,14 @@ impl Journal {
             count: plan.len(),
             items: [EMPTY_ITEM; MAX_BLOCKS],
         };
-        for (item, target) in h.items.iter_mut().zip(plan) {
+        for ((item, target), new) in h
+            .items
+            .iter_mut()
+            .zip(plan)
+            .zip(new_data.chunks_exact(BLOCK))
+        {
             item.target = *target;
+            item.new_checksum = crc32c(new);
         }
         h.validate(&self.desc)?;
         for (i, item) in h
@@ -442,6 +529,79 @@ impl Journal {
         {
             io.write(item.target, buf)?;
         }
+        io.flush()?;
+        self.clear(io, scratch)
+    }
+
+    /// Metadata variant: first target is a new NTFS dirty flag block; second
+    /// target is a validated resident file record block. After PREPARED is
+    /// durable, mark dirty durably, apply metadata durably, publish COMMITTED,
+    /// restore original dirty flag durably, then CLEAN. COMMITTED recovery
+    /// only finalizes dirty flag, whereas PREPARED recovery undoes.
+    pub(crate) fn transact_resident(
+        &mut self,
+        io: &mut impl Io,
+        number: u64,
+        seq: u16,
+        offset: u64,
+        length: u64,
+        plan: &[u64],
+        new_data: &[u8],
+        scratch: &mut [u8],
+    ) -> Res<()> {
+        if self.header.pending() {
+            return Err(EUCLEAN);
+        }
+        if plan.len() != 2 || new_data.len() != 2 * BLOCK || scratch.len() != BLOCK {
+            return Err(EINVAL);
+        }
+        let generation = self.header.generation.checked_add(1).ok_or(OVERFLOW)?;
+        generation.checked_add(2).ok_or(OVERFLOW)?;
+        let mut h = Header {
+            generation,
+            state: PREPARED,
+            kind: KIND_RESIDENT,
+            target_number: number,
+            target_sequence: seq,
+            offset,
+            length,
+            count: 2,
+            items: [EMPTY_ITEM; MAX_BLOCKS],
+        };
+        for ((item, target), new) in h
+            .items
+            .iter_mut()
+            .zip(plan)
+            .zip(new_data.chunks_exact(BLOCK))
+        {
+            item.target = *target;
+            item.new_checksum = crc32c(new);
+        }
+        h.validate(&self.desc)?;
+        for (i, item) in h.items.get_mut(..2).ok_or(EIO)?.iter_mut().enumerate() {
+            io.read(item.target, scratch)?;
+            item.checksum = crc32c(scratch);
+            io.write(self.desc.block(i.checked_add(2).ok_or(OVERFLOW)?)?, scratch)?;
+        }
+        io.flush()?;
+        self.publish(io, h, scratch)?;
+        let items = h.items.get(..2).ok_or(EIO)?;
+        io.write(
+            items.first().ok_or(EIO)?.target,
+            new_data.get(..BLOCK).ok_or(EIO)?,
+        )?;
+        io.flush()?;
+        io.write(
+            items.get(1).ok_or(EIO)?.target,
+            new_data.get(BLOCK..).ok_or(EIO)?,
+        )?;
+        io.flush()?;
+        let mut committed = h;
+        committed.generation = committed.generation.checked_add(1).ok_or(OVERFLOW)?;
+        committed.state = COMMITTED;
+        self.publish(io, committed, scratch)?;
+        self.read_old(io, 0, scratch)?;
+        io.write(items.first().ok_or(EIO)?.target, scratch)?;
         io.flush()?;
         self.clear(io, scratch)
     }
@@ -697,5 +857,62 @@ mod tests {
             )
             .is_err());
         assert_eq!(io.durable, before);
+    }
+    #[test]
+    fn resident_metadata_dirty_commit_all_cuts() {
+        for cut in [Cut::Before, Cut::After, Cut::Torn] {
+            for step in 1..=17 {
+                let mut io = seed();
+                let old = pair(&io);
+                let mut scratch = [0; BLOCK];
+                let mut j = Journal::open(&mut io, desc(), false, &mut scratch).unwrap();
+                let mut new = vec![0xdb; BLOCK * 2];
+                new[BLOCK..].fill(0xc7);
+                io.fail = Some((step, cut));
+                io.step = 0;
+                let result =
+                    j.transact_resident(&mut io, 17, 1, 13, 37, &TARGET, &new, &mut scratch);
+                io.crash();
+                let mut j = Journal::open(&mut io, desc(), false, &mut scratch).unwrap();
+                let committed = j.header.committed();
+                if j.header.pending() {
+                    j.recover(&mut io, &TARGET, &mut scratch).unwrap();
+                }
+                let got = pair(&io);
+                assert_eq!(got.0, old.0, "dirty flag must be restored: {cut:?} {step}");
+                assert!(got.1 == old.1 || got.1 == vec![0xc7; BLOCK]);
+                if committed || result.is_ok() {
+                    assert_eq!(got.1, vec![0xc7; BLOCK]);
+                }
+                assert!(!j.header.pending());
+            }
+        }
+    }
+    #[test]
+    fn resident_committed_finalization_and_checksum_fail_closed() {
+        let mut io = seed();
+        let old = pair(&io);
+        let mut scratch = [0; BLOCK];
+        let mut j = Journal::open(&mut io, desc(), false, &mut scratch).unwrap();
+        let mut new = vec![0xdb; BLOCK * 2];
+        new[BLOCK..].fill(0xc7);
+        // Interrupt *after* COMMITTED, before restoring the dirty flag.
+        io.fail = Some((12, Cut::Before));
+        io.step = 0;
+        assert!(j
+            .transact_resident(&mut io, 17, 1, 13, 37, &TARGET, &new, &mut scratch)
+            .is_err());
+        io.crash();
+        let mut j = Journal::open(&mut io, desc(), false, &mut scratch).unwrap();
+        assert!(j.header.committed());
+        let target = TARGET[1] as usize;
+        io.live[target] ^= 1;
+        io.durable[target] ^= 1;
+        assert_eq!(j.recover(&mut io, &TARGET, &mut scratch), Err(EUCLEAN));
+        assert_eq!(pair(&io).0, vec![0xdb; BLOCK]);
+        io.live[target] ^= 1;
+        io.durable[target] ^= 1;
+        j.recover(&mut io, &TARGET, &mut scratch).unwrap();
+        assert_eq!(pair(&io), (old.0, vec![0xc7; BLOCK]));
     }
 }
