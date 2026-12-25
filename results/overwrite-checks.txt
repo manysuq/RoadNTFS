@@ -1,0 +1,40 @@
+PASS: RW refused without explicit option
+PASS: sparse file refused even on allocated cluster
+PASS: sparse unchanged
+PASS: warm existing page before write
+PASS: warm private mmap
+PASS: unaligned offset refused
+PASS: partial block refused
+PASS: extension refused
+PASS: cross-EOF whole request refused
+PASS: truncate/resize refused
+PASS: shrink refused
+PASS: metadata chmod refused
+PASS: open append
+PASS: append refused
+PASS: O_TRUNC refused
+PASS: shared writable mmap refused
+PASS: all refused writes preserved initial bytes
+PASS: private read mapping sees updated clean page
+PASS: reopen overwritten file
+PASS: reopen reads exact payload
+PASS: file length preserved
+PASS: open resident file
+PASS: resident/size-changing write refused
+PASS: create refused
+PASS: create left no entry
+PASS: unlink refused
+PASS: warm existing page before write
+PASS: warm private mmap
+PASS: private read mapping sees updated clean page
+PASS: reopen overwritten file
+PASS: reopen reads exact payload
+PASS: file length preserved
+3d352aaefb0127ae7456ae3408a0ce435f5254b01c6173fa65653e39511304f7  /rust/bench.bin
+3fb1c5552f853994f287ffc8695c7df15c642975755f5e0e9c0d22a87d7b4b66  /rust/fragment.bin
+3d352aaefb0127ae7456ae3408a0ce435f5254b01c6173fa65653e39511304f7  /native/bench.bin
+3fb1c5552f853994f287ffc8695c7df15c642975755f5e0e9c0d22a87d7b4b66  /native/fragment.bin
+3d352aaefb0127ae7456ae3408a0ce435f5254b01c6173fa65653e39511304f7  /rust/bench.bin
+3fb1c5552f853994f287ffc8695c7df15c642975755f5e0e9c0d22a87d7b4b66  /rust/fragment.bin
+PASS: independent native remount, clean unload
+RW_GUEST=PASS

@@ -126,6 +126,7 @@ def initramfs(kind, guest):
     run("cc","-Wall","-Wextra","-O2","-static",ROOT/"guest"/(kind+".c"),"-o",root/"init")
     if kind!="prepare":
         shutil.copyfile(ROOT/"rust_ntfs.ko",root/"rust_ntfs.ko")
+    if kind in ("init","bench","rw"):
         for cmd in ("ls","cat","sha256sum"):
             src=pathlib.Path(shutil.which(cmd))
             dest=root/"usr/bin"/cmd
@@ -142,7 +143,7 @@ def initramfs(kind, guest):
                     if lib.is_file():
                         shutil.copyfile(lib,out)
                         out.chmod(0o755)
-    if kind!="init":
+    if kind in ("prepare","bench","rw"):
         get_native(root/"ntfs3.ko")
     # Python only orchestrates cpio; no host filesystem mounts or device nodes.
     listing=b"".join(os.fsencode(str(p.relative_to(root)))+b"\0"
@@ -157,15 +158,22 @@ def initramfs(kind, guest):
             raise RuntimeError("initramfs packing failed")
     return archive
 
-def qemu(archive, paths, log, writable=False):
+def qemu(archive, paths, log, writable=False, fault_config=None):
     for p in paths:
         regular(p)
         if not p.resolve().is_relative_to(ROOT):
             raise RuntimeError("Image must be inside this experimental checkout")
-    # The only RW exception is a freshly generated image prepared exclusively
-    # by the stock ntfs3 module in a PID 1 guest, not by rustntfs.
-    if writable and (len(paths)!=1 or archive.name!="prepare.cpio.gz"):
+    # RW is confined to fresh regular clones in the same private temporary
+    # directory as the purpose-built guest archive. Never take a device path.
+    expected={"prepare.cpio.gz":1,"rw.cpio.gz":3,"fault.cpio.gz":1}
+    if writable and (expected.get(archive.name)!=len(paths) or
+                     any(p.resolve().parent!=archive.resolve().parent for p in paths)):
         raise RuntimeError("Unsafe writable guest request")
+    if fault_config is not None and (archive.name!="fault.cpio.gz" or not writable
+                                    or fault_config.resolve().parent!=archive.resolve().parent):
+        raise RuntimeError("Fault-injection guard")
+    if fault_config is not None:
+        regular(fault_config)
     args=["qemu-system-x86_64","-smp","2","-m","768","-nodefaults",
           "-display","none","-serial","stdio","-monitor","none","-net","none",
           "-no-reboot","-kernel",str(KERNEL),"-initrd",str(archive),
@@ -175,7 +183,8 @@ def qemu(archive, paths, log, writable=False):
         args=["taskset","-c",cpus]+args
     for i,p in enumerate(paths):
         assert "," not in str(p)
-        args+=["-drive",f"if=none,id=d{i},file={p},format=raw,cache=none,readonly={'off' if writable else 'on'}",
+        source=f"blkdebug:{fault_config}:{p}" if fault_config is not None else str(p)
+        args+=["-drive",f"if=none,id=d{i},file={source},format=raw,cache=none,readonly={'off' if writable else 'on'}",
                "-device",f"virtio-blk-pci,drive=d{i}"]
     with log.open("xb") as f:
         run(*args,stdout=f,stderr=sp.STDOUT,timeout=240)
@@ -248,9 +257,65 @@ def checks(log, mode):
         times=[v[i] for i in range(3)]
         print(*k, f"{statistics.median(times):.3f} ms", "samples", times)
 
+def persist(log,mode):
+    fd,out=tempfile.mkstemp(prefix=mode+"-",suffix=".log",dir=TMP)
+    with os.fdopen(fd,"wb") as f:
+        f.write(log.read_bytes())
+    print("Log:",out)
+
+def clone(src,dest):
+    if dest.exists() or dest.is_symlink():
+        raise RuntimeError("Refusing to overwrite an existing clone")
+    run("cp","--reflink=auto","--sparse=always",regular(src),dest)
+    regular(dest)
+    return dest
+
+def rw_tests():
+    seed=IMAGES/"complex.img"
+    sparse=IMAGES/"sparse-real.img"
+    before_seed=sha(seed)
+    before_sparse=sha(sparse)
+    with tempfile.TemporaryDirectory(prefix="rw-experiment-",dir=TMP) as d:
+        d=pathlib.Path(d)
+        rust=clone(seed,d/"rust.img")
+        native=clone(seed,d/"native.img")
+        sparse_clone=clone(sparse,d/"sparse.img")
+        log=d/"rw.log"
+        qemu(initramfs("rw",d),[rust,native,sparse_clone],log,writable=True)
+        output=log.read_text()
+        assert "RW_GUEST=PASS" in output
+        assert sha(sparse_clone)==before_sparse
+        run("python3",ROOT/"scripts/check-rw.py",seed,rust,native)
+        samples=collections.defaultdict(dict)
+        for line in output.splitlines():
+            if line.startswith("WRITE_BENCH "):
+                tok=dict(x.split("=",1) for x in line.split()[1:])
+                slot=samples[tok["driver"],tok["workload"]]
+                rep=int(tok["rep"])
+                assert rep not in slot
+                slot[rep]=float(tok["ms"])
+        assert set(samples)=={(d,w) for d in ("rustntfs","ntfs3") for w in ("seq128Kx32","rand4Kx128")}
+        assert all(set(v)=={0,1,2} for v in samples.values())
+        for k,v in sorted(samples.items()):
+            print("overwrite",*k,f"{statistics.median(v.values()):.3f} ms",v)
+        persist(log,"rw")
+    with tempfile.TemporaryDirectory(prefix="rw-fault-",dir=TMP) as d:
+        d=pathlib.Path(d)
+        disk=clone(seed,d/"fault.img")
+        conf=d/"blkdebug.conf"
+        exclusive(conf,data=b'[inject-error]\nevent = "write_aio"\nerrno = "5"\nonce = "on"\nimmediately = "on"\n')
+        log=d/"fault.log"
+        qemu(initramfs("fault",d),[disk],log,writable=True,fault_config=conf)
+        output=log.read_text()
+        assert "FAULT_GUEST=PASS" in output and "I/O error" in output
+        assert sha(disk)==before_seed
+        persist(log,"fault")
+    assert sha(seed)==before_seed and sha(sparse)==before_sparse
+    print("Original fixture and rejected-write clones unchanged.")
+
 def main():
     args=argparse.ArgumentParser()
-    args.add_argument("mode",choices=("test","bench"))
+    args.add_argument("mode",choices=("test","bench","rw"))
     opt=args.parse_args()
     if os.geteuid()==0:
         raise RuntimeError("Do not run host scripts as root")
@@ -262,6 +327,9 @@ def main():
     simple()
     complex_images()
     run("make","-j2")
+    if opt.mode=="rw":
+        rw_tests()
+        return
     with tempfile.TemporaryDirectory(prefix=opt.mode+"-",dir=TMP) as d:
         d=pathlib.Path(d)
         if opt.mode=="test":
@@ -285,10 +353,7 @@ def main():
         assert [sha(p) for p in paths]==pre
         print("All attached read-only images unchanged.")
         # Persist only non-sensitive synthetic test results.
-        fd,out=tempfile.mkstemp(prefix=opt.mode+"-",suffix=".log",dir=TMP)
-        with os.fdopen(fd,"wb") as f:
-            f.write(log.read_bytes())
-        print("Log:",out)
+        persist(log,opt.mode)
 
 if __name__=="__main__":
     main()

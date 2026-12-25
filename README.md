@@ -1,6 +1,7 @@
 # rustntfs — experimental in-kernel Rust NTFS reader
 
-A real **read-only Linux filesystem module**, not FUSE and not a replacement
+A real Linux filesystem module, **read-only by default**, with a separate
+opt-in overwrite-only experiment. Not FUSE and not a replacement
 for the production ntfs3 driver. Built and tested on Arch Linux,
 kernel 7.3.8-arch1-1, Rust 1.100.1, GCC 16.2.1, x86-64.
 The test workflow never loads this module into the host kernel.
@@ -21,8 +22,14 @@ The test workflow never loads this module into the host kernel.
   Linux page cache and batched aligned read BIOs (up to 128 KiB), with
   a checked smaller-read fallback. The parser/VFS boundary uses narrow
   synchronous FFI. Requires the matching Linux headers with Rust enabled.
-- All mounts/reconfigurations must be read-only. No create, write,
-  truncate, rename or delete callbacks. Dirty volumes are refused.
+- RW requires the explicit experimental_overwrite mount flag. The normal
+  path is read-only. Reconfigure cannot toggle mode; dirty volumes are refused.
+  No creation, truncation, renaming or deletion.
+- On the experimental path, the Rust verifier proves a plain fully
+  initialized nonresident file's physical mapping, checks every active
+  MFT record for crosslinks and verifies NTFS allocation bitmap bits.
+  Writes are through synchronous block buffers with a flush per syscall;
+  Linux clean pagecache mappings are invalidated before the write.
 
 ## Build and test
 
@@ -33,6 +40,7 @@ this checkout:
 make -j2
 RNTFS_CPUSET=0-3 make test
 RNTFS_CPUSET=0-3 make bench
+RNTFS_CPUSET=0-3 make rw-test
 ```
 
 Omit `RNTFS_CPUSET` if pinning is not wanted. Prerequisites: matching
@@ -45,11 +53,14 @@ other kernel versions or architectures.
 
 Tests generate new **regular files** under this checkout's ignored
 `images/` directory, using mkntfs/ntfscp and the independent stock ntfs3
-driver in a disposable QEMU guest. Seed image creation is the only RW
-guest operation and uses the native driver, not rustntfs. The guest runs
+driver in a disposable QEMU guest. The stock native driver creates the seed. The overwrite and fault
+tests write only fresh temporary regular-file clones; originals and
+unsupported-write clones are independently checksummed. The guest runs
 with no networking, no host shares, no PCI pass-through, no host block
-devices. All driver-validation/benchmark drives are read-only and
-checksummed before and after the guest. The wrapper rejects root,
+devices. All RO test/benchmark drives are readonly and checksummed before/after.
+Writable clones live in private temporary guest directories and the entire
+Rust-written image is checked byte-for-byte against an independently
+computed expected image. The wrapper rejects root,
 symlinked directories and non-private/non-regular image paths. Logs
 are saved to ignored `tmp/`. Run in a fresh checkout if partial fixture
 creation failed; never substitute a real partition. **Do not insmod or
@@ -67,10 +78,11 @@ Fresh source-only reproduction, 2026-12-25:
 
 - Real external rust_ntfs.ko linked via Kbuild and loaded in an isolated
   Linux VM. No kernel panic/warning during successful guest runs.
-- Nine Rust parser tests passed with overflow checks enabled, including
+- Ten Rust parser tests passed with overflow checks enabled, including
   thousands of deterministic malformed metadata/index inputs, true
   sparse holes, fragments, checked USA fixup, all 180 indexed names
-  and their uppercase spellings, nested Unicode and corrupted INDX.
+  and their uppercase spellings, nested Unicode, corrupted INDX,
+  deliberately unallocated bitmap bits and physically crosslinked files.
 - Real guest `ls`, `cat`, `sha256sum`, cross-cluster reads and EOF,
   Unicode lookup, refusal of RW mount/create/open-for-write/remount,
   clean unmount and unload. Deliberately damaged boot/MFT USA/runlist
@@ -122,14 +134,67 @@ allocation counts, real file timestamps/ownership, or all legal volume
 layouts. Unimplemented formats return errors where recognized.
 Directory-only/full-volume consistency is not certified: lookup does
 not scrub all unvisited branches. No kernel sanitizers, memory
-fault-injection, concurrent filesystem stress suite or Windows chkdsk
+allocation fault-injection, concurrent filesystem stress suite or Windows chkdsk
 verification have been performed. There is no claim of production safety.
 
-Write support is intentionally excluded. A future write implementation
-requires independent validation of allocation/bitmap changes, MFT and
-index updates, NTFS durability ordering, journaling/recovery semantics,
-crash-injection across every metadata commit point, and cross-driver
-verification on disposable cloned volumes. Exposing a write callback
-before this would turn an experimental reader into a data-loss risk.
+## Experimental existing-data overwrite
+
+The opt-in mount option is **experimental_overwrite**. Do not mount real
+volumes with it. The only supported write is a synchronous 4 KiB aligned,
+4 KiB–128 KiB overwrite of existing initialized allocated data in an
+ordinary, uncompressed, unencrypted, non-sparse, nonresident user file,
+at most 1 GiB. No append, extend, shrink, resident write, metadata change,
+O_DIRECT, shared writable mmap, named stream write, create or delete.
+Attribute-list layout on the volume prevents the conservative ownership
+audit. Before first write per inode, Rust scans all initialized active
+MFT records, including extension records, refuses any attribute list,
+checks all physical runs for overlap with the target and checks all
+target clusters against the volume allocation bitmap. Writes to boot/
+MFT/system data, sparse and unsupported layouts are refused. The audit
+is not a full consistency checker.
+
+The write-through C glue takes an inode lock and mount-wide writer mutex,
+invalidates affected clean file pages/mappings (pinned pages may cause a
+pre-I/O refusal), copies only verified kernel buffers through cached block
+heads, waits for completion and issues a device flush. Any I/O/flush failure
+latches writes off and reports failure; a completed durable prefix can be
+reported as a short write. No NTFS metadata, timestamps or journaling are
+changed. The prototype deliberately does *not* guarantee atomic
+multi-sector writes or recovery of torn user data after a power loss.
+
+`make rw-test` verifies actual write/read/cache coherence, private mmap,
+reopen, refusal cases, sparse protection, fragmented allocation overwrite,
+native ntfs3 remount of the Rust-written disk and independently
+calculated hashes. The independent Python checker obtains physical
+mapping pairs with ntfscluster and actual contents with ntfscat, computes
+expected payloads and reconstructs the full expected raw image. In a
+fresh reproduction every byte of the 256 MiB Rust image matched,
+including unchanged MFT/bitmap/journal. QEMU blkdebug additionally
+injects a real device write EIO: write and fsync fail, subsequent writes
+are refused, cached read returns original data, and the fault image
+hash is unchanged on unmount/unload.
+
+### Experimental overwrite benchmark
+
+Same guest, identical writable seed clones, three alternating repeats,
+O_DSYNC on both, explicit fsync after each workload, verified payloads.
+Median times (fresh reproduction):
+
+| Workload | rustntfs (ms) | stock ntfs3 (ms) |
+|---|---:|---:|
+| Sequential 4 MiB (32 × 128 KiB) | 168.58 | 126.44 |
+| Random 512 KiB (128 × 4 KiB) | 392.97 | 484.26 |
+
+This is ~23.7 vs ~31.6 MiB/s and ~326 vs ~264 synchronous IOPS. Native
+random latency varied a lot (one 1448ms outlier). The Rust prototype
+does not update metadata, and does not provide equivalent full NTFS write
+semantics. No claim of general performance superiority. See
+`results/overwrite-bench.csv`.
+
+The next stage is supporting creation/resize/metadata only after proving
+allocation/bitmap and MFT/index updates, NTFS durability ordering,
+journaling/recovery semantics, crash injection and independent cross-driver
+verification. The current restriction protects data; exposing these
+operations before their consistency is proven would be irresponsible.
 
 License: GPL-2.0-only. The Linux kernel and stock ntfs3 are not vendored.

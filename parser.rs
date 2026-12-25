@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-//! Bounded, read-only NTFS 3.1 parser for a kernel block-device reader.
+//! Bounded NTFS 3.1 reader and experimental overwrite-only mapping verifier for a kernel block-device reader.
 //! No allocations, raw on-disk casts or user pointers in the parsing code.
 #![allow(missing_docs)]
 
@@ -134,7 +134,7 @@ fn disk_read_mode(ctx: *mut c_void, limit: u64, off: u64, buf: &mut [u8], bulk: 
     }
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 struct Run {
     logical: u64,
     bytes: u64,
@@ -145,7 +145,7 @@ const EMPTY_RUN: Run = Run {
     bytes: 0,
     disk: SPARSE,
 };
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 struct Runs {
     values: [Run; MAX_RUNS],
     count: usize,
@@ -524,7 +524,12 @@ impl Volume {
         Ok(v)
     }
 
-    fn record<'a>(&self, ctx: *mut c_void, number: u64, scratch: &'a mut [u8]) -> Res<&'a [u8]> {
+    fn raw_record<'a>(
+        &self,
+        ctx: *mut c_void,
+        number: u64,
+        scratch: &'a mut [u8],
+    ) -> Res<&'a [u8]> {
         if number >= self.records {
             return Err(ENOENT);
         }
@@ -538,11 +543,19 @@ impl Volume {
             return Err(ENOENT);
         }
         fixup(rec)?;
-        if u16_at(rec, 22)? & 1 == 0 || u64_at(rec, 32)? != 0 {
+        if u16_at(rec, 22)? & 1 == 0 {
             return Err(ENOENT);
         }
         if u16_at(rec, 16)? == 0 {
             return Err(EIO);
+        }
+        Ok(rec)
+    }
+
+    fn record<'a>(&self, ctx: *mut c_void, number: u64, scratch: &'a mut [u8]) -> Res<&'a [u8]> {
+        let rec = self.raw_record(ctx, number, scratch)?;
+        if u64_at(rec, 32)? != 0 {
+            return Err(ENOENT);
         }
         Ok(rec)
     }
@@ -1274,6 +1287,291 @@ impl FileMapping {
     }
 }
 
+// The opt-in write experiment changes existing user data blocks only.
+// First prove that the *entire* mapping is plain, initialized, allocated and
+// exclusively owned by this MFT data attribute; no metadata updates.
+// Corrupt/unsupported layouts fail closed. This is not a full NTFS scrub.
+const WRITE_BLOCK: u64 = 4096;
+const MAX_WRITE_FILE: u64 = 1024 * 1024 * 1024;
+const MAX_WRITE_BLOCKS: usize = MAX_BULK_IO / WRITE_BLOCK as usize;
+
+fn overlap(a: Run, b: Run) -> Res<bool> {
+    if a.disk == SPARSE || b.disk == SPARSE {
+        return Ok(false);
+    }
+    let ae = a.disk.checked_add(a.bytes).ok_or(OVERFLOW)?;
+    let be = b.disk.checked_add(b.bytes).ok_or(OVERFLOW)?;
+    Ok(a.disk < be && b.disk < ae)
+}
+
+fn check_plain_map(v: &Volume, number: u64, f: &FileMapping) -> Res<()> {
+    if number < 16
+        || f.resident_len.is_some()
+        || f.size == 0
+        || f.size > MAX_WRITE_FILE
+        || f.size != f.initialized
+        || v.geometry.cluster < WRITE_BLOCK
+    {
+        return Err(EOPNOTSUPP);
+    }
+    let runs = f.runs.values.get(..f.runs.count).ok_or(EIO)?;
+    if runs.is_empty() || f.runs.covered < f.size {
+        return Err(EIO);
+    }
+    for (i, r) in runs.iter().enumerate() {
+        if r.disk == SPARSE
+            || r.bytes == 0
+            || r.disk % WRITE_BLOCK != 0
+            || r.bytes % WRITE_BLOCK != 0
+            || r.logical % WRITE_BLOCK != 0
+            || r.disk < 16 * 1024
+            || r.disk.checked_add(r.bytes).ok_or(OVERFLOW)?
+                > v.geometry.volume_bytes.saturating_sub(v.geometry.cluster)
+        {
+            return Err(EOPNOTSUPP);
+        }
+        for other in runs.get(..i).ok_or(EIO)? {
+            if overlap(*r, *other)? {
+                return Err(EUCLEAN);
+            }
+        }
+        for other in v.mft.values.get(..v.mft.count).ok_or(EIO)? {
+            if overlap(*r, *other)? {
+                return Err(EUCLEAN);
+            }
+        }
+    }
+    Ok(())
+}
+
+fn verify_write_mapping(
+    v: &Volume,
+    ctx: *mut c_void,
+    number: u64,
+    seq: u16,
+    f: &FileMapping,
+    record: &mut [u8],
+    bitmap_buf: &mut [u8],
+) -> Res<()> {
+    check_plain_map(v, number, f)?;
+    let own = v.record(ctx, number, record)?;
+    if info(own)?.sequence != seq || info(own)?.directory != 0 {
+        return Err(EUCLEAN);
+    }
+    let mut have_si = false;
+    visit(own, |a| {
+        if a.kind == 0x10 {
+            let attrs = u32_at(a.value()?, 32)?;
+            // Readonly, system, sparse, reparse, compressed, encrypted.
+            if attrs & (0x1 | 0x4 | 0x200 | 0x400 | 0x800 | 0x4000) != 0 {
+                return Err(EOPNOTSUPP);
+            }
+            have_si = true;
+        }
+        Ok(())
+    })?;
+    if !have_si {
+        return Err(EUCLEAN);
+    }
+    let a = data_attr(own)?.ok_or(EIO)?;
+    if a.flags != 0 {
+        return Err(EOPNOTSUPP);
+    }
+    let (own_runs, size, initialized) = a.nonresident(v.geometry, false)?;
+    if own_runs != f.runs || size != f.size || initialized != f.initialized {
+        return Err(EUCLEAN);
+    }
+    // Scan every initialized, active record, including extension records.
+    // Refuse attribute lists instead of guessing at unsupported ownership.
+    // Physical runs of all other attributes (named or unnamed) must not
+    // overlap any target run. ntfs metadata streams are included.
+    let target = f.runs.values.get(..f.runs.count).ok_or(EIO)?;
+    let mut matched = false;
+    for n in 0..v.records {
+        let entry = match v.raw_record(ctx, n, record) {
+            Ok(x) => x,
+            Err(ENOENT) => continue,
+            Err(e) => return Err(e),
+        };
+        visit(entry, |a| {
+            if a.kind == ATTR_LIST {
+                return Err(EOPNOTSUPP);
+            }
+            if a.resident {
+                return Ok(());
+            }
+            if n == number && a.kind == DATA && !a.named {
+                if matched || a.flags != 0 {
+                    return Err(EUCLEAN);
+                }
+                matched = true;
+                return Ok(());
+            }
+            let start_vcn = u64_at(a.raw, 16)?;
+            let end_vcn = u64_at(a.raw, 24)?;
+            let off = u16_at(a.raw, 32)? as usize;
+            if off < 64 {
+                return Err(EIO);
+            }
+            let runs = Runs::decode(a.raw.get(off..).ok_or(EIO)?, v.geometry, true)?;
+            let clusters = runs.covered.checked_div(v.geometry.cluster).ok_or(EIO)?;
+            if clusters != 0
+                && end_vcn
+                    .checked_sub(start_vcn)
+                    .and_then(|x| x.checked_add(1))
+                    != Some(clusters)
+            {
+                return Err(EUCLEAN);
+            }
+            for b in runs.values.get(..runs.count).ok_or(EIO)? {
+                for r in target {
+                    if overlap(*r, *b)? {
+                        return Err(EUCLEAN);
+                    }
+                }
+            }
+            Ok(())
+        })?;
+    }
+    if !matched {
+        return Err(EUCLEAN);
+    }
+    // NTFS $Bitmap (MFT record 6) must mark every target cluster allocated.
+    let bitmap_seq = info(v.record(ctx, 6, record)?)?.sequence;
+    for r in target {
+        let first = r.disk.checked_div(v.geometry.cluster).ok_or(EIO)?;
+        let clusters = r.bytes.checked_div(v.geometry.cluster).ok_or(EIO)?;
+        let end = first.checked_add(clusters).ok_or(OVERFLOW)?;
+        let mut current = first;
+        while current < end {
+            let start_byte = current / 8;
+            let stop_byte = end.checked_add(7).ok_or(OVERFLOW)? / 8;
+            let len = stop_byte
+                .checked_sub(start_byte)
+                .ok_or(EIO)?
+                .min(bitmap_buf.len() as u64) as usize;
+            if len == 0 {
+                return Err(EIO);
+            }
+            let buf = bitmap_buf.get_mut(..len).ok_or(EIO)?;
+            if read_file(v, ctx, 6, bitmap_seq, start_byte, buf, record)? != len {
+                return Err(EUCLEAN);
+            }
+            let stop = end.min(
+                start_byte
+                    .checked_add(len as u64)
+                    .ok_or(OVERFLOW)?
+                    .checked_mul(8)
+                    .ok_or(OVERFLOW)?,
+            );
+            while current < stop {
+                let b = *buf
+                    .get((current / 8).checked_sub(start_byte).ok_or(EIO)? as usize)
+                    .ok_or(EIO)?;
+                if b & (1u8 << (current % 8)) == 0 {
+                    return Err(EUCLEAN);
+                }
+                current = current.checked_add(1).ok_or(OVERFLOW)?;
+            }
+        }
+    }
+    Ok(())
+}
+
+fn plan_overwrite(
+    v: &Volume,
+    number: u64,
+    f: &FileMapping,
+    off: u64,
+    len: usize,
+    plan: &mut [u64],
+) -> Res<()> {
+    check_plain_map(v, number, f)?;
+    if len == 0 || len > MAX_BULK_IO || off % WRITE_BLOCK != 0 || len as u64 % WRITE_BLOCK != 0 {
+        return Err(EINVAL);
+    }
+    if off.checked_add(len as u64).ok_or(OVERFLOW)? > f.initialized
+        || plan.len() != len / WRITE_BLOCK as usize
+    {
+        return Err(EOPNOTSUPP);
+    }
+    let runs = f.runs.values.get(..f.runs.count).ok_or(EIO)?;
+    for (i, slot) in plan.iter_mut().enumerate() {
+        let at = off
+            .checked_add((i as u64).checked_mul(WRITE_BLOCK).ok_or(OVERFLOW)?)
+            .ok_or(OVERFLOW)?;
+        let end = at.checked_add(WRITE_BLOCK).ok_or(OVERFLOW)?;
+        let mut found = None;
+        for r in runs {
+            if at >= r.logical && end <= r.logical.checked_add(r.bytes).ok_or(OVERFLOW)? {
+                if found.is_some() {
+                    return Err(EUCLEAN);
+                }
+                found = Some(
+                    r.disk
+                        .checked_add(at.checked_sub(r.logical).ok_or(EIO)?)
+                        .ok_or(OVERFLOW)?,
+                );
+            }
+        }
+        *slot = found.ok_or(EUCLEAN)?;
+    }
+    Ok(())
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn rntfs_verify_overwrite(
+    ctx: *mut c_void,
+    state: *const c_void,
+    file_state: *const c_void,
+    number: u64,
+    seq: u16,
+    scratch: *mut u8,
+    bitmap: *mut u8,
+) -> i32 {
+    if ctx.is_null() || scratch.is_null() || bitmap.is_null() {
+        return EINVAL;
+    }
+    let Some(v) = (unsafe { state.cast::<Volume>().as_ref() }) else {
+        return EINVAL;
+    };
+    let Some(f) = (unsafe { file_state.cast::<FileMapping>().as_ref() }) else {
+        return EINVAL;
+    };
+    // SAFETY: C owns two distinct temporary 4 KiB scratch allocations.
+    let r = unsafe { slice::from_raw_parts_mut(scratch, MAX_RECORD) };
+    let b = unsafe { slice::from_raw_parts_mut(bitmap, MAX_RECORD) };
+    match verify_write_mapping(v, ctx, number, seq, f, r, b) {
+        Ok(()) => 0,
+        Err(e) => e,
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn rntfs_plan_overwrite(
+    state: *const c_void,
+    file_state: *const c_void,
+    number: u64,
+    off: u64,
+    len: usize,
+    plan: *mut u64,
+) -> i32 {
+    if plan.is_null() || len > MAX_BULK_IO || len / WRITE_BLOCK as usize > MAX_WRITE_BLOCKS {
+        return EINVAL;
+    }
+    let Some(v) = (unsafe { state.cast::<Volume>().as_ref() }) else {
+        return EINVAL;
+    };
+    let Some(f) = (unsafe { file_state.cast::<FileMapping>().as_ref() }) else {
+        return EINVAL;
+    };
+    let plan = unsafe { slice::from_raw_parts_mut(plan, len / WRITE_BLOCK as usize) };
+    match plan_overwrite(v, number, f, off, len, plan) {
+        Ok(()) => 0,
+        Err(e) => e,
+    }
+}
+
 #[no_mangle]
 pub extern "C" fn rntfs_file_state_size() -> usize {
     size_of::<FileMapping>()
@@ -1990,6 +2288,112 @@ mod tests {
             assert_eq!(value, if i % (1024 * 1024) == 0 { b'X' } else { 0 });
         }
         assert_eq!(f.read(&v, ctx, f.size, &mut out, None).unwrap(), 0);
+    }
+
+    #[test]
+    fn overwrite_proof_real_fixture_and_rejected_layouts() {
+        let mut image = fs::read("images/complex.img").unwrap();
+        let ctx = (&mut image as *mut Vec<u8>).cast();
+        let mut scratch = [0; MAX_RECORD];
+        let mut aux = [0; MAX_RECORD];
+        let v = Volume::open(ctx, image.len() as u64, &mut scratch).unwrap();
+        let table = table_for(&v, ctx, &mut scratch);
+        for name in ["bench.bin", "fragment.bin"] {
+            let (n, i) = lookup_test(&v, ctx, 5, &table, name);
+            let f = FileMapping::new(&v, ctx, n, i.sequence, &mut scratch, &mut aux).unwrap();
+            assert_eq!(
+                verify_write_mapping(&v, ctx, n, i.sequence, &f, &mut scratch, &mut aux),
+                Ok(()),
+                "{name}"
+            );
+            let mut p = [0u64; 32];
+            assert_eq!(
+                plan_overwrite(&v, n, &f, 0, 131072, &mut p),
+                Ok(()),
+                "{name}"
+            );
+            assert_eq!(p[0], f.runs.values[0].disk);
+            assert!(plan_overwrite(&v, n, &f, f.size, 4096, &mut p[..1]).is_err());
+            assert!(plan_overwrite(&v, n, &f, 1, 4096, &mut p[..1]).is_err());
+            assert!(plan_overwrite(&v, n, &f, 0, 1, &mut p[..0]).is_err());
+            assert!(plan_overwrite(&v, 5, &f, 0, 4096, &mut p[..1]).is_err());
+            let mut bad = f;
+            bad.runs.values[0].disk = SPARSE;
+            assert!(check_plain_map(&v, n, &bad).is_err());
+            bad.runs.values[0] = v.mft.values[0];
+            assert!(check_plain_map(&v, n, &bad).is_err());
+        }
+        // A corrupt allocation bitmap and crosslinked live MFT attribute
+        // must defeat the ownership proof before any write is issued.
+        let (target, ti) = lookup_test(&v, ctx, 5, &table, "bench.bin");
+        let f = FileMapping::new(&v, ctx, target, ti.sequence, &mut scratch, &mut aux).unwrap();
+        let cluster = f.runs.values[0].disk / v.geometry.cluster;
+        let bs = info(v.record(ctx, 6, &mut scratch).unwrap())
+            .unwrap()
+            .sequence;
+        let bitmap_map = FileMapping::new(&v, ctx, 6, bs, &mut scratch, &mut aux).unwrap();
+        let logical_byte = cluster / 8;
+        let run = bitmap_map.runs.values[..bitmap_map.runs.count]
+            .iter()
+            .find(|r| r.logical <= logical_byte && logical_byte < r.logical + r.bytes)
+            .unwrap();
+        let physical_byte = (run.disk + logical_byte - run.logical) as usize;
+        let old = image[physical_byte];
+        image[physical_byte] &= !(1u8 << (cluster % 8));
+        assert_eq!(
+            verify_write_mapping(&v, ctx, target, ti.sequence, &f, &mut scratch, &mut aux),
+            Err(EUCLEAN)
+        );
+        image[physical_byte] = old;
+        // Change a *single-extent* file's LCN to overlap the fragmented
+        // target, keeping its entire mapping well inside the volume. This
+        // reaches the explicit ownership check, not a generic bounds error.
+        let other = target;
+        let other_clusters = f.runs.covered / v.geometry.cluster;
+        let (target, ti) = lookup_test(&v, ctx, 5, &table, "fragment.bin");
+        let f = FileMapping::new(&v, ctx, target, ti.sequence, &mut scratch, &mut aux).unwrap();
+        let cluster = f.runs.values[..f.runs.count]
+            .iter()
+            .map(|r| r.disk / v.geometry.cluster)
+            .find(|lcn| lcn + other_clusters < v.geometry.volume_bytes / v.geometry.cluster)
+            .unwrap();
+        let rec = v.record(ctx, other, &mut scratch).unwrap();
+        let a = data_attr(rec).unwrap().unwrap();
+        let attr_at = (a.raw.as_ptr() as usize) - (rec.as_ptr() as usize);
+        let pairs = u16_at(a.raw, 32).unwrap() as usize;
+        let header = a.raw[pairs];
+        let nb = (header & 15) as usize;
+        let ob = (header >> 4) as usize;
+        assert!(ob > 0 && ob <= 8 && cluster < (1u64 << (ob * 8 - 1)));
+        let record_offset = other * v.geometry.record_size as u64;
+        let mft_run = v.mft.values[..v.mft.count]
+            .iter()
+            .find(|r| {
+                r.logical <= record_offset
+                    && record_offset + v.geometry.record_size as u64 <= r.logical + r.bytes
+            })
+            .unwrap();
+        let field =
+            (mft_run.disk + record_offset - mft_run.logical) as usize + attr_at + pairs + 1 + nb;
+        assert!(field % 512 + ob < 510);
+        let old_lcn = image[field..field + ob].to_vec();
+        image[field..field + ob].copy_from_slice(&cluster.to_le_bytes()[..ob]);
+        assert_eq!(
+            verify_write_mapping(&v, ctx, target, ti.sequence, &f, &mut scratch, &mut aux),
+            Err(EUCLEAN)
+        );
+        image[field..field + ob].copy_from_slice(&old_lcn);
+        assert_eq!(
+            verify_write_mapping(&v, ctx, target, ti.sequence, &f, &mut scratch, &mut aux),
+            Ok(())
+        );
+        let mut sparse = fs::read("images/sparse-real.img").unwrap();
+        let ctx = (&mut sparse as *mut Vec<u8>).cast();
+        let v = Volume::open(ctx, sparse.len() as u64, &mut scratch).unwrap();
+        let table = table_for(&v, ctx, &mut scratch);
+        let (n, i) = lookup_test(&v, ctx, 5, &table, "sparse.bin");
+        let f = FileMapping::new(&v, ctx, n, i.sequence, &mut scratch, &mut aux).unwrap();
+        assert_eq!(check_plain_map(&v, n, &f), Err(EOPNOTSUPP));
     }
 
     #[test]

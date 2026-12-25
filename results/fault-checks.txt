@@ -1,0 +1,14 @@
+PASS: devtmpfs
+PASS: load module
+PASS: experimental mount
+PASS: open existing file
+PASS: original data
+[    1.660632][    C1] I/O error, dev vda, sector 264856 op 0x1:(WRITE) flags 0x800800 phys_seg 1 prio class 2
+[    1.660746][    C1] Buffer I/O error on dev vda, logical block 33107, lost sync page write
+PASS: injected real device write failure propagated
+PASS: fsync failure latch
+PASS: subsequent write refused on failed mount
+PASS: failed immediate write not served from cache
+PASS: unmount failed device
+PASS: unload
+FAULT_GUEST=PASS

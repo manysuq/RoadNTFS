@@ -4,7 +4,7 @@ rust_ntfs-y := vfs.o parser.o
 else
 KDIR ?= /lib/modules/$(shell uname -r)/build
 RUSTC ?= /usr/bin/rustc
-.PHONY: all clean test bench
+.PHONY: all clean test bench rw-test
 all:
 	$(MAKE) -C $(KDIR) M=$(CURDIR) RUSTC=$(RUSTC) modules
 clean:
@@ -13,4 +13,6 @@ test:
 	scripts/test-vm.sh
 bench:
 	scripts/bench-vm.sh
+rw-test:
+	scripts/rw-test.sh
 endif

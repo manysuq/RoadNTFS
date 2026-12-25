@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-/* Minimal read-only VFS/positioned block-I/O bridge to the Rust parser. */
+/* Minimal VFS bridge. RO by default; opt-in bounded data-only overwrite. */
 #include <linux/module.h>
 #include <linux/fs.h>
 #include <linux/fs_context.h>
@@ -13,6 +13,10 @@
 #include <linux/pagemap.h>
 #include <linux/highmem.h>
 #include <linux/stringhash.h>
+#include <linux/uio.h>
+#include <linux/mutex.h>
+#include <linux/sched/signal.h>
+#include <linux/resource.h>
 
 #define RNTFS_NAME "rustntfs"
 #define RNTFS_MAGIC 0x52544e46
@@ -22,11 +26,16 @@
 struct rntfs_file_data {
 	void *parser;
 	u8 *resident;
+	bool write_verified; /* protected by inode lock */
 };
 struct rntfs_sb {
 	void *parser;
 	u8 *upcase;
+	bool experimental_overwrite;
+	bool write_failed;
+	struct mutex write_lock;
 };
+struct rntfs_context { bool experimental_overwrite; };
 
 struct rntfs_info {
 	u64 size;
@@ -48,6 +57,8 @@ extern int rntfs_file_read(void *, const void *, u64, u16, u64, u8 *, size_t,
 			   u8 *, size_t);
 extern size_t rntfs_file_state_size(void);
 extern int rntfs_cache_file(void *, const void *, u64, u16, u8 *, void *, u8 *);
+extern int rntfs_verify_overwrite(void *, const void *, const void *, u64, u16, u8 *, u8 *);
+extern int rntfs_plan_overwrite(const void *, const void *, u64, u64, size_t, u64 *);
 extern int rntfs_cached_read(void *, const void *, const void *, const u8 *, u64, u8 *, size_t);
 extern void rntfs_cached_prefetch(void *, const void *, u64, size_t);
 void rntfs_readahead_disk(void *, u64, size_t);
@@ -119,7 +130,7 @@ void rntfs_readahead_disk(void *ctx, u64 off, size_t count)
 		sb_breadahead(sb, block);
 }
 
-static const struct inode_operations rntfs_dir_iops;
+static const struct inode_operations rntfs_dir_iops, rntfs_file_iops;
 static const struct file_operations rntfs_dir_fops, rntfs_file_fops;
 static const struct address_space_operations rntfs_aops;
 
@@ -203,7 +214,8 @@ static struct inode *rntfs_iget(struct super_block *sb, u64 number,
 		return inode;
 	}
 	inode_init_owner(&nop_mnt_idmap, inode, NULL,
-			 info->directory ? S_IFDIR | 0555 : S_IFREG | 0444);
+			 info->directory ? S_IFDIR | 0555 :
+			 S_IFREG | (((struct rntfs_sb *)sb->s_fs_info)->experimental_overwrite ? 0644 : 0444));
 	inode->i_generation = info->sequence;
 	i_size_write(inode, info->size);
 	inode->i_blocks = DIV_ROUND_UP_ULL(info->size, 512);
@@ -219,6 +231,7 @@ static struct inode *rntfs_iget(struct super_block *sb, u64 number,
 			return ERR_PTR(rc);
 		}
 		set_nlink(inode, 1);
+		inode->i_op = &rntfs_file_iops;
 		inode->i_fop = &rntfs_file_fops;
 		inode->i_mapping->a_ops = &rntfs_aops;
 	}
@@ -404,6 +417,190 @@ out:
 	kfree(batch);
 }
 
+/*
+ * Write-through, one verified allocated 4 KiB block at a time. Buffer heads
+ * keep the block-device cache coherent with the unaligned reader. No NTFS
+ * metadata, allocation, file size, timestamps or journal updates.
+ *
+ * The mount and inode locks serialize writers. Any device I/O failure latches
+ * the mount into a no-more-writes state; users must unmount/inspect. A power
+ * loss can tear a multi-block overwrite: this is NOT a transaction.
+ */
+static int rntfs_write_block(struct super_block *sb, u64 off, const u8 *src)
+{
+	struct buffer_head *bh;
+	u64 end;
+	int rc;
+	if (sb_rdonly(sb) || bdev_read_only(sb->s_bdev) ||
+	    sb->s_blocksize != RNTFS_SCRATCH || !IS_ALIGNED(off, RNTFS_SCRATCH) ||
+	    check_add_overflow(off, (u64)RNTFS_SCRATCH, &end) ||
+	    end > bdev_nr_bytes(sb->s_bdev))
+		return -EIO;
+	bh = sb_getblk(sb, off >> sb->s_blocksize_bits);
+	if (!bh)
+		return -ENOMEM;
+	lock_buffer(bh);
+	if (buffer_dirty(bh)) {
+		unlock_buffer(bh);
+		brelse(bh);
+		return -EIO;
+	}
+	memcpy(bh->b_data, src, RNTFS_SCRATCH);
+	set_buffer_uptodate(bh);
+	mark_buffer_dirty(bh);
+	unlock_buffer(bh);
+	rc = sync_dirty_buffer(bh);
+	if (rc) {
+		lock_buffer(bh);
+		clear_buffer_uptodate(bh);
+		unlock_buffer(bh);
+	}
+	brelse(bh);
+	return rc;
+}
+
+static ssize_t rntfs_write_iter(struct kiocb *iocb, struct iov_iter *from)
+{
+	struct file *file = iocb->ki_filp;
+	struct inode *inode = file_inode(file);
+	struct super_block *sb = inode->i_sb;
+	struct rntfs_sb *mnt = sb->s_fs_info;
+	struct rntfs_file_data *data = inode->i_private;
+	struct address_space *mapping = inode->i_mapping;
+	size_t count = iov_iter_count(from), done = 0;
+	u64 plan[RNTFS_BATCH / RNTFS_SCRATCH];
+	u8 *input = NULL, *scratch = NULL, *bitmap = NULL;
+	loff_t pos = iocb->ki_pos;
+	pgoff_t first, last;
+	ssize_t rc;
+	bool consumed = false;
+
+	if (!mnt->experimental_overwrite || sb_rdonly(sb))
+		return -EROFS;
+	if (!count)
+		return 0;
+	if (iocb->ki_flags & (IOCB_DIRECT | IOCB_NOWAIT | IOCB_APPEND | IOCB_HIPRI))
+		return -EOPNOTSUPP;
+	if (pos < 0 || count > RNTFS_BATCH ||
+	    !IS_ALIGNED(pos, RNTFS_SCRATCH) || !IS_ALIGNED(count, RNTFS_SCRATCH))
+		return -EINVAL;
+	/* Copy before locking the cache: source may be a mmap of this file. */
+	input = kvmalloc(count, GFP_NOFS);
+	if (!input)
+		return -ENOMEM;
+	if (!copy_from_iter_full(input, count, from)) {
+		rc = -EFAULT;
+		goto free;
+	}
+	consumed = true;
+	inode_lock(inode);
+	mutex_lock(&mnt->write_lock);
+	if (mnt->write_failed || bdev_read_only(sb->s_bdev) || sb_rdonly(sb)) {
+		rc = -EIO;
+		goto unlock;
+	}
+	/* Validate the full request, not just the first extent. Never grow the
+	 * file or silently shorten an unsupported request. */
+	if ((u64)pos > i_size_read(inode) ||
+	    count > i_size_read(inode) - (u64)pos) {
+		rc = -EOPNOTSUPP;
+		goto unlock;
+	}
+	if ((u64)pos + count > rlimit(RLIMIT_FSIZE)) {
+		rc = -EFBIG;
+		goto unlock;
+	}
+	rc = rntfs_plan_overwrite(mnt->parser, data->parser, inode->i_ino,
+				  pos, count, plan);
+	if (rc)
+		goto unlock;
+	if (!data->write_verified) {
+		scratch = kmalloc(RNTFS_SCRATCH, GFP_NOFS);
+		bitmap = kmalloc(RNTFS_SCRATCH, GFP_NOFS);
+		if (!scratch || !bitmap) {
+			rc = -ENOMEM;
+			goto unlock;
+		}
+		rc = rntfs_verify_overwrite(sb, mnt->parser, data->parser, inode->i_ino,
+					  inode->i_generation, scratch, bitmap);
+		if (rc)
+			goto unlock;
+		data->write_verified = true;
+	}
+	/* No dirty file folios are generated by this implementation.
+	 * Evict affected clean folios / unmap read mappings before block writes;
+	 * faults/readahead for missing pages wait on invalidate_lock.
+	 * A pinned folio that cannot be evicted is a pre-I/O refusal. */
+	first = pos >> PAGE_SHIFT;
+	last = (pos + count - 1) >> PAGE_SHIFT;
+	filemap_invalidate_lock(mapping);
+	rc = filemap_write_and_wait_range(mapping, pos, pos + count - 1);
+	if (!rc)
+		rc = invalidate_inode_pages2_range(mapping, first, last);
+	if (rc)
+		goto cache_unlock;
+	while (done < count) {
+		rc = rntfs_write_block(sb, plan[done / RNTFS_SCRATCH], input + done);
+		if (rc) {
+			mnt->write_failed = true;
+			mapping_set_error(mapping, rc);
+			break;
+		}
+		done += RNTFS_SCRATCH;
+	}
+	/* Flush even on a short write. A flush failure means we cannot report
+	 * any successful durable result, even if media contains new bytes. */
+	{
+		int flush = blkdev_issue_flush(sb->s_bdev);
+		if (flush) {
+			mnt->write_failed = true;
+			mapping_set_error(mapping, flush);
+			rc = flush;
+			done = 0;
+		} else if (done) {
+			iocb->ki_pos = pos + done;
+			rc = done;
+		}
+	}
+cache_unlock:
+	filemap_invalidate_unlock(mapping);
+unlock:
+	mutex_unlock(&mnt->write_lock);
+	inode_unlock(inode);
+free:
+	if (consumed && done < count)
+		iov_iter_revert(from, count - done);
+	kfree(scratch);
+	kfree(bitmap);
+	kvfree(input);
+	return rc;
+}
+
+static int rntfs_fsync(struct file *file, loff_t start, loff_t end, int datasync)
+{
+	struct super_block *sb = file_inode(file)->i_sb;
+	struct rntfs_sb *mnt = sb->s_fs_info;
+	int rc = 0;
+	if (!mnt->experimental_overwrite || sb_rdonly(sb))
+		return 0;
+	mutex_lock(&mnt->write_lock);
+	if (mnt->write_failed)
+		rc = -EIO;
+	else {
+		rc = blkdev_issue_flush(sb->s_bdev);
+		if (rc)
+			mnt->write_failed = true;
+	}
+	mutex_unlock(&mnt->write_lock);
+	return rc;
+}
+
+static int rntfs_deny_setattr(struct mnt_idmap *idmap, struct dentry *dentry,
+			     struct iattr *attr)
+{
+	return -EOPNOTSUPP;
+}
+
 static const struct address_space_operations rntfs_aops = {
 	.read_folio = rntfs_read_folio,
 	.readahead = rntfs_readahead,
@@ -411,6 +608,10 @@ static const struct address_space_operations rntfs_aops = {
 
 static const struct inode_operations rntfs_dir_iops = {
 	.lookup = rntfs_lookup,
+	.setattr = rntfs_deny_setattr,
+};
+static const struct inode_operations rntfs_file_iops = {
+	.setattr = rntfs_deny_setattr,
 };
 
 static const struct file_operations rntfs_dir_fops = {
@@ -426,7 +627,9 @@ static const struct file_operations rntfs_file_fops = {
 	.read_iter = generic_file_read_iter,
 	.splice_read = filemap_splice_read,
 	.mmap_prepare = generic_file_readonly_mmap_prepare,
-	/* Deliberately no write or mutating operation. */
+	.write_iter = rntfs_write_iter,
+	.fsync = rntfs_fsync,
+	/* No creation, truncation, or metadata mutation. */
 };
 
 static void rntfs_put_super(struct super_block *sb)
@@ -462,7 +665,7 @@ static int rntfs_fill_super(struct super_block *sb, struct fs_context *fc)
 	u8 *table = NULL;
 	int rc;
 	size_t off, state_size = rntfs_state_size();
-	if (!(sb->s_flags & SB_RDONLY))
+	if (!sb_rdonly(sb) && !((struct rntfs_context *)fc->fs_private)->experimental_overwrite)
 		return -EROFS;
 	if (!sb_min_blocksize(sb, 4096))
 		return -EINVAL;
@@ -506,6 +709,8 @@ static int rntfs_fill_super(struct super_block *sb, struct fs_context *fc)
 		goto fail;
 	mount->parser = state;
 	mount->upcase = table;
+	mount->experimental_overwrite = !sb_rdonly(sb);
+	mutex_init(&mount->write_lock);
 	sb->s_magic = RNTFS_MAGIC;
 	sb->s_time_gran = 1;
 	sb->s_maxbytes = MAX_LFS_FILESIZE;
@@ -523,7 +728,8 @@ static int rntfs_fill_super(struct super_block *sb, struct fs_context *fc)
 		goto fail;
 	}
 	kfree(scratch);
-	pr_info("rustntfs: mounted read-only, %llu MFT records\n",
+	pr_info("rustntfs: mounted %s, %llu MFT records\n",
+		mount->experimental_overwrite ? "EXPERIMENTAL overwrite-only" : "read-only",
 		(unsigned long long)rntfs_record_count(state));
 	return 0;
 fail:
@@ -538,25 +744,49 @@ fail:
 
 static int rntfs_get_tree(struct fs_context *fc)
 {
-	if (!(fc->sb_flags & SB_RDONLY))
+	if (!(fc->sb_flags & SB_RDONLY) && !((struct rntfs_context *)fc->fs_private)->experimental_overwrite)
 		return -EROFS;
 	return get_tree_bdev(fc, rntfs_fill_super);
 }
 
 static int rntfs_reconfigure(struct fs_context *fc)
 {
-	if ((fc->sb_flags_mask & SB_RDONLY) && !(fc->sb_flags & SB_RDONLY))
+	/* Never switch a live filesystem between RO and experimental RW. */
+	if ((fc->sb_flags_mask & SB_RDONLY) &&
+	    ((fc->sb_flags ^ fc->root->d_sb->s_flags) & SB_RDONLY))
 		return -EROFS;
+	if (((struct rntfs_context *)fc->fs_private)->experimental_overwrite)
+		return -EOPNOTSUPP;
 	return 0;
 }
 
+static int rntfs_parse_param(struct fs_context *fc, struct fs_parameter *p)
+{
+	if (strcmp(p->key, "experimental_overwrite"))
+		return -ENOPARAM;
+	if (p->type != fs_value_is_flag)
+		return -EINVAL;
+	((struct rntfs_context *)fc->fs_private)->experimental_overwrite = true;
+	return 0;
+}
+
+static void rntfs_free_context(struct fs_context *fc)
+{
+	kfree(fc->fs_private);
+}
+
 static const struct fs_context_operations rntfs_context_ops = {
+	.free = rntfs_free_context,
+	.parse_param = rntfs_parse_param,
 	.get_tree = rntfs_get_tree,
 	.reconfigure = rntfs_reconfigure,
 };
 
 static int rntfs_init_context(struct fs_context *fc)
 {
+	fc->fs_private = kzalloc(sizeof(struct rntfs_context), GFP_KERNEL);
+	if (!fc->fs_private)
+		return -ENOMEM;
 	fc->ops = &rntfs_context_ops;
 	return 0;
 }
@@ -574,5 +804,5 @@ static void __exit rntfs_exit(void) { unregister_filesystem(&rntfs_type); }
 module_init(rntfs_init);
 module_exit(rntfs_exit);
 MODULE_LICENSE("GPL");
-MODULE_DESCRIPTION("Experimental read-only Rust NTFS parser with minimal C VFS glue");
+MODULE_DESCRIPTION("Experimental Rust NTFS reader and opt-in data overwrite prototype");
 MODULE_ALIAS_FS(RNTFS_NAME);
