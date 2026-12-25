@@ -111,9 +111,11 @@ def main():
         clean_slot=state[2]
         prep_slot=1-clean_slot
         # PREPARED header failure: no target data touched.
-        # Third target block failure: first two blocks may be new, must undo.
+        # Batch target write failure: merged I/O may fail the entire request,
+        # or any complete target block may reach storage. PREPARED must undo.
         # CLEAN commit header failure: all targets written, must undo.
-        scenarios=[("prepare",(jbase+prep_slot*B)//512,0),
+        scenarios=[("payload",(jbase+3*B)//512,0),
+                   ("prepare",(jbase+prep_slot*B)//512,0),
                    ("target",(first+2*B)//512,2),
                    ("commit",(jbase+clean_slot*B)//512,3)]
         for label,sector,written in scenarios:
@@ -122,12 +124,33 @@ def main():
             st=latest(failed,jbase)
             assert st[1]==(1 if written else 0)
             partial=clean_baseline.copy()
-            if written:payload_at(partial,data_runs,0,b"\xe7"*(written*B))
-            assert normalized(failed,jbase)==partial
+            actual=normalized(failed,jbase)
+            if label=="target":
+                # Never weaken outside-region checks. Only complete old/new
+                # blocks at the exact planned addresses may differ.
+                for i in range(3):
+                    a=first+i*B
+                    assert actual[a:a+B] in (clean_baseline[a:a+B],b"\xe7"*B)
+                    partial[a:a+B]=actual[a:a+B]
+            elif written:
+                payload_at(partial,data_runs,0,b"\xe7"*(written*B))
+            assert actual==partial
             source_for_recover=failed
             if label=="target":
+                # Create a separate synthetic durable PREPARED history with
+                # non-prefix target completion (first and third only), since
+                # blkdebug can fail a merged request atomically. This is
+                # deliberately a fixture mutation, not claimed observed I/O.
+                d,mixed=new_guest_dir(root,"mixed-targets",failed)
+                with vm.regular(mixed).open("r+b") as f:
+                    for i in (0,2):
+                        f.seek(first+i*B);f.write(b"\xe7"*B)
+                    f.seek(first+B);f.write(clean_baseline[first+B:first+2*B])
+                    f.flush();vm.os.fsync(f.fileno())
+                partial=normalized(mixed,jbase)
+                assert latest(mixed,jbase)[1]==1
                 # Interrupt recovery itself at the second target block.
-                d,interrupted=new_guest_dir(root,"rollback-failure",failed)
+                d,interrupted=new_guest_dir(root,"rollback-failure",mixed)
                 guest("recovery-fail",interrupted,conf(d/"fault.conf",(first+B)//512),cut=True)
                 assert latest(interrupted,jbase)[1]==1
                 expected_partial=partial.copy()

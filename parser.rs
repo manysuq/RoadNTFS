@@ -36,6 +36,7 @@ extern "C" {
     fn rntfs_read_disk(ctx: *mut c_void, offset: u64, buf: *mut u8, len: usize) -> i32;
     fn rntfs_read_disk_bulk(ctx: *mut c_void, offset: u64, buf: *mut u8, len: usize) -> i32;
     #[cfg(not(test))]
+    fn rntfs_write_disk_run(ctx: *mut c_void, offset: u64, buf: *const u8, len: usize) -> i32;
     fn rntfs_write_disk_raw(ctx: *mut c_void, offset: u64, buf: *const u8, len: usize) -> i32;
     #[cfg(not(test))]
     fn rntfs_flush_disk(ctx: *mut c_void) -> i32;
@@ -3587,6 +3588,16 @@ impl journal::Io for KernelJournalIo {
             Err(if rc < 0 { rc } else { EIO })
         }
     }
+    fn write_run(&mut self, off: u64, buf: &[u8]) -> Res<()> {
+        if buf.is_empty() || buf.len() % journal::BLOCK != 0
+            || buf.len() > journal::MAX_BLOCKS * journal::BLOCK
+            || off.checked_add(buf.len() as u64).ok_or(OVERFLOW)? > self.limit {
+            return Err(EIO);
+        }
+        // SAFETY: checked complete blocks; C owns references until all I/O completes.
+        let rc = unsafe { rntfs_write_disk_run(self.ctx, off, buf.as_ptr(), buf.len()) };
+        if rc == 0 { Ok(()) } else { Err(if rc < 0 { rc } else { EIO }) }
+    }
     fn flush(&mut self) -> Res<()> {
         let rc = unsafe { rntfs_flush_disk(self.ctx) };
         if rc == 0 {
@@ -3783,12 +3794,14 @@ pub unsafe extern "C" fn rntfs_journal_transact(
     caller_plan: *const u64,
     slots: usize,
     new_data: *const u8,
+    old_data: *mut u8,
     scratch: *mut u8,
 ) -> i32 {
     if ctx.is_null()
         || caller_plan.is_null()
         || storage.is_null()
         || new_data.is_null()
+        || old_data.is_null()
         || scratch.is_null()
         || slots == 0
         || slots > journal::MAX_BLOCKS
@@ -3821,12 +3834,13 @@ pub unsafe extern "C" fn rntfs_journal_transact(
         return OVERFLOW;
     };
     let new = unsafe { slice::from_raw_parts(new_data, bytes) };
+    let old = unsafe { slice::from_raw_parts_mut(old_data, bytes) };
     let b = unsafe { slice::from_raw_parts_mut(scratch, journal::BLOCK) };
     let mut io = KernelJournalIo {
         ctx,
         limit: v.geometry.volume_bytes,
     };
-    match j.transact(&mut io, number, seq, off, len as u64, p, new, b) {
+    match j.transact(&mut io, number, seq, off, len as u64, p, new, old, b) {
         Ok(()) => 0,
         Err(e) => e,
     }

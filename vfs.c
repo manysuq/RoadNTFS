@@ -110,7 +110,7 @@ extern int rntfs_plan_overwrite(const void *, const void *, u64, u64, size_t, u6
 extern size_t rntfs_journal_state_size(void);
 extern int rntfs_journal_reserved(void *, const void *, const u8 *, u8 *, u8 *, u8 *);
 extern int rntfs_journal_attach(void *, const void *, const u8 *, u8 *, u8 *, u8 *, u8 *, u8 *, void *, u8, u64 *);
-extern int rntfs_journal_transact(void *, const void *, const void *, void *, u64, u16, u64, size_t, const u64 *, size_t, const u8 *, u8 *);
+extern int rntfs_journal_transact(void *, const void *, const void *, void *, u64, u16, u64, size_t, const u64 *, size_t, const u8 *, u8 *, u8 *);
 extern int rntfs_resident_prepare(void *, const void *, const void *, u64, u16, u64, size_t, const u8 *, u8 *, u64 *);
 extern int rntfs_resident_commit(void *, const void *, void *, u64, u16, u64, size_t, const u8 *, const u64 *, u8 *);
 extern int rntfs_create_prepare(void *, const void *, const void *, const u8 *, u64, u16, const u8 *, size_t, u64, const u8 *, u8 *, u8 *, u64 *, u16 *, u64 *);
@@ -120,6 +120,7 @@ extern int rntfs_resize_commit(void *, const void *, void *, u64, u16, u64, u16,
 extern int rntfs_resident_resize_cache(void *, u64);
 extern int rntfs_namespace_change(void *, const void *, void *, const u8 *, u64, u16, u64, u16, const u8 *, size_t, u64, u8, u8 *, u8 *, u8 *);
 int rntfs_write_disk_raw(void *, u64, const u8 *, size_t);
+int rntfs_write_disk_run(void *, u64, const u8 *, size_t);
 int rntfs_flush_disk(void *);
 extern int rntfs_cached_read(void *, const void *, const void *, const u8 *, u64, u8 *, size_t);
 extern void rntfs_cached_prefetch(void *, const void *, u64, size_t);
@@ -871,6 +872,71 @@ int rntfs_write_disk_raw(void *ctx, u64 off, const u8 *src, size_t len)
 	return rntfs_write_block(sb, off, 0, src, len);
 }
 
+/* Journal-only batch write. A complete block buffer remains coherent with
+ * metadata reads through the buffer-head cache. All refs and dirty-state
+ * checks precede mutation; submit all under a plug, then wait EVERY buffer
+ * (including failures) before returning. PREPARED covers arbitrary partial
+ * completion; do not use this path for ordinary short-write semantics. */
+int rntfs_write_disk_run(void *ctx, u64 off, const u8 *src, size_t len)
+{
+    struct super_block *sb = ctx;
+    const struct rntfs_sb *mnt = sb->s_fs_info;
+    struct buffer_head *bhs[RNTFS_BATCH / RNTFS_SCRATCH];
+    struct blk_plug plug;
+    size_t i, n, refs = 0, locked = 0;
+    u64 end;
+    int rc = -EIO;
+    if (!mnt || !mnt->experimental_overwrite || sb_rdonly(sb) ||
+        bdev_read_only(sb->s_bdev) || sb->s_blocksize != RNTFS_SCRATCH ||
+        !len || len > RNTFS_BATCH || !IS_ALIGNED(len, RNTFS_SCRATCH) ||
+        !IS_ALIGNED(off, RNTFS_SCRATCH) ||
+        check_add_overflow(off, (u64)len, &end) || end > bdev_nr_bytes(sb->s_bdev))
+        return -EIO;
+    if (len == RNTFS_SCRATCH)
+        return rntfs_write_disk_raw(ctx, off, src, len);
+    n = len / RNTFS_SCRATCH;
+    for (i = 0; i < n; i++) {
+        bhs[i] = sb_getblk(sb, (off >> sb->s_blocksize_bits) + i);
+        if (!bhs[i]) { rc = -ENOMEM; goto out; }
+        refs++;
+    }
+    for (i = 0; i < n; i++) {
+        lock_buffer(bhs[i]);
+        locked++;
+        if (buffer_dirty(bhs[i]))
+            goto out;
+    }
+    for (i = 0; i < n; i++) {
+        memcpy(bhs[i]->b_data, src + i * RNTFS_SCRATCH, RNTFS_SCRATCH);
+        clear_buffer_write_io_error(bhs[i]);
+        set_buffer_uptodate(bhs[i]);
+        mark_buffer_dirty(bhs[i]);
+    }
+    while (locked)
+        unlock_buffer(bhs[--locked]);
+    blk_start_plug(&plug);
+    for (i = 0; i < n; i++)
+        write_dirty_buffer(bhs[i], REQ_SYNC);
+    blk_finish_plug(&plug);
+    rc = 0;
+    for (i = 0; i < n; i++) {
+        wait_on_buffer(bhs[i]);
+        if (!buffer_uptodate(bhs[i]) || buffer_write_io_error(bhs[i]) ||
+            buffer_dirty(bhs[i])) {
+            lock_buffer(bhs[i]);
+            clear_buffer_uptodate(bhs[i]);
+            unlock_buffer(bhs[i]);
+            rc = -EIO;
+        }
+    }
+out:
+    while (locked)
+        unlock_buffer(bhs[--locked]);
+    while (refs)
+        brelse(bhs[--refs]);
+    return rc;
+}
+
 int rntfs_flush_disk(void *ctx)
 {
 	struct super_block *sb = ctx;
@@ -971,7 +1037,7 @@ static ssize_t rntfs_write_iter(struct kiocb *iocb, struct iov_iter *from)
 	struct address_space *mapping = inode->i_mapping;
 	size_t count = iov_iter_count(from), done = 0;
 	u64 plan[RNTFS_BATCH / RNTFS_SCRATCH];
-	u8 *input = NULL, *scratch = NULL, *bitmap = NULL, *new_blocks = NULL;
+	u8 *input = NULL, *scratch = NULL, *bitmap = NULL, *new_blocks = NULL, *old_blocks = NULL;
 	loff_t pos = iocb->ki_pos;
 	u64 end, aligned_pos, aligned_end;
 	size_t plan_len;
@@ -1066,12 +1132,18 @@ static ssize_t rntfs_write_iter(struct kiocb *iocb, struct iov_iter *from)
 			if (!scratch)
 				scratch = kmalloc(RNTFS_SCRATCH, GFP_NOFS);
 			new_blocks = kvmalloc(plan_len, GFP_NOFS);
-			if (!scratch || !new_blocks) {
+            old_blocks = kvmalloc(plan_len, GFP_NOFS);
+			if (!scratch || !new_blocks || !old_blocks) {
 				rc = -ENOMEM;
 				goto unlock;
 			}
 			/* Mount writer mutex keeps old allocated data stable. */
 			for (i = 0; i < plan_len / RNTFS_SCRATCH; i++) {
+                /* Fully overwritten blocks need no preliminary RMW read;
+                 * Rust captures the old transaction data separately. */
+                u64 logical = aligned_pos + i * RNTFS_SCRATCH;
+                if (logical >= (u64)pos && logical + RNTFS_SCRATCH <= end)
+                    continue;
 				rc = rntfs_read_disk(sb, plan[i], new_blocks + i * RNTFS_SCRATCH,
 						     RNTFS_SCRATCH);
 				if (rc)
@@ -1100,7 +1172,7 @@ static ssize_t rntfs_write_iter(struct kiocb *iocb, struct iov_iter *from)
 		else
 			rc = rntfs_journal_transact(sb, mnt->parser, data->parser, mnt->journal,
 						   inode->i_ino, inode->i_generation, pos, count, plan,
-						   plan_len / RNTFS_SCRATCH, new_blocks, scratch);
+						   plan_len / RNTFS_SCRATCH, new_blocks, old_blocks, scratch);
 		if (rc) {
 			WRITE_ONCE(mnt->write_failed, true);
 			mapping_set_error(mapping, rc);
@@ -1154,6 +1226,7 @@ free:
 	kfree(bitmap);
 	kvfree(input);
 	kvfree(new_blocks);
+	kvfree(old_blocks);
 	return rc;
 }
 

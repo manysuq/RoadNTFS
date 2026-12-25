@@ -372,6 +372,20 @@ impl Header {
 pub(crate) trait Io {
     fn read(&mut self, off: u64, buf: &mut [u8]) -> Res<()>;
     fn write(&mut self, off: u64, buf: &[u8]) -> Res<()>;
+    /// Write one contiguous run of complete blocks. Failure may leave any
+    /// subset written; callers must retain PREPARED until undo is possible.
+    fn write_run(&mut self, off: u64, buf: &[u8]) -> Res<()> {
+        if buf.is_empty() || buf.len() % BLOCK != 0 {
+            return Err(EINVAL);
+        }
+        for (i, block) in buf.chunks_exact(BLOCK).enumerate() {
+            let at = off
+                .checked_add(i.checked_mul(BLOCK).ok_or(OVERFLOW)? as u64)
+                .ok_or(OVERFLOW)?;
+            self.write(at, block)?;
+        }
+        Ok(())
+    }
     fn flush(&mut self) -> Res<()>;
 }
 
@@ -564,6 +578,7 @@ impl Journal {
         length: u64,
         plan: &[u64],
         new_data: &[u8],
+        old_data: &mut [u8],
         scratch: &mut [u8],
     ) -> Res<()> {
         if self.header.pending() {
@@ -573,6 +588,7 @@ impl Journal {
             || plan.is_empty()
             || plan.len() > MAX_BLOCKS
             || new_data.len() != plan.len().checked_mul(BLOCK).ok_or(OVERFLOW)?
+            || old_data.len() != new_data.len()
         {
             return Err(EINVAL);
         }
@@ -603,27 +619,43 @@ impl Journal {
             item.new_checksum = crc32c(new);
         }
         h.validate(&self.desc)?;
-        for (i, item) in h
+        for (item, old) in h
             .items
             .get_mut(..h.count)
             .ok_or(EIO)?
             .iter_mut()
-            .enumerate()
+            .zip(old_data.chunks_exact_mut(BLOCK))
         {
-            io.read(item.target, scratch)?;
-            item.checksum = crc32c(scratch);
-            io.write(self.desc.block(i.checked_add(2).ok_or(OVERFLOW)?)?, scratch)?;
+            io.read(item.target, old)?;
+            item.checksum = crc32c(old);
         }
+        // All old blocks are captured before publishing PREPARED. The log
+        // area is a previously validated physically contiguous allocation.
+        self.desc.block(h.count.checked_add(1).ok_or(OVERFLOW)?)?;
+        io.write_run(self.desc.block(2)?, old_data)?;
         io.flush()?;
         self.publish(io, h, scratch)?;
-        for (item, buf) in h
-            .items
-            .get(..h.count)
-            .ok_or(EIO)?
-            .iter()
-            .zip(new_data.chunks_exact(BLOCK))
-        {
-            io.write(item.target, buf)?;
+        // Consecutive physical targets can complete independently. Any
+        // error leaves PREPARED durable and the caller latches all access.
+        let mut start = 0;
+        while start < plan.len() {
+            let mut end = start + 1;
+            while end < plan.len()
+                && plan.get(end - 1).and_then(|p| p.checked_add(BLOCK as u64))
+                    == plan.get(end).copied()
+            {
+                end += 1;
+            }
+            io.write_run(
+                *plan.get(start).ok_or(EIO)?,
+                new_data
+                    .get(
+                        start.checked_mul(BLOCK).ok_or(OVERFLOW)?
+                            ..end.checked_mul(BLOCK).ok_or(OVERFLOW)?,
+                    )
+                    .ok_or(EIO)?,
+            )?;
+            start = end;
         }
         io.flush()?;
         self.clear(io, scratch)
@@ -972,6 +1004,86 @@ mod tests {
             io.durable[TARGET[1] as usize..TARGET[1] as usize + BLOCK].to_vec(),
         )
     }
+    // A plugged submission can complete a later block despite an earlier
+    // error; and a failing device can persist a torn sector subset. Simulate
+    // each completion mask, not just the serial-prefix failure model.
+    #[test]
+    fn batch_completion_masks_and_torn_targets_undo_exactly() {
+        struct BatchSim {
+            io: Sim,
+            mask: usize,
+            torn: bool,
+            base: u64,
+        }
+        impl Io for BatchSim {
+            fn read(&mut self, off: u64, buf: &mut [u8]) -> Res<()> {
+                self.io.read(off, buf)
+            }
+            fn write(&mut self, off: u64, buf: &[u8]) -> Res<()> {
+                self.io.write(off, buf)
+            }
+            fn flush(&mut self) -> Res<()> {
+                self.io.flush()
+            }
+            fn write_run(&mut self, off: u64, buf: &[u8]) -> Res<()> {
+                if off != self.base {
+                    for (i, b) in buf.chunks_exact(BLOCK).enumerate() {
+                        self.io.write(off + (i * BLOCK) as u64, b)?;
+                    }
+                    return Ok(());
+                }
+                for (i, b) in buf.chunks_exact(BLOCK).enumerate() {
+                    if self.mask & (1 << i) != 0 {
+                        let at = off as usize + i * BLOCK;
+                        let n = if self.torn { BLOCK / 2 } else { BLOCK };
+                        self.io.live[at..at + n].copy_from_slice(&b[..n]);
+                        self.io.durable[at..at + n].copy_from_slice(&b[..n]);
+                    }
+                }
+                Err(EIO)
+            }
+        }
+        let base = TARGET[0];
+        let plan = [base, base + BLOCK as u64, base + 2 * BLOCK as u64];
+        for mask in 0..8 {
+            for torn in [false, true] {
+                let mut io = BatchSim {
+                    io: seed(),
+                    mask,
+                    torn,
+                    base,
+                };
+                let original = io.io.durable.clone();
+                let mut scratch = [0; BLOCK];
+                let mut j = Journal::open(&mut io, desc(), false, &mut scratch).unwrap();
+                assert_eq!(
+                    j.transact(
+                        &mut io,
+                        17,
+                        1,
+                        0,
+                        (3 * BLOCK) as u64,
+                        &plan,
+                        &vec![0xe7; BLOCK * 3],
+                        &mut vec![0; BLOCK * 3],
+                        &mut scratch
+                    ),
+                    Err(EIO)
+                );
+                io.io.crash();
+                let mut j = Journal::open(&mut io, desc(), false, &mut scratch).unwrap();
+                assert!(j.header.pending());
+                j.recover(&mut io, &plan, &mut scratch).unwrap();
+                assert!(!j.header.pending());
+                let d = desc();
+                let lo = d.base as usize;
+                let hi = lo + d.bytes as usize;
+                assert_eq!(&io.io.durable[..lo], &original[..lo]);
+                assert_eq!(&io.io.durable[hi..], &original[hi..]);
+            }
+        }
+    }
+
     #[test]
     fn checksum_and_identity() {
         assert_eq!(crc32c(b"123456789"), 0xe3069283);
@@ -992,7 +1104,17 @@ mod tests {
                 let new = vec![0x4a; BLOCK * 2];
                 io.fail = Some((step, cut));
                 io.step = 0;
-                let result = j.transact(&mut io, 17, 1, 0, 8192, &TARGET, &new, &mut scratch);
+                let result = j.transact(
+                    &mut io,
+                    17,
+                    1,
+                    0,
+                    8192,
+                    &TARGET,
+                    &new,
+                    &mut vec![0; new.len()],
+                    &mut scratch,
+                );
                 io.crash();
                 let mut j = Journal::open(&mut io, desc(), false, &mut scratch).unwrap();
                 if j.header.pending() {
@@ -1028,6 +1150,7 @@ mod tests {
                         8192,
                         &TARGET,
                         &vec![0xee; BLOCK * 2],
+                        &mut vec![0; BLOCK * 2],
                         &mut scratch
                     )
                     .is_err()
@@ -1063,6 +1186,7 @@ mod tests {
                 8192,
                 &TARGET,
                 &vec![0xee; BLOCK * 2],
+                &mut vec![0; BLOCK * 2],
                 &mut scratch
             )
             .is_err()
@@ -1100,6 +1224,7 @@ mod tests {
                 8192,
                 &[TARGET[0], TARGET[0]],
                 &vec![1; BLOCK * 2],
+                &mut vec![0; BLOCK * 2],
                 &mut scratch
             )
             .is_err()
@@ -1113,6 +1238,7 @@ mod tests {
                 8192,
                 &[TARGET[0], d.base],
                 &vec![1; BLOCK * 2],
+                &mut vec![0; BLOCK * 2],
                 &mut scratch
             )
             .is_err()
