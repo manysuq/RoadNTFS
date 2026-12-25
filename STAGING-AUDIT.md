@@ -85,3 +85,20 @@ unpublished new name. Every original synthetic seed remained unchanged.
 See `evidence/staging-full/combined-regression.txt` for exact recorded outcome
 lines. These are isolated synthetic Linux guest tests, not validation of a
 production NTFS driver or real-volume/Windows compatibility.
+
+Additional targeted allocation group repeated cleanly, including the new
+multi-cluster equal-size truncate, both-omitted times, unsupported nonresident
+hardlink, out-of-bounds truncate and open unlink: exact entire image identity
+after a pending window and abrupt cut. Ordinary RW, data journal, fragmented
+journal, readstress and compression suites passed.
+
+One fresh paired read-only benchmark (60 samples) and one paired combined raw
+benchmark (225 samples) also passed all exact checks. The current combined
+source has approximately 1.99x cold sequential read, 3.49x cold / 4.65x warm
+listing, and 1.46x cold small-file read versus native; warm stat/small and some
+random workloads remain slightly slower. Combined raw128 won five of nine
+matched median data-overwrite workloads in this single boot (small partial,
+O_DSYNC, unique random128, long partial and repeated random); other native
+workloads remain faster. These are one-boot observations, not the 3-boot
+isolated experiments; all samples and losses retained in
+`evidence/staging-full/current-*bench*`.
