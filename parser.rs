@@ -19,7 +19,12 @@ const EUCLEAN: i32 = -117;
 const MAX_RECORD: usize = 4096;
 const MAX_BULK_IO: usize = 128 * 1024;
 const MAX_RUNS: usize = 32;
+// The writer retains its original fixed retirement bitmap and bounded
+// full-MFT ownership scan. RO lookup addresses checked records directly,
+// with no per-record memory reservation; cap it separately at the maximum
+// initialized bitmap size supported by statfs (128 MiB of bits).
 const MAX_RECORDS: u64 = 65_536;
+const MAX_RO_RECORDS: u64 = 1 << 30;
 const ATTR_LIST: u32 = 0x20;
 const FILE_NAME: u32 = 0x30;
 const DATA: u32 = 0x80;
@@ -1006,7 +1011,7 @@ impl Volume {
                 return Err(EIO);
             }
             let records = initialized.checked_div(g.record_size as u64).ok_or(EIO)?;
-            if records < 16 || records > MAX_RECORDS {
+            if !(16..=MAX_RO_RECORDS).contains(&records) {
                 return Err(EOPNOTSUPP);
             }
             let mut v = Self {
@@ -1041,14 +1046,17 @@ impl Volume {
             v
         } else {
             let attr = data_attr(rec)?.ok_or(EIO)?;
-            let (mft, _, initialized) = attr.nonresident(g, false)?;
-            if mft.values.first().ok_or(EIO)?.disk != g.mft_offset
+            let (mft, size, initialized) = attr.nonresident(g, false)?;
+            if attr.flags != 0 || u16_at(attr.raw,34)? != 0
+                || mft.covered != u64_at(attr.raw,40)?
+                || mft.values.first().ok_or(EIO)?.disk != g.mft_offset
+                || size % g.record_size as u64 != 0
                 || initialized % g.record_size as u64 != 0
             {
                 return Err(EIO);
             }
             let records = initialized / g.record_size as u64;
-            if records < 16 || records > MAX_RECORDS {
+            if !(16..=MAX_RO_RECORDS).contains(&records) {
                 return Err(EOPNOTSUPP);
             }
             Self {
@@ -1060,6 +1068,14 @@ impl Volume {
                 large_boot_index,
             }
         };
+        // A corrupt MFT mapping must not alias two initialized logical
+        // records to the same physical bytes. Bounded by MAX_RUNS, not the
+        // number of records; this remains constant-time in MFT size.
+        for (i,run) in v.mft.all()?.iter().enumerate() {
+            for previous in v.mft.all()?.get(..i).ok_or(EIO)? {
+                if overlap(*previous,*run)? { return Err(EIO); }
+            }
+        }
         // The normal path never accepts a dirty volume. Only an explicit
         // experimental journal mount may defer record 3 validation until
         // its authenticated-by-identity/checksum custom recovery completes.
@@ -1073,6 +1089,11 @@ impl Volume {
         }
         v.root_listed = attr_list(root)?.is_some();
         Ok(v)
+    }
+
+    fn requires_ro(&self) -> bool {
+        self.mft_listed || self.root_listed || self.large_boot_index
+            || self.geometry.sector != 512 || self.records > MAX_RECORDS
     }
 
     fn raw_record<'a>(
@@ -3271,9 +3292,7 @@ fn overlap(a: Run, b: Run) -> Res<bool> {
 fn check_plain_map<T: AsRef<[Run]>>(v: &Volume, number: u64, f: &FileMapping<T>) -> Res<()> {
     if number < 16
         || f.runs.count > MAX_RUNS
-        || v.mft_listed
-        || v.root_listed
-        || v.geometry.sector != 512
+        || v.requires_ro()
         || f.listed
         || f.compression_unit != 0
         || f.resident_len.is_some()
@@ -5868,9 +5887,7 @@ pub unsafe extern "C" fn rntfs_open_recovery(
 
 #[no_mangle]
 pub unsafe extern "C" fn rntfs_requires_ro(state: *const c_void) -> i32 {
-    unsafe { state.cast::<Volume>().as_ref() }.map_or(1, |v| {
-        (v.mft_listed || v.root_listed || v.large_boot_index || v.geometry.sector != 512) as i32
-    })
+    unsafe { state.cast::<Volume>().as_ref() }.map_or(1, |v| v.requires_ro() as i32)
 }
 
 #[no_mangle]
@@ -6379,6 +6396,15 @@ mod tests {
         let mut image=fs::read(std::env::var("RNTFS_WIDE_INDEX_LISTED_IMAGE").unwrap()).unwrap();let ctx=(&mut image as *mut Vec<u8>).cast();let v=Volume::open(ctx,image.len() as u64,&mut dir).unwrap();let table=table_for(&v,ctx,&mut dir);let (wide,meta)=lookup_test(&v,ctx,5,&table,"wide");
         assert_eq!(dir_cache_capacity(&v,ctx,wide,meta.sequence,&mut dir,&mut bitmap).err(),Some(EOPNOTSUPP));
         let size=rntfs_index_next_workspace_size(rntfs_index_next_workspace_size(INDEX_WORK));let mut work=vec![0;size];let(_,info)=index_lookup(&v,ctx,wide,meta.sequence,&table,b"entry-179-long-name.txt",&mut dir,&mut file,&mut work).unwrap().unwrap();assert_eq!(info.size,29);
+    }
+
+    #[test]
+    fn mft_read_and_write_record_bounds_are_independent() {
+        let mut v=Volume { geometry:geometry(),mft:Runs::empty([EMPTY_RUN;MAX_RUNS]),records:MAX_RECORDS,mft_listed:false,root_listed:false,large_boot_index:false };
+        assert!(!v.requires_ro());
+        v.records=MAX_RECORDS+1;assert!(v.requires_ro());
+        v.records=MAX_RO_RECORDS;assert!(v.requires_ro());assert_eq!(MAX_RO_RECORDS/8,STAT_BITMAP_MAX);
+        assert!(MAX_RO_RECORDS < REF_MASK);
     }
 
     fn geometry() -> Geometry {
