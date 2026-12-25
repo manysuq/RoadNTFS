@@ -9,6 +9,7 @@ writable. Each iteration removes its own temp clones, not unrelated files.
 import importlib.util
 import pathlib
 import tempfile
+import struct
 import run as vm
 
 def load(name):
@@ -159,6 +160,10 @@ def sweep(root,clean,base,tag,guest,fail_variant,recover_old,recover_new,recover
             elif generation==original[0]+3 and state==0:
                 # A higher valid CLEAN header proves commit. Previous
                 # COMMITTED slot remains authenticated; inspect it directly.
+                with vm.regular(failed).open("rb") as f:
+                    f.seek(base+(1-slot)*B)
+                    prev=f.read(B)
+                assert struct.unpack_from("<IQ",prev,12)==(2,original[0]+2)
                 st,plan,old,new=inspect(failed,1-slot)
                 assert st==2
                 check_plan(baseline,plan,old,new,base)

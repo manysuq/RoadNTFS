@@ -9,6 +9,8 @@ import run as vm
 import importlib.util
 spec=importlib.util.spec_from_file_location("jt",pathlib.Path(__file__).with_name("journal-test.py"))
 jt=importlib.util.module_from_spec(spec);spec.loader.exec_module(jt)
+spec_ms=importlib.util.spec_from_file_location("ms",pathlib.Path(__file__).with_name("metadata-fault-sweep.py"))
+ms=importlib.util.module_from_spec(spec_ms);spec_ms.loader.exec_module(ms)
 B=4096
 
 def inode(img,name):
@@ -97,12 +99,20 @@ def config(path,sector,ordinal=None):
     vm.exclusive(path,data=text.encode())
     return path
 
-def guest(variant,disk,cfg=None,cut=False):
+def guest(variant,disk,cfg=None,cut=False,allow_complete=False):
     d=disk.parent;arc=vm.initramfs("resident-"+variant,d);log=d/(variant+".log")
-    vm.qemu(arc,[disk],log,writable=True,fault_config=cfg,cut_marker="JOURNAL_POWER_CUT_READY" if cut else None)
-    if cut:assert "JOURNAL_POWER_CUT_READY" in log.read_text()
-    else:assert "RESIDENT_GUEST=PASS" in log.read_text()
+    vm.qemu(arc,[disk],log,writable=True,fault_config=cfg,
+            cut_marker="JOURNAL_POWER_CUT_READY" if cut else None,
+            completed_marker="METADATA_FAULT_SWEEP_COMPLETE" if allow_complete else None)
+    output=log.read_text()
+    actual_cut="JOURNAL_POWER_CUT_READY" in output
+    if cut and not (allow_complete and "METADATA_FAULT_SWEEP_COMPLETE" in output):
+        assert actual_cut
+    else:
+        if allow_complete:assert "I/O error, dev" not in output
+        assert "RESIDENT_GUEST=PASS" in output
     vm.persist(log,"resident-"+variant)
+    return actual_cut
 
 def main():
     if vm.os.geteuid()==0:raise RuntimeError("Do not run host script as root")
@@ -136,48 +146,24 @@ def main():
         dirty_only=clean_baseline.copy();dirty(dirty_only,dirtyloc,rs)
         dirty_new=dirty_only.copy();patch_resident(dirty_new,target,rs,0,b"ABCDE")
         clean_new=clean_baseline.copy();patch_resident(clean_new,target,rs,0,b"ABCDE")
-        prep_slot=1-st[2];commit_slot=st[2]
-        scenarios=[
-            ("dirty-write",db//512,None,1,clean_baseline,False),
-            ("target",tb//512,None,1,dirty_only,False),
-            ("commit",(jbase+commit_slot*B)//512,None,1,dirty_new,False),
-            # Old block payload writes x2, PREPARED, dirty, target,
-            # COMMITTED, restore dirty, CLEAN. Fault second dirty write
-            # or second header-slot write, not the earlier same sector.
-            ("dirty-clear",db//512,7,2,dirty_new,True),
-            ("clean-header",(jbase+prep_slot*B)//512,8,2,clean_new,True),
-        ]
-        for label,sector,ordinal,expected_state,pending,committed in scenarios:
-            d,failed=jt.new_guest_dir(root,label+"-failure",clean)
-            guest("fail",failed,config(d/"fault.conf",sector,ordinal),cut=True)
-            stf=state(failed,jbase);assert stf[1]==expected_state and stf[3]==2
-            assert jt.normalized(failed,jbase)==pending,"Pending raw image mismatch "+label
-            # Independently inspect dirty flag; no mount of pending image.
-            rec=decoded(failed.read_bytes(),dirtyloc,rs)
-            at,_=attr_value(rec,0x70)
-            flags=struct.unpack_from("<H",rec,at+10)[0]
-            want_dirty=pending in (dirty_only,dirty_new)
-            assert bool(flags&1)==want_dirty
-            # ntfsinfo without force refuses native access to the dirty
-            # synthetic volume. Independent raw oracle still checks flag.
-            info=vm.sp.run(["ntfsinfo","-m",str(failed)],capture_output=True,text=True)
-            if want_dirty:
-                print("Independent NTFS volume dirty flag set; ntfsinfo rc=",info.returncode)
-            else:
-                assert info.returncode==0
-                print("Independent NTFS volume clean flag confirmed.")
-            src=failed
-            if label=="commit":
-                d,interrupted=jt.new_guest_dir(root,"rollback-failure",failed)
-                guest("recovery-fail",interrupted,config(d/"fault.conf",tb//512),cut=True)
-                assert state(interrupted,jbase)[1]==1
-                assert jt.normalized(interrupted,jbase)==pending
-                src=interrupted
-            d,recovered=jt.new_guest_dir(root,label+"-recover",src)
-            guest("recover-new" if committed else "recover-old",recovered)
-            assert state(recovered,jbase)[1]==0
-            assert jt.normalized(recovered,jbase)==(clean_new if committed else clean_baseline)
-            print("Exact metadata rollback/finalization after",label,"interruption.")
+        def inspect(img,slot=None):
+            if slot is None:slot=jt.latest(img,jbase)[2]
+            raw=img.read_bytes()
+            h=raw[jbase+slot*B:jbase+(slot+1)*B]
+            assert h[:8]==b"RNTFSU01" and jt.crc32c(h[:-4])==struct.unpack_from("<I",h,B-4)[0]
+            version,status,generation=struct.unpack_from("<IIQ",h,8)
+            assert version in (2,3) and status in (1,2) and struct.unpack_from("<I",h,104)[0]==2
+            assert struct.unpack_from("<I",h,68)[0]==2
+            plan=[db,tb]
+            old=[clean_baseline[disk:disk+B] for disk in plan]
+            new=[dirty_new[disk:disk+B] for disk in plan]
+            for i,(disk,a,b) in enumerate(zip(plan,old,new)):
+                assert struct.unpack_from("<QII",h,128+i*16)==(disk,jt.crc32c(a),jt.crc32c(b))
+                assert raw[jbase+(2+i)*B:jbase+(3+i)*B]==a
+            rec=decoded(new[0],dirtyloc%B,rs)
+            at,_=attr_value(rec,0x70);assert struct.unpack_from("<H",rec,at+10)[0]&1
+            return status,plan,old,new
+        ms.sweep(root,clean,jbase,"resident",guest,"fail","recover-old","recover-new","recovery-fail",inspect)
     assert vm.sha(source)==before
     print("RESIDENT_SUITE=PASS: original synthetic seed unchanged.")
 if __name__=="__main__":main()

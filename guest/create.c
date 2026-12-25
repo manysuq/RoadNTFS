@@ -55,6 +55,7 @@ int main(void){
 #elif defined(CREATE_FAIL)
  mountjournal("experimental_journal");list(0);
  int fd=open(ROOT "gamma.txt",O_CREAT|O_EXCL|O_WRONLY,0644);
+ if(fd>=0){close(fd);list(1);ck(!umount("/mnt"),"completed create unmount");native(1);puts("METADATA_FAULT_SWEEP_COMPLETE");stop(1);}
  ck(fd<0&&errno==EIO,"injected create transaction failure returned EIO");
  ck(open(ROOT "after.txt",O_CREAT|O_EXCL|O_WRONLY,0644)<0,"further create refused until recovery");
  cut();

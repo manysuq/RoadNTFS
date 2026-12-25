@@ -8,18 +8,28 @@ import run as vm
 def load(name):
     sp=importlib.util.spec_from_file_location(name,pathlib.Path(__file__).with_name(name+".py"))
     mod=importlib.util.module_from_spec(sp);sp.loader.exec_module(mod);return mod
-jt=load("journal-test");rt=load("resident-test");ct=load("create-test")
+jt=load("journal-test");rt=load("resident-test");ct=load("create-test");ms=load("metadata-fault-sweep")
 B=4096
-def guest(variant,disk,cfg=None,cut=False):
+def guest(variant,disk,cfg=None,cut=False,allow_complete=False):
     d=disk.parent;arc=vm.initramfs("resize-"+variant,d);log=d/(variant+".log")
-    vm.qemu(arc,[disk],log,writable=True,fault_config=cfg,cut_marker="JOURNAL_POWER_CUT_READY" if cut else None)
-    if cut:assert "JOURNAL_POWER_CUT_READY" in log.read_text()
-    else:assert "RESIZE_GUEST=PASS" in log.read_text()
+    vm.qemu(arc,[disk],log,writable=True,fault_config=cfg,
+            cut_marker="JOURNAL_POWER_CUT_READY" if cut else None,
+            completed_marker="METADATA_FAULT_SWEEP_COMPLETE" if allow_complete else None)
+    output=log.read_text()
+    actual_cut="JOURNAL_POWER_CUT_READY" in output
+    if cut and not (allow_complete and "METADATA_FAULT_SWEEP_COMPLETE" in output):
+        assert actual_cut
+    else:
+        if allow_complete:assert "I/O error, dev" not in output
+        assert "RESIZE_GUEST=PASS" in output
     vm.persist(log,"resize-"+variant)
-def oracle(seed,failed,base,hdr):
+    return actual_cut
+
+def oracle(seed,failed,base,hdr,slot=None):
     state,kind,num,seq,par,pseq,entries,old,new=hdr
     assert kind==4 and len(entries)==3 and state in (1,2)
-    raw=failed.read_bytes();slot=jt.latest(failed,base)[2]
+    raw=failed.read_bytes()
+    if slot is None:slot=jt.latest(failed,base)[2]
     args=struct.unpack_from("<QQI",raw,base+slot*B+108)
     assert args==(20,12,8),args
     target,rs=rt.record_loc(seed,num);parent,_=rt.record_loc(seed,par);dirty,_=rt.record_loc(seed,3)
@@ -74,34 +84,11 @@ def main():
         jbase=runs[0][1]
         d,clean=jt.new_guest_dir(root,"init",seed);guest("init",clean)
         assert jt.latest(clean,jbase)[1]==0
-        baseline=jt.normalized(clean,jbase)
-        # 6 old/new payload writes, PREPARED(7), dirty(8), target(9),
-        # parent(10), COMMITTED(11), dirty-clear(12), CLEAN(13).
-        scenarios=[("parent",10,1,2,False),("commit",11,1,3,False),
-                   ("dirty-clear",12,2,3,True),("clean-header",13,2,3,True)]
-        for label,ordinal,expected_state,applied,committed in scenarios:
-            d,failed=jt.new_guest_dir(root,label+"-failure",clean)
-            guest("fail",failed,ct.ordinal_conf(d/"fault.conf",ordinal),cut=True)
-            hdr=ct.header(failed,jbase);assert hdr[0]==expected_state
-            plan=oracle(clean,failed,jbase,hdr)
-            old,new=hdr[-2:];pending=baseline.copy()
-            for i in range(applied):pending[plan[i]:plan[i]+B]=new[i]
-            if label=="clean-header":pending[plan[0]:plan[0]+B]=old[0]
-            assert jt.normalized(failed,jbase)==pending
-            expected_new=baseline.copy()
-            for i in range(1,3):expected_new[plan[i]:plan[i]+B]=new[i]
-            src=failed
-            if label=="commit":
-                d,interrupted=jt.new_guest_dir(root,"rollback-failure",failed)
-                guest("recovery-fail",interrupted,rt.config(d/"fault.conf",plan[2]//512),cut=True)
-                assert jt.latest(interrupted,jbase)[1]==1
-                pending[plan[1]:plan[1]+B]=old[1];assert jt.normalized(interrupted,jbase)==pending
-                src=interrupted
-            d,recovered=jt.new_guest_dir(root,label+"-recover",src)
-            guest("recover-new" if committed else "recover-old",recovered)
-            assert jt.latest(recovered,jbase)[1]==0
-            assert jt.normalized(recovered,jbase)==(expected_new if committed else baseline)
-            print("Exact whole-volume resident resize rollback/finalization after",label,"interruption.")
+        def inspect(img,slot=None):
+            h=ct.header(img,jbase,slot)
+            plan=oracle(clean,img,jbase,h,slot)
+            return h[0],plan,h[-2],h[-1]
+        ms.sweep(root,clean,jbase,"resize",guest,"fail","recover-old","recover-new","recovery-fail",inspect)
     assert vm.sha(source)==before
     print("RESIZE_SUITE=PASS: original synthetic seed unchanged.")
 if __name__=="__main__":main()

@@ -49,7 +49,9 @@ int main(void){
 #elif defined(RESIDENT_FAIL)
  memcpy(expected+6,"TEST",4);mountjournal("experimental_journal");verify();
  int fd=open(PATH,O_RDWR|O_DSYNC);ck(fd>=0,"open resident transaction");
- ck(pwrite(fd,"ABCDE",5,0)<0&&errno==EIO,"injected metadata transaction failure returned EIO");
+ ssize_t rc=pwrite(fd,"ABCDE",5,0);
+ if(rc==5){memcpy(expected,"ABCDE",5);close(fd);verify();ck(!umount("/mnt"),"completed resident unmount");native();puts("METADATA_FAULT_SWEEP_COMPLETE");stop(1);}
+ ck(rc<0&&errno==EIO,"injected metadata transaction failure returned EIO");
  ck(fsync(fd)<0&&errno==EIO,"metadata failure latch");
  ck(pwrite(fd,"Z",1,15)<0&&errno==EIO,"later resident writes refused");
  ck(pread(fd,b,sizeof(b),0)<0&&errno==EIO,"reads refused until metadata recovery");
