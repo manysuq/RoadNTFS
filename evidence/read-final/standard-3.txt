@@ -1,0 +1,70 @@
+BENCH driver=rustntfs workload=seq64MiB cache=cold rep=0 ms=80.796 units=67108864 sum=15490
+BENCH driver=rustntfs workload=seq64MiB cache=warm rep=0 ms=21.681 units=67108864 sum=15490
+BENCH driver=rustntfs workload=random4KiB cache=cold rep=0 ms=339.887 units=2048 sum=511091
+BENCH driver=rustntfs workload=random4KiB cache=warm rep=0 ms=4.604 units=2048 sum=511091
+BENCH driver=rustntfs workload=list180x10 cache=cold rep=0 ms=8.022 units=1800 sum=41400
+BENCH driver=rustntfs workload=list180x10 cache=warm rep=0 ms=0.619 units=1800 sum=41400
+BENCH driver=rustntfs workload=stat180 cache=cold rep=0 ms=8.797 units=180 sum=5220
+BENCH driver=rustntfs workload=stat180 cache=warm rep=0 ms=0.858 units=180 sum=5220
+BENCH driver=rustntfs workload=small180 cache=cold rep=0 ms=13.573 units=180 sum=5220
+BENCH driver=rustntfs workload=small180 cache=warm rep=0 ms=1.831 units=180 sum=5220
+BENCH driver=ntfs3 workload=seq64MiB cache=cold rep=0 ms=86.716 units=67108864 sum=15490
+BENCH driver=ntfs3 workload=seq64MiB cache=warm rep=0 ms=21.986 units=67108864 sum=15490
+BENCH driver=ntfs3 workload=random4KiB cache=cold rep=0 ms=324.549 units=2048 sum=511091
+BENCH driver=ntfs3 workload=random4KiB cache=warm rep=0 ms=4.196 units=2048 sum=511091
+BENCH driver=ntfs3 workload=list180x10 cache=cold rep=0 ms=16.318 units=1800 sum=41400
+BENCH driver=ntfs3 workload=list180x10 cache=warm rep=0 ms=2.727 units=1800 sum=41400
+BENCH driver=ntfs3 workload=stat180 cache=cold rep=0 ms=8.347 units=180 sum=5220
+BENCH driver=ntfs3 workload=stat180 cache=warm rep=0 ms=0.728 units=180 sum=5220
+BENCH driver=ntfs3 workload=small180 cache=cold rep=0 ms=17.569 units=180 sum=5220
+BENCH driver=ntfs3 workload=small180 cache=warm rep=0 ms=1.664 units=180 sum=5220
+BENCH driver=ntfs3 workload=seq64MiB cache=cold rep=1 ms=82.786 units=67108864 sum=15490
+BENCH driver=ntfs3 workload=seq64MiB cache=warm rep=1 ms=19.831 units=67108864 sum=15490
+BENCH driver=ntfs3 workload=random4KiB cache=cold rep=1 ms=329.979 units=2048 sum=511091
+BENCH driver=ntfs3 workload=random4KiB cache=warm rep=1 ms=4.373 units=2048 sum=511091
+BENCH driver=ntfs3 workload=list180x10 cache=cold rep=1 ms=14.687 units=1800 sum=41400
+BENCH driver=ntfs3 workload=list180x10 cache=warm rep=1 ms=2.741 units=1800 sum=41400
+BENCH driver=ntfs3 workload=stat180 cache=cold rep=1 ms=8.306 units=180 sum=5220
+BENCH driver=ntfs3 workload=stat180 cache=warm rep=1 ms=0.778 units=180 sum=5220
+BENCH driver=ntfs3 workload=small180 cache=cold rep=1 ms=16.553 units=180 sum=5220
+BENCH driver=ntfs3 workload=small180 cache=warm rep=1 ms=2.635 units=180 sum=5220
+BENCH driver=rustntfs workload=seq64MiB cache=cold rep=1 ms=49.009 units=67108864 sum=15490
+BENCH driver=rustntfs workload=seq64MiB cache=warm rep=1 ms=17.858 units=67108864 sum=15490
+BENCH driver=rustntfs workload=random4KiB cache=cold rep=1 ms=323.952 units=2048 sum=511091
+BENCH driver=rustntfs workload=random4KiB cache=warm rep=1 ms=4.457 units=2048 sum=511091
+BENCH driver=rustntfs workload=list180x10 cache=cold rep=1 ms=3.737 units=1800 sum=41400
+BENCH driver=rustntfs workload=list180x10 cache=warm rep=1 ms=0.730 units=1800 sum=41400
+BENCH driver=rustntfs workload=stat180 cache=cold rep=1 ms=7.284 units=180 sum=5220
+BENCH driver=rustntfs workload=stat180 cache=warm rep=1 ms=0.908 units=180 sum=5220
+BENCH driver=rustntfs workload=small180 cache=cold rep=1 ms=11.991 units=180 sum=5220
+BENCH driver=rustntfs workload=small180 cache=warm rep=1 ms=1.723 units=180 sum=5220
+BENCH driver=rustntfs workload=seq64MiB cache=cold rep=2 ms=39.883 units=67108864 sum=15490
+BENCH driver=rustntfs workload=seq64MiB cache=warm rep=2 ms=18.224 units=67108864 sum=15490
+BENCH driver=rustntfs workload=random4KiB cache=cold rep=2 ms=336.716 units=2048 sum=511091
+BENCH driver=rustntfs workload=random4KiB cache=warm rep=2 ms=4.487 units=2048 sum=511091
+BENCH driver=rustntfs workload=list180x10 cache=cold rep=2 ms=3.945 units=1800 sum=41400
+BENCH driver=rustntfs workload=list180x10 cache=warm rep=2 ms=0.606 units=1800 sum=41400
+BENCH driver=rustntfs workload=stat180 cache=cold rep=2 ms=7.530 units=180 sum=5220
+BENCH driver=rustntfs workload=stat180 cache=warm rep=2 ms=0.910 units=180 sum=5220
+BENCH driver=rustntfs workload=small180 cache=cold rep=2 ms=12.881 units=180 sum=5220
+BENCH driver=rustntfs workload=small180 cache=warm rep=2 ms=1.886 units=180 sum=5220
+BENCH driver=ntfs3 workload=seq64MiB cache=cold rep=2 ms=85.778 units=67108864 sum=15490
+BENCH driver=ntfs3 workload=seq64MiB cache=warm rep=2 ms=24.800 units=67108864 sum=15490
+BENCH driver=ntfs3 workload=random4KiB cache=cold rep=2 ms=351.356 units=2048 sum=511091
+BENCH driver=ntfs3 workload=random4KiB cache=warm rep=2 ms=4.419 units=2048 sum=511091
+BENCH driver=ntfs3 workload=list180x10 cache=cold rep=2 ms=14.651 units=1800 sum=41400
+BENCH driver=ntfs3 workload=list180x10 cache=warm rep=2 ms=2.985 units=1800 sum=41400
+BENCH driver=ntfs3 workload=stat180 cache=cold rep=2 ms=8.179 units=180 sum=5220
+BENCH driver=ntfs3 workload=stat180 cache=warm rep=2 ms=0.764 units=180 sum=5220
+BENCH driver=ntfs3 workload=small180 cache=cold rep=2 ms=18.978 units=180 sum=5220
+BENCH driver=ntfs3 workload=small180 cache=warm rep=2 ms=1.859 units=180 sum=5220
+d6cba3556fede0241d4a38aa337e81b047967b48077dbd267283bf45cb7fc044  /rust/bench.bin
+89ae764542d1c3360b0dfe892dc3593e887835d58b97ff608a922d0702eae60b  /rust/fragment.bin
+f2073f17e8f2fca310b195bff2544b34b65294247b2ea52c87d27f91978a4050  /rust/docs/子目录/данные.txt
+1d7eaebab9ca9fa9393bccac525e763f7a65fb7c966cafae540f26c3bace32bd  /rust/docs/Grüße.txt
+d6cba3556fede0241d4a38aa337e81b047967b48077dbd267283bf45cb7fc044  /native/bench.bin
+89ae764542d1c3360b0dfe892dc3593e887835d58b97ff608a922d0702eae60b  /native/fragment.bin
+f2073f17e8f2fca310b195bff2544b34b65294247b2ea52c87d27f91978a4050  /native/docs/子目录/данные.txt
+1d7eaebab9ca9fa9393bccac525e763f7a65fb7c966cafae540f26c3bace32bd  /native/docs/Grüße.txt
+BENCH_GUEST=PASS
+All attached read-only images unchanged.

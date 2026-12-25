@@ -6,6 +6,9 @@ for the production ntfs3 driver. Built and tested on Arch Linux,
 kernel 7.3.8-arch1-1, Rust 1.100.1, GCC 16.2.1, x86-64.
 The test workflow never loads this module into the host kernel.
 
+See `READ-RESULTS.md` for the final independent ordinary read optimization
+lineage, direct stock ntfs3 measurements and detailed limitations.
+
 ## Design
 
 - `parser.rs`: no_std Rust for NTFS 3.1 volume geometry, MFT records, USA

@@ -392,7 +392,7 @@ def initramfs(kind, guest, old_module=None):
         get_native(root/"ntfs3.ko")
     elif kind in tuple(f"nrlink-{prefix}{mode}" for prefix in ("","cross-","native-","native-cross-","c1-","c1-cross-","c4-","c4-cross-") for mode in ("prep","init","smoke","add-init","add-fail","remove-fail","one","two")):
         get_native(root/"ntfs3.ko")
-    if kind in ("readprofile","prepare-prefixmix","prefixedge-prep"):
+    if kind in ("readprofile","prepare-prefixmix","prefixedge-prep","readparallelbench"):
         get_native(root/"ntfs3.ko")
     if kind in ("scatterwidebench","scattersortbench","readcompactbench","prefixbench","prefixblockbench","mftprefetchbench","mountreadbench"):
         baseline=regular(guest/"baseline-rust_ntfs.ko")
