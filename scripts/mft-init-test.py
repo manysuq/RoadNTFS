@@ -10,8 +10,20 @@ jt=load('journal-test');rt=load('resident-test');ct=load('create-test');sf=load(
 B=4096;RS=1024;JLEN=jt.JLEN
 
 def guest(mode,disk,cfg=None,cut=False):
- d=disk.parent;arc=vm.initramfs('mft-init-'+mode,d);log=d/(mode+'.log')
- vm.qemu(arc,[disk],log,writable=True,fault_config=cfg,cut_marker='JOURNAL_POWER_CUT_READY' if cut else None,completed_marker='METADATA_FAULT_SWEEP_COMPLETE' if cut else None)
+ d=disk.parent;arc=vm.initramfs('mft-init-'+mode,d);log=d/(mode+'.log');before=vm.sha(disk)
+ def run(log):vm.qemu(arc,[disk],log,writable=True,fault_config=cfg,cut_marker='JOURNAL_POWER_CUT_READY' if cut else None,completed_marker='METADATA_FAULT_SWEEP_COMPLETE' if cut else None)
+ try:run(log)
+ except RuntimeError as err:
+  # Observed stock Arch/TCG boot int3 in clocksource/scheduler, before
+  # guest PID1 or any module load. Only retry this narrowly identified
+  # pre-test boot failure, with original log saved and whole image exact.
+  t=log.read_text(errors='replace')
+  if (not ('Guest kernel error' in str(err) or 'Power-cut guest exited' in str(err)) or 'Oops: int3' not in t
+      or not any('RIP: 0010:'+f in t for f in ('ktime_get_update_offsets_now','enqueue_task_fair'))
+      or 'Not tainted' not in t or 'Modules linked in:' not in t or 'PASS: devtmpfs' in t or 'rust_ntfs: loading' in t
+      or 'JOURNAL_POWER_CUT_READY' in t or vm.sha(disk)!=before):raise
+  vm.persist(log,'mft-stock-boot-fault');print('Untainted stock pre-module boot int3, image unchanged; retrying exact VM once.')
+  log=d/(mode+'-retry.log');run(log)
  t=log.read_text();actual='JOURNAL_POWER_CUT_READY' in t
  if not actual:assert 'MFT_INIT_GUEST=PASS' in t and (not cut or 'METADATA_FAULT_SWEEP_COMPLETE' in t)
  vm.persist(log,'mft-init-'+mode);return actual,t
