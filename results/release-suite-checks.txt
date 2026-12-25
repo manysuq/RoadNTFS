@@ -1,0 +1,58 @@
+Independent zero 2 old LCNs [292, 294] retained [] released [292, 294] exact native bitmap, old physical witnesses and initialized retained bytes.
+Independent tail 2 old LCNs [292, 294] retained [292] released [294] exact native bitmap, old physical witnesses and initialized retained bytes.
+Independent zero 3 old LCNs [292, 294, 295] retained [] released [292, 294, 295] exact native bitmap, old physical witnesses and initialized retained bytes.
+Independent tail 3 old LCNs [292, 294, 295] retained [292, 294] released [295] exact native bitmap, old physical witnesses and initialized retained bytes.
+Independent zero 4 old LCNs [292, 294, 296, 293] retained [] released [292, 294, 296, 293] exact native bitmap, old physical witnesses and initialized retained bytes.
+Independent tail 4 old LCNs [292, 294, 296, 293] retained [292, 294] released [296, 293] exact native bitmap, old physical witnesses and initialized retained bytes.
+Independent reallocate 4 old LCNs [292, 294, 296, 293] retained [] released [292, 294, 296, 293] exact native bitmap, old physical witnesses and initialized retained bytes.
+RELEASE_SMOKE=PASS all 2/3/4 zero/tail, native statfs, same inode and reallocation.
+Exact zero2 whole-volume rollback after commit interruption.
+Exact zero2 whole-volume finalization after dirty-clear interruption.
+RELEASE_FAULT_SUITE=PASS zero2 all selected actual stages and native recovery.
+Exact tail2 whole-volume rollback after commit interruption.
+Exact tail2 whole-volume finalization after dirty-clear interruption.
+RELEASE_FAULT_SUITE=PASS tail2 all selected actual stages and native recovery.
+Exact zero3 whole-volume rollback after commit interruption.
+Exact zero3 whole-volume finalization after dirty-clear interruption.
+RELEASE_FAULT_SUITE=PASS zero3 all selected actual stages and native recovery.
+Exact tail3 whole-volume rollback after commit interruption.
+Exact tail3 whole-volume finalization after dirty-clear interruption.
+RELEASE_FAULT_SUITE=PASS tail3 all selected actual stages and native recovery.
+Prepared publication failure leaves original image intact for zero4
+Exact zero4 whole-volume rollback after target-0 interruption.
+Exact zero4 whole-volume rollback after target-1 interruption.
+Exact zero4 whole-volume rollback after target-2 interruption.
+Exact zero4 whole-volume rollback after target-3 interruption.
+Exact zero4 whole-volume rollback after commit interruption.
+Exact zero4 whole-volume finalization after dirty-clear interruption.
+Exact zero4 whole-volume finalization after clean-header interruption.
+CRC-valid dishonest zero 4 witness log refused byte-identically.
+CRC-valid dishonest zero 4 bitmap log refused byte-identically.
+Changed actual zero4 released data witness refused byte-identically.
+Pending zero4 released-cluster owner alias refused byte-identically.
+zero old trailing cluster corrupt bitmap bit and owner alias both refused byte-identically.
+zero MFT alias dirty refused byte-identically.
+zero MFT alias target refused byte-identically.
+zero MFT alias parent refused byte-identically.
+RELEASE_FAULT_SUITE=PASS zero4 all selected actual stages and native recovery.
+Prepared publication failure leaves original image intact for tail4
+Exact tail4 whole-volume rollback after target-0 interruption.
+Exact tail4 whole-volume rollback after target-1 interruption.
+Exact tail4 whole-volume rollback after target-2 interruption.
+Exact tail4 whole-volume rollback after target-6 interruption.
+Exact tail4 whole-volume rollback after target-7 interruption.
+Exact tail4 whole-volume rollback after target-5 interruption.
+Exact tail4 whole-volume rollback after commit interruption.
+Exact tail4 whole-volume finalization after dirty-clear interruption.
+Exact tail4 whole-volume finalization after clean-header interruption.
+CRC-valid dishonest tail 4 witness log refused byte-identically.
+CRC-valid dishonest tail 4 bitmap log refused byte-identically.
+Changed actual tail4 released data witness refused byte-identically.
+Pending tail4 released-cluster owner alias refused byte-identically.
+tail old trailing cluster corrupt bitmap bit and owner alias both refused byte-identically.
+tail MFT alias dirty refused byte-identically.
+tail MFT alias target refused byte-identically.
+tail MFT alias parent refused byte-identically.
+RELEASE_FAULT_SUITE=PASS tail4 all selected actual stages and native recovery.
+Valid multi-bitmap geometry zero refused EOPNOTSUPP, complete image unchanged (no retained fallback).
+Valid multi-bitmap geometry tail refused EOPNOTSUPP, complete image unchanged (no retained fallback).

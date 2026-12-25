@@ -1543,7 +1543,7 @@ const INDEX_VISITED: usize = 1024; // up to 8192 allocated index blocks
 const INDEX_FIXED_WORK: usize = 2 * INDEX_VISITED + 3 * MAX_RECORD;
 const INDEX_TREE_WORK: usize = INDEX_DEPTH * INDEX_BLOCK_MAX + INDEX_FIXED_WORK;
 const INDEX_WORK: usize = INDEX_TREE_WORK + MAX_RECORD;
-const JOURNAL_WORK: usize = if INDEX_WORK > 2 * namespace::allocation::ALLOC_BYTES { INDEX_WORK } else { 2 * namespace::allocation::ALLOC_BYTES };
+const JOURNAL_WORK: usize = if INDEX_WORK > 2 * namespace::allocation::grow_many::MAX_MANY_BYTES { INDEX_WORK } else { 2 * namespace::allocation::grow_many::MAX_MANY_BYTES };
 const _: () = assert!(JOURNAL_WORK >= INDEX_WORK && JOURNAL_WORK <= 65536);
 const INDEX_WORK_BOUND: usize = INDEX_DEPTH * INDEX_LARGE_BLOCK_MAX + INDEX_FIXED_WORK + MAX_RECORD;
 fn valid_index_work(size: usize) -> bool {
@@ -4306,6 +4306,21 @@ pub unsafe extern "C" fn rntfs_journal_attach(
             } else if j.header.kind == journal::KIND_FREE_ONE {
                 let plan = namespace::allocation::free_one::recover_free(v, ctx, &j, &mut io, w, d, a)?;
                 recover_checked_metadata(v,ctx,&mut j,&mut io,&plan,w,d,f,a,b)?;
+            } else if j.header.kind == journal::KIND_GROW_TWO {
+                let plan = namespace::allocation::grow_two::recover_two(v, ctx, &j, &mut io, w, d, a)?;
+                recover_checked_metadata(v,ctx,&mut j,&mut io,&plan,w,d,f,a,b)?;
+            } else if j.header.kind == journal::KIND_MAPPED_RESIZE {
+                let (plan,count) = namespace::allocation::mapped::recover_mapped(v, ctx, &j, &mut io, w, d, a)?;
+                recover_checked_metadata(v,ctx,&mut j,&mut io,plan.get(..count).ok_or(EIO)?,w,d,f,a,b)?;
+            } else if j.header.kind == journal::KIND_GROW_MANY {
+                let (plan,count) = namespace::allocation::grow_many::recover_many(v, ctx, &j, &mut io, w, d, a)?;
+                recover_checked_metadata(v,ctx,&mut j,&mut io,plan.get(..count).ok_or(EIO)?,w,d,f,a,b)?;
+            } else if j.header.kind == journal::KIND_FREE_MANY {
+                let (plan,count) = namespace::allocation::free_many::recover_free_many(v,ctx,&j,&mut io,w,d,a)?;
+                recover_checked_metadata(v,ctx,&mut j,&mut io,plan.get(..count).ok_or(EIO)?,w,d,f,a,b)?;
+            } else if j.header.kind == journal::KIND_TAIL_FREE {
+                let (plan,count) = namespace::allocation::tail_free::recover_tail(v,ctx,&j,&mut io,w,d,a)?;
+                recover_checked_metadata(v,ctx,&mut j,&mut io,plan.get(..count).ok_or(EIO)?,w,d,f,a,b)?;
             } else {
                 check_volume_info(v.record(ctx, 3, d)?)?;
                 verify_write_mapping(v, ctx, n, i.sequence, &map, d, a)?;

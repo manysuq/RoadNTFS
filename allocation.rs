@@ -201,6 +201,46 @@ impl<'a> AuditOverlay<'a> {
             bitmap: Some((p.bitmap.disk, 3)),
         }
     }
+    fn two(p: AllocationPlacement, blocks: &'a [u8]) -> Self {
+        Self {
+            blocks,
+            mft: [(p.dirty.disk, 0), (p.target.disk, 4), (p.parent.disk, 5)],
+            bitmap: Some((p.bitmap.disk, 3)),
+        }
+    }
+    fn mapped(p: AllocationPlacement, blocks: &'a [u8], n: usize) -> Self {
+        Self {
+            blocks,
+            mft: [
+                (p.dirty.disk, 0),
+                (p.target.disk, n + 1),
+                (p.parent.disk, n + 2),
+            ],
+            bitmap: None,
+        }
+    }
+    fn many(p: AllocationPlacement, blocks: &'a [u8], old_n: usize) -> Self {
+        Self {
+            blocks,
+            mft: [
+                (p.dirty.disk, 0),
+                (p.target.disk, old_n + 3),
+                (p.parent.disk, old_n + 4),
+            ],
+            bitmap: Some((p.bitmap.disk, old_n + 2)),
+        }
+    }
+    fn tail(p: AllocationPlacement, blocks: &'a [u8], n: usize) -> Self {
+        Self {
+            blocks,
+            mft: [
+                (p.dirty.disk, 0),
+                (p.target.disk, n + 2),
+                (p.parent.disk, n + 3),
+            ],
+            bitmap: Some((p.bitmap.disk, n + 1)),
+        }
+    }
 }
 // During recovery use logged OLD MFT block images for the three affected
 // blocks: the live target may already contain the new run, or a torn record.
@@ -296,8 +336,60 @@ fn audit_run(
     old: Option<AuditOverlay<'_>>,
     scratch: &mut [u8],
 ) -> Res<()> {
-    if volume_bit(v, ctx, b, p.data / CLUSTER, old)? != expected_owner.is_some() {
+    audit_claims(
+        v,
+        ctx,
+        b,
+        p,
+        &[DataClaim {
+            disk: p.data,
+            owner: expected_owner,
+        }],
+        old,
+        scratch,
+    )
+}
+
+#[derive(Clone, Copy)]
+struct DataClaim {
+    disk: u64,
+    owner: Option<u64>,
+}
+
+// Check all bounded existing logical physical clusters and any one new
+// free candidate in one complete MFT scan. Exactly one existing owner,
+// exact old logical map, no aliases, no attribute lists or extensions.
+fn audit_claims(
+    v: &Volume,
+    ctx: *mut c_void,
+    b: &BitmapMap,
+    p: AllocationPlacement,
+    claims: &[DataClaim],
+    old: Option<AuditOverlay<'_>>,
+    scratch: &mut [u8],
+) -> Res<()> {
+    if claims.is_empty()
+        || claims.len() > mapped::MAX_CLUSTERS_MAPPED
+        || !claims.iter().any(|c| c.disk == p.data)
+    {
         return Err(EUCLEAN);
+    }
+    let expected_owner = claims.iter().find_map(|c| c.owner);
+    let old_count = claims.iter().filter(|c| c.owner.is_some()).count();
+    if claims.iter().filter(|c| c.owner.is_none()).count() > 1
+        || claims
+            .iter()
+            .any(|c| c.owner.is_some() && c.owner != expected_owner)
+    {
+        return Err(EUCLEAN);
+    }
+    for (i, c) in claims.iter().enumerate() {
+        if c.disk % CLUSTER != 0
+            || claims.get(..i).ok_or(EIO)?.iter().any(|x| x.disk == c.disk)
+            || volume_bit(v, ctx, b, c.disk / CLUSTER, old)? != c.owner.is_some()
+        {
+            return Err(EUCLEAN);
+        }
     }
     for disk in [p.dirty.disk, p.target.disk, p.parent.disk, p.bitmap.disk] {
         if !volume_bit(v, ctx, b, disk / CLUSTER, old)? {
@@ -309,11 +401,6 @@ fn audit_run(
     if mft_bits.initialized < required || mft_bits.size < required {
         return Err(EUCLEAN);
     }
-    let target = Run {
-        logical: 0,
-        bytes: CLUSTER,
-        disk: p.data,
-    };
     let bitmap = Run {
         logical: 0,
         bytes: CLUSTER,
@@ -397,18 +484,39 @@ fn audit_run(
             }
             let data_owner = expected_owner == Some(n) && a.kind == DATA && !a.named;
             if data_owner {
-                if found_data_owner
-                    || a.flags != 0
-                    || count != 1
-                    || runs.count != 1
-                    || runs.values.first().ok_or(EIO)? != &target
+                if found_data_owner || a.flags != 0 || count != old_count as u64 {
+                    return Err(EUCLEAN);
+                }
+                let (actual, actual_count) = mapped::expand_runs(&runs)?;
+                if actual_count != old_count
+                    || !actual
+                        .get(..actual_count)
+                        .ok_or(EIO)?
+                        .iter()
+                        .copied()
+                        .eq(claims.iter().filter(|c| c.owner.is_some()).map(|c| c.disk))
                 {
                     return Err(EUCLEAN);
                 }
                 found_data_owner = true;
             }
+            for claim in claims {
+                let target = Run {
+                    logical: 0,
+                    bytes: CLUSTER,
+                    disk: claim.disk,
+                };
+                if data_owner && claim.owner == Some(n) {
+                    continue;
+                }
+                for r in runs.values.get(..runs.count).ok_or(EIO)? {
+                    if overlap(*r, target)? {
+                        return Err(EUCLEAN);
+                    }
+                }
+            }
             for r in runs.values.get(..runs.count).ok_or(EIO)? {
-                if (!data_owner && overlap(*r, target)?) || (!owner && overlap(*r, bitmap)?) {
+                if !owner && overlap(*r, bitmap)? {
                     return Err(EUCLEAN);
                 }
                 for (mft, found) in mft_targets.iter().zip(found_mft_blocks.iter_mut()) {
@@ -955,11 +1063,16 @@ pub(crate) unsafe extern "C" fn rntfs_alloc_refresh(
                 Ok(x) => x,
                 Err(e) => return e,
             };
-            if old.listed || old.compression_unit != 0 ||
-                !((old.resident_len.is_some() && old.runs.count == 0) ||
-                  (old.resident_len.is_none() && old.runs.count == 1 &&
-                   old.runs.covered == CLUSTER &&
-                   old.runs.values.as_ref().first().is_some_and(|x| x.disk == disk && x.logical == 0 && x.bytes == CLUSTER))) {
+            if old.listed
+                || old.compression_unit != 0
+                || !((old.resident_len.is_some() && old.runs.count == 0)
+                    || (old.resident_len.is_none()
+                        && old.runs.count == 1
+                        && old.runs.covered == CLUSTER
+                        && old.runs.values.as_ref().first().is_some_and(|x| {
+                            x.disk == disk && x.logical == 0 && x.bytes == CLUSTER
+                        })))
+            {
                 return EUCLEAN;
             }
             let capacity =
@@ -1003,3 +1116,15 @@ pub(crate) unsafe extern "C" fn rntfs_alloc_refresh(
 
 #[path = "free_one.rs"]
 pub(crate) mod free_one;
+
+#[path = "grow_many.rs"]
+pub(crate) mod grow_many;
+#[path = "grow_two.rs"]
+pub(crate) mod grow_two;
+#[path = "mapped.rs"]
+pub(crate) mod mapped;
+
+#[path = "free_many.rs"]
+pub(crate) mod free_many;
+#[path = "tail_free.rs"]
+pub(crate) mod tail_free;

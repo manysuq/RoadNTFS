@@ -1,0 +1,192 @@
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open verification file
+PASS: size exact
+PASS: physical allocated sectors exact
+PASS: exact logical bytes including zero gap
+PASS: exact EOF
+PASS: open neighboring allocated file
+PASS: free adjacent cluster
+PASS: prepared adjacent clean unmount
+TWO_GUEST=PASS
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open verification file
+PASS: size exact
+PASS: physical allocated sectors exact
+PASS: exact logical bytes including zero gap
+PASS: exact EOF
+PASS: create independent adjacent blocker
+PASS: allocate third cluster
+PASS: blocker fsync
+PASS: open earlier file
+PASS: free lower LCN
+PASS: prepared backward clean unmount
+TWO_GUEST=PASS
+Abrupt QEMU power-cut after marker: JOURNAL_POWER_CUT_READY
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open verification file
+PASS: size exact
+PASS: physical allocated sectors exact
+PASS: exact logical bytes including zero gap
+PASS: exact EOF
+PASS: open adjacent truncate growth transaction
+PASS: injected adjacent ftruncate EIO
+PASS: failure latch
+PASS: subsequent write refused
+PASS: read refused pending recovery
+Independent header parse: volume.img (28, 1, 1)
+Independent header parse: volume.img (28, 1, 1)
+Independent oracle adj : old exact single owner + new free cluster, both complete initialized data/slack, one bitmap bit, exact mapping and duplicate FN/I30/SI/dirty.
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open verification file
+PASS: size exact
+PASS: physical allocated sectors exact
+PASS: exact logical bytes including zero gap
+PASS: exact EOF
+PASS: recovery clean unmount
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 RO mount
+PASS: open verification file
+PASS: size exact
+PASS: physical allocated sectors exact
+PASS: exact logical bytes including zero gap
+PASS: exact EOF
+PASS: stock statfs 4KiB geometry
+NATIVE_FREE_CLUSTERS=15409
+PASS: native unmount
+PASS: native unload
+TWO_GUEST=PASS
+Independent header parse: volume.img (29, 0, 0)
+Exact adj whole-volume rollback with stock native remount.
+Abrupt QEMU power-cut after marker: JOURNAL_POWER_CUT_READY
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open verification file
+PASS: size exact
+PASS: physical allocated sectors exact
+PASS: exact logical bytes including zero gap
+PASS: exact EOF
+PASS: open adjacent truncate growth transaction
+PASS: injected adjacent ftruncate EIO
+PASS: failure latch
+PASS: subsequent write refused
+PASS: read refused pending recovery
+Independent header parse: volume.img (29, 2, 0)
+Independent header parse: volume.img (29, 2, 0)
+Independent oracle adj : old exact single owner + new free cluster, both complete initialized data/slack, one bitmap bit, exact mapping and duplicate FN/I30/SI/dirty.
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open verification file
+PASS: size exact
+PASS: physical allocated sectors exact
+PASS: exact logical bytes including zero gap
+PASS: exact EOF
+PASS: recovery clean unmount
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 RO mount
+PASS: open verification file
+PASS: size exact
+PASS: physical allocated sectors exact
+PASS: exact logical bytes including zero gap
+PASS: exact EOF
+PASS: stock statfs 4KiB geometry
+NATIVE_FREE_CLUSTERS=15408
+PASS: native unmount
+PASS: native unload
+TWO_GUEST=PASS
+Independent header parse: volume.img (30, 0, 1)
+Exact adj whole-volume finalization with stock native remount.
+Abrupt QEMU power-cut after marker: JOURNAL_POWER_CUT_READY
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open verification file
+PASS: size exact
+PASS: physical allocated sectors exact
+PASS: exact logical bytes including zero gap
+PASS: exact EOF
+PASS: open append transaction
+PASS: injected backward append EIO
+PASS: failure latch
+PASS: subsequent write refused
+PASS: read refused pending recovery
+Independent header parse: volume.img (34, 1, 1)
+Independent header parse: volume.img (34, 1, 1)
+Independent oracle back : old exact single owner + new free cluster, both complete initialized data/slack, one bitmap bit, exact mapping and duplicate FN/I30/SI/dirty.
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open verification file
+PASS: size exact
+PASS: physical allocated sectors exact
+PASS: exact logical bytes including zero gap
+PASS: exact EOF
+PASS: recovery clean unmount
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 RO mount
+PASS: open verification file
+PASS: size exact
+PASS: physical allocated sectors exact
+PASS: exact logical bytes including zero gap
+PASS: exact EOF
+PASS: stock statfs 4KiB geometry
+NATIVE_FREE_CLUSTERS=15408
+PASS: native unmount
+PASS: native unload
+TWO_GUEST=PASS
+Independent header parse: volume.img (35, 0, 0)
+Exact back whole-volume rollback with stock native remount.
+Abrupt QEMU power-cut after marker: JOURNAL_POWER_CUT_READY
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open verification file
+PASS: size exact
+PASS: physical allocated sectors exact
+PASS: exact logical bytes including zero gap
+PASS: exact EOF
+PASS: open append transaction
+PASS: injected backward append EIO
+PASS: failure latch
+PASS: subsequent write refused
+PASS: read refused pending recovery
+Independent header parse: volume.img (35, 2, 0)
+Independent header parse: volume.img (35, 2, 0)
+Independent oracle back : old exact single owner + new free cluster, both complete initialized data/slack, one bitmap bit, exact mapping and duplicate FN/I30/SI/dirty.
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open verification file
+PASS: size exact
+PASS: physical allocated sectors exact
+PASS: exact logical bytes including zero gap
+PASS: exact EOF
+PASS: recovery clean unmount
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 RO mount
+PASS: open verification file
+PASS: size exact
+PASS: physical allocated sectors exact
+PASS: exact logical bytes including zero gap
+PASS: exact EOF
+PASS: stock statfs 4KiB geometry
+NATIVE_FREE_CLUSTERS=15407
+PASS: native unmount
+PASS: native unload
+TWO_GUEST=PASS
+Independent header parse: volume.img (36, 0, 1)
+Exact back whole-volume finalization with stock native remount.
+TWO_BOUNDARY_REPLAY=PASS (ftruncate adjacent and O_APPEND negative delta before/after commit).
