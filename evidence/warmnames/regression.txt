@@ -1,0 +1,55 @@
+WARMEDGE actual UpCase long-s equivalent ASCII: False different UTF-8 length equivalence: True
+PASS: name bytes=1 alias bytes=1 content=8
+PASS: name bytes=19 alias bytes=19 content=8
+PASS: name bytes=2 alias bytes=2 content=8
+PASS: name bytes=20 alias bytes=20 content=8
+PASS: name bytes=3 alias bytes=3 content=8
+PASS: name bytes=21 alias bytes=21 content=8
+PASS: name bytes=4 alias bytes=4 content=8
+PASS: name bytes=22 alias bytes=22 content=8
+PASS: name bytes=5 alias bytes=5 content=8
+PASS: name bytes=23 alias bytes=23 content=8
+PASS: name bytes=6 alias bytes=6 content=8
+PASS: name bytes=24 alias bytes=24 content=8
+PASS: name bytes=7 alias bytes=7 content=8
+PASS: name bytes=25 alias bytes=25 content=8
+PASS: name bytes=8 alias bytes=8 content=8
+PASS: name bytes=26 alias bytes=26 content=8
+PASS: name bytes=9 alias bytes=9 content=8
+PASS: name bytes=27 alias bytes=27 content=8
+PASS: name bytes=10 alias bytes=10 content=8
+PASS: name bytes=28 alias bytes=28 content=8
+PASS: name bytes=11 alias bytes=11 content=8
+PASS: name bytes=29 alias bytes=29 content=8
+PASS: name bytes=12 alias bytes=12 content=8
+PASS: name bytes=30 alias bytes=30 content=8
+PASS: name bytes=13 alias bytes=13 content=8
+PASS: name bytes=31 alias bytes=31 content=8
+PASS: name bytes=14 alias bytes=14 content=8
+PASS: name bytes=32 alias bytes=32 content=8
+PASS: name bytes=15 alias bytes=15 content=8
+PASS: name bytes=33 alias bytes=33 content=8
+PASS: name bytes=16 alias bytes=16 content=8
+PASS: name bytes=34 alias bytes=34 content=8
+PASS: name bytes=255 alias bytes=255 content=7
+PASS: name bytes=9 alias bytes=9 content=0
+PASS: name bytes=7 alias bytes=7 content=1
+PASS: name bytes=15 alias bytes=15 content=400
+PASS: name bytes=14 alias bytes=14 content=4097
+PASS: name bytes=18 alias bytes=19 content=9
+WARMEDGE_GUEST=PASS
+WARMEDGE_SUITE=PASS: all synthetic readonly bytes unchanged.
+test result: ok. 108 passed; 0 failed; 2 ignored; 0 measured; 0 filtered out; finished in 12.06s
+RNTFS_GUEST_RESULT=PASS
+All attached read-only images unchanged.
+=== dos ===
+DOS_LOOKUP_GUEST=PASS
+=== dirlist ===
+DIRLIST_GUEST=PASS
+DIRLIST_GUEST=PASS
+=== readstress ===
+READSTRESS_GUEST=PASS
+READSTRESS_GUEST=PASS
+READSTRESS_GUEST=PASS
+READSTRESS_GUEST=PASS
+READSTRESS_SUITE=PASS: all original/read-only clones unchanged.

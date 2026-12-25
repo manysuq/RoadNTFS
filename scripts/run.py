@@ -149,6 +149,8 @@ def initramfs(kind, guest, old_module=None):
         source="stagingplus"
     if kind.startswith("staginglater-"):
         source="staginglater"
+    if kind in ("warmedge","warmedge-long-s","warmedge-cross","warmedge-both"):
+        source="warmedge"
     if kind.startswith("stagingfinal2-"):
         if kind+".cpio.gz" not in STAGINGFINAL2_NAMES: raise RuntimeError("invalid bounded staging case")
         source="stagingfinal2"
@@ -337,6 +339,8 @@ def initramfs(kind, guest, old_module=None):
         extra.append("-DSP_"+kind.removeprefix("stagingplus-").replace("-","_").upper()+"=1")
     if kind.startswith("staginglater-"):
         extra.append("-DSL_"+kind.removeprefix("staginglater-").replace("-","_").upper()+"=1")
+    if kind in ("warmedge-long-s","warmedge-both"):extra.append("-DWARM_LONG_S=1")
+    if kind in ("warmedge-cross","warmedge-both"):extra.append("-DWARM_CROSS_LEN=1")
     if kind.startswith("stagingfinal2-"):
         fixture,mode=kind.removeprefix("stagingfinal2-").split("-",1)
         clusters=int(fixture.removeprefix("bulk")) if fixture.startswith("bulk") else int(fixture[-1])

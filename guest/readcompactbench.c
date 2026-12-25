@@ -76,7 +76,7 @@ static void workload(const char *root,const char *driver,int rep){
  }
 }
 static void variant(int which,int rep){
- const char *names[]={"baseline","compact","ntfs3"};
+ const char *names[]={"compact-base","word-path","ntfs3"};
  const char *mods[]={"/rust_ntfs_baseline.ko","/rust_ntfs.ko","/ntfs3.ko"};
  int rust=which<2;
  load(mods[which]);
