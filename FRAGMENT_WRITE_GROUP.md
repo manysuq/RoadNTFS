@@ -137,3 +137,64 @@ remain in `tmp/`; ready baseline/module/model binaries are preserved.
 The scripts refuse unsafe argument combinations, run rootless on the
 host and require at least 10 GiB free disk space. Do not mount the
 prototype on a real volume.
+
+## Final six-round matched comparison (completed after gaming)
+
+A new full randomized matrix was completed after the machine settled
+(99–100% idle at start, ~13 GiB available memory, ≥65 GiB available disk).
+All **72/72 independent sample checks passed**. Each of the six rounds
+includes every physical layout and all three implementations in
+random order. The earlier paused and smoke measurements are excluded.
+No sample was removed based on time. No concurrent local heavy work
+was done during this matrix. Prior module b15cf2e2…, current experimental
+group module ac38bb6f…, exact kernel image hash bd29bdc2…; full hashes
+in results and binary manifest. These are elapsed medians and ranges in
+milliseconds, with paired group wins in each set of six repetitions.
+
+| Runs | Phase | Prior median (range) | Opt-in group median (range) | Native ntfs3 median (range) | Relative elapsed change; wins |
+|---:|:---|---:|---:|---:|---:|
+| 1 | First | 28.408 (27.881–30.039) | 29.579 (27.936–30.052) | 6.636 (6.508–6.768) | 4.12% slower; 2/6 |
+| 1 | Repeat | 11.070 (10.591–11.537) | 11.003 (10.687–11.136) | 3.578 (3.499–3.776) | 0.61% faster; 3/6 |
+| 4 | First | 30.864 (29.309–34.104) | 31.235 (29.812–32.489) | 7.037 (6.857–7.557) | 1.20% slower; 4/6 |
+| 4 | Repeat | 11.795 (11.218–17.593) | 11.407 (11.181–12.073) | 3.768 (3.559–3.949) | 3.29% faster; 4/6 |
+| 16 | First | 33.139 (31.903–33.966) | 31.781 (31.126–32.047) | 7.525 (7.278–7.814) | 4.10% faster; 6/6 |
+| 16 | Repeat | 12.773 (12.519–13.434) | 11.540 (11.129–12.063) | 4.063 (3.920–4.681) | 9.65% faster; 6/6 |
+| 32 | First | 33.743 (32.784–34.451) | 33.029 (32.258–33.614) | 7.660 (7.546–9.536) | 2.11% faster; 4/6 |
+| 32 | Repeat | 14.030 (13.515–15.646) | 11.795 (11.332–13.032) | 4.550 (4.244–4.822) | 15.93% faster; 6/6 |
+
+For the repeated 16- and 32-run workloads, the old and new ranges do
+not overlap: a meaningful elapsed improvement in this specific guest
+workload. The one contiguous run is an unchanged target-path control,
+and shows that first-write variation is several percent even without
+a target grouping change. The 4-run case is inconclusive, and smaller
+first-write effects should not be overinterpreted. The native driver
+still takes substantially less time in every tested case.
+
+Every Rust variant submitted the **same** completed guest block I/O
+counts, despite lower elapsed time at high fragmentation. First reads
+are 32 completed requests in every Rust layout; warm reads are zero.
+Writes / 512-byte sectors / completed flushes are respectively:
+
+| Runs | Both Rust modes | Native ntfs3 |
+|---:|---:|---:|
+| 1 | 9/528/5 | 6/272/3 |
+| 4 | 12/528/5 | 9/272/3 |
+| 16 | 24/528/5 | 21/272/3 |
+| 32 | 40/528/5 | 37/272/3 |
+
+This is a concurrency benefit from overlapping target completion waits,
+not a reduction in bytes or barriers. Summed device request latencies
+may increase because independent requests overlap (e.g. 32-run repeated
+write accumulated write I/O time median 11→18.5 ms), while elapsed
+duration decreases; that statistic is not the wall time. The grouped
+mode retains the same private undo proof and is still **explicit
+opt-in**, with no general speed/production claim. The first-write
+32 physical reads appear to be a separate measurable opportunity:
+a future experiment may group the exact old-image capture using coherent
+buffer heads while requiring all reads to succeed before PREPARED. No
+such read-side change is included here.
+
+Full final results: `results/fragment-write-compare.csv`,
+`results/fragment-write-compare.txt`; raw guest logs and ready binary
+snapshots remain in `tmp/`. Earlier smoke and paused records remain
+separate. No host mount, user disk, or unrelated branch changes.
