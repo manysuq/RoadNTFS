@@ -56,7 +56,7 @@ def mapped_runs(img):
     alloc=text.split('0xa0 - non-resident')[1].split('0xb0')[0]
     return [(int(v)*B,int(l)*B,int(k)*B) for v,l,k in re.findall(r'^\s*(\d+)\s+(\d+)\s+(\d+)\s*$',alloc,re.M)]
 
-def route(img,name=NAME,require_room=True):
+def route(img,name=NAME,require_room=True,min_depth=1):
     num=rt.inode(img,DIR);loc,rs=rt.record_loc(img,num);raw=img.read_bytes();rec=decode(raw[loc:loc+rs],b'FILE')
     root_at=next(at for typ,at,l in attrs(rec) if typ==0x90);root=value(rec,root_at)
     bitmap_at=next(at for typ,at,l in attrs(rec) if typ==0xb0);bitmap=value(rec,bitmap_at)
@@ -70,7 +70,7 @@ def route(img,name=NAME,require_room=True):
     while True:
         first,used,allocated,internal,entries=node_entries(node,header)
         if not internal:
-            assert visited
+            assert len(visited)>=min_depth, f"index depth {len(visited)} below required {min_depth}"
             if require_room:assert used+((16+66+2*len(name)+7)//8)*8<=allocated
             return num,loc,rs,visited[-1],phys(visited[-1]),bitmap_at,bitmap,runs
         chosen=None
