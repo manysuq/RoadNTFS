@@ -4206,16 +4206,16 @@ pub unsafe extern "C" fn rntfs_journal_attach(
             } else if j.header.kind == journal::KIND_INDEX_PROMOTE {
                 let plan=namespace::indexwrite::promotion::recover(v,ctx,t,&j,&mut io,w,d,a)?;
                 recover_checked_metadata(v,ctx,&mut j,&mut io,&plan,w,d,f,a,b)?;
-            } else if j.header.kind == journal::KIND_INDEX_RENAME {
+            } else if matches!(j.header.kind, journal::KIND_INDEX_RENAME | journal::KIND_INDEX_DIR_RENAME) {
                 let plan=namespace::indexwrite::recover_rename(v,ctx,t,&j,&mut io,w,d,a)?;
                 recover_checked_metadata(v,ctx,&mut j,&mut io,&plan,w,d,f,a,b)?;
-            } else if j.header.kind == journal::KIND_INDEX_UNLINK {
+            } else if matches!(j.header.kind, journal::KIND_INDEX_UNLINK | journal::KIND_INDEX_RMDIR) {
                 let plan=namespace::indexwrite::recover_unlink(v,ctx,t,&j,&mut io,w,d,a)?;
                 recover_checked_metadata(v,ctx,&mut j,&mut io,&plan,w,d,f,a,b)?;
             } else if j.header.kind == journal::KIND_INDEX_RESIZE {
                 let plan=namespace::indexwrite::recover_resize(v,ctx,t,&j,&mut io,w,d,a)?;
                 recover_checked_metadata(v,ctx,&mut j,&mut io,&plan,w,d,f,a,b)?;
-            } else if j.header.kind == journal::KIND_INDEX_CREATE {
+            } else if matches!(j.header.kind, journal::KIND_INDEX_CREATE | journal::KIND_INDEX_MKDIR) {
                 let plan=namespace::indexwrite::recover(v,ctx,t,&j,&mut io,w,d,a)?;
                 recover_checked_metadata(v,ctx,&mut j,&mut io,&plan,w,d,f,a,b)?;
             } else if matches!(j.header.kind, journal::KIND_UNLINK | journal::KIND_RMDIR) {
