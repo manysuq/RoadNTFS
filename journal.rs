@@ -37,6 +37,7 @@ pub(crate) const KIND_ALLOCATE: u32 = 7;
 pub(crate) const KIND_MOVE: u32 = 11;
 pub(crate) const KIND_GROW_ONE: u32 = 12;
 pub(crate) const KIND_FREE_ONE: u32 = 13;
+pub(crate) const KIND_INDEX_CREATE: u32 = 10;
 const ENTRY_AT: usize = 128;
 const ENTRY_SIZE: usize = 16;
 const CRC_AT: usize = BLOCK - 4;
@@ -234,7 +235,7 @@ impl Header {
                 }
             } else if matches!(
                 self.kind,
-                KIND_CREATE | KIND_UNLINK | KIND_MKDIR | KIND_RMDIR
+                KIND_CREATE | KIND_UNLINK | KIND_MKDIR | KIND_RMDIR | KIND_INDEX_CREATE
             ) {
                 // offset/length carry parent record number/sequence for
                 // namespace operations. Four blocks: dirty, new MFT,
@@ -314,7 +315,7 @@ impl Header {
                     e.target,
                     if matches!(
                         self.kind,
-                        KIND_CREATE | KIND_UNLINK | KIND_MKDIR | KIND_RMDIR
+                        KIND_CREATE | KIND_UNLINK | KIND_MKDIR | KIND_RMDIR | KIND_INDEX_CREATE
                     ) {
                         8192
                     } else {
@@ -607,6 +608,7 @@ impl Journal {
                 | KIND_MOVE
                 | KIND_GROW_ONE
                 | KIND_FREE_ONE
+                | KIND_INDEX_CREATE
         ) || scratch.len() != BLOCK
             || index >= self.header.count
         {
@@ -648,6 +650,7 @@ impl Journal {
                     | KIND_MOVE
                     | KIND_GROW_ONE
                     | KIND_FREE_ONE
+                    | KIND_INDEX_CREATE
             ) {
                 self.read_new(io, i, scratch)?;
             }
@@ -679,6 +682,7 @@ impl Journal {
                     | KIND_MOVE
                     | KIND_GROW_ONE
                     | KIND_FREE_ONE
+                    | KIND_INDEX_CREATE
             ) {
                 return Err(EUCLEAN);
             }
@@ -1065,7 +1069,7 @@ impl Journal {
         scratch: &mut [u8],
     ) -> Res<()> {
         let count = match kind {
-            KIND_CREATE | KIND_UNLINK | KIND_MKDIR | KIND_RMDIR | KIND_MOVE => 4,
+            KIND_CREATE | KIND_UNLINK | KIND_MKDIR | KIND_RMDIR | KIND_MOVE | KIND_INDEX_CREATE => 4,
             KIND_RESIZE | KIND_RENAME => 3,
             KIND_ALLOCATE => 5,
             KIND_GROW_ONE => 4,
@@ -1963,6 +1967,7 @@ mod tests {
             (KIND_MKDIR, 4usize),
             (KIND_RMDIR, 4usize),
             (KIND_MOVE, 4usize),
+            (KIND_INDEX_CREATE, 4usize),
         ] {
             let addresses = [64 * 1024u64, 128 * 1024, 192 * 1024, 256 * 1024];
             let plan = &addresses[..count];

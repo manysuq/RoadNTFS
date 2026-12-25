@@ -131,6 +131,8 @@ extern int rntfs_resident_prepare(void *, const void *, const void *, u64, u16, 
 extern int rntfs_resident_commit(void *, const void *, void *, u64, u16, u64, size_t, const u8 *, const u64 *, u8 *);
 extern int rntfs_create_prepare(void *, const void *, const void *, const u8 *, u64, u16, const u8 *, size_t, u64, const u8 *, u8, u8 *, u8 *, u64 *, u16 *, u64 *);
 extern int rntfs_create_commit(void *, const void *, void *, u64, u16, u64, u16, u8, const u8 *, const u64 *, u8 *);
+extern size_t rntfs_index_create_workspace_size(void);
+extern int rntfs_index_create(void *, const void *, void *, const u8 *, u64, u16, const u8 *, size_t, u64, const u8 *, u8 *, u8 *, u8 *, u64 *, u16 *, u8 *);
 extern int rntfs_resize_prepare(void *, const void *, const void *, u64, u16, u64, u64, size_t, const u8 *, u64, u8 *, u8 *, u64 *, u16 *, u64 *);
 extern int rntfs_resize_commit(void *, const void *, void *, u64, u16, u64, u16, u64, u64, size_t, const u8 *, const u64 *, u8 *);
 extern int rntfs_resident_resize_cache(void *, u64);
@@ -1598,7 +1600,7 @@ static int rntfs_create_entry(struct inode *parent, struct dentry *dentry,
 	struct rntfs_sb *mnt = sb->s_fs_info;
 	struct rntfs_info info = {};
 	struct inode *inode;
-	u8 *blocks = NULL, *scratch = NULL;
+	u8 *blocks = NULL, *scratch = NULL, *index_work = NULL, attempted = 0;
 	u64 plan[4], number, time100ns;
 	u16 sequence;
 	int rc = -ENOMEM;
@@ -1625,14 +1627,29 @@ static int rntfs_create_entry(struct inode *parent, struct dentry *dentry,
 				    parent->i_ino, parent->i_generation,
 				    dentry->d_name.name, dentry->d_name.len, time100ns,
 				    mnt->retired, directory, blocks, scratch, &number, &sequence, plan);
-	if (rc)
-		goto unlock;
+	if (!directory && (rc == -EOPNOTSUPP || rc == -ENOSPC)) {
+        size_t workspace = rntfs_index_create_workspace_size();
+        if (!workspace || workspace > 16384) { rc = -EIO; goto unlock; }
+        index_work = kvmalloc(workspace, GFP_NOFS);
+        if (!index_work) { rc = -ENOMEM; goto unlock; }
+        rc = rntfs_index_create(sb, mnt->parser, mnt->journal, mnt->upcase,
+            parent->i_ino, parent->i_generation, dentry->d_name.name,
+            dentry->d_name.len, time100ns, mnt->retired, blocks, scratch,
+            index_work, &number, &sequence, &attempted);
+        if (rc) {
+            if (attempted) mnt->write_failed = true;
+            goto unlock;
+        }
+        goto committed;
+    }
+    if (rc) goto unlock;
 	rc = rntfs_create_commit(sb, mnt->parser, mnt->journal, parent->i_ino,
 				   parent->i_generation, number, sequence, directory, blocks, plan, scratch);
 	if (rc) {
 		mnt->write_failed = true;
 		goto unlock;
 	}
+committed:
 	/* Disk transaction is already committed. In the unlikely case of
 	 * inode allocation failure, the file remains available on re-lookup. */
 	rc = rntfs_info(sb, mnt->parser, number, scratch, RNTFS_SCRATCH, &info);
@@ -1654,6 +1671,7 @@ unlock:
 	mutex_unlock(&mnt->write_lock);
 out:
 	kvfree(blocks);
+	kvfree(index_work);
 	kvfree(scratch);
 	return rc;
 }

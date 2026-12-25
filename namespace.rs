@@ -7,6 +7,7 @@
 use super::*;
 #[path = "allocation.rs"]
 pub(crate) mod allocation;
+#[path = "indexwrite.rs"] pub(crate) mod indexwrite;
 
 pub(crate) const CREATE_BLOCKS: usize = 4;
 const RETIRED_BYTES: usize = (MAX_RECORDS / 8) as usize;
