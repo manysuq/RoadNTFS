@@ -115,6 +115,7 @@ extern int rntfs_resident_prepare(void *, const void *, const void *, u64, u16, 
 extern int rntfs_resident_commit(void *, const void *, void *, u64, u16, u64, size_t, const u8 *, const u64 *, u8 *);
 extern int rntfs_create_prepare(void *, const void *, const void *, const u8 *, u64, u16, const u8 *, size_t, u64, const u8 *, u8 *, u8 *, u64 *, u16 *, u64 *);
 extern size_t rntfs_index_create_workspace_size(void);
+extern int rntfs_index_promote(void *, const void *, void *, const u8 *, u64, u16, const u8 *, size_t, const u8 *, u8 *, u8 *, u8 *, u8 *);
 extern int rntfs_index_name_edit(void *, const void *, void *, const u8 *, u64, u16, u64, u16, const u8 *, size_t, u64, u8, u8 *, u8 *, u8 *, u8 *);
 extern int rntfs_index_resize(void *, const void *, void *, const u8 *, u64, u16, u64, u64, size_t, const u8 *, u64, u8 *, u8 *, u8 *, u8 *);
 extern int rntfs_index_create(void *, const void *, void *, const u8 *, u64, u16, const u8 *, size_t, u64, const u8 *, u8 *, u8 *, u8 *, u64 *, u16 *, u8 *);
@@ -1342,6 +1343,7 @@ static int rntfs_create(struct mnt_idmap *idmap, struct inode *parent,
 				    dentry->d_name.name, dentry->d_name.len, time100ns,
 				    mnt->retired, blocks, scratch, &number, &sequence, plan);
 	if (rc == -EOPNOTSUPP || rc == -ENOSPC) {
+        int resident_rc=rc;
         size_t workspace = rntfs_index_create_workspace_size();
         if (!workspace || workspace > 16384) { rc = -EIO; goto unlock; }
         index_work = kvmalloc(workspace, GFP_NOFS);
@@ -1350,6 +1352,22 @@ static int rntfs_create(struct mnt_idmap *idmap, struct inode *parent,
             parent->i_ino, parent->i_generation, dentry->d_name.name,
             dentry->d_name.len, time100ns, mnt->retired, blocks, scratch,
             index_work, &number, &sequence, &attempted);
+        if (!attempted && resident_rc == -ENOSPC && rc == -EOPNOTSUPP) {
+            rc = rntfs_index_promote(sb, mnt->parser, mnt->journal, mnt->upcase,
+                parent->i_ino, parent->i_generation, dentry->d_name.name,
+                dentry->d_name.len, mnt->retired, blocks, scratch, index_work, &attempted);
+            if (!rc) {
+                /* Promotion completed a separate durable transaction.
+                 * Retry the real create through the new allocated leaf. */
+                attempted=0;
+                rc = rntfs_index_create(sb, mnt->parser, mnt->journal, mnt->upcase,
+                    parent->i_ino, parent->i_generation, dentry->d_name.name,
+                    dentry->d_name.len, time100ns, mnt->retired, blocks, scratch,
+                    index_work, &number, &sequence, &attempted);
+            } else if (!attempted && rc == -EOPNOTSUPP) {
+                rc = resident_rc;
+            }
+        }
         if (rc) {
             if (attempted) mnt->write_failed = true;
             goto unlock;

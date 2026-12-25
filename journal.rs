@@ -23,6 +23,7 @@ pub(crate) const KIND_INDEX_CREATE: u32 = 10;
 pub(crate) const KIND_INDEX_RESIZE: u32 = 14;
 pub(crate) const KIND_INDEX_RENAME: u32 = 15;
 pub(crate) const KIND_INDEX_UNLINK: u32 = 16;
+pub(crate) const KIND_INDEX_PROMOTE: u32 = 17;
 const ENTRY_AT: usize = 128;
 const ENTRY_SIZE: usize = 16;
 const CRC_AT: usize = BLOCK - 4;
@@ -216,6 +217,15 @@ impl Header {
                 // First item is the NTFS dirty-flag MFT block, second the
                 // single target resident MFT block. No arbitrary metadata op.
                 if self.count != 2 || end > BLOCK as u64 {
+                    return Err(EUCLEAN);
+                }
+            } else if self.kind == KIND_INDEX_PROMOTE {
+                // Promote the identified directory itself. Parent/seq
+                // fields repeat that identity, not a second file record.
+                if self.count != 4
+                    || self.offset != self.target_number
+                    || self.length != self.target_sequence as u64
+                {
                     return Err(EUCLEAN);
                 }
             } else if matches!(
@@ -524,6 +534,7 @@ impl Journal {
                 | KIND_UNLINK
                 | KIND_INDEX_CREATE
                 | KIND_INDEX_UNLINK
+                | KIND_INDEX_PROMOTE
         ) || scratch.len() != BLOCK
             || index >= self.header.count
         {
@@ -563,6 +574,7 @@ impl Journal {
                     | KIND_UNLINK
                     | KIND_INDEX_CREATE
                     | KIND_INDEX_UNLINK
+                    | KIND_INDEX_PROMOTE
             ) {
                 self.read_new(io, i, scratch)?;
             }
@@ -577,6 +589,7 @@ impl Journal {
                     | KIND_UNLINK
                     | KIND_INDEX_CREATE
                     | KIND_INDEX_UNLINK
+                    | KIND_INDEX_PROMOTE
                     | KIND_INDEX_RESIZE
                     | KIND_INDEX_RENAME
             ) {
@@ -596,6 +609,16 @@ impl Journal {
                 io.write(item.target, scratch)?;
             }
             io.flush()?;
+        } else if h.kind == KIND_INDEX_PROMOTE {
+            // Undo pointer publication first, then free the cluster bit,
+            // then restore the old bytes of previously free storage.
+            // Flush each phase before proceeding to the next dependency.
+            for i in (1..h.count).rev() {
+                let item = items.get(i).ok_or(EIO)?;
+                self.read_old(io, i, scratch)?;
+                io.write(item.target, scratch)?;
+                io.flush()?;
+            }
         } else {
             // Restore metadata target(s) and flush before clearing the
             // original dirty marker. Repeated recovery remains idempotent.
@@ -878,7 +901,8 @@ impl Journal {
         scratch: &mut [u8],
     ) -> Res<()> {
         let count = match kind {
-            KIND_CREATE | KIND_UNLINK | KIND_INDEX_CREATE | KIND_INDEX_UNLINK => 4,
+            KIND_CREATE | KIND_UNLINK | KIND_INDEX_CREATE | KIND_INDEX_UNLINK
+            | KIND_INDEX_PROMOTE => 4,
             KIND_RESIZE | KIND_RENAME | KIND_INDEX_RESIZE | KIND_INDEX_RENAME => 3,
             _ => return Err(EINVAL),
         };
@@ -950,8 +974,13 @@ impl Journal {
                     .get(at..at.checked_add(BLOCK).ok_or(OVERFLOW)?)
                     .ok_or(EIO)?,
             )?;
+            if kind == KIND_INDEX_PROMOTE {
+                io.flush()?;
+            }
         }
-        io.flush()?;
+        if kind != KIND_INDEX_PROMOTE {
+            io.flush()?;
+        }
         let mut committed = h;
         committed.generation = committed.generation.checked_add(1).ok_or(OVERFLOW)?;
         committed.state = COMMITTED;
@@ -1578,6 +1607,57 @@ mod tests {
                     j.recover(&mut io, &plan, &mut scratch).unwrap();
                 }
                 let mut got = vec![0; 3 * BLOCK];
+                for (i, p) in plan.iter().enumerate() {
+                    let v = *p as usize;
+                    got[i * BLOCK..(i + 1) * BLOCK].copy_from_slice(&io.durable[v..v + BLOCK]);
+                }
+                assert_eq!(&got[..BLOCK], &old[..BLOCK]);
+                assert!(got[BLOCK..] == old[BLOCK..] || got[BLOCK..] == new[BLOCK..]);
+                if committed || result.is_ok() {
+                    assert_eq!(got[BLOCK..], new[BLOCK..]);
+                }
+                assert!(!j.header.pending());
+            }
+        }
+    }
+    #[test]
+    fn index_promotion_cut_points() {
+        let plan = [64 * 1024u64, 128 * 1024, 192 * 1024, 256 * 1024];
+        for cut in [Cut::Before, Cut::After, Cut::Torn] {
+            for step in 1..=32 {
+                let mut io = seed();
+                let mut old = vec![0; 4 * BLOCK];
+                let mut new = old.clone();
+                for (i, p) in plan.iter().enumerate() {
+                    let v = *p as usize;
+                    old[i * BLOCK..(i + 1) * BLOCK].copy_from_slice(&io.durable[v..v + BLOCK]);
+                    new[i * BLOCK..(i + 1) * BLOCK].fill(0xc0 + i as u8);
+                }
+                let mut scratch = [0; BLOCK];
+                let mut j = Journal::open(&mut io, desc(), false, &mut scratch).unwrap();
+                io.step = 0;
+                io.fail = Some((step, cut));
+                let result = j.transact_namespace(
+                    &mut io,
+                    KIND_INDEX_PROMOTE,
+                    63,
+                    7,
+                    63,
+                    7,
+                    0,
+                    0,
+                    0,
+                    &plan,
+                    &new,
+                    &mut scratch,
+                );
+                io.crash();
+                let mut j = Journal::open(&mut io, desc(), false, &mut scratch).unwrap();
+                let committed = j.header.committed();
+                if j.header.pending() {
+                    j.recover(&mut io, &plan, &mut scratch).unwrap();
+                }
+                let mut got = vec![0; 4 * BLOCK];
                 for (i, p) in plan.iter().enumerate() {
                     let v = *p as usize;
                     got[i * BLOCK..(i + 1) * BLOCK].copy_from_slice(&io.durable[v..v + BLOCK]);
