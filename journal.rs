@@ -43,6 +43,7 @@ pub(crate) const KIND_INDEX_RENAME: u32 = 15;
 pub(crate) const KIND_INDEX_UNLINK: u32 = 16;
 pub(crate) const KIND_INDEX_PROMOTE: u32 = 17;
 pub(crate) const KIND_INDEX_SPLIT: u32 = 18;
+pub(crate) const KIND_TIMES: u32 = 26;
 const ENTRY_AT: usize = 128;
 const ENTRY_SIZE: usize = 16;
 const CRC_AT: usize = BLOCK - 4;
@@ -230,6 +231,10 @@ impl Header {
                 let aligned =
                     end.checked_add(BLOCK as u64 - 1).ok_or(OVERFLOW)? & !(BLOCK as u64 - 1);
                 if aligned.checked_sub(start).ok_or(EUCLEAN)? / BLOCK as u64 != self.count as u64 {
+                    return Err(EUCLEAN);
+                }
+            } else if self.kind == KIND_TIMES {
+                if self.count != 2 || !(1..=3).contains(&self.offset) || self.length != 1 {
                     return Err(EUCLEAN);
                 }
             } else if self.kind == KIND_RESIDENT {
@@ -616,6 +621,7 @@ impl Journal {
                 | KIND_RESIZE
                 | KIND_RENAME
                 | KIND_INDEX_RENAME
+                | KIND_TIMES
                 | KIND_UNLINK
                 | KIND_MKDIR
                 | KIND_RMDIR
@@ -662,6 +668,7 @@ impl Journal {
                     | KIND_RESIZE
                     | KIND_RENAME
                     | KIND_INDEX_RENAME
+                    | KIND_TIMES
                     | KIND_UNLINK
                     | KIND_MKDIR
                     | KIND_RMDIR
@@ -709,6 +716,7 @@ impl Journal {
                     | KIND_INDEX_PROMOTE | KIND_INDEX_SPLIT
                     | KIND_INDEX_RESIZE
                     | KIND_INDEX_RENAME
+                    | KIND_TIMES
             ) {
                 return Err(EUCLEAN);
             }
@@ -1105,6 +1113,7 @@ impl Journal {
         scratch: &mut [u8],
     ) -> Res<()> {
         let count = match kind {
+            KIND_TIMES => 2,
             KIND_CREATE | KIND_UNLINK | KIND_MKDIR | KIND_RMDIR | KIND_MOVE | KIND_INDEX_CREATE | KIND_INDEX_UNLINK | KIND_INDEX_PROMOTE => 4,
             KIND_INDEX_SPLIT => 5,
             KIND_RESIZE | KIND_RENAME | KIND_INDEX_RESIZE | KIND_INDEX_RENAME => 3,
@@ -2662,4 +2671,31 @@ mod tests {
             }
         }
     }
+    #[test]
+    fn explicit_si_times_all_cut_points() {
+        let plan=[64*1024u64,128*1024];
+        for cut in [Cut::Before,Cut::After,Cut::Torn] {
+            for step in 1..=24 {
+                let mut io=seed();let mut old=vec![0u8;2*BLOCK];
+                let mut new=old.clone();
+                for (i,p) in plan.iter().enumerate(){
+                    let at=*p as usize;
+                    old[i*BLOCK..(i+1)*BLOCK].copy_from_slice(&io.durable[at..at+BLOCK]);
+                    new[i*BLOCK..(i+1)*BLOCK].fill(0xc0+i as u8);
+                }
+                let mut scratch=[0;BLOCK];let mut j=Journal::open(&mut io,desc(),false,&mut scratch).unwrap();
+                io.step=0;io.fail=Some((step,cut));
+                let result=j.transact_namespace(&mut io,KIND_TIMES,63,7,3,1,0,0,0,&plan,&new,&mut scratch);
+                io.crash();let mut j=Journal::open(&mut io,desc(),false,&mut scratch).unwrap();
+                let committed=j.header.committed();
+                if j.header.pending(){j.recover(&mut io,&plan,&mut scratch).unwrap();}
+                assert_eq!(&io.durable[plan[0] as usize..plan[0] as usize+BLOCK],&old[..BLOCK]);
+                let got=&io.durable[plan[1] as usize..plan[1] as usize+BLOCK];
+                assert!(got==&old[BLOCK..]||got==&new[BLOCK..],"{cut:?} {step}");
+                if committed||result.is_ok(){assert_eq!(got,&new[BLOCK..]);}
+                assert!(!j.header.pending());
+            }
+        }
+    }
+
 }
