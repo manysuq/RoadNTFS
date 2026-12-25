@@ -1355,6 +1355,7 @@ int rntfs_flush_disk(void *ctx)
 #define RNTFS_MAX_MAPPED_SIZE 16384
 #define RNTFS_MAX_MAPPED_CLUSTERS 4
 #define RNTFS_MAX_BULK_CLUSTERS 12
+#define RNTFS_MAX_UNLINK_LARGE_CLUSTERS 11
 #define RNTFS_MAX_BULK_SIZE (RNTFS_MAX_BULK_CLUSTERS * RNTFS_SCRATCH)
 #define RNTFS_MAX_BULK_BLOCKS (RNTFS_MAX_BULK_CLUSTERS + 4)
 #define RNTFS_MAX_MAPPED_BLOCKS 7
@@ -2641,7 +2642,7 @@ static int rntfs_namespace_edit(struct inode *parent, struct dentry *source,
     if (operation == 1 && !data->resident) {
         struct address_space *mapping = inode->i_mapping;
         size_t n = inode->i_blocks / (RNTFS_SCRATCH / 512);
-        if (!n || n > 3 || inode->i_blocks != n * (RNTFS_SCRATCH / 512) ||
+        if (!n || n > RNTFS_MAX_UNLINK_LARGE_CLUSTERS || inode->i_blocks != n * (RNTFS_SCRATCH / 512) ||
             data->compression_unit || i_size_read(inode) <= 0 ||
             i_size_read(inode) > n * RNTFS_SCRATCH) {
             rc = -EOPNOTSUPP;

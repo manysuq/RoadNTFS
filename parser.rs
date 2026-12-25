@@ -4353,7 +4353,7 @@ pub unsafe extern "C" fn rntfs_journal_attach(
             } else if j.header.kind == journal::KIND_TAIL_FREE {
                 let (plan,count) = namespace::allocation::tail_free::recover_tail(v,ctx,&j,&mut io,w,d,a)?;
                 recover_checked_metadata(v,ctx,&mut j,&mut io,plan.get(..count).ok_or(EIO)?,w,d,f,a,b)?;
-            } else if j.header.kind == journal::KIND_NR_UNLINK {
+            } else if matches!(j.header.kind,journal::KIND_NR_UNLINK|journal::KIND_NR_UNLINK_LARGE) {
                 let (plan,count)=namespace::allocation::unlink_many::recover_unlink_many(v,ctx,t,&j,&mut io,w,d,a)?;
                 recover_checked_metadata(v,ctx,&mut j,&mut io,plan.get(..count).ok_or(EIO)?,w,d,f,a,b)?;
             } else if j.header.kind == journal::KIND_INDEX_NR_UNLINK {

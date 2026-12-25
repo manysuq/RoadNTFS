@@ -269,6 +269,13 @@ def initramfs(kind, guest, old_module=None):
         if count not in ("1","2") or mode not in ("init","success","fail","recovery-fail","recover-old","recover-new","refuse","refuse-separator","refuse-wide","recovery-refuse"):
             raise RuntimeError("Unsupported indexed nonresident unlink guest")
         extra.extend(["-DINR_"+mode.replace("-","_").upper()+"=1","-DINR_N="+count])
+    if kind.startswith("unlink-large-"):
+        source="unlink_large"
+        mode,count,pattern=kind.removeprefix("unlink-large-").rsplit("-",2)
+        modes=("success","reuse","fail","recovery-fail","recover-old","recover-new","refuse","refuse-wide","refuse-cap","recovery-refuse","native-prep")
+        if count not in tuple(str(i) for i in range(4,13)) or pattern not in ("0","1","2") or mode not in modes or (count=="12")!=(mode=="refuse-cap") or (mode=="native-prep" and pattern!="2"):
+            raise RuntimeError("Unsupported bounded large closed unlink guest")
+        extra.extend(["-DUN_"+mode.replace("-","_").upper()+"=1","-DUN_N="+count,"-DUN_PATTERN="+pattern])
     if kind.startswith("unlink-many-"):
         source="unlink_many"
         mode,count=kind.removeprefix("unlink-many-").rsplit("-",1)
@@ -336,6 +343,8 @@ def initramfs(kind, guest, old_module=None):
         get_native(root/"ntfs3.ko")
     elif kind in ("bulk-bench-baseline","bulk-bench-batch","bulk-bench-native","bulk-bench-steps","bulk-bench-baseline-write","bulk-bench-batch-write","bulk-bench-native-write","bulk-bench-prior-write"):
         get_native(root/"ntfs3.ko")
+    elif kind in tuple(f"unlink-large-{mode}-{n}-{pattern}" for mode in ("success","reuse","recover-old","recover-new","refuse-wide","refuse-cap","native-prep") for n in range(4,13) for pattern in (0,1,2)):
+        get_native(root/"ntfs3.ko")
     # Python only orchestrates cpio; no host filesystem mounts or device nodes.
     listing=b"".join(os.fsencode(str(p.relative_to(root)))+b"\0"
                      for p in sorted(root.rglob("*")))
@@ -400,6 +409,10 @@ def qemu(archive, paths, log, writable=False, fault_config=None, cut_marker=None
     expected.update({f"promote-{mode}-{old}-{new}-{frag}.cpio.gz":1 for mode in promo_modes for old in (0,*range(5,12)) for new in range(max(2,old+1),13) for frag in (0,1) if old or not frag})
     unlink_faults+=tuple(f"promote-{mode}-{old}-{new}-{frag}.cpio.gz" for mode in ("fail","recovery-fail") for old in (0,*range(5,12)) for new in range(max(2,old+1),13) for frag in (0,1) if old or not frag)
     expected.update({f"bulk-bench-{kind}.cpio.gz":1 for kind in ("baseline","batch","native","steps","baseline-write","batch-write","native-write","prior-write")})
+    expected.update({f"unlink-large-{mode}-{n}-{pattern}.cpio.gz":1 for mode in ("success","reuse","fail","recovery-fail","recover-old","recover-new","refuse","refuse-wide","recovery-refuse") for n in range(4,12) for pattern in (0,1,2)})
+    expected.update({f"unlink-large-native-prep-{n}-2.cpio.gz":1 for n in range(4,12)})
+    expected.update({f"unlink-large-refuse-cap-12-{pattern}.cpio.gz":1 for pattern in (0,1,2)})
+    unlink_faults+=tuple(f"unlink-large-{mode}-{n}-{pattern}.cpio.gz" for mode in ("fail","recovery-fail") for n in range(4,12) for pattern in (0,1,2))
     if writable and (expected.get(archive.name)!=len(paths) or
                      any(p.resolve().parent!=archive.resolve().parent for p in paths)):
         raise RuntimeError("Unsafe writable guest request")

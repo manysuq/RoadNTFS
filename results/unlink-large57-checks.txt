@@ -1,0 +1,84 @@
+Native large source 8 [8771, 8772, 8773, 8774, 8775, 8776, 8777, 8778] attr kinds {224, 128, 16, 48, 208} EA pair True
+PASS: open unlink refused without truncation
+Independent success 4 old [292, 293, 294, 295] exact MFT retirement, name removal, bitmap and immutable data, reused None
+LARGE_UNLINK_SUCCESS_EXACT=PASS 4 0 entire volume outside journal matches committed pictures
+PASS: open unlink refused without truncation
+Independent success 5 old [292, 293, 294, 295, 296] exact MFT retirement, name removal, bitmap and immutable data, reused None
+LARGE_UNLINK_SUCCESS_EXACT=PASS 5 0 entire volume outside journal matches committed pictures
+PASS: open unlink refused without truncation
+Independent success 8 old [8771, 8772, 8773, 8774, 8775, 8776, 8777, 8778] exact MFT retirement, name removal, bitmap and immutable data, reused None
+LARGE_UNLINK_SUCCESS_EXACT=PASS 8 2 entire volume outside journal matches committed pictures
+PASS: open unlink refused without truncation
+Independent success 11 old [292, 294, 295, 296, 297, 298, 299, 300, 301, 302, 303] exact MFT retirement, name removal, bitmap and immutable data, reused None
+LARGE_UNLINK_SUCCESS_EXACT=PASS 11 1 entire volume outside journal matches committed pictures
+PASS: open unlink refused without truncation
+Independent success 11 old [292, 294, 295, 296, 297, 298, 299, 300, 301, 302, 303] exact MFT retirement, name removal, bitmap and immutable data, reused 292
+Valid 12-cluster source refused atomically (17 blocks exceed journal cap); full SHA unchanged.
+LARGE_UNLINK_SMOKE=PASS closed 4/5/8 native/11 fragmented, open EBUSY, reuse, cap12
+LARGE_UNLINK_FAULT=PASS 4 0 commit exact rollback
+LARGE_UNLINK_FAULT=PASS 4 0 dirty-clear exact finalization
+LARGE_UNLINK_FAULT_SUITE=PASS 4 0
+LARGE_UNLINK_FAULT=PASS 5 0 commit exact rollback
+LARGE_UNLINK_FAULT=PASS 5 0 dirty-clear exact finalization
+LARGE_UNLINK_FAULT_SUITE=PASS 5 0
+LARGE_UNLINK_PREP_FAIL=PASS 8 2
+LARGE_UNLINK_FAULT=PASS 8 2 target-0 exact rollback
+LARGE_UNLINK_FAULT=PASS 8 2 target-1 exact rollback
+LARGE_UNLINK_FAULT=PASS 8 2 target-2 exact rollback
+LARGE_UNLINK_FAULT=PASS 8 2 target-3 exact rollback
+LARGE_UNLINK_FAULT=PASS 8 2 target-4 exact rollback
+LARGE_UNLINK_MIXED_RECOVERY=PASS 8 2
+LARGE_UNLINK_FAULT=PASS 8 2 commit exact rollback
+LARGE_UNLINK_FAULT=PASS 8 2 dirty-clear exact finalization
+LARGE_UNLINK_FAULT=PASS 8 2 clean-header exact finalization
+CRC-valid dishonest new block 3 refused byte-identically.
+CRC-valid dishonest new block 4 refused byte-identically.
+CRC-valid dishonest new block 5 refused byte-identically.
+CRC-valid dishonest new block 12 refused byte-identically.
+Changed live last witness refused SHA-identically.
+CRC-valid claimed legacy kind35 with excessive count refused SHA-identically.
+Pending physical owner alias 3 refused SHA-identically.
+Pending physical owner alias 4 refused SHA-identically.
+Pending physical owner alias 5 refused SHA-identically.
+Pending physical owner alias 12 refused SHA-identically.
+Preflight old-data physical owner alias refused byte-identically.
+Preflight mft-bitmap physical owner alias refused byte-identically.
+Preflight volume-bitmap physical owner alias refused byte-identically.
+Preflight false used mft-bit refused byte-identically.
+Preflight false used volume-bit refused byte-identically.
+Preflight touched MFT alias dirty refused byte-identically.
+Preflight touched MFT alias target refused byte-identically.
+Preflight touched MFT alias parent refused byte-identically.
+LARGE_UNLINK_FAULT_SUITE=PASS 8 2
+LARGE_UNLINK_PREP_FAIL=PASS 11 1
+LARGE_UNLINK_FAULT=PASS 11 1 target-0 exact rollback
+LARGE_UNLINK_FAULT=PASS 11 1 target-1 exact rollback
+LARGE_UNLINK_FAULT=PASS 11 1 target-2 exact rollback
+LARGE_UNLINK_FAULT=PASS 11 1 target-3 exact rollback
+LARGE_UNLINK_FAULT=PASS 11 1 target-4 exact rollback
+LARGE_UNLINK_MIXED_RECOVERY=PASS 11 1
+LARGE_UNLINK_FAULT=PASS 11 1 commit exact rollback
+LARGE_UNLINK_FAULT=PASS 11 1 dirty-clear exact finalization
+LARGE_UNLINK_FAULT=PASS 11 1 clean-header exact finalization
+CRC-valid dishonest new block 3 refused byte-identically.
+CRC-valid dishonest new block 4 refused byte-identically.
+CRC-valid dishonest new block 5 refused byte-identically.
+CRC-valid dishonest new block 15 refused byte-identically.
+Changed live last witness refused SHA-identically.
+CRC-valid claimed legacy kind35 with excessive count refused SHA-identically.
+Pending physical owner alias 3 refused SHA-identically.
+Pending physical owner alias 4 refused SHA-identically.
+Pending physical owner alias 5 refused SHA-identically.
+Pending physical owner alias 15 refused SHA-identically.
+Preflight old-data physical owner alias refused byte-identically.
+Preflight mft-bitmap physical owner alias refused byte-identically.
+Preflight volume-bitmap physical owner alias refused byte-identically.
+Preflight false used mft-bit refused byte-identically.
+Preflight false used volume-bit refused byte-identically.
+Preflight touched MFT alias dirty refused byte-identically.
+Preflight touched MFT alias target refused byte-identically.
+Preflight touched MFT alias parent refused byte-identically.
+LARGE_UNLINK_FAULT_SUITE=PASS 11 1
+Native wrong-type POSIX EA refused SHA-identically.
+Valid relocated multi-bitmap large source refused EOPNOTSUPP; full image SHA unchanged [292, 294, 295, 296, 297, 298, 299, 300, 301, 302, 33162]
+LARGE_UNLINK_SUITE=PASS

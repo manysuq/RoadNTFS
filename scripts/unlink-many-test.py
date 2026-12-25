@@ -71,8 +71,8 @@ def result(seed,img,n,reuse=False):
     vm.run('ntfsfix','-n',img)
     print('Independent success',n,'old',disks,'exact MFT retirement, name removal, bitmap and immutable data, reused',reclaimed)
 
-def oracle(seed,failed,base,hdr,n):
-    state,kind,num,seq,par,pseq,entries,old,new=hdr;assert kind==35 and len(entries)==n+5 and state in (1,2)
+def oracle(seed,failed,base,hdr,n,expected_kind=35):
+    state,kind,num,seq,par,pseq,entries,old,new=hdr;assert kind==expected_kind and len(entries)==n+5 and state in (1,2)
     raw=failed.read_bytes();slot=jt.latest(failed,base)[2];assert struct.unpack_from('<QQI',raw,base+slot*B+108)==(0,0,0)
     vol=a.RawVolume(seed);disks,sz,_=mapped.mapping_info(vol,num,n);assert sz==len(original(n))
     target=vol.location(num);parent=vol.location(par);dirty=vol.location(3);rs=vol.rs

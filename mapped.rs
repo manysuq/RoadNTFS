@@ -76,6 +76,11 @@ pub(in super::super) fn existing_mapped_closed_delete(v:&Volume,record:&[u8],seq
 pub(super) fn existing_mapped_bulk(v:&Volume,record:&[u8],seq:u16)->Res<MappedN<MAX_BULK_CLUSTERS>> {
     existing_mapped_mode::<MAX_BULK_CLUSTERS>(v,record,seq,false)
 }
+// Only whole-FILE deletion of a closed ordinary file may preserve the
+// exact stock resident POSIX EA tuple in its inactive FILE record.
+pub(super) fn existing_mapped_bulk_closed_delete(v:&Volume,record:&[u8],seq:u16)->Res<MappedN<MAX_BULK_CLUSTERS>> {
+    existing_mapped_mode::<MAX_BULK_CLUSTERS>(v,record,seq,true)
+}
 fn existing_mapped_mode<const N:usize>(v:&Volume,record:&[u8],seq:u16,closed_delete:bool)->Res<MappedN<N>> {
 
     if u16_at(record, 22)? & 3 != 1

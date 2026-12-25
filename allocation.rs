@@ -470,6 +470,9 @@ fn audit_claims_promote(v:&Volume,ctx:*mut c_void,b:&BitmapMap,p:AllocationPlace
 fn audit_claims_large(v:&Volume,ctx:*mut c_void,b:&BitmapMap,p:AllocationPlacement,claims:&[DataClaim],old:Option<AuditOverlay<'_>>,scratch:&mut [u8])->Res<()> {
     audit_claims_bound(v,ctx,b,p,claims,None,old,scratch,2)
 }
+fn audit_claims_unlink_large(v:&Volume,ctx:*mut c_void,b:&BitmapMap,p:AllocationPlacement,claims:&[DataClaim],mft_target:BitmapBlock,old:Option<AuditOverlay<'_>>,scratch:&mut [u8])->Res<()> {
+    audit_claims_bound(v,ctx,b,p,claims,Some(mft_target),old,scratch,4)
+}
 #[inline(never)]
 fn audit_claims_bound(v:&Volume,ctx:*mut c_void,b:&BitmapMap,p:AllocationPlacement,claims:&[DataClaim],mft_target:Option<BitmapBlock>,old:Option<AuditOverlay<'_>>,scratch:&mut [u8],mode:u8)->Res<()> {
 
@@ -481,7 +484,8 @@ fn audit_claims_bound(v:&Volume,ctx:*mut c_void,b:&BitmapMap,p:AllocationPlaceme
     }
     let expected_owner = claims.iter().find_map(|c| c.owner);
     let old_count = claims.iter().filter(|c| c.owner.is_some()).count();
-    if mode>3
+    if mode>4
+        || (mode==4 && (!(4..=11).contains(&old_count)||old_count!=claims.len()||mft_target.is_none()))
         || (mode==1 && (old_count==0||old_count>=claims.len()||claims.len()<5))
         || (mode==3 && (old_count!=0||claims.len()<2))
         || (mode==2 && (old_count<5||old_count!=claims.len()))

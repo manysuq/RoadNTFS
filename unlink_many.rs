@@ -1,27 +1,72 @@
 // SPDX-License-Identifier: GPL-2.0-only
 //! Experimental atomic last-link unlink of a closed ordinary file with
-//! 1..3 nonresident clusters and one volume bitmap block. Do not truncate
+//! 1..3 (legacy kind35), or 4..11 (local kind57) nonresident clusters
+//! and one volume bitmap block. Do not truncate
 //! while the name is live: parent entry, FILE in-use/sequence, MFT bitmap
 //! and data bitmap change in one journal transaction. Immutable data
 //! witnesses are logged and checked, never written live.
 #![cfg_attr(test, allow(dead_code))]
-use super::mapped::existing_mapped;
 #[cfg(not(test))]
-use super::mapped::expand_runs;
+use super::mapped::expand_runs_bounded;
+use super::mapped::{
+    MAX_BULK_CLUSTERS, MappedN, existing_mapped_bulk, existing_mapped_bulk_closed_delete,
+};
 use super::*;
 
-pub(crate) const MAX_UNLINK_MANY_BLOCKS: usize = 8;
+pub(crate) const MAX_UNLINK_LARGE_CLUSTERS: usize = 11;
+pub(crate) const MAX_UNLINK_MANY_BLOCKS: usize = MAX_UNLINK_LARGE_CLUSTERS + 5;
+fn unlink_mapping(v: &Volume, rec: &[u8], seq: u16, n: usize) -> Res<MappedN<MAX_BULK_CLUSTERS>> {
+    if !(1..=MAX_UNLINK_LARGE_CLUSTERS).contains(&n) {
+        return Err(EOPNOTSUPP);
+    }
+    let m = if n <= 3 {
+        existing_mapped_bulk(v, rec, seq)?
+    } else {
+        existing_mapped_bulk_closed_delete(v, rec, seq)?
+    };
+    if m.count != n {
+        return Err(EUCLEAN);
+    }
+    Ok(m)
+}
+#[inline(never)]
+fn unlink_audit(
+    v: &Volume,
+    ctx: *mut c_void,
+    place: &UnlinkManyPlacement,
+    number: u64,
+    old: Option<AuditOverlay<'_>>,
+    scratch: &mut [u8],
+) -> Res<()> {
+    let b = volume_bitmap(v, ctx, scratch)?;
+    let (claims, count) = place.claims(number)?;
+    let list = claims.get(..count).ok_or(EIO)?;
+    if count <= 3 {
+        audit_claims_full(
+            v,
+            ctx,
+            &b,
+            place.p,
+            list,
+            Some(place.ns.bitmap),
+            old,
+            scratch,
+        )
+    } else {
+        audit_claims_unlink_large(v, ctx, &b, place.p, list, place.ns.bitmap, old, scratch)
+    }
+}
 #[derive(Clone, Copy)]
 struct UnlinkManyPlacement {
     p: AllocationPlacement,
     ns: Placement,
-    disks: [u64; 3],
-    bits: [BitmapBlock; 3],
+    disks: [u64; MAX_UNLINK_LARGE_CLUSTERS],
+    bits: [BitmapBlock; MAX_UNLINK_LARGE_CLUSTERS],
     count: usize,
 }
 impl UnlinkManyPlacement {
-    fn plan(self) -> Res<([u64; MAX_UNLINK_MANY_BLOCKS], usize)> {
-        if !(1..=3).contains(&self.count) {
+    fn plan(&self) -> Res<([u64; MAX_UNLINK_MANY_BLOCKS], usize)> {
+        if !(1..=MAX_UNLINK_LARGE_CLUSTERS).contains(&self.count) {
             return Err(EOPNOTSUPP);
         }
         let mut out = [0u64; MAX_UNLINK_MANY_BLOCKS];
@@ -43,11 +88,11 @@ impl UnlinkManyPlacement {
         }
         Ok((out, len))
     }
-    fn claims(self, number: u64) -> Res<([DataClaim; 3], usize)> {
+    fn claims(&self, number: u64) -> Res<([DataClaim; MAX_UNLINK_LARGE_CLUSTERS], usize)> {
         let mut claims = [DataClaim {
             disk: 0,
             owner: None,
-        }; 3];
+        }; MAX_UNLINK_LARGE_CLUSTERS];
         for (i, d) in self.disks.get(..self.count).ok_or(EIO)?.iter().enumerate() {
             *claims.get_mut(i).ok_or(EIO)? = DataClaim {
                 disk: *d,
@@ -57,37 +102,42 @@ impl UnlinkManyPlacement {
         Ok((claims, self.count))
     }
 }
+#[inline(never)]
 fn unlink_placement(
     v: &Volume,
     j: &journal::Desc,
-    b: &BitmapMap,
-    mb: &BitmapMap,
+    ctx: *mut c_void,
+    scratch: &mut [u8],
     parent: u64,
     number: u64,
     disks: &[u64],
 ) -> Res<UnlinkManyPlacement> {
-    if !(1..=3).contains(&disks.len()) {
+    if !(1..=MAX_UNLINK_LARGE_CLUSTERS).contains(&disks.len()) {
         return Err(EOPNOTSUPP);
     }
-    let ns = super::super::placement(v, j, mb, parent, number)?;
+    // Do not retain both large bitmap runlists across deep ownership
+    // validation: this preparation frame ends before the audit starts.
+    let b = volume_bitmap(v, ctx, scratch)?;
+    let mb = mft_bitmap(v, ctx, scratch)?;
+    let ns = super::super::placement(v, j, &mb, parent, number)?;
     let first = *disks.first().ok_or(EIO)?;
     if first % CLUSTER != 0 {
         return Err(EUCLEAN);
     }
-    let p = allocation_placement(v, j, b, parent, number, first / CLUSTER)?;
+    let p = allocation_placement(v, j, &b, parent, number, first / CLUSTER)?;
     if p.dirty.disk != ns.dirty.disk
         || p.target.disk != ns.target.disk
         || p.parent.disk != ns.parent.disk
     {
         return Err(EUCLEAN);
     }
-    let mut bits = [p.bitmap; 3];
-    let mut saved = [0u64; 3];
+    let mut bits = [p.bitmap; MAX_UNLINK_LARGE_CLUSTERS];
+    let mut saved = [0u64; MAX_UNLINK_LARGE_CLUSTERS];
     for (i, d) in disks.iter().enumerate() {
         if d % CLUSTER != 0 || disks.get(..i).ok_or(EIO)?.contains(d) {
             return Err(EUCLEAN);
         }
-        let place = allocation_placement(v, j, b, parent, number, d / CLUSTER)?;
+        let place = allocation_placement(v, j, &b, parent, number, d / CLUSTER)?;
         if place.bitmap.disk != p.bitmap.disk {
             return Err(EOPNOTSUPP);
         }
@@ -108,7 +158,7 @@ fn unlink_placement(
 fn mutate_unlink_many(
     v: &Volume,
     table: &[u8],
-    place: UnlinkManyPlacement,
+    place: &UnlinkManyPlacement,
     number: u64,
     seq: u16,
     parent_number: u64,
@@ -127,7 +177,7 @@ fn mutate_unlink_many(
     let (vol_bitmap, _immutable_data) = rest.split_at_mut(4096);
     let rec = block_record(v, p.target, target)?;
     fixup(rec)?;
-    let old = existing_mapped(v, rec, seq)?;
+    let old = unlink_mapping(v, rec, seq, place.count)?;
     let id = old.id;
     if old.disks()? != place.disks.get(..place.count).ok_or(EIO)?
         || id.parent != parent_number
@@ -194,12 +244,18 @@ pub(crate) fn recover_unlink_many(
     current: &mut [u8],
 ) -> Res<([u64; MAX_UNLINK_MANY_BLOCKS], usize)> {
     use journal::Io;
-    let h = j.header;
+    let h = &j.header;
     let n = h.count.checked_sub(5).ok_or(EUCLEAN)?;
-    if !(1..=3).contains(&n) {
+    if !matches!(
+        h.kind,
+        journal::KIND_NR_UNLINK | journal::KIND_NR_UNLINK_LARGE
+    ) || (h.kind == journal::KIND_NR_UNLINK && !(1..=3).contains(&n))
+        || (h.kind == journal::KIND_NR_UNLINK_LARGE
+            && !(4..=MAX_UNLINK_LARGE_CLUSTERS).contains(&n))
+    {
         return Err(EUCLEAN);
     }
-    let mut disks = [0u64; 3];
+    let mut disks = [0u64; MAX_UNLINK_LARGE_CLUSTERS];
     for (out, item) in disks
         .get_mut(..n)
         .ok_or(EIO)?
@@ -208,13 +264,11 @@ pub(crate) fn recover_unlink_many(
     {
         *out = item.target;
     }
-    let b = volume_bitmap(v, ctx, scratch)?;
-    let mb = mft_bitmap(v, ctx, scratch)?;
     let p = unlink_placement(
         v,
         &j.desc,
-        &b,
-        &mb,
+        ctx,
+        scratch,
         h.offset,
         h.target_number,
         disks.get(..n).ok_or(EIO)?,
@@ -246,21 +300,18 @@ pub(crate) fn recover_unlink_many(
             }
         }
     }
-    let (claims, count) = p.claims(h.target_number)?;
-    audit_claims_full(
+    unlink_audit(
         v,
         ctx,
-        &b,
-        p.p,
-        claims.get(..count).ok_or(EIO)?,
-        Some(p.ns.bitmap),
+        &p,
+        h.target_number,
         Some(AuditOverlay::unlink(p.p, p.ns.bitmap, old)),
         scratch,
     )?;
     mutate_unlink_many(
         v,
         table,
-        p,
+        &p,
         h.target_number,
         h.target_sequence,
         h.offset,
@@ -297,7 +348,7 @@ pub(crate) unsafe extern "C" fn rntfs_unlink_many(
         || blocks.is_null()
         || scratch.is_null()
         || attempted.is_null()
-        || !(1..=3).contains(&n)
+        || !(1..=MAX_UNLINK_LARGE_CLUSTERS).contains(&n)
     {
         return EINVAL;
     }
@@ -314,7 +365,7 @@ pub(crate) unsafe extern "C" fn rntfs_unlink_many(
     let b = unsafe { slice::from_raw_parts_mut(blocks, (n + 5) * 4096) };
     let s = unsafe { slice::from_raw_parts_mut(scratch, MAX_RECORD) };
     let mut commit = || -> Res<()> {
-        let old = existing_mapped(v, v.record(ctx, number, s)?, seq)?;
+        let old = unlink_mapping(v, v.record(ctx, number, s)?, seq, n)?;
         if old.count != n || old.id.parent != parent || old.id.parent_seq != parent_seq {
             return Err(EUCLEAN);
         }
@@ -330,7 +381,7 @@ pub(crate) unsafe extern "C" fn rntfs_unlink_many(
             {
                 return Err(EUCLEAN);
             }
-            let (disks, count) = expand_runs(&cache.runs)?;
+            let (disks, count) = expand_runs_bounded::<MAX_UNLINK_LARGE_CLUSTERS, _>(&cache.runs)?;
             if count != n || disks.get(..count).ok_or(EIO)? != old.disks()? {
                 return Err(EUCLEAN);
             }
@@ -341,26 +392,21 @@ pub(crate) unsafe extern "C" fn rntfs_unlink_many(
         if capacity != MAX_RUNS {
             return Err(EUCLEAN);
         }
-        let map = volume_bitmap(v, ctx, s)?;
-        let mb = mft_bitmap(v, ctx, s)?;
-        let p = unlink_placement(v, &j.desc, &map, &mb, parent, number, old.disks()?)?;
+        let p = unlink_placement(v, &j.desc, ctx, s, parent, number, old.disks()?)?;
         let (pl, count) = p.plan()?;
         let plan = pl.get(..count).ok_or(EIO)?;
         for (disk, b) in plan.iter().zip(b.chunks_exact_mut(4096)) {
             disk_read(ctx, v.geometry.volume_bytes, *disk, b)?;
         }
-        let (claims, count) = p.claims(number)?;
-        audit_claims_full(
+        unlink_audit(
             v,
             ctx,
-            &map,
-            p.p,
-            claims.get(..count).ok_or(EIO)?,
-            Some(p.ns.bitmap),
+            &p,
+            number,
             Some(AuditOverlay::unlink(p.p, p.ns.bitmap, b)),
             s,
         )?;
-        mutate_unlink_many(v, table, p, number, seq, parent, parent_seq, b, s)?;
+        mutate_unlink_many(v, table, &p, number, seq, parent, parent_seq, b, s)?;
         for (i, disk) in plan.iter().enumerate().skip(5) {
             disk_read(ctx, v.geometry.volume_bytes, *disk, s)?;
             if s != bytes(b, i.checked_mul(4096).ok_or(OVERFLOW)?, 4096)? {

@@ -520,3 +520,5 @@ Direct resident-to-multi-cluster promotion and larger mapped allocation extensio
 Opt-in ordered allocation phase/payload batching and reproducible native comparison: [ALLOC_BATCH.md](ALLOC_BATCH.md).
 
 Grouped MFT ownership audit reads with exact old-overlay equivalence, profile and full pwrite comparison: [AUDIT_GROUP.md](AUDIT_GROUP.md).
+
+Local kind57 atomic closed ordinary larger mapped last-link unlink (4..11 clusters): [LARGE_UNLINK.md](LARGE_UNLINK.md).

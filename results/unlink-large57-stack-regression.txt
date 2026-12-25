@@ -1,0 +1,33 @@
+Original failing synthetic QEMU guest run (only matched lines):
+[    1.968522][    C1] BUG: TASK stack guard page was hit at ffffcb0c0000ffa8 (stack is ffffcb0c00010000..ffffcb0c00014000)
+[    1.982406][    C1]  _RNvNtNtCs1IDnpT8R0n5_6parser9namespace10allocation18audit_claims_bound+0x486/0x990 [rust_ntfs 8f484b6eedbed0b2df15e755919e6760fdc1c97f]
+[    1.984259][    C1]  _RNvNtNtNtCs1IDnpT8R0n5_6parser9namespace10allocation11unlink_many12unlink_audit+0x87e/0x920 [rust_ntfs 8f484b6eedbed0b2df15e755919e6760fdc1c97f]
+[    1.984561][    C1]  _RNvNtNtNtCs1IDnpT8R0n5_6parser9namespace10allocation11unlink_many19recover_unlink_many+0x6ab/0x760 [rust_ntfs 8f484b6eedbed0b2df15e755919e6760fdc1c97f]
+[    1.992163][    C1] Kernel panic - not syncing: Fatal exception in interrupt
+
+Rebuilt stack-bounded validation on untouched copy of the exact pending image:
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open original
+PASS: original inode size exact
+PASS: original physical allocation exact
+PASS: original logical contents exact
+PASS: original EOF exact
+PASS: unrelated sibling retained
+PASS: recovery clean unmount
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 RO mount
+PASS: open original
+PASS: original inode size exact
+PASS: original physical allocation exact
+PASS: original logical contents exact
+PASS: original EOF exact
+PASS: unrelated sibling retained
+PASS: native statfs geometry
+PASS: native unmount
+PASS: native unload
+UNLINK_MANY_GUEST=PASS
+Independent raw verifier: CLEAN durable header, full image outside journal byte-exact to original.
+objdump stack allocation (excludes callee saved registers): recovery before 0xf68=3944B, after 0x568=1384B; ownership helper before 0x1f8=504B, after 0x6f8=1784B; combined -1280B.
