@@ -4414,6 +4414,7 @@ pub unsafe extern "C" fn rntfs_journal_transact(
     new_data: *const u8,
     old_data: *mut u8,
     scratch: *mut u8,
+    group_fragmented: u8,
 ) -> i32 {
     if ctx.is_null()
         || caller_plan.is_null()
@@ -4423,6 +4424,7 @@ pub unsafe extern "C" fn rntfs_journal_transact(
         || scratch.is_null()
         || slots == 0
         || slots > journal::MAX_BLOCKS
+        || group_fragmented > 1
     {
         return EINVAL;
     }
@@ -4459,7 +4461,7 @@ pub unsafe extern "C" fn rntfs_journal_transact(
         ctx,
         limit: v.geometry.volume_bytes,
     };
-    match j.transact(&mut io, number, seq, off, len as u64, p, new, old, b) {
+    match j.transact_with_target_groups(&mut io, number, seq, off, len as u64, p, new, old, b, group_fragmented == 1) {
         Ok(()) => 0,
         Err(e) => e,
     }

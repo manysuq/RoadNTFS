@@ -1,0 +1,7 @@
+Regression expectation corrections (the actual driver refused as intended; no safety change). Complete original guest logs retained in tmp.
+tmp/fragment-write-faults-guard-expected-errno.log:FAIL: batch-data requires explicit journal errno=30
+tmp/fragment-write-faults-reserved-ro-expected.log:PASS: batch-data requires explicit journal
+tmp/fragment-write-faults-reserved-ro-expected.log:PASS: unlogged writer cannot group data
+tmp/fragment-write-faults-reserved-ro-expected.log:PASS: RO cannot request data grouping
+tmp/fragment-write-faults-reserved-ro-expected.log:PASS: flag value refused
+tmp/fragment-write-faults-reserved-ro-expected.log:FAIL: normal RO mount remains accepted errno=95

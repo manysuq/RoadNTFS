@@ -525,3 +525,5 @@ Grouped MFT ownership audit reads with exact old-overlay equivalence, profile an
 Local kind57 atomic closed ordinary larger mapped last-link unlink (4..11 clusters): [LARGE_UNLINK.md](LARGE_UNLINK.md).
 See [INDEX_LARGE_UNLINK.md](INDEX_LARGE_UNLINK.md) for the separately bounded local indexed nonresident unlink extension.
 See [INDEX_UNLINK_BENCH.md](INDEX_UNLINK_BENCH.md) for the honest same-guest durable unlink comparison, and [NIGHT_KERNEL_SUMMARY.md](NIGHT_KERNEL_SUMMARY.md) for the local branch checkpoint.
+
+Optional ordinary fragmented same-size DATA grouping, correctness tests and preliminary native comparison: [FRAGMENT_WRITE_GROUP.md](FRAGMENT_WRITE_GROUP.md).

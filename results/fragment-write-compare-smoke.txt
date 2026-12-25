@@ -1,0 +1,57 @@
+Prior module SHA b15cf2e2a14e9818bdb492664b4d871e803d57f4d81990b9c1ca08d8ac1e74ff current ac38bb6fc43a76841083befb5d6b2cba7589869d925e896eec7b619ded6b678a kernel 7.3.8-arch1-1 bd29bdc2a71924ae76a60fc7fc5eb1794fb224e6dd8c70bc0b0811c351a79f7c
+Exact seed 1 c6287b87282539396dcbade7a4131415ae0fe578d98b88e082f23457ba6caa49 LCNs [8769, 8770, 8771, 8772, 8773, 8774, 8775, 8776, 8777, 8778, 8779, 8780, 8781, 8782, 8783, 8784, 8785, 8786, 8787, 8788, 8789, 8790, 8791, 8792, 8793, 8794, 8795, 8796, 8797, 8798, 8799, 8800]
+Valid independently relocated layout 4 LCNs [292, 293, 294, 295, 296, 297, 298, 299, 319, 320, 321, 322, 323, 324, 325, 326, 301, 302, 303, 304, 305, 306, 307, 308, 310, 311, 312, 313, 314, 315, 316, 317] runs [(0, 292, 8), (8, 319, 8), (16, 301, 8), (24, 310, 8)]
+Exact seed 4 4be2b4c8da6613c40481fe4a7188c76300eb1245f1412255f8177e97efac263b LCNs [292, 293, 294, 295, 296, 297, 298, 299, 319, 320, 321, 322, 323, 324, 325, 326, 301, 302, 303, 304, 305, 306, 307, 308, 310, 311, 312, 313, 314, 315, 316, 317]
+Valid independently relocated layout 16 LCNs [292, 293, 337, 338, 295, 296, 334, 335, 298, 299, 331, 332, 301, 302, 328, 329, 304, 305, 325, 326, 307, 308, 322, 323, 310, 311, 319, 320, 313, 314, 316, 317] runs [(0, 292, 2), (2, 337, 2), (4, 295, 2), (6, 334, 2), (8, 298, 2), (10, 331, 2), (12, 301, 2), (14, 328, 2), (16, 304, 2), (18, 325, 2), (20, 307, 2), (22, 322, 2), (24, 310, 2), (26, 319, 2), (28, 313, 2), (30, 316, 2)]
+Exact seed 16 8843d8900bac2096bafc1697075a5e713793f2ebe4a06a30a14e72627a3c44eb LCNs [292, 293, 337, 338, 295, 296, 334, 335, 298, 299, 331, 332, 301, 302, 328, 329, 304, 305, 325, 326, 307, 308, 322, 323, 310, 311, 319, 320, 313, 314, 316, 317]
+Valid independently relocated layout 32 LCNs [292, 354, 294, 352, 296, 350, 298, 348, 300, 346, 302, 344, 304, 342, 306, 340, 308, 338, 310, 336, 312, 334, 314, 332, 316, 330, 318, 328, 320, 326, 322, 324] runs [(0, 292, 1), (1, 354, 1), (2, 294, 1), (3, 352, 1), (4, 296, 1), (5, 350, 1), (6, 298, 1), (7, 348, 1), (8, 300, 1), (9, 346, 1), (10, 302, 1), (11, 344, 1), (12, 304, 1), (13, 342, 1), (14, 306, 1), (15, 340, 1), (16, 308, 1), (17, 338, 1), (18, 310, 1), (19, 336, 1), (20, 312, 1), (21, 334, 1), (22, 314, 1), (23, 332, 1), (24, 316, 1), (25, 330, 1), (26, 318, 1), (27, 328, 1), (28, 320, 1), (29, 326, 1), (30, 322, 1), (31, 324, 1)]
+Exact seed 32 a604b0c05885ed5ec748a7f4be1ac6537192a2d78ebadfa91b601e7870eef0d5 LCNs [292, 354, 294, 352, 296, 350, 298, 348, 300, 346, 302, 344, 304, 342, 306, 340, 308, 338, 310, 336, 312, 334, 314, 332, 316, 330, 318, 328, 320, 326, 322, 324]
+INDEPENDENT_FRAGMENT_VERIFIED 1 grouped exact full initialized same-size data, unchanged map and volume bitmap
+INDEPENDENT_FRAGMENT_VERIFIED 4 serial exact full initialized same-size data, unchanged map and volume bitmap
+INDEPENDENT_FRAGMENT_VERIFIED 32 serial exact full initialized same-size data, unchanged map and volume bitmap
+INDEPENDENT_FRAGMENT_VERIFIED 32 native exact full initialized same-size data, unchanged map and volume bitmap
+INDEPENDENT_FRAGMENT_VERIFIED 1 serial exact full initialized same-size data, unchanged map and volume bitmap
+INDEPENDENT_FRAGMENT_VERIFIED 4 prior exact full initialized same-size data, unchanged map and volume bitmap
+INDEPENDENT_FRAGMENT_VERIFIED 16 native exact full initialized same-size data, unchanged map and volume bitmap
+INDEPENDENT_FRAGMENT_VERIFIED 32 prior exact full initialized same-size data, unchanged map and volume bitmap
+INDEPENDENT_FRAGMENT_VERIFIED 4 grouped exact full initialized same-size data, unchanged map and volume bitmap
+INDEPENDENT_FRAGMENT_VERIFIED 4 native exact full initialized same-size data, unchanged map and volume bitmap
+INDEPENDENT_FRAGMENT_VERIFIED 16 prior exact full initialized same-size data, unchanged map and volume bitmap
+INDEPENDENT_FRAGMENT_VERIFIED 16 serial exact full initialized same-size data, unchanged map and volume bitmap
+INDEPENDENT_FRAGMENT_VERIFIED 1 prior exact full initialized same-size data, unchanged map and volume bitmap
+INDEPENDENT_FRAGMENT_VERIFIED 16 grouped exact full initialized same-size data, unchanged map and volume bitmap
+INDEPENDENT_FRAGMENT_VERIFIED 1 native exact full initialized same-size data, unchanged map and volume bitmap
+INDEPENDENT_FRAGMENT_VERIFIED 32 grouped exact full initialized same-size data, unchanged map and volume bitmap
+SUMMARY 1 prior FIRST n 1 median_ms 28.44552 range_ms 28.44552 28.44552 median_pwrite_ms 24.843666 median_reads 32 median_writes 9 median_sectors 528 median_flush 5 median_write_io_ms 11 median_flush_io_ms 8
+SUMMARY 1 prior WARM n 1 median_ms 11.110458 range_ms 11.110458 11.110458 median_pwrite_ms 10.630874 median_reads 0 median_writes 9 median_sectors 528 median_flush 5 median_write_io_ms 8 median_flush_io_ms 8
+SUMMARY 1 serial FIRST n 1 median_ms 28.183206 range_ms 28.183206 28.183206 median_pwrite_ms 24.548258 median_reads 32 median_writes 9 median_sectors 528 median_flush 5 median_write_io_ms 11 median_flush_io_ms 8
+SUMMARY 1 serial WARM n 1 median_ms 10.93408 range_ms 10.93408 10.93408 median_pwrite_ms 10.508845 median_reads 0 median_writes 9 median_sectors 528 median_flush 5 median_write_io_ms 8 median_flush_io_ms 8
+SUMMARY 1 grouped FIRST n 1 median_ms 28.780708 range_ms 28.780708 28.780708 median_pwrite_ms 24.717774 median_reads 32 median_writes 9 median_sectors 528 median_flush 5 median_write_io_ms 11 median_flush_io_ms 8
+SUMMARY 1 grouped WARM n 1 median_ms 10.539327 range_ms 10.539327 10.539327 median_pwrite_ms 10.10225 median_reads 0 median_writes 9 median_sectors 528 median_flush 5 median_write_io_ms 8 median_flush_io_ms 8
+SUMMARY 1 native FIRST n 1 median_ms 6.58458 range_ms 6.58458 6.58458 median_pwrite_ms 6.113153 median_reads 0 median_writes 6 median_sectors 272 median_flush 3 median_write_io_ms 3 median_flush_io_ms 2
+SUMMARY 1 native WARM n 1 median_ms 3.676504 range_ms 3.676504 3.676504 median_pwrite_ms 3.289669 median_reads 0 median_writes 6 median_sectors 272 median_flush 3 median_write_io_ms 3 median_flush_io_ms 2
+SUMMARY 4 prior FIRST n 1 median_ms 31.179887 range_ms 31.179887 31.179887 median_pwrite_ms 27.616631 median_reads 32 median_writes 12 median_sectors 528 median_flush 5 median_write_io_ms 12 median_flush_io_ms 9
+SUMMARY 4 prior WARM n 1 median_ms 12.411317 range_ms 12.411317 12.411317 median_pwrite_ms 11.878401 median_reads 0 median_writes 12 median_sectors 528 median_flush 5 median_write_io_ms 10 median_flush_io_ms 8
+SUMMARY 4 serial FIRST n 1 median_ms 32.089687 range_ms 32.089687 32.089687 median_pwrite_ms 28.394268 median_reads 32 median_writes 12 median_sectors 528 median_flush 5 median_write_io_ms 12 median_flush_io_ms 9
+SUMMARY 4 serial WARM n 1 median_ms 11.450225 range_ms 11.450225 11.450225 median_pwrite_ms 10.996124 median_reads 0 median_writes 12 median_sectors 528 median_flush 5 median_write_io_ms 8 median_flush_io_ms 7
+SUMMARY 4 grouped FIRST n 1 median_ms 63.508087 range_ms 63.508087 63.508087 median_pwrite_ms 46.091831 median_reads 32 median_writes 12 median_sectors 528 median_flush 5 median_write_io_ms 22 median_flush_io_ms 16
+SUMMARY 4 grouped WARM n 1 median_ms 18.787604 range_ms 18.787604 18.787604 median_pwrite_ms 17.749999 median_reads 0 median_writes 12 median_sectors 528 median_flush 5 median_write_io_ms 14 median_flush_io_ms 10
+SUMMARY 4 native FIRST n 1 median_ms 11.044773 range_ms 11.044773 11.044773 median_pwrite_ms 10.473302 median_reads 0 median_writes 9 median_sectors 272 median_flush 3 median_write_io_ms 10 median_flush_io_ms 6
+SUMMARY 4 native WARM n 1 median_ms 3.717685 range_ms 3.717685 3.717685 median_pwrite_ms 3.258834 median_reads 0 median_writes 9 median_sectors 272 median_flush 3 median_write_io_ms 3 median_flush_io_ms 2
+SUMMARY 16 prior FIRST n 1 median_ms 32.154424 range_ms 32.154424 32.154424 median_pwrite_ms 28.52929 median_reads 32 median_writes 24 median_sectors 528 median_flush 5 median_write_io_ms 12 median_flush_io_ms 9
+SUMMARY 16 prior WARM n 1 median_ms 12.301142 range_ms 12.301142 12.301142 median_pwrite_ms 11.78681 median_reads 0 median_writes 24 median_sectors 528 median_flush 5 median_write_io_ms 10 median_flush_io_ms 7
+SUMMARY 16 serial FIRST n 1 median_ms 33.087174 range_ms 33.087174 33.087174 median_pwrite_ms 29.407871 median_reads 32 median_writes 24 median_sectors 528 median_flush 5 median_write_io_ms 13 median_flush_io_ms 9
+SUMMARY 16 serial WARM n 1 median_ms 12.829733 range_ms 12.829733 12.829733 median_pwrite_ms 12.377386 median_reads 0 median_writes 24 median_sectors 528 median_flush 5 median_write_io_ms 10 median_flush_io_ms 8
+SUMMARY 16 grouped FIRST n 1 median_ms 31.039408 range_ms 31.039408 31.039408 median_pwrite_ms 27.337796 median_reads 32 median_writes 24 median_sectors 528 median_flush 5 median_write_io_ms 22 median_flush_io_ms 9
+SUMMARY 16 grouped WARM n 1 median_ms 11.168103 range_ms 11.168103 11.168103 median_pwrite_ms 10.526886 median_reads 0 median_writes 24 median_sectors 528 median_flush 5 median_write_io_ms 13 median_flush_io_ms 7
+SUMMARY 16 native FIRST n 1 median_ms 7.237599 range_ms 7.237599 7.237599 median_pwrite_ms 6.694459 median_reads 0 median_writes 21 median_sectors 272 median_flush 3 median_write_io_ms 15 median_flush_io_ms 2
+SUMMARY 16 native WARM n 1 median_ms 4.01048 range_ms 4.01048 4.01048 median_pwrite_ms 3.662772 median_reads 0 median_writes 21 median_sectors 272 median_flush 3 median_write_io_ms 9 median_flush_io_ms 3
+SUMMARY 32 prior FIRST n 1 median_ms 33.737976 range_ms 33.737976 33.737976 median_pwrite_ms 30.134803 median_reads 32 median_writes 40 median_sectors 528 median_flush 5 median_write_io_ms 14 median_flush_io_ms 9
+SUMMARY 32 prior WARM n 1 median_ms 13.892757 range_ms 13.892757 13.892757 median_pwrite_ms 13.352546 median_reads 0 median_writes 40 median_sectors 528 median_flush 5 median_write_io_ms 10 median_flush_io_ms 8
+SUMMARY 32 serial FIRST n 1 median_ms 33.074767 range_ms 33.074767 33.074767 median_pwrite_ms 29.448218 median_reads 32 median_writes 40 median_sectors 528 median_flush 5 median_write_io_ms 14 median_flush_io_ms 9
+SUMMARY 32 serial WARM n 1 median_ms 13.819873 range_ms 13.819873 13.819873 median_pwrite_ms 13.351693 median_reads 0 median_writes 40 median_sectors 528 median_flush 5 median_write_io_ms 10 median_flush_io_ms 8
+SUMMARY 32 grouped FIRST n 1 median_ms 33.351808 range_ms 33.351808 33.351808 median_pwrite_ms 29.420102 median_reads 32 median_writes 40 median_sectors 528 median_flush 5 median_write_io_ms 36 median_flush_io_ms 9
+SUMMARY 32 grouped WARM n 1 median_ms 11.757183 range_ms 11.757183 11.757183 median_pwrite_ms 11.210087 median_reads 0 median_writes 40 median_sectors 528 median_flush 5 median_write_io_ms 17 median_flush_io_ms 8
+SUMMARY 32 native FIRST n 1 median_ms 8.229734 range_ms 8.229734 8.229734 median_pwrite_ms 7.665014 median_reads 0 median_writes 37 median_sectors 272 median_flush 3 median_write_io_ms 17 median_flush_io_ms 3
+SUMMARY 32 native WARM n 1 median_ms 4.27458 range_ms 4.27458 4.27458 median_pwrite_ms 3.961782 median_reads 0 median_writes 37 median_sectors 272 median_flush 3 median_write_io_ms 11 median_flush_io_ms 2
+FRAGMENT_WRITE_BENCH_SUITE=PASS /workspace/roadntfs-home/projects/rust-ntfs-kernel-fragwrite/tmp/fragment-write-compare-smoke.csv

@@ -31,6 +31,12 @@ int main(void){
  ck(!fsync(fd),"preallocated clean journal zeros");close(fd);
  fd=open("/mnt/occupied.bin",O_CREAT|O_EXCL|O_WRONLY,0644);ck(fd>=0,"native independent occupied cluster");
  memset(b,0x4f,sizeof(b));ck(write(fd,b,sizeof(b))==sizeof(b),"occupied cluster payload");ck(!fsync(fd),"occupied sync");close(fd);
+#ifdef RNTFS_FRAGMENT_WRITE_PREP
+ static unsigned char payload[32*4096];
+ for(size_t i=0;i<sizeof(payload);i++)payload[i]=(unsigned char)((i*17+9)%251+1);
+ fd=open("/mnt/frag-write.bin",O_CREAT|O_EXCL|O_WRONLY,0644);ck(fd>=0,"plain native 128 KiB overwrite target");
+ ck(write(fd,payload,sizeof(payload))==sizeof(payload)&&!fsync(fd),"full native initialized target");close(fd);
+#endif
  for(unsigned i=0;i<40;i++){char p[96];snprintf(p,sizeof(p),"/mnt/reserve/r-%03u",i);
    fd=open(p,O_CREAT|O_EXCL|O_WRONLY,0644);if(fd<0)stop(0);close(fd);}
  fd=open("/mnt/reserve/sentinel",O_CREAT|O_EXCL|O_WRONLY,0644);ck(fd>=0,"native highest-record sentinel");close(fd);

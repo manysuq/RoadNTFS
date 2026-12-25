@@ -87,6 +87,7 @@ struct rntfs_sb {
 	bool experimental_overwrite;
 	bool write_failed;
 	bool batch_alloc; /* explicitly opted-in, unchanged journal protocol */
+	bool batch_data; /* explicitly opted-in, independent data targets */
 	void *journal;
 	u64 journal_number;
 	u8 *retired; /* freed MFT slots not reused until remount */
@@ -99,6 +100,7 @@ struct rntfs_context {
 	bool experimental_journal;
 	bool initialize_journal;
 	bool batch_alloc;
+	bool batch_data;
 };
 
 struct rntfs_info {
@@ -157,7 +159,7 @@ extern size_t rntfs_journal_state_size(void);
 extern size_t rntfs_metadata_workspace_size(size_t);
 extern int rntfs_journal_reserved(void *, const void *, const u8 *, u8 *, u8 *, u8 *);
 extern int rntfs_journal_attach(void *, const void *, const u8 *, u8 *, u8 *, u8 *, u8 *, u8 *, void *, u8, u64 *);
-extern int rntfs_journal_transact(void *, const void *, const void *, void *, u64, u16, u64, size_t, const u64 *, size_t, const u8 *, u8 *, u8 *);
+extern int rntfs_journal_transact(void *, const void *, const void *, void *, u64, u16, u64, size_t, const u64 *, size_t, const u8 *, u8 *, u8 *, u8);
 extern int rntfs_resident_prepare(void *, const void *, const void *, u64, u16, u64, size_t, const u8 *, u8 *, u64 *);
 extern int rntfs_resident_commit(void *, const void *, void *, u64, u16, u64, size_t, const u8 *, const u64 *, u8 *);
 extern int rntfs_create_prepare(void *, const void *, const void *, const u8 *, u64, u16, const u8 *, size_t, u64, const u8 *, u8, u8 *, u8 *, u64 *, u16 *, u64 *);
@@ -2328,7 +2330,7 @@ static ssize_t rntfs_write_iter(struct kiocb *iocb, struct iov_iter *from)
 		else
 			rc = rntfs_journal_transact(sb, mnt->parser, data->parser, mnt->journal,
 						   inode->i_ino, inode->i_generation, pos, count, plan,
-						   plan_len / RNTFS_SCRATCH, new_blocks, old_blocks, scratch);
+						   plan_len / RNTFS_SCRATCH, new_blocks, old_blocks, scratch, mnt->batch_data);
 		if (rc) {
 			WRITE_ONCE(mnt->write_failed, true);
 			mapping_set_error(mapping, rc);
@@ -3285,7 +3287,8 @@ static int rntfs_fill_super(struct super_block *sb, struct fs_context *fc)
 	int rc;
 	size_t off, state_size = rntfs_state_size();
 	sb->s_flags |= SB_NOATIME;
-	if (((struct rntfs_context *)fc->fs_private)->batch_alloc &&
+	if ((((struct rntfs_context *)fc->fs_private)->batch_alloc ||
+	     ((struct rntfs_context *)fc->fs_private)->batch_data) &&
 	    (sb_rdonly(sb) || !((struct rntfs_context *)fc->fs_private)->experimental_journal))
 		return -EINVAL;
 	if (!sb_rdonly(sb) && !((struct rntfs_context *)fc->fs_private)->experimental_overwrite)
@@ -3343,6 +3346,7 @@ static int rntfs_fill_super(struct super_block *sb, struct fs_context *fc)
 	mount->upcase = table;
 	mount->experimental_overwrite = !sb_rdonly(sb);
 	mount->batch_alloc = ((struct rntfs_context *)fc->fs_private)->batch_alloc;
+	mount->batch_data = ((struct rntfs_context *)fc->fs_private)->batch_data;
 	mutex_init(&mount->write_lock);
 	atomic_long_set(&mount->dir_cache_bytes, 0);
 	atomic_long_set(&mount->large_index_bytes, 0);
@@ -3402,7 +3406,8 @@ static int rntfs_reconfigure(struct fs_context *fc)
 	if ((fc->sb_flags_mask & SB_RDONLY) &&
 	    ((fc->sb_flags ^ fc->root->d_sb->s_flags) & SB_RDONLY))
 		return -EROFS;
-	if (((struct rntfs_context *)fc->fs_private)->experimental_overwrite)
+	if (((struct rntfs_context *)fc->fs_private)->experimental_overwrite ||
+	    ((struct rntfs_context *)fc->fs_private)->batch_data)
 		return -EOPNOTSUPP;
 	return 0;
 }
@@ -3410,6 +3415,12 @@ static int rntfs_reconfigure(struct fs_context *fc)
 static int rntfs_parse_param(struct fs_context *fc, struct fs_parameter *p)
 {
 	struct rntfs_context *opt = fc->fs_private;
+	if (!strcmp(p->key, "experimental_batch_data")) {
+		if (p->type != fs_value_is_flag)
+			return -EINVAL;
+		opt->batch_data = true;
+		return 0;
+	}
 	if (!strcmp(p->key, "experimental_batch_alloc")) {
 		if (p->type != fs_value_is_flag)
 			return -EINVAL;

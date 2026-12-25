@@ -155,6 +155,22 @@ def initramfs(kind, guest, old_module=None):
     if kind.startswith("timesw-"):
         source="timesw"
         extra.append("-DTIMESW_"+kind.removeprefix("timesw-").replace("-","_").upper()+"=1")
+    if kind=="fragment-write-prep":
+        source="alloc-prep"
+        extra.append("-DRNTFS_FRAGMENT_WRITE_PREP=1")
+    elif kind.startswith("fragment-write-bench-"):
+        source="fragment_write"
+        variant,layout=kind.removeprefix("fragment-write-bench-").rsplit("-",1)
+        if variant not in ("prior","serial","grouped","native") or layout not in ("1","4","16","32"):
+            raise RuntimeError("Only explicit synthetic ordinary fragmented write benchmark")
+        extra.append("-DFRAG_BENCH=1")
+        if variant=="grouped":extra.append("-DFRAG_GROUP=1")
+        if variant=="native":extra.append("-DFRAG_NATIVE=1")
+    elif kind in ("fragment-write-init","fragment-write-fail","fragment-write-recover","fragment-write-recovery-fail","fragment-write-refuse","fragment-write-options","fragment-write-partial"):
+        source="fragment_write"
+        mode=kind.removeprefix("fragment-write-").replace("-","_").upper()
+        extra.append("-DFRAG_"+mode+"=1")
+        if kind in ("fragment-write-fail","fragment-write-partial"):extra.append("-DFRAG_GROUP=1")
     if kind=="alloc-prep-cross":
         source="alloc-prep"
         extra.append("-DRNTFS_CROSS_LINK_PREP=1")
@@ -327,8 +343,10 @@ def initramfs(kind, guest, old_module=None):
             shutil.copyfile(old_module,root/"rust_ntfs.ko")
         elif kind in tuple(f"small-write-bench-prior-{i}" for i in range(1,7)) and old_module.name=="small-batch-baseline.ko":
             shutil.copyfile(old_module,root/"rust_ntfs.ko")
+        elif kind in tuple(f"fragment-write-bench-prior-{i}" for i in (1,4,16,32)) and old_module.name=="fragment-write-baseline.ko":
+            shutil.copyfile(old_module,root/"rust_ntfs.ko")
         else:raise RuntimeError("Prior module only for explicit synthetic comparison")
-    elif kind in ("readspan-compare","bulk-bench-baseline","bulk-bench-steps","bulk-bench-baseline-write","bulk-bench-prior-write") or kind in tuple(f"small-write-bench-prior-{i}" for i in range(1,7)):
+    elif kind in ("readspan-compare","bulk-bench-baseline","bulk-bench-steps","bulk-bench-baseline-write","bulk-bench-prior-write") or kind in tuple(f"small-write-bench-prior-{i}" for i in range(1,7)) or kind in tuple(f"fragment-write-bench-prior-{i}" for i in (1,4,16,32)):
         raise RuntimeError("Exact prior build required")
 
     if kind in ("init","bench","rw"):
@@ -363,6 +381,8 @@ def initramfs(kind, guest, old_module=None):
     elif kind in ("bulk-bench-baseline","bulk-bench-batch","bulk-bench-native","bulk-bench-steps","bulk-bench-baseline-write","bulk-bench-batch-write","bulk-bench-native-write","bulk-bench-prior-write"):
         get_native(root/"ntfs3.ko")
     elif kind in tuple(f"small-write-bench-{v}-{i}" for v in ("prior","serial","batch","native") for i in range(1,7)):
+        get_native(root/"ntfs3.ko")
+    elif kind in ("fragment-write-prep","fragment-write-init","fragment-write-recover","fragment-write-options","fragment-write-partial") or kind in tuple(f"fragment-write-bench-{v}-{i}" for v in ("prior","serial","grouped","native") for i in (1,4,16,32)):
         get_native(root/"ntfs3.ko")
     elif kind in tuple(f"unlink-large-{mode}-{n}-{pattern}" for mode in ("success","reuse","recover-old","recover-new","refuse-wide","refuse-cap","native-prep") for n in range(4,13) for pattern in (0,1,2)):
         get_native(root/"ntfs3.ko")
@@ -434,6 +454,9 @@ def qemu(archive, paths, log, writable=False, fault_config=None, cut_marker=None
     unlink_faults+=tuple(f"promote-{mode}-{old}-{new}-{frag}.cpio.gz" for mode in ("fail","recovery-fail") for old in (0,*range(5,12)) for new in range(max(2,old+1),13) for frag in (0,1) if old or not frag)
     expected.update({f"bulk-bench-{kind}.cpio.gz":1 for kind in ("baseline","batch","native","steps","baseline-write","batch-write","native-write","prior-write")})
     expected.update({f"small-write-bench-{v}-{i}.cpio.gz":1 for v in ("prior","serial","batch","native") for i in range(1,7)})
+    expected.update({f"fragment-write-bench-{v}-{i}.cpio.gz":1 for v in ("prior","serial","grouped","native") for i in (1,4,16,32)})
+    expected.update({f"fragment-write-{mode}.cpio.gz":1 for mode in ("prep","init","fail","recover","recovery-fail","refuse","options","partial")})
+    unlink_faults+=("fragment-write-fail.cpio.gz","fragment-write-recovery-fail.cpio.gz")
     expected.update({f"unlink-large-{mode}-{n}-{pattern}.cpio.gz":1 for mode in ("success","reuse","fail","recovery-fail","recover-old","recover-new","refuse","refuse-wide","recovery-refuse") for n in range(4,12) for pattern in (0,1,2)})
     expected.update({f"unlink-large-native-prep-{n}-2.cpio.gz":1 for n in range(4,12)})
     expected.update({f"unlink-large-refuse-cap-12-{pattern}.cpio.gz":1 for pattern in (0,1,2)})
