@@ -1162,6 +1162,308 @@ pub unsafe extern "C" fn rntfs_index_lookup(
     }
 }
 
+// A bounded, fully walked I30 snapshot for immutable directory inodes.
+// Cached names remain in tree order. Lookup still reads and verifies the
+// live MFT target's sequence, type and FILE_NAME; entries never authorize
+// access by themselves. C publishes only complete successful snapshots.
+const DIR_CACHE_LIMIT: usize = 512;
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct CachedDirEntry {
+    reference: u64,
+    raw_len: u16,
+    utf8_len: u16,
+    directory: u8,
+    raw: [u8; 510],
+    utf8: [u8; 255],
+}
+#[cfg(test)]
+const EMPTY_CACHED_ENTRY: CachedDirEntry = CachedDirEntry {
+    reference: 0,
+    raw_len: 0,
+    utf8_len: 0,
+    directory: 0,
+    raw: [0; 510],
+    utf8: [0; 255],
+};
+
+fn dir_cache_capacity(
+    v: &Volume,
+    ctx: *mut c_void,
+    parent: u64,
+    seq: u16,
+    scratch: &mut [u8],
+) -> Res<usize> {
+    let record = v.record(ctx, parent, scratch)?;
+    let parent_info = info(record)?;
+    if parent_info.directory == 0 || parent_info.sequence != seq {
+        return Err(EIO);
+    }
+    let tree = IndexTree::open(record, v.geometry)?;
+    let allocation = tree.allocation.as_ref().map_or(0, |(_, init)| *init);
+    let bytes = (tree.root.len() as u64)
+        .checked_add(allocation)
+        .ok_or(OVERFLOW)?;
+    // Every nonterminal FILE_NAME key is >= 66+2 bytes and its index
+    // entry header is 16 bytes. 80 is a deliberately conservative divisor.
+    Ok((bytes / 80 + 1).min(DIR_CACHE_LIMIT as u64) as usize)
+}
+
+fn collect_dir_cache(
+    v: &Volume,
+    ctx: *mut c_void,
+    parent: u64,
+    seq: u16,
+    table: &[u8],
+    dir_record: &mut [u8],
+    work: &mut [u8],
+    entries: &mut [CachedDirEntry],
+) -> Res<usize> {
+    let mut count = 0usize;
+    let mut previous = [0u16; 255];
+    let mut previous_len = 0usize;
+    walk_index(
+        v,
+        ctx,
+        parent,
+        seq,
+        dir_record,
+        work,
+        |reference, name, directory| {
+            if count != 0
+                && compare_index_name(table, name, previous.get(..previous_len).ok_or(EIO)?)?
+                    == core::cmp::Ordering::Less
+            {
+                return Err(EIO); // don't binary search an unsorted/corrupt snapshot
+            }
+            let entry = entries.get_mut(count).ok_or(EOPNOTSUPP)?;
+            let utf8_len = utf16_name(name, &mut entry.utf8)?;
+            let folded = folded_name(table, entry.utf8.get(..utf8_len).ok_or(EIO)?, &mut previous)?;
+            entry
+                .raw
+                .get_mut(..name.len())
+                .ok_or(EIO)?
+                .copy_from_slice(name);
+            entry.reference = reference;
+            entry.raw_len = u16::try_from(name.len()).map_err(|_| OVERFLOW)?;
+            entry.utf8_len = u16::try_from(utf8_len).map_err(|_| OVERFLOW)?;
+            entry.directory = directory as u8;
+            previous_len = folded;
+            count = count.checked_add(1).ok_or(OVERFLOW)?;
+            Ok(true)
+        },
+    )?;
+    Ok(count)
+}
+
+fn cached_dir_lookup(
+    v: &Volume,
+    ctx: *mut c_void,
+    parent: u64,
+    seq: u16,
+    table: &[u8],
+    wanted: &[u8],
+    entries: &[CachedDirEntry],
+    file_record: &mut [u8],
+) -> Res<Option<(u64, FileInfo)>> {
+    use core::cmp::Ordering;
+    let mut folded = [0u16; 255];
+    let len = folded_name(table, wanted, &mut folded)?;
+    let wanted_folded = folded.get(..len).ok_or(EIO)?;
+    let mut lo = 0usize;
+    let mut hi = entries.len();
+    // Find the lower bound. Equal folded names may represent a case
+    // sensitive collision; validate every equal candidate, like the walker.
+    while lo < hi {
+        let middle = lo
+            .checked_add(hi.checked_sub(lo).ok_or(EIO)? / 2)
+            .ok_or(OVERFLOW)?;
+        let e = entries.get(middle).ok_or(EIO)?;
+        let raw = e.raw.get(..e.raw_len as usize).ok_or(EIO)?;
+        if compare_index_name(table, raw, wanted_folded)? == Ordering::Less {
+            lo = middle.checked_add(1).ok_or(OVERFLOW)?;
+        } else {
+            hi = middle;
+        }
+    }
+    let mut selected = None;
+    for e in entries.get(lo..).ok_or(EIO)? {
+        let raw = e.raw.get(..e.raw_len as usize).ok_or(EIO)?;
+        if compare_index_name(table, raw, wanted_folded)? != Ordering::Equal {
+            break;
+        }
+        if !names_equal(table, e.utf8.get(..e.utf8_len as usize).ok_or(EIO)?, wanted)? {
+            return Err(EIO);
+        }
+        let number = e.reference & REF_MASK;
+        let record = v.record(ctx, number, file_record)?;
+        let metadata = info(record)?;
+        if metadata.sequence != (e.reference >> 48) as u16
+            || metadata.directory != e.directory
+            || !record_has_name(record, parent, seq, raw)?
+        {
+            return Err(EIO);
+        }
+        if let Some((old, _)) = selected {
+            if old != number {
+                return Err(EOPNOTSUPP);
+            }
+        }
+        selected = Some((number, metadata));
+    }
+    Ok(selected)
+}
+
+#[no_mangle]
+pub extern "C" fn rntfs_dir_cache_entry_size() -> usize {
+    size_of::<CachedDirEntry>()
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn rntfs_dir_cache_capacity(
+    ctx: *mut c_void,
+    state: *const c_void,
+    parent: u64,
+    seq: u16,
+    scratch: *mut u8,
+) -> i32 {
+    if ctx.is_null() || scratch.is_null() {
+        return EINVAL;
+    }
+    let Some(v) = (unsafe { state.cast::<Volume>().as_ref() }) else {
+        return EINVAL;
+    };
+    let scratch = unsafe { slice::from_raw_parts_mut(scratch, MAX_RECORD) };
+    match dir_cache_capacity(v, ctx, parent, seq, scratch) {
+        Ok(n) => n as i32,
+        Err(e) => e,
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn rntfs_collect_dir_cache(
+    ctx: *mut c_void,
+    state: *const c_void,
+    parent: u64,
+    seq: u16,
+    table: *const u8,
+    scratch: *mut u8,
+    work: *mut u8,
+    output: *mut c_void,
+    capacity: usize,
+) -> i32 {
+    if ctx.is_null()
+        || table.is_null()
+        || scratch.is_null()
+        || work.is_null()
+        || output.is_null()
+        || capacity == 0
+        || capacity > DIR_CACHE_LIMIT
+    {
+        return EINVAL;
+    }
+    let Some(v) = (unsafe { state.cast::<Volume>().as_ref() }) else {
+        return EINVAL;
+    };
+    // C owns zeroed aligned output and independent scratch, with no readers
+    // until the successful returned count is published under the inode lock.
+    let entries = unsafe { slice::from_raw_parts_mut(output.cast::<CachedDirEntry>(), capacity) };
+    let table = unsafe { slice::from_raw_parts(table, UPCASE_BYTES) };
+    let scratch = unsafe { slice::from_raw_parts_mut(scratch, MAX_RECORD) };
+    let work = unsafe { slice::from_raw_parts_mut(work, INDEX_WORK) };
+    match collect_dir_cache(v, ctx, parent, seq, table, scratch, work, entries) {
+        Ok(n) => n as i32,
+        Err(e) => e,
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn rntfs_cached_dir_lookup(
+    ctx: *mut c_void,
+    state: *const c_void,
+    parent: u64,
+    seq: u16,
+    table: *const u8,
+    wanted: *const u8,
+    wanted_len: usize,
+    cache: *const c_void,
+    count: usize,
+    file_record: *mut u8,
+    number: *mut u64,
+    out: *mut FileInfo,
+) -> i32 {
+    if ctx.is_null()
+        || table.is_null()
+        || wanted.is_null()
+        || wanted_len > 255
+        || cache.is_null()
+        || count > DIR_CACHE_LIMIT
+        || file_record.is_null()
+        || number.is_null()
+        || out.is_null()
+    {
+        return EINVAL;
+    }
+    let Some(v) = (unsafe { state.cast::<Volume>().as_ref() }) else {
+        return EINVAL;
+    };
+    let entries = unsafe { slice::from_raw_parts(cache.cast::<CachedDirEntry>(), count) };
+    let table = unsafe { slice::from_raw_parts(table, UPCASE_BYTES) };
+    let wanted = unsafe { slice::from_raw_parts(wanted, wanted_len) };
+    let file = unsafe { slice::from_raw_parts_mut(file_record, MAX_RECORD) };
+    match cached_dir_lookup(v, ctx, parent, seq, table, wanted, entries, file) {
+        Ok(Some((n, metadata))) => {
+            unsafe {
+                number.write(n);
+                out.write(metadata);
+            }
+            1
+        }
+        Ok(None) => 0,
+        Err(e) => e,
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn rntfs_cached_dir_iterate(
+    cache: *const c_void,
+    count: usize,
+    skip: u64,
+    cb: *mut c_void,
+) -> i32 {
+    if cache.is_null() || count > DIR_CACHE_LIMIT || cb.is_null() {
+        return EINVAL;
+    }
+    if skip >= count as u64 {
+        return 0;
+    }
+    let entries = unsafe { slice::from_raw_parts(cache.cast::<CachedDirEntry>(), count) };
+    let Some(entries) = entries.get(skip as usize..) else {
+        return EIO;
+    };
+    for e in entries {
+        let Some(name) = e.utf8.get(..e.utf8_len as usize) else {
+            return EIO;
+        };
+        let rc = unsafe {
+            rntfs_emit_index(
+                cb,
+                e.reference & REF_MASK,
+                name.as_ptr(),
+                name.len(),
+                e.directory,
+            )
+        };
+        if rc < 0 {
+            return rc;
+        }
+        if rc != 1 {
+            break;
+        }
+    }
+    0
+}
+
 /// Immutable data mapping parsed once when the VFS instantiates an inode.
 struct FileMapping {
     size: u64,
@@ -1179,6 +1481,10 @@ impl FileMapping {
         resident: &mut [u8],
     ) -> Res<Self> {
         let record = v.record(ctx, number, scratch)?;
+        Self::from_record(v, seq, record, resident)
+    }
+
+    fn from_record(v: &Volume, seq: u16, record: &[u8], resident: &mut [u8]) -> Res<Self> {
         let metadata = info(record)?;
         if metadata.sequence != seq || metadata.directory != 0 {
             return Err(EIO);
@@ -1656,6 +1962,36 @@ pub unsafe extern "C" fn rntfs_cache_file(
     let scratch = unsafe { slice::from_raw_parts_mut(scratch, MAX_RECORD) };
     let resident = unsafe { slice::from_raw_parts_mut(resident, MAX_RECORD) };
     match FileMapping::new(v, ctx, num, seq, scratch, resident) {
+        Ok(data) => {
+            let inline = data.resident_len.is_some();
+            unsafe { file_state.cast::<FileMapping>().write(data) };
+            inline as i32
+        }
+        Err(e) => e,
+    }
+}
+
+// A successful index lookup leaves its verified, USA-fixed MFT record in
+// the caller's scratch. Reusing those immutable bytes avoids fetching the
+// identical record again when constructing a new inode. This does NOT
+// defer data-run validation or trust the I30 key as file metadata.
+#[no_mangle]
+pub unsafe extern "C" fn rntfs_cache_file_checked_record(
+    state: *const c_void,
+    seq: u16,
+    record: *const u8,
+    file_state: *mut c_void,
+    resident: *mut u8,
+) -> i32 {
+    if record.is_null() || file_state.is_null() || resident.is_null() {
+        return EINVAL;
+    }
+    let Some(v) = (unsafe { state.cast::<Volume>().as_ref() }) else {
+        return EINVAL;
+    };
+    let record = unsafe { slice::from_raw_parts(record, v.geometry.record_size) };
+    let resident = unsafe { slice::from_raw_parts_mut(resident, MAX_RECORD) };
+    match FileMapping::from_record(v, seq, record, resident) {
         Ok(data) => {
             let inline = data.resident_len.is_some();
             unsafe { file_state.cast::<FileMapping>().write(data) };
@@ -2295,6 +2631,112 @@ mod tests {
             &mut scratch,
             &mut work,
             |_, _, _| Ok(true)
+        )
+        .is_err());
+    }
+
+    #[test]
+    fn bounded_directory_snapshot_matches_tree_and_revalidates_live_record() {
+        let mut image = fs::read("images/complex.img").unwrap();
+        let ctx = (&mut image as *mut Vec<u8>).cast();
+        let mut dir = [0u8; MAX_RECORD];
+        let mut file = [0u8; MAX_RECORD];
+        let mut work = vec![0; INDEX_WORK];
+        let v = Volume::open(ctx, image.len() as u64, &mut dir).unwrap();
+        let table = table_for(&v, ctx, &mut dir);
+        let (wide, info_) = lookup_test(&v, ctx, 5, &table, "wide");
+        let capacity = dir_cache_capacity(&v, ctx, wide, info_.sequence, &mut dir).unwrap();
+        assert!((180..=DIR_CACHE_LIMIT).contains(&capacity));
+        let mut cache = vec![EMPTY_CACHED_ENTRY; capacity];
+        let count = collect_dir_cache(
+            &v,
+            ctx,
+            wide,
+            info_.sequence,
+            &table,
+            &mut dir,
+            &mut work,
+            &mut cache,
+        )
+        .unwrap();
+        assert_eq!(count, 180);
+        cache.truncate(count);
+        for (i, entry) in cache.iter().enumerate() {
+            let want = format!("ENTRY-{i:03}-LONG-NAME.TXT");
+            let (n, meta) = cached_dir_lookup(
+                &v,
+                ctx,
+                wide,
+                info_.sequence,
+                &table,
+                want.as_bytes(),
+                &cache,
+                &mut file,
+            )
+            .unwrap()
+            .unwrap();
+            let (n2, meta2) = lookup_test(&v, ctx, wide, &table, &want);
+            assert_eq!(n, n2);
+            assert_eq!(meta.sequence, meta2.sequence);
+            assert_eq!(meta.size, meta2.size);
+            assert_eq!(
+                &entry.utf8[..entry.utf8_len as usize],
+                want.to_lowercase().as_bytes()
+            );
+            let mut resident = [0u8; MAX_RECORD];
+            let cached_mapping = FileMapping::from_record(
+                &v,
+                meta.sequence,
+                &file[..v.geometry.record_size],
+                &mut resident,
+            )
+            .unwrap();
+            let mut out = [0u8; 64];
+            let read = cached_mapping
+                .read(&v, ctx, 0, &mut out, Some(&resident))
+                .unwrap();
+            assert_eq!(
+                &out[..read],
+                format!("Indexed directory record {i:03}\n").as_bytes()
+            );
+        }
+        for missing in [b"nonexistent".as_slice(), b"aaa", b"zzz"] {
+            assert!(cached_dir_lookup(
+                &v,
+                ctx,
+                wide,
+                info_.sequence,
+                &table,
+                missing,
+                &cache,
+                &mut file
+            )
+            .unwrap()
+            .is_none());
+        }
+        assert!(collect_dir_cache(
+            &v,
+            ctx,
+            wide,
+            info_.sequence,
+            &table,
+            &mut dir,
+            &mut work,
+            &mut cache[..3]
+        )
+        .is_err()); // incomplete snapshots not publishable
+                    // Forged stale cached sequence must not grant access.
+        let mut corrupt = cache.clone();
+        corrupt[0].reference ^= 1u64 << 48;
+        assert!(cached_dir_lookup(
+            &v,
+            ctx,
+            wide,
+            info_.sequence,
+            &table,
+            b"entry-000-long-name.txt",
+            &corrupt,
+            &mut file
         )
         .is_err());
     }
