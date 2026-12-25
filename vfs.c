@@ -98,7 +98,8 @@ struct rntfs_info {
 	u64 size;
 	u16 sequence;
 	u8 directory;
-	u8 reserved[5]; /* [0] reparse; [1] SI time-valid bits */
+	u8 reserved[3]; /* [0] reparse; [1] SI time-valid bits */
+	u16 nlink; /* checked non-DOS FILE_NAME count for regular/link inodes */
 	u64 times[4]; /* creation, data change, MFT change, access */
 };
 static_assert(sizeof(struct rntfs_info) == 48);
@@ -530,7 +531,10 @@ fail:
 static struct inode *rntfs_iget(struct super_block *sb, u64 number,
 			       const struct rntfs_info *info, const u8 *checked_record)
 {
-	struct inode *inode = iget_locked(sb, number);
+	struct inode *inode;
+	if (!info->directory && !info->nlink)
+		return ERR_PTR(-EIO);
+	inode = iget_locked(sb, number);
 	if (!inode)
 		return ERR_PTR(-ENOMEM);
 	if (!(inode_state_read_once(inode) & I_NEW)) {
@@ -555,7 +559,7 @@ static struct inode *rntfs_iget(struct super_block *sb, u64 number,
 			rntfs_save_birth(times, info);
 			inode->i_private = times;
 		}
-		set_nlink(inode, 1);
+		set_nlink(inode, info->nlink);
 		inode->i_op = &rntfs_link_iops;
 	} else if (info->directory) {
 		struct rntfs_dir_data *data = NULL;
@@ -580,7 +584,7 @@ static struct inode *rntfs_iget(struct super_block *sb, u64 number,
 			iget_failed(inode);
 			return ERR_PTR(rc);
 		}
-		set_nlink(inode, 1);
+		set_nlink(inode, info->nlink);
 		inode->i_op = &rntfs_file_iops;
 		inode->i_fop = &rntfs_file_fops;
 		inode->i_mapping->a_ops = &rntfs_aops;
