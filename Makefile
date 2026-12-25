@@ -4,7 +4,7 @@ rust_ntfs-y := vfs.o parser.o
 else
 KDIR ?= /lib/modules/$(shell uname -r)/build
 RUSTC ?= /usr/bin/rustc
-.PHONY: all clean test bench rw-test journal-test resident-test create-test readstress resize-test nameedit-test index-create-test index-resize-test index-name-test index-promote-test
+.PHONY: all clean test bench rw-test journal-test resident-test create-test readstress resize-test nameedit-test index-create-test index-resize-test index-name-test index-promote-test index-split-test
 all:
 	$(MAKE) -C $(KDIR) M=$(CURDIR) RUSTC=$(RUSTC) modules
 clean:
@@ -35,4 +35,6 @@ index-name-test:
 	python3 scripts/index-name-test.py
 index-promote-test:
 	python3 scripts/index-promote-test.py
+index-split-test:
+	python3 scripts/index-split-test.py
 endif

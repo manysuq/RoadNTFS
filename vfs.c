@@ -115,6 +115,7 @@ extern int rntfs_resident_prepare(void *, const void *, const void *, u64, u16, 
 extern int rntfs_resident_commit(void *, const void *, void *, u64, u16, u64, size_t, const u8 *, const u64 *, u8 *);
 extern int rntfs_create_prepare(void *, const void *, const void *, const u8 *, u64, u16, const u8 *, size_t, u64, const u8 *, u8 *, u8 *, u64 *, u16 *, u64 *);
 extern size_t rntfs_index_create_workspace_size(void);
+extern int rntfs_index_split(void *, const void *, void *, const u8 *, u64, u16, const u8 *, size_t, const u8 *, u8 *, u8 *, u8 *, u8 *);
 extern int rntfs_index_promote(void *, const void *, void *, const u8 *, u64, u16, const u8 *, size_t, const u8 *, u8 *, u8 *, u8 *, u8 *);
 extern int rntfs_index_name_edit(void *, const void *, void *, const u8 *, u64, u16, u64, u16, const u8 *, size_t, u64, u8, u8 *, u8 *, u8 *, u8 *);
 extern int rntfs_index_resize(void *, const void *, void *, const u8 *, u64, u16, u64, u64, size_t, const u8 *, u64, u8 *, u8 *, u8 *, u8 *);
@@ -1329,7 +1330,7 @@ static int rntfs_create(struct mnt_idmap *idmap, struct inode *parent,
 	if (rc)
 		return rc;
 	rc = -ENOMEM;
-	blocks = kvmalloc(4 * RNTFS_SCRATCH, GFP_NOFS);
+	blocks = kvmalloc(5 * RNTFS_SCRATCH, GFP_NOFS);
 	scratch = kmalloc(RNTFS_SCRATCH, GFP_NOFS);
 	if (!blocks || !scratch)
 		goto out;
@@ -1366,6 +1367,20 @@ static int rntfs_create(struct mnt_idmap *idmap, struct inode *parent,
                     index_work, &number, &sequence, &attempted);
             } else if (!attempted && rc == -EOPNOTSUPP) {
                 rc = resident_rc;
+            }
+        }
+        if (!attempted && rc == -ENOSPC) {
+            rc = rntfs_index_split(sb, mnt->parser, mnt->journal, mnt->upcase,
+                parent->i_ino, parent->i_generation, dentry->d_name.name,
+                dentry->d_name.len, mnt->retired, blocks, scratch, index_work, &attempted);
+            if (!rc) {
+                attempted=0;
+                rc = rntfs_index_create(sb, mnt->parser, mnt->journal, mnt->upcase,
+                    parent->i_ino, parent->i_generation, dentry->d_name.name,
+                    dentry->d_name.len, time100ns, mnt->retired, blocks, scratch,
+                    index_work, &number, &sequence, &attempted);
+            } else if (!attempted && rc == -EOPNOTSUPP) {
+                rc = -ENOSPC;
             }
         }
         if (rc) {
