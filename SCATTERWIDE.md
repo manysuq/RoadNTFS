@@ -80,3 +80,28 @@ must return the same payload. The stable module is copied read-only from the
 separate local staging-integrate checkout after source and freshness checks;
 its SHA256 is recorded. No throughput is compared across different guests
 without paired same-guest reference results.
+
+## Observed results (three actual same-guest boots)
+
+All 22 expanded raw mode cases passed, including large-batch target and
+flush EIO, rejected multi-block/new-slot RMW cases, capacity crossing with
+old/new mixtures only at known targets, explicit durable fsync/syncfs,
+sparse allocated islands and hole refusal, and mode mismatch. Default32
+raw and strict deferred full existing suites passed; 56/56 parser unit tests
+and actual RO mount/read/malformed checks passed. All three benchmark boots
+passed exact custom whole-image and stock payload assertions.
+
+See `evidence/scatterwide/bench-report.md` and the complete 675 sample TSV.
+The 128-slot window improves every median versus the exact previous stable
+32-slot module (1–17% for most workloads, 2.08x for repeated random writes
+to the 64-block working set). It does not consistently beat native ntfs3:
+small partial writes and O_DSYNC are 1.24x and 1.13x faster respectively;
+128 unique random writes and long partial writes are near parity; repeated
+random working-set writes are 1.06x faster on the combined median, but one
+boot was essentially tied. Native remains 1.4–1.85x faster on several
+sequential/wide unique-block workloads. This test is limited to allocated
+file data, not full NTFS metadata and journaling equivalence. 64 slots gives
+most of the repeated-working-set win with about half the requested staging
+memory, while 128 buys modest additional sequential improvement. The
+unchanged default32 and explicit capacity option preserve existing users'
+window and unsynced durability expectations.
