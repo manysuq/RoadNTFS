@@ -510,3 +510,11 @@ Physical multi-cluster truncate/release: [RELEASE_MANY.md](RELEASE_MANY.md).
 Atomic closed nonresident unlink: [UNLINK_NONRESIDENT.md](UNLINK_NONRESIDENT.md).
 
 Atomic closed nonresident unlink from allocated I30: [UNLINK_INDEX_NONRESIDENT.md](UNLINK_INDEX_NONRESIDENT.md).
+
+### Mount-only MFT spare initialization
+
+The optional `experimental_mft_init` journal mount initializes at most four
+already allocated, previously uninitialized FILE slots before exposing the
+filesystem. It preserves allocation/bitmap mappings and uses dedicated
+primary/mirror crash recovery (kind 36). See [MFT_INIT.md](MFT_INIT.md) for
+the strict geometry, protocol, verified native interoperability and limitations.

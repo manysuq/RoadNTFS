@@ -8,6 +8,7 @@ mod journal;
 mod lznt1;
 mod namespace;
 mod security;
+mod mft_init;
 
 const EIO: i32 = -5;
 const E2BIG: i32 = -7;
@@ -960,6 +961,7 @@ struct Volume {
     mft_listed: bool,
     root_listed: bool,
     large_boot_index: bool,
+    bootstrap_mirror: bool, // candidate only during explicit journal mount
 }
 impl Volume {
     fn open(ctx: *mut c_void, disk_size: u64, scratch: &mut [u8]) -> Res<Self> {
@@ -971,6 +973,21 @@ impl Volume {
         scratch: &mut [u8],
         journal_recovery: bool,
     ) -> Res<Self> {
+        Self::open_source(ctx,disk_size,scratch,journal_recovery,false)
+    }
+    fn open_recovery(ctx:*mut c_void,disk_size:u64,scratch:&mut[u8])->Res<Self> {
+        match Self::open_mode(ctx,disk_size,scratch,true) {
+            Ok(v)=>Ok(v),
+            // A torn MFT0 can prevent discovering the journal. Only this
+            // explicit recovery entry point may construct a candidate from
+            // MFTMirr, and attach must independently prove pending kind36
+            // before any write or exposing the candidate as a filesystem.
+            Err(primary) if matches!(primary,EIO|EUCLEAN|EOPNOTSUPP|ENOENT)=>
+                Self::open_source(ctx,disk_size,scratch,true,true).map_err(|_|primary),
+            Err(e)=>Err(e),
+        }
+    }
+    fn open_source(ctx:*mut c_void,disk_size:u64,scratch:&mut[u8],journal_recovery:bool,mirror:bool)->Res<Self> {
         let boot = scratch.get_mut(..512).ok_or(EINVAL)?;
         disk_read(ctx, disk_size, 0, boot)?;
         let g = Geometry::parse(boot, disk_size)?;
@@ -984,13 +1001,18 @@ impl Volume {
             return Err(EOPNOTSUPP);
         }
         let large_boot_index = boot_index > INDEX_BLOCK_MAX as u64;
+        let source = if mirror {
+            if !journal_recovery || boot_index!=4096 {return Err(EOPNOTSUPP);}
+            mft_init::mirror_from_boot(g,boot)?
+        } else {g.mft_offset};
         let rec = scratch.get_mut(..g.record_size).ok_or(EINVAL)?;
-        disk_read(ctx, g.volume_bytes, g.mft_offset, rec)?;
+        disk_read(ctx, g.volume_bytes, source, rec)?;
         fixup(rec)?;
-        if u16_at(rec, 22)? & 1 == 0 || u64_at(rec, 32)? != 0 {
+        if u16_at(rec, 22)? & 1 == 0 || u64_at(rec, 32)? != 0 || (mirror && u32_at(rec,44)?!=0) {
             return Err(EIO);
         }
         let mut v = if let Some(list) = attr_list(rec)? {
+            if mirror {return Err(EOPNOTSUPP);}
             let seq = u16_at(rec, 16)?;
             let (entries, n) = mft_list_entries(ctx, g, list)?;
             let entries = entries.get(..n).ok_or(EIO)?;
@@ -1021,6 +1043,7 @@ impl Volume {
                 mft_listed: true,
                 root_listed: false,
                 large_boot_index,
+                bootstrap_mirror: mirror,
             };
             for e in entries.get(1..).ok_or(EIO)? {
                 if e.vcn != v.mft.covered.checked_div(g.cluster).ok_or(EIO)? {
@@ -1066,6 +1089,7 @@ impl Volume {
                 mft_listed: false,
                 root_listed: false,
                 large_boot_index,
+                bootstrap_mirror: mirror,
             }
         };
         // A corrupt MFT mapping must not alias two initialized logical
@@ -4191,7 +4215,7 @@ fn recover_checked_metadata(v: &Volume,ctx:*mut c_void,j:&mut journal::Journal,
 #[no_mangle]
 pub unsafe extern "C" fn rntfs_journal_attach(
     ctx: *mut c_void,
-    state: *const c_void,
+    state: *mut c_void,
     table: *const u8,
     dir: *mut u8,
     file: *mut u8,
@@ -4200,6 +4224,7 @@ pub unsafe extern "C" fn rntfs_journal_attach(
     block: *mut u8,
     storage: *mut c_void,
     initialize: u8,
+    mft_initialize: u8,
     number: *mut u64,
 ) -> i32 {
     if ctx.is_null()
@@ -4211,15 +4236,18 @@ pub unsafe extern "C" fn rntfs_journal_attach(
         || block.is_null()
         || storage.is_null()
         || number.is_null()
-        || initialize > 1
+        || initialize > 1 || mft_initialize > 1 || (initialize != 0 && mft_initialize != 0)
     {
         return EINVAL;
     }
-    let Some(v) = (unsafe { state.cast::<Volume>().as_ref() }) else {
+    // SAFETY: C calls attach exactly once before root publication. This
+    // mount-private state is exclusively borrowed; only kind36 changes
+    // the initialized-record count, before any VFS inode may reference it.
+    let Some(v) = (unsafe { state.cast::<Volume>().as_mut() }) else {
         return EINVAL;
     };
-    // SAFETY: separate C-owned scratch allocations and immutable mount
-    // table/volume, each valid for the duration of this synchronous call.
+    if v.bootstrap_mirror && initialize != 0 {return EUCLEAN;}
+    // Separate C-owned scratch and immutable table, valid for this call.
     let t = unsafe { slice::from_raw_parts(table, UPCASE_BYTES) };
     let d = unsafe { slice::from_raw_parts_mut(dir, MAX_RECORD) };
     let f = unsafe { slice::from_raw_parts_mut(file, MAX_RECORD) };
@@ -4263,8 +4291,12 @@ pub unsafe extern "C" fn rntfs_journal_attach(
             limit: desc.volume_bytes,
         };
         let mut j = journal::Journal::open(&mut io, desc, initialize != 0, b)?;
-        if j.header.pending() {
-            if j.header.kind == journal::KIND_RESIDENT {
+        let pending = j.header.pending();
+        if v.bootstrap_mirror && (!pending || j.header.kind!=journal::KIND_MFT_INIT) {return Err(EUCLEAN);}
+        if pending {
+            if j.header.kind == journal::KIND_MFT_INIT {
+                mft_init::recover(v,ctx,&mut j,&mut io,w,d,f,a,b)?;
+            } else if j.header.kind == journal::KIND_RESIDENT {
                 let plan = resident_recovery_validate(v, &mut io, &j, d, f, a)?;
                 recover_checked_metadata(v,ctx,&mut j,&mut io,&plan,w,d,f,a,b)?;
             } else if matches!(j.header.kind, journal::KIND_CREATE | journal::KIND_MKDIR) {
@@ -4378,6 +4410,16 @@ pub unsafe extern "C" fn rntfs_journal_attach(
         check_volume_info(v.record(ctx, 3, d)?)?;
         verify_write_mapping(v, ctx, n, i.sequence, &map, d, a)?;
         namespace::metadata_audit::prove(v,ctx,None,d,f,a)?;
+        if v.bootstrap_mirror {return Err(EUCLEAN);}
+        // A recovery mount finishes only the pending transaction, even if
+        // the explicit spare option is repeated. A clean existing journal
+        // is the only starting point for one additional initialization.
+        if mft_initialize != 0 && !pending {
+            mft_init::initialize(v,ctx,&mut j,&mut io,w,d,f,a,b)?;
+            check_volume_info(v.record(ctx,3,d)?)?;
+            verify_write_mapping(v,ctx,n,i.sequence,&map,d,a)?;
+            namespace::metadata_audit::prove(v,ctx,None,d,f,a)?;
+        }
         Ok(j)
     };
     match attach() {
@@ -5923,7 +5965,7 @@ pub unsafe extern "C" fn rntfs_open_recovery(
         return EINVAL;
     }
     let scratch = unsafe { slice::from_raw_parts_mut(buf, len) };
-    match Volume::open_mode(ctx, disk_size, scratch, true) {
+    match Volume::open_recovery(ctx, disk_size, scratch) {
         Ok(v) => {
             unsafe { state.cast::<Volume>().write(v) };
             0
@@ -6447,7 +6489,7 @@ mod tests {
 
     #[test]
     fn mft_read_and_write_record_bounds_are_independent() {
-        let mut v=Volume { geometry:geometry(),mft:Runs::empty([EMPTY_RUN;MAX_RUNS]),records:MAX_RECORDS,mft_listed:false,root_listed:false,large_boot_index:false };
+        let mut v=Volume { geometry:geometry(),mft:Runs::empty([EMPTY_RUN;MAX_RUNS]),records:MAX_RECORDS,mft_listed:false,root_listed:false,large_boot_index:false,bootstrap_mirror:false };
         assert!(!v.requires_ro());
         v.records=MAX_RECORDS+1;assert!(v.requires_ro());
         v.records=MAX_RO_RECORDS;assert!(v.requires_ro());assert_eq!(MAX_RO_RECORDS/8,STAT_BITMAP_MAX);
@@ -7284,6 +7326,7 @@ mod tests {
             mft_listed: false,
             root_listed: false,
             large_boot_index: false,
+            bootstrap_mirror: false,
         };
         let mut visited = [0u8; INDEX_VISITED];
         let mut workspace = vec![0; INDEX_WORK - INDEX_VISITED];
