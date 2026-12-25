@@ -1,0 +1,26 @@
+PASS: all disposable virtio devices present
+PASS: RW mount refused
+PASS: real read-only mount
+PASS: /usr/bin/ls
+PASS: /usr/bin/cat
+c94f331ba957a69b647cbfe72231ea518fc92a6a4893e3c5c04f28260e5b069e  /mnt/hello.txt
+8fe465853e3be5a44e4ea89bee858b481228742926dac6b55a689f9afa549ff9  /mnt/large.bin
+254314c99ea200ac004d0389945624368086eb1a75b3848f6df63da111438b38  /mnt/Привет.txt
+PASS: /usr/bin/sha256sum
+PASS: cross-cluster pread length
+PASS: EOF
+PASS: Unicode UpCase lookup
+PASS: write existing refused
+PASS: create refused
+PASS: RW remount refused
+PASS: clean unmount
+Malformed mount /dev/vdb: rc=-1 errno=22
+PASS: bad boot signature refused
+Malformed mount /dev/vdc: rc=-1 errno=5
+PASS: bad MFT USA refused
+Malformed mount /dev/vdd: rc=-1 errno=5
+PASS: bad MFT runlist refused
+Malformed mount /dev/vde: rc=-1 errno=117
+PASS: dirty volume refused
+PASS: module unloaded
+RNTFS_GUEST_RESULT=PASS

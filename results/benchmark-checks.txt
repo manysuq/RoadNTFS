@@ -1,0 +1,16 @@
+d6cba3556fede0241d4a38aa337e81b047967b48077dbd267283bf45cb7fc044  /rust/bench.bin
+89ae764542d1c3360b0dfe892dc3593e887835d58b97ff608a922d0702eae60b  /rust/fragment.bin
+f2073f17e8f2fca310b195bff2544b34b65294247b2ea52c87d27f91978a4050  /rust/docs/子目录/данные.txt
+1d7eaebab9ca9fa9393bccac525e763f7a65fb7c966cafae540f26c3bace32bd  /rust/docs/Grüße.txt
+aa76cdf119787a97106b77e2b8c4b63490af25fcd5fe2db71afb2c83f97bee77  /sparse-rust/sparse.bin
+d6cba3556fede0241d4a38aa337e81b047967b48077dbd267283bf45cb7fc044  /native/bench.bin
+89ae764542d1c3360b0dfe892dc3593e887835d58b97ff608a922d0702eae60b  /native/fragment.bin
+f2073f17e8f2fca310b195bff2544b34b65294247b2ea52c87d27f91978a4050  /native/docs/子目录/данные.txt
+1d7eaebab9ca9fa9393bccac525e763f7a65fb7c966cafae540f26c3bace32bd  /native/docs/Grüße.txt
+aa76cdf119787a97106b77e2b8c4b63490af25fcd5fe2db71afb2c83f97bee77  /sparse-native/sparse.bin
+PASS: nested case-fold and Unicode
+PASS: non-ASCII UpCase lookup
+PASS: page-cache mmap
+PASS: rust module unload
+PASS: native module unload
+BENCH_GUEST=PASS

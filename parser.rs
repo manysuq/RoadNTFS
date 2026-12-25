@@ -1,0 +1,2039 @@
+// SPDX-License-Identifier: GPL-2.0-only
+//! Bounded, read-only NTFS 3.1 parser for a kernel block-device reader.
+//! No allocations, raw on-disk casts or user pointers in the parsing code.
+#![allow(missing_docs)]
+
+use core::{ffi::c_void, mem::size_of, slice};
+
+const EIO: i32 = -5;
+const ENOENT: i32 = -2;
+const EINVAL: i32 = -22;
+const EOPNOTSUPP: i32 = -95;
+const OVERFLOW: i32 = -75;
+const EUCLEAN: i32 = -117;
+const MAX_RECORD: usize = 4096;
+const MAX_BULK_IO: usize = 128 * 1024;
+const MAX_RUNS: usize = 32;
+const MAX_RECORDS: u64 = 65_536;
+const ATTR_LIST: u32 = 0x20;
+const FILE_NAME: u32 = 0x30;
+const DATA: u32 = 0x80;
+const VOLUME_INFORMATION: u32 = 0x70;
+const REPARSE_POINT: u32 = 0xc0;
+const INDEX_ROOT: u32 = 0x90;
+const INDEX_ALLOCATION: u32 = 0xa0;
+const BITMAP: u32 = 0xb0;
+const END_ATTR: u32 = 0xffff_ffff;
+const SPARSE: u64 = u64::MAX;
+const REF_MASK: u64 = (1u64 << 48) - 1;
+type Res<T> = Result<T, i32>;
+
+extern "C" {
+    // C owns the superblock/reader context; this callback copies kernel bytes only.
+    fn rntfs_read_disk(ctx: *mut c_void, offset: u64, buf: *mut u8, len: usize) -> i32;
+    fn rntfs_read_disk_bulk(ctx: *mut c_void, offset: u64, buf: *mut u8, len: usize) -> i32;
+    fn rntfs_readahead_disk(ctx: *mut c_void, offset: u64, len: usize);
+    fn rntfs_emit_index(
+        ctx: *mut c_void,
+        record: u64,
+        name: *const u8,
+        len: usize,
+        directory: u8,
+    ) -> i32;
+}
+
+fn bytes(b: &[u8], at: usize, n: usize) -> Res<&[u8]> {
+    b.get(at..at.checked_add(n).ok_or(OVERFLOW)?).ok_or(EIO)
+}
+fn u16_at(b: &[u8], at: usize) -> Res<u16> {
+    Ok(u16::from_le_bytes(
+        bytes(b, at, 2)?.try_into().map_err(|_| EIO)?,
+    ))
+}
+fn u32_at(b: &[u8], at: usize) -> Res<u32> {
+    Ok(u32::from_le_bytes(
+        bytes(b, at, 4)?.try_into().map_err(|_| EIO)?,
+    ))
+}
+fn u64_at(b: &[u8], at: usize) -> Res<u64> {
+    Ok(u64::from_le_bytes(
+        bytes(b, at, 8)?.try_into().map_err(|_| EIO)?,
+    ))
+}
+
+#[derive(Clone, Copy)]
+struct Geometry {
+    volume_bytes: u64,
+    cluster: u64,
+    record_size: usize,
+    mft_offset: u64,
+}
+impl Geometry {
+    fn parse(boot: &[u8], disk_size: u64) -> Res<Self> {
+        if bytes(boot, 3, 8)? != b"NTFS    " || bytes(boot, 510, 2)? != [0x55, 0xaa] {
+            return Err(EINVAL);
+        }
+        let sector = u16_at(boot, 11)? as u64;
+        // First PoC intentionally supports 512-byte logical NTFS sectors only.
+        if sector != 512 {
+            return Err(EOPNOTSUPP);
+        }
+        let spc = *boot.get(13).ok_or(EIO)? as u64;
+        if !spc.is_power_of_two() || spc > 128 {
+            return Err(EINVAL);
+        }
+        let cluster = sector.checked_mul(spc).ok_or(OVERFLOW)?;
+        let volume_bytes = u64_at(boot, 40)?.checked_mul(sector).ok_or(OVERFLOW)?;
+        if volume_bytes > disk_size || volume_bytes < cluster {
+            return Err(EINVAL);
+        }
+        let mft_offset = u64_at(boot, 48)?.checked_mul(cluster).ok_or(OVERFLOW)?;
+        let descriptor = *boot.get(64).ok_or(EIO)? as i8;
+        let size = if descriptor < 0 {
+            1u64.checked_shl((-(descriptor as i16)) as u32)
+                .ok_or(EINVAL)?
+        } else {
+            cluster.checked_mul(descriptor as u64).ok_or(OVERFLOW)?
+        };
+        if size < 512 || size > MAX_RECORD as u64 || !size.is_power_of_two() {
+            return Err(EOPNOTSUPP);
+        }
+        if mft_offset.checked_add(size).ok_or(OVERFLOW)? > volume_bytes {
+            return Err(EINVAL);
+        }
+        Ok(Self {
+            volume_bytes,
+            cluster,
+            record_size: size as usize,
+            mft_offset,
+        })
+    }
+}
+
+/// Read exactly; caller has already arranged a live kernel-owned destination.
+fn disk_read(ctx: *mut c_void, limit: u64, off: u64, buf: &mut [u8]) -> Res<()> {
+    disk_read_mode(ctx, limit, off, buf, false)
+}
+fn disk_read_mode(ctx: *mut c_void, limit: u64, off: u64, buf: &mut [u8], bulk: bool) -> Res<()> {
+    if off.checked_add(buf.len() as u64).ok_or(OVERFLOW)? > limit {
+        return Err(EIO);
+    }
+    // SAFETY: ctx is a live superblock; caller owns a valid kernel slice.
+    // bulk is used only for the C-owned contiguous kmalloc batch buffer.
+    let rc = unsafe {
+        if bulk {
+            rntfs_read_disk_bulk(ctx, off, buf.as_mut_ptr(), buf.len())
+        } else {
+            rntfs_read_disk(ctx, off, buf.as_mut_ptr(), buf.len())
+        }
+    };
+    if rc == 0 {
+        Ok(())
+    } else {
+        Err(if rc < 0 { rc } else { EIO })
+    }
+}
+
+#[derive(Clone, Copy)]
+struct Run {
+    logical: u64,
+    bytes: u64,
+    disk: u64,
+}
+const EMPTY_RUN: Run = Run {
+    logical: 0,
+    bytes: 0,
+    disk: SPARSE,
+};
+#[derive(Clone, Copy)]
+struct Runs {
+    values: [Run; MAX_RUNS],
+    count: usize,
+    covered: u64,
+}
+
+fn little_var(buf: &[u8]) -> Res<u64> {
+    if buf.is_empty() || buf.len() > 8 {
+        return Err(EIO);
+    }
+    let mut value = [0u8; 8];
+    value.get_mut(..buf.len()).ok_or(EIO)?.copy_from_slice(buf);
+    Ok(u64::from_le_bytes(value))
+}
+fn signed_var(buf: &[u8]) -> Res<i64> {
+    if buf.is_empty() || buf.len() > 8 {
+        return Err(EIO);
+    }
+    let fill = if *buf.last().ok_or(EIO)? & 0x80 != 0 {
+        0xff
+    } else {
+        0
+    };
+    let mut value = [fill; 8];
+    value.get_mut(..buf.len()).ok_or(EIO)?.copy_from_slice(buf);
+    Ok(i64::from_le_bytes(value))
+}
+
+impl Runs {
+    fn decode(encoded: &[u8], g: Geometry, allow_sparse: bool) -> Res<Self> {
+        let mut result = Self {
+            values: [EMPTY_RUN; MAX_RUNS],
+            count: 0,
+            covered: 0,
+        };
+        let mut at = 0usize;
+        let mut lcn = 0i64;
+        loop {
+            let header = *encoded.get(at).ok_or(EIO)?;
+            if header == 0 {
+                return Ok(result);
+            }
+            at = at.checked_add(1).ok_or(OVERFLOW)?;
+            let nb = (header & 0xf) as usize;
+            let ob = (header >> 4) as usize;
+            let clusters = little_var(bytes(encoded, at, nb)?)?;
+            if clusters == 0 || ob > 8 {
+                return Err(EIO);
+            }
+            at = at.checked_add(nb).ok_or(OVERFLOW)?;
+            let nbytes = clusters.checked_mul(g.cluster).ok_or(OVERFLOW)?;
+            let disk = if ob == 0 {
+                if !allow_sparse {
+                    return Err(EOPNOTSUPP);
+                }
+                SPARSE
+            } else {
+                lcn = lcn
+                    .checked_add(signed_var(bytes(encoded, at, ob)?)?)
+                    .ok_or(OVERFLOW)?;
+                if lcn < 0 {
+                    return Err(EIO);
+                }
+                let physical = (lcn as u64).checked_mul(g.cluster).ok_or(OVERFLOW)?;
+                if physical.checked_add(nbytes).ok_or(OVERFLOW)? > g.volume_bytes {
+                    return Err(EIO);
+                }
+                physical
+            };
+            at = at.checked_add(ob).ok_or(OVERFLOW)?;
+            *result.values.get_mut(result.count).ok_or(EOPNOTSUPP)? = Run {
+                logical: result.covered,
+                bytes: nbytes,
+                disk,
+            };
+            result.count = result.count.checked_add(1).ok_or(OVERFLOW)?;
+            result.covered = result.covered.checked_add(nbytes).ok_or(OVERFLOW)?;
+        }
+    }
+
+    fn read(&self, ctx: *mut c_void, g: Geometry, off: u64, out: &mut [u8]) -> Res<()> {
+        self.read_mode(ctx, g, off, out, false)
+    }
+    fn read_mode(
+        &self,
+        ctx: *mut c_void,
+        g: Geometry,
+        mut off: u64,
+        mut out: &mut [u8],
+        bulk: bool,
+    ) -> Res<()> {
+        if off.checked_add(out.len() as u64).ok_or(OVERFLOW)? > self.covered {
+            return Err(EIO);
+        }
+        for r in self.values.get(..self.count).ok_or(EIO)? {
+            if out.is_empty() {
+                break;
+            }
+            let end = r.logical.checked_add(r.bytes).ok_or(OVERFLOW)?;
+            if off >= end {
+                continue;
+            }
+            if off < r.logical {
+                return Err(EIO);
+            }
+            let n = (end - off).min(out.len() as u64) as usize;
+            let (part, rest) = out.split_at_mut(n);
+            if r.disk == SPARSE {
+                part.fill(0);
+            } else {
+                disk_read_mode(
+                    ctx,
+                    g.volume_bytes,
+                    r.disk.checked_add(off - r.logical).ok_or(OVERFLOW)?,
+                    part,
+                    bulk,
+                )?;
+            }
+            out = rest;
+            off = off.checked_add(n as u64).ok_or(OVERFLOW)?;
+        }
+        if out.is_empty() {
+            Ok(())
+        } else {
+            Err(EIO)
+        }
+    }
+}
+
+/// Validate every update-sequence word before decoding metadata.
+fn fixup(record: &mut [u8]) -> Res<()> {
+    if record.get(..4) != Some(b"FILE") {
+        return Err(EIO);
+    }
+    let before = u16_at(record, 20)? as usize;
+    apply_usa(record, 42, before)
+}
+
+fn fixup_indx(record: &mut [u8]) -> Res<()> {
+    if record.get(..4) != Some(b"INDX") {
+        return Err(EIO);
+    }
+    let before = 24usize
+        .checked_add(u32_at(record, 24)? as usize)
+        .ok_or(OVERFLOW)?;
+    apply_usa(record, 40, before)
+}
+
+fn apply_usa(record: &mut [u8], minimum: usize, before: usize) -> Res<()> {
+    if record.len() < 512 || record.len() % 512 != 0 {
+        return Err(EIO);
+    }
+    let offset = u16_at(record, 4)? as usize;
+    let count = u16_at(record, 6)? as usize;
+    if count != record.len() / 512 + 1 || offset < minimum {
+        return Err(EIO);
+    }
+    let usa_end = offset
+        .checked_add(count.checked_mul(2).ok_or(OVERFLOW)?)
+        .ok_or(OVERFLOW)?;
+    if usa_end > 510 || usa_end > before {
+        return Err(EIO);
+    }
+    let marker = u16_at(record, offset)?;
+    for index in 1..count {
+        let end = index
+            .checked_mul(512)
+            .ok_or(OVERFLOW)?
+            .checked_sub(2)
+            .ok_or(EIO)?;
+        if u16_at(record, end)? != marker {
+            return Err(EIO);
+        }
+    }
+    for index in 1..count {
+        let end = index
+            .checked_mul(512)
+            .ok_or(OVERFLOW)?
+            .checked_sub(2)
+            .ok_or(EIO)?;
+        let at = offset
+            .checked_add(index.checked_mul(2).ok_or(OVERFLOW)?)
+            .ok_or(OVERFLOW)?;
+        let value = u16_at(record, at)?.to_le_bytes();
+        record
+            .get_mut(end..end.checked_add(2).ok_or(OVERFLOW)?)
+            .ok_or(EIO)?
+            .copy_from_slice(&value);
+    }
+    Ok(())
+}
+
+#[derive(Clone, Copy)]
+struct Attr<'a> {
+    kind: u32,
+    raw: &'a [u8],
+    resident: bool,
+    named: bool,
+    flags: u16,
+}
+impl<'a> Attr<'a> {
+    fn is_i30(self) -> Res<bool> {
+        if *self.raw.get(9).ok_or(EIO)? != 4 {
+            return Ok(false);
+        }
+        let off = u16_at(self.raw, 10)? as usize;
+        Ok(bytes(self.raw, off, 8)? == [b'$', 0, b'I', 0, b'3', 0, b'0', 0])
+    }
+
+    fn value(self) -> Res<&'a [u8]> {
+        if !self.resident {
+            return Err(EOPNOTSUPP);
+        }
+        let n = u32_at(self.raw, 16)? as usize;
+        let off = u16_at(self.raw, 20)? as usize;
+        if off < 24 {
+            return Err(EIO);
+        }
+        bytes(self.raw, off, n)
+    }
+    fn nonresident(self, geometry: Geometry, allow_sparse: bool) -> Res<(Runs, u64, u64)> {
+        if self.resident || self.flags & 0x4001 != 0 || u64_at(self.raw, 16)? != 0 {
+            return Err(EOPNOTSUPP);
+        }
+        let run_offset = u16_at(self.raw, 32)? as usize;
+        if run_offset < 64 {
+            return Err(EIO);
+        }
+        let runs = Runs::decode(
+            self.raw.get(run_offset..).ok_or(EIO)?,
+            geometry,
+            allow_sparse,
+        )?;
+        let size = u64_at(self.raw, 48)?;
+        let initialized = u64_at(self.raw, 56)?;
+        if initialized > size || size > i64::MAX as u64 || size > runs.covered {
+            return Err(EIO);
+        }
+        let clusters = runs.covered.checked_div(geometry.cluster).ok_or(EIO)?;
+        if clusters > 0 && u64_at(self.raw, 24)?.checked_add(1).ok_or(OVERFLOW)? != clusters {
+            return Err(EIO);
+        }
+        Ok((runs, size, initialized))
+    }
+}
+
+/// Visit checked attribute records, continuing until the explicit terminator.
+fn visit<'a>(record: &'a [u8], mut f: impl FnMut(Attr<'a>) -> Res<()>) -> Res<()> {
+    let used = u32_at(record, 24)? as usize;
+    let mut off = u16_at(record, 20)? as usize;
+    if used > record.len() || off < 48 || off >= used {
+        return Err(EIO);
+    }
+    let rec = record.get(..used).ok_or(EIO)?;
+    loop {
+        let kind = u32_at(rec, off)?;
+        if kind == END_ATTR {
+            return Ok(());
+        }
+        let len = u32_at(rec, off.checked_add(4).ok_or(OVERFLOW)?)? as usize;
+        if len < 24 || len % 8 != 0 {
+            return Err(EIO);
+        }
+        let raw = bytes(rec, off, len)?;
+        let form = *raw.get(8).ok_or(EIO)?;
+        let name_len = *raw.get(9).ok_or(EIO)? as usize;
+        if form > 1 || (form == 1 && len < 64) {
+            return Err(EIO);
+        }
+        if name_len > 0 {
+            let name_offset = u16_at(raw, 10)? as usize;
+            let min = if form == 0 { 24 } else { 64 };
+            if name_offset < min {
+                return Err(EIO);
+            }
+            bytes(raw, name_offset, name_len * 2)?;
+        }
+        let attr = Attr {
+            kind,
+            raw,
+            resident: form == 0,
+            named: name_len > 0,
+            flags: u16_at(raw, 12)?,
+        };
+        if attr.resident {
+            attr.value()?;
+        }
+        f(attr)?;
+        off = off.checked_add(len).ok_or(OVERFLOW)?;
+    }
+}
+
+fn data_attr(record: &[u8]) -> Res<Option<Attr<'_>>> {
+    let mut result = None;
+    visit(record, |a| {
+        if a.kind == ATTR_LIST || a.kind == REPARSE_POINT {
+            return Err(EOPNOTSUPP);
+        }
+        if a.kind == DATA && !a.named {
+            if result.is_some() {
+                return Err(EOPNOTSUPP);
+            }
+            result = Some(a);
+        }
+        Ok(())
+    })?;
+    Ok(result)
+}
+
+fn check_volume_info(record: &[u8]) -> Res<()> {
+    let mut found = false;
+    visit(record, |attr| {
+        if attr.kind != VOLUME_INFORMATION {
+            return Ok(());
+        }
+        if found {
+            return Err(EIO);
+        }
+        let value = attr.value()?;
+        if bytes(value, 8, 2)? != [3, 1] {
+            return Err(EOPNOTSUPP);
+        }
+        if u16_at(value, 10)? & 1 != 0 {
+            return Err(EUCLEAN);
+        }
+        found = true;
+        Ok(())
+    })?;
+    if found {
+        Ok(())
+    } else {
+        Err(EIO)
+    }
+}
+
+struct Volume {
+    geometry: Geometry,
+    mft: Runs,
+    records: u64,
+}
+impl Volume {
+    fn open(ctx: *mut c_void, disk_size: u64, scratch: &mut [u8]) -> Res<Self> {
+        let boot = scratch.get_mut(..512).ok_or(EINVAL)?;
+        disk_read(ctx, disk_size, 0, boot)?;
+        let g = Geometry::parse(boot, disk_size)?;
+        let rec = scratch.get_mut(..g.record_size).ok_or(EINVAL)?;
+        disk_read(ctx, g.volume_bytes, g.mft_offset, rec)?;
+        fixup(rec)?;
+        if u16_at(rec, 22)? & 1 == 0 || u64_at(rec, 32)? != 0 {
+            return Err(EIO);
+        }
+        let attr = data_attr(rec)?.ok_or(EIO)?;
+        let (mft, _, initialized) = attr.nonresident(g, false)?;
+        if mft.values.first().ok_or(EIO)?.disk != g.mft_offset
+            || initialized % g.record_size as u64 != 0
+        {
+            return Err(EIO);
+        }
+        let records = initialized / g.record_size as u64;
+        if records < 16 || records > MAX_RECORDS {
+            return Err(EOPNOTSUPP);
+        }
+        let v = Self {
+            geometry: g,
+            mft,
+            records,
+        };
+        // A dirty volume may contain a namespace inconsistent with the MFT.
+        // This driver neither replays the journal nor clears flags.
+        let volume_record = v.record(ctx, 3, scratch)?;
+        check_volume_info(volume_record)?;
+        let root = v.record(ctx, 5, scratch)?;
+        if info(root)?.directory == 0 {
+            return Err(EIO);
+        }
+        Ok(v)
+    }
+
+    fn record<'a>(&self, ctx: *mut c_void, number: u64, scratch: &'a mut [u8]) -> Res<&'a [u8]> {
+        if number >= self.records {
+            return Err(ENOENT);
+        }
+        let rec = scratch.get_mut(..self.geometry.record_size).ok_or(EINVAL)?;
+        let at = number
+            .checked_mul(self.geometry.record_size as u64)
+            .ok_or(OVERFLOW)?;
+        self.mft.read(ctx, self.geometry, at, rec)?;
+        // Uninitialized or unused records do not represent directory entries.
+        if rec.get(..4) == Some(&[0, 0, 0, 0]) {
+            return Err(ENOENT);
+        }
+        fixup(rec)?;
+        if u16_at(rec, 22)? & 1 == 0 || u64_at(rec, 32)? != 0 {
+            return Err(ENOENT);
+        }
+        if u16_at(rec, 16)? == 0 {
+            return Err(EIO);
+        }
+        Ok(rec)
+    }
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct FileInfo {
+    size: u64,
+    sequence: u16,
+    directory: u8,
+    reserved: [u8; 5],
+}
+#[cfg(test)]
+#[repr(C)]
+pub struct DirectoryEntry {
+    info: FileInfo,
+    name_len: u16,
+    name: [u8; 255],
+}
+const _: () = assert!(size_of::<FileInfo>() == 16);
+#[cfg(test)]
+const _: () = assert!(size_of::<DirectoryEntry>() == 280);
+
+fn info(record: &[u8]) -> Res<FileInfo> {
+    let directory = ((u16_at(record, 22)? & 2) != 0) as u8;
+    let attr = data_attr(record)?;
+    let size = if directory != 0 {
+        0
+    } else if let Some(a) = attr {
+        if a.flags & 0x4001 != 0 {
+            return Err(EOPNOTSUPP);
+        }
+        if a.resident {
+            a.value()?.len() as u64
+        } else {
+            u64_at(a.raw, 48)?
+        }
+    } else {
+        0
+    };
+    if size > i64::MAX as u64 {
+        return Err(EIO);
+    }
+    Ok(FileInfo {
+        size,
+        sequence: u16_at(record, 16)?,
+        directory,
+        reserved: [0; 5],
+    })
+}
+
+fn utf16_name(raw: &[u8], out: &mut [u8; 255]) -> Res<usize> {
+    if raw.is_empty() || raw.len() % 2 != 0 {
+        return Err(EIO);
+    }
+    let words = raw
+        .chunks_exact(2)
+        .map(|p| u16::from_le_bytes([p[0], p[1]]));
+    let mut len = 0usize;
+    for ch in char::decode_utf16(words) {
+        let ch = ch.map_err(|_| EIO)?;
+        if ch == '/' || ch == '\0' {
+            return Err(EIO);
+        }
+        let mut utf8 = [0u8; 4];
+        let encoded = ch.encode_utf8(&mut utf8).as_bytes();
+        let end = len.checked_add(encoded.len()).ok_or(OVERFLOW)?;
+        out.get_mut(len..end)
+            .ok_or(EOPNOTSUPP)?
+            .copy_from_slice(encoded);
+        len = end;
+    }
+    if out.get(..len) == Some(b".") || out.get(..len) == Some(b"..") {
+        return Err(EIO);
+    }
+    Ok(len)
+}
+
+#[cfg(test)]
+fn dirent(record: &[u8], parent: u64, seq: u16, out: &mut DirectoryEntry) -> Res<bool> {
+    let mut found = false;
+    visit(record, |a| {
+        if a.kind != FILE_NAME || found {
+            return Ok(());
+        }
+        let value = a.value()?;
+        let reference = u64_at(value, 0)?;
+        if reference & REF_MASK != parent || (reference >> 48) as u16 != seq {
+            return Ok(());
+        }
+        let n = *value.get(64).ok_or(EIO)? as usize;
+        let namespace = *value.get(65).ok_or(EIO)?;
+        if namespace > 3 {
+            return Err(EIO);
+        }
+        if namespace == 2 {
+            return Ok(());
+        } // DOS alias
+        out.name_len = utf16_name(bytes(value, 66, n * 2)?, &mut out.name)? as u16;
+        found = true;
+        Ok(())
+    })?;
+    if found {
+        out.info = info(record)?;
+    }
+    Ok(found)
+}
+
+fn read_file(
+    v: &Volume,
+    ctx: *mut c_void,
+    number: u64,
+    seq: u16,
+    off: u64,
+    out: &mut [u8],
+    scratch: &mut [u8],
+) -> Res<usize> {
+    let record = v.record(ctx, number, scratch)?;
+    let metadata = info(record)?;
+    if metadata.sequence != seq || metadata.directory != 0 {
+        return Err(EIO);
+    }
+    let n = metadata.size.saturating_sub(off).min(out.len() as u64) as usize;
+    if n == 0 {
+        return Ok(0);
+    }
+    let output = out.get_mut(..n).ok_or(EIO)?;
+    let a = data_attr(record)?.ok_or(EIO)?;
+    if a.resident {
+        let off = usize::try_from(off).map_err(|_| OVERFLOW)?;
+        output.copy_from_slice(bytes(a.value()?, off, n)?);
+    } else {
+        let (runs, _, initialized) = a.nonresident(v.geometry, true)?;
+        let readable = initialized.saturating_sub(off).min(n as u64) as usize;
+        let (active, tail) = output.split_at_mut(readable);
+        runs.read(ctx, v.geometry, off, active)?;
+        tail.fill(0);
+    }
+    Ok(n)
+}
+
+// Real $I30 tree traversal. Bounded scratch, checked USA, entry geometry,
+// child VCN, allocation bounds and bitmap membership; never scan stale
+// unlinked MFT names as directory entries.
+const INDEX_DEPTH: usize = 8;
+const INDEX_BLOCK_MAX: usize = 4096;
+const INDEX_VISITED: usize = 1024; // up to 8192 allocated index blocks
+const INDEX_WORK: usize = INDEX_DEPTH * INDEX_BLOCK_MAX + INDEX_VISITED;
+
+struct IndexTree<'a> {
+    root: &'a [u8],
+    allocation: Option<(Runs, u64)>,
+    bitmap: Option<&'a [u8]>,
+    block: usize,
+    vcn_unit: u64,
+}
+impl<'a> IndexTree<'a> {
+    fn open(record: &'a [u8], g: Geometry) -> Res<Self> {
+        let mut root = None;
+        let mut allocation = None;
+        let mut bitmap = None;
+        visit(record, |a| {
+            if a.kind == ATTR_LIST || a.kind == REPARSE_POINT {
+                return Err(EOPNOTSUPP);
+            }
+            if !matches!(a.kind, INDEX_ROOT | INDEX_ALLOCATION | BITMAP) || !a.is_i30()? {
+                return Ok(());
+            }
+            match a.kind {
+                INDEX_ROOT => {
+                    if root.is_some() {
+                        return Err(EIO);
+                    }
+                    root = Some(a.value()?);
+                }
+                INDEX_ALLOCATION => {
+                    if allocation.is_some() {
+                        return Err(EIO);
+                    }
+                    let (runs, _, init) = a.nonresident(g, false)?;
+                    allocation = Some((runs, init));
+                }
+                BITMAP => {
+                    if bitmap.is_some() {
+                        return Err(EIO);
+                    }
+                    bitmap = Some(a.value()?);
+                }
+                _ => {}
+            }
+            Ok(())
+        })?;
+        let root = root.ok_or(EIO)?;
+        if u32_at(root, 0)? != FILE_NAME || u32_at(root, 4)? != 1 {
+            return Err(EOPNOTSUPP);
+        }
+        let block = u32_at(root, 8)? as usize;
+        if block < 512 || block > INDEX_BLOCK_MAX || !block.is_power_of_two() {
+            return Err(EOPNOTSUPP);
+        }
+        let unit = if block as u64 >= g.cluster {
+            g.cluster
+        } else {
+            512
+        };
+        if let Some((_, init)) = allocation {
+            if init % block as u64 != 0
+                || init / block as u64 > (INDEX_VISITED * 8) as u64
+                || bitmap.is_none()
+            {
+                return Err(EOPNOTSUPP);
+            }
+        }
+        Ok(Self {
+            root,
+            allocation,
+            bitmap,
+            block,
+            vcn_unit: unit,
+        })
+    }
+}
+
+struct IndexWalk<'a> {
+    tree: IndexTree<'a>,
+    volume: &'a Volume,
+    ctx: *mut c_void,
+    parent: u64,
+    seq: u16,
+    visited: &'a mut [u8],
+    search: Option<(&'a [u8], &'a [u16])>,
+}
+impl IndexWalk<'_> {
+    fn child(
+        &mut self,
+        vcn: u64,
+        work: &mut [u8],
+        visitor: &mut impl FnMut(u64, &[u8], bool) -> Res<bool>,
+    ) -> Res<bool> {
+        let (runs, initialized) = self.tree.allocation.as_ref().ok_or(EIO)?;
+        let offset = vcn.checked_mul(self.tree.vcn_unit).ok_or(OVERFLOW)?;
+        let block_size = self.tree.block as u64;
+        if offset.checked_rem(block_size).ok_or(EIO)? != 0
+            || offset.checked_add(block_size).ok_or(OVERFLOW)? > *initialized
+        {
+            return Err(EIO);
+        }
+        let index =
+            usize::try_from(offset.checked_div(block_size).ok_or(EIO)?).map_err(|_| OVERFLOW)?;
+        let mask = 1u8 << (index % 8);
+        let bitmap = self.tree.bitmap.ok_or(EIO)?;
+        if *bitmap.get(index / 8).ok_or(EIO)? & mask == 0 {
+            return Err(EIO);
+        }
+        let seen = self.visited.get_mut(index / 8).ok_or(EOPNOTSUPP)?;
+        if *seen & mask != 0 {
+            return Err(EIO);
+        } // cycle or repeated child
+        *seen |= mask;
+        if work.len() < INDEX_BLOCK_MAX {
+            return Err(EOPNOTSUPP);
+        }
+        // Reserve one full slot per level, even for 512-byte index blocks.
+        let (slot, rest) = work.split_at_mut(INDEX_BLOCK_MAX);
+        let node = slot.get_mut(..self.tree.block).ok_or(EIO)?;
+        runs.read(self.ctx, self.volume.geometry, offset, node)?;
+        fixup_indx(node)?;
+        if u64_at(node, 16)? != vcn {
+            return Err(EIO);
+        }
+        self.node(node, 24, rest, visitor)
+    }
+
+    fn node(
+        &mut self,
+        node: &[u8],
+        header: usize,
+        work: &mut [u8],
+        visitor: &mut impl FnMut(u64, &[u8], bool) -> Res<bool>,
+    ) -> Res<bool> {
+        let h = node.get(header..).ok_or(EIO)?;
+        let first = u32_at(h, 0)? as usize;
+        let used = u32_at(h, 4)? as usize;
+        let allocated = u32_at(h, 8)? as usize;
+        let flags = *h.get(12).ok_or(EIO)?;
+        if first < 16
+            || first % 8 != 0
+            || used < first
+            || used > allocated
+            || allocated > h.len()
+            || flags & !1 != 0
+        {
+            return Err(EIO);
+        }
+        let entries = h.get(..used).ok_or(EIO)?;
+        let mut at = first;
+        let mut past_wanted = false;
+        loop {
+            let reference = u64_at(entries, at)?;
+            let len = u16_at(entries, at.checked_add(8).ok_or(OVERFLOW)?)? as usize;
+            let key_len = u16_at(entries, at.checked_add(10).ok_or(OVERFLOW)?)? as usize;
+            let eflags = u16_at(entries, at.checked_add(12).ok_or(OVERFLOW)?)?;
+            let child = eflags & 1 != 0;
+            let terminal = eflags & 2 != 0;
+            if eflags & !3 != 0 || len < 16 || len % 8 != 0 || (child && flags & 1 == 0) {
+                return Err(EIO);
+            }
+            let entry = bytes(entries, at, len)?;
+            let key_end = 16usize.checked_add(key_len).ok_or(OVERFLOW)?;
+            if key_end > len.checked_sub(if child { 8 } else { 0 }).ok_or(EIO)? {
+                return Err(EIO);
+            }
+            if terminal {
+                if key_len != 0 || at.checked_add(len).ok_or(OVERFLOW)? != used {
+                    return Err(EIO);
+                }
+                if child && !past_wanted {
+                    let vcn = u64_at(entry, len - 8)?;
+                    return self.child(vcn, work, visitor);
+                }
+                return Ok(true);
+            }
+            let key = bytes(entry, 16, key_len)?;
+            let name_len = *key.get(64).ok_or(EIO)? as usize;
+            let namespace = *key.get(65).ok_or(EIO)?;
+            if namespace > 3 || name_len == 0 {
+                return Err(EIO);
+            }
+            let name = bytes(key, 66, name_len * 2)?;
+            let ordering = if let Some((table, wanted)) = self.search {
+                // Both DOS aliases and system entries delimit child ranges.
+                // Compare NTFS UTF-16 code units through the volume's $UpCase.
+                let current = compare_index_name(table, name, wanted)?;
+                if past_wanted && current != core::cmp::Ordering::Greater {
+                    return Err(EIO);
+                }
+                current
+            } else {
+                core::cmp::Ordering::Equal
+            };
+            // The subtree preceding this separator may contain names <= key.
+            // Equal separators are all visited so folded-name collisions
+            // cannot be silently resolved to an arbitrary live entry.
+            if child && !past_wanted && ordering != core::cmp::Ordering::Less {
+                let vcn = u64_at(entry, len - 8)?;
+                if !self.child(vcn, work, visitor)? {
+                    return Ok(false);
+                }
+            }
+            past_wanted |= ordering == core::cmp::Ordering::Greater;
+            let num = reference & REF_MASK;
+            let seq = (reference >> 48) as u16;
+            if num >= 16 {
+                if seq == 0 || num >= self.volume.records {
+                    return Err(EIO);
+                }
+                let parent_ref = u64_at(key, 0)?;
+                if parent_ref & REF_MASK != self.parent || (parent_ref >> 48) as u16 != self.seq {
+                    return Err(EIO);
+                }
+                // The key carries the FILE_NAME and directory attribute; no
+                // target MFT read during readdir. Lookup subsequently checks
+                // sequence, type and the corresponding live FILE_NAME.
+                if namespace != 2 && ordering == core::cmp::Ordering::Equal {
+                    let is_dir = u32_at(key, 56)? & 0x10000000 != 0;
+                    if !visitor(reference, name, is_dir)? {
+                        return Ok(false);
+                    }
+                }
+            }
+            at = at.checked_add(len).ok_or(OVERFLOW)?;
+        }
+    }
+}
+
+fn compare_index_name(table: &[u8], raw: &[u8], wanted: &[u16]) -> Res<core::cmp::Ordering> {
+    for (a, b) in raw.chunks_exact(2).zip(wanted.iter()) {
+        let c = upcase(table, u16_at(a, 0)?)?.cmp(b);
+        if c != core::cmp::Ordering::Equal {
+            return Ok(c);
+        }
+    }
+    Ok((raw.len() / 2).cmp(&wanted.len()))
+}
+
+fn walk_index_filtered(
+    v: &Volume,
+    ctx: *mut c_void,
+    parent: u64,
+    seq: u16,
+    record_scratch: &mut [u8],
+    work: &mut [u8],
+    search: Option<(&[u8], &[u16])>,
+    mut visitor: impl FnMut(u64, &[u8], bool) -> Res<bool>,
+) -> Res<bool> {
+    let record = v.record(ctx, parent, record_scratch)?;
+    let parent_info = info(record)?;
+    if parent_info.directory == 0 || parent_info.sequence != seq {
+        return Err(EIO);
+    }
+    let tree = IndexTree::open(record, v.geometry)?;
+    let root = tree.root;
+    if work.len() != INDEX_WORK {
+        return Err(EINVAL);
+    }
+    let (visited, scratch) = work.split_at_mut(INDEX_VISITED);
+    visited.fill(0);
+    let mut walk = IndexWalk {
+        tree,
+        volume: v,
+        ctx,
+        parent,
+        seq,
+        visited,
+        search,
+    };
+    walk.node(root, 16, scratch, &mut visitor)
+}
+
+fn walk_index(
+    v: &Volume,
+    ctx: *mut c_void,
+    parent: u64,
+    seq: u16,
+    record_scratch: &mut [u8],
+    work: &mut [u8],
+    visitor: impl FnMut(u64, &[u8], bool) -> Res<bool>,
+) -> Res<bool> {
+    walk_index_filtered(v, ctx, parent, seq, record_scratch, work, None, visitor)
+}
+
+fn record_has_name(record: &[u8], parent: u64, parent_seq: u16, name: &[u8]) -> Res<bool> {
+    let mut found = false;
+    visit(record, |a| {
+        if a.kind != FILE_NAME {
+            return Ok(());
+        }
+        let value = a.value()?;
+        let r = u64_at(value, 0)?;
+        if r & REF_MASK == parent && (r >> 48) as u16 == parent_seq {
+            let n = *value.get(64).ok_or(EIO)? as usize;
+            if bytes(value, 66, n * 2)? == name {
+                found = true;
+            }
+        }
+        Ok(())
+    })?;
+    Ok(found)
+}
+
+fn index_lookup(
+    v: &Volume,
+    ctx: *mut c_void,
+    parent: u64,
+    seq: u16,
+    table: &[u8],
+    wanted: &[u8],
+    dir_record: &mut [u8],
+    file_record: &mut [u8],
+    work: &mut [u8],
+) -> Res<Option<(u64, FileInfo)>> {
+    let mut selected = None;
+    let mut folded = [0u16; 255];
+    let len = folded_name(table, wanted, &mut folded)?;
+    let wanted_folded = folded.get(..len).ok_or(EIO)?;
+    walk_index_filtered(
+        v,
+        ctx,
+        parent,
+        seq,
+        dir_record,
+        work,
+        Some((table, wanted_folded)),
+        |reference, name, is_dir| {
+            let mut utf8 = [0u8; 255];
+            let n = utf16_name(name, &mut utf8)?;
+            if !names_equal(table, utf8.get(..n).ok_or(EIO)?, wanted)? {
+                return Err(EIO);
+            }
+            let number = reference & REF_MASK;
+            let record = v.record(ctx, number, file_record)?;
+            let metadata = info(record)?;
+            if metadata.sequence != (reference >> 48) as u16
+                || (metadata.directory != 0) != is_dir
+                || !record_has_name(record, parent, seq, name)?
+            {
+                return Err(EIO);
+            }
+            if let Some((old, _)) = selected {
+                if old != number {
+                    return Err(EOPNOTSUPP);
+                } // case-sensitive collision
+            }
+            selected = Some((number, metadata));
+            Ok(true)
+        },
+    )?;
+    Ok(selected)
+}
+
+#[no_mangle]
+pub extern "C" fn rntfs_index_workspace_size() -> usize {
+    INDEX_WORK
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn rntfs_index_iterate(
+    ctx: *mut c_void,
+    state: *const c_void,
+    parent: u64,
+    seq: u16,
+    mut skip: u64,
+    dir_record: *mut u8,
+    work: *mut u8,
+    cb: *mut c_void,
+) -> i32 {
+    if ctx.is_null() || dir_record.is_null() || work.is_null() || cb.is_null() {
+        return EINVAL;
+    }
+    let Some(v) = (unsafe { state.cast::<Volume>().as_ref() }) else {
+        return EINVAL;
+    };
+    // SAFETY: C allocates fresh independent fixed-size scratch and callback
+    // context for one synchronous VFS directory iteration.
+    let dir_record = unsafe { slice::from_raw_parts_mut(dir_record, MAX_RECORD) };
+    let work = unsafe { slice::from_raw_parts_mut(work, INDEX_WORK) };
+    match walk_index(
+        v,
+        ctx,
+        parent,
+        seq,
+        dir_record,
+        work,
+        |reference, name, directory| {
+            let mut utf8 = [0u8; 255];
+            let n = utf16_name(name, &mut utf8)?;
+            if skip != 0 {
+                skip -= 1;
+                return Ok(true);
+            }
+            let emitted = unsafe {
+                rntfs_emit_index(cb, reference & REF_MASK, utf8.as_ptr(), n, directory as u8)
+            };
+            if emitted < 0 {
+                Err(emitted)
+            } else {
+                Ok(emitted == 1)
+            }
+        },
+    ) {
+        Ok(_) => 0,
+        Err(e) => e,
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn rntfs_index_lookup(
+    ctx: *mut c_void,
+    state: *const c_void,
+    parent: u64,
+    seq: u16,
+    table: *const u8,
+    wanted: *const u8,
+    wanted_len: usize,
+    dir_record: *mut u8,
+    file_record: *mut u8,
+    work: *mut u8,
+    number: *mut u64,
+    out: *mut FileInfo,
+) -> i32 {
+    if ctx.is_null()
+        || table.is_null()
+        || wanted.is_null()
+        || wanted_len > 255
+        || dir_record.is_null()
+        || file_record.is_null()
+        || work.is_null()
+        || number.is_null()
+        || out.is_null()
+    {
+        return EINVAL;
+    }
+    let Some(v) = (unsafe { state.cast::<Volume>().as_ref() }) else {
+        return EINVAL;
+    };
+    // SAFETY: C provides distinct fresh scratch, immutable table/lookup
+    // name, and initialized output storage, all live for this call only.
+    let table = unsafe { slice::from_raw_parts(table, UPCASE_BYTES) };
+    let wanted = unsafe { slice::from_raw_parts(wanted, wanted_len) };
+    let d = unsafe { slice::from_raw_parts_mut(dir_record, MAX_RECORD) };
+    let f = unsafe { slice::from_raw_parts_mut(file_record, MAX_RECORD) };
+    let w = unsafe { slice::from_raw_parts_mut(work, INDEX_WORK) };
+    match index_lookup(v, ctx, parent, seq, table, wanted, d, f, w) {
+        Ok(Some((n, metadata))) => {
+            unsafe {
+                number.write(n);
+                out.write(metadata);
+            }
+            1
+        }
+        Ok(None) => 0,
+        Err(e) => e,
+    }
+}
+
+/// Immutable data mapping parsed once when the VFS instantiates an inode.
+struct FileMapping {
+    size: u64,
+    initialized: u64,
+    resident_len: Option<usize>,
+    runs: Runs,
+}
+impl FileMapping {
+    fn new(
+        v: &Volume,
+        ctx: *mut c_void,
+        number: u64,
+        seq: u16,
+        scratch: &mut [u8],
+        resident: &mut [u8],
+    ) -> Res<Self> {
+        let record = v.record(ctx, number, scratch)?;
+        let metadata = info(record)?;
+        if metadata.sequence != seq || metadata.directory != 0 {
+            return Err(EIO);
+        }
+        let empty = Runs {
+            values: [EMPTY_RUN; MAX_RUNS],
+            count: 0,
+            covered: 0,
+        };
+        match data_attr(record)? {
+            Some(a) if a.resident => {
+                let bytes = a.value()?;
+                resident
+                    .get_mut(..bytes.len())
+                    .ok_or(EIO)?
+                    .copy_from_slice(bytes);
+                Ok(Self {
+                    size: bytes.len() as u64,
+                    initialized: bytes.len() as u64,
+                    resident_len: Some(bytes.len()),
+                    runs: empty,
+                })
+            }
+            Some(a) => {
+                let (runs, size, initialized) = a.nonresident(v.geometry, true)?;
+                Ok(Self {
+                    size,
+                    initialized,
+                    resident_len: None,
+                    runs,
+                })
+            }
+            None => Ok(Self {
+                size: 0,
+                initialized: 0,
+                resident_len: Some(0),
+                runs: empty,
+            }),
+        }
+    }
+
+    #[cfg(test)]
+    fn read(
+        &self,
+        v: &Volume,
+        ctx: *mut c_void,
+        off: u64,
+        out: &mut [u8],
+        resident: Option<&[u8]>,
+    ) -> Res<usize> {
+        self.read_mode(v, ctx, off, out, resident, false)
+    }
+    fn read_mode(
+        &self,
+        v: &Volume,
+        ctx: *mut c_void,
+        off: u64,
+        out: &mut [u8],
+        resident: Option<&[u8]>,
+        bulk: bool,
+    ) -> Res<usize> {
+        let n = self.size.saturating_sub(off).min(out.len() as u64) as usize;
+        if n == 0 {
+            return Ok(0);
+        }
+        let output = out.get_mut(..n).ok_or(EIO)?;
+        if let Some(len) = self.resident_len {
+            let at = usize::try_from(off).map_err(|_| OVERFLOW)?;
+            output.copy_from_slice(bytes(
+                resident.ok_or(EINVAL)?.get(..len).ok_or(EIO)?,
+                at,
+                n,
+            )?);
+        } else {
+            let active_len = self.initialized.saturating_sub(off).min(n as u64) as usize;
+            let (active, tail) = output.split_at_mut(active_len);
+            self.runs.read_mode(ctx, v.geometry, off, active, bulk)?;
+            tail.fill(0);
+        }
+        Ok(n)
+    }
+
+    fn prefetch(&self, ctx: *mut c_void, off: u64, len: usize) -> Res<()> {
+        if self.resident_len.is_some() || off >= self.initialized {
+            return Ok(());
+        }
+        let end = off
+            .checked_add(len.min(2 * 1024 * 1024) as u64)
+            .ok_or(OVERFLOW)?
+            .min(self.initialized);
+        for r in self.runs.values.get(..self.runs.count).ok_or(EIO)? {
+            if r.disk == SPARSE {
+                continue;
+            }
+            let run_end = r.logical.checked_add(r.bytes).ok_or(OVERFLOW)?;
+            let start = off.max(r.logical);
+            let stop = end.min(run_end);
+            if start < stop {
+                let disk = r.disk.checked_add(start - r.logical).ok_or(OVERFLOW)?;
+                // SAFETY: mapped physical range was validated against the
+                // source volume at inode instantiation. C queues reads only.
+                unsafe { rntfs_readahead_disk(ctx, disk, (stop - start) as usize) };
+            }
+        }
+        Ok(())
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn rntfs_file_state_size() -> usize {
+    size_of::<FileMapping>()
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn rntfs_cache_file(
+    ctx: *mut c_void,
+    state: *const c_void,
+    num: u64,
+    seq: u16,
+    scratch: *mut u8,
+    file_state: *mut c_void,
+    resident: *mut u8,
+) -> i32 {
+    if ctx.is_null() || scratch.is_null() || file_state.is_null() || resident.is_null() {
+        return EINVAL;
+    }
+    let Some(v) = (unsafe { state.cast::<Volume>().as_ref() }) else {
+        return EINVAL;
+    };
+    // SAFETY: distinct C allocations of MAX_RECORD bytes and file_state_size,
+    // initialized here once before the inode is published.
+    let scratch = unsafe { slice::from_raw_parts_mut(scratch, MAX_RECORD) };
+    let resident = unsafe { slice::from_raw_parts_mut(resident, MAX_RECORD) };
+    match FileMapping::new(v, ctx, num, seq, scratch, resident) {
+        Ok(data) => {
+            let inline = data.resident_len.is_some();
+            unsafe { file_state.cast::<FileMapping>().write(data) };
+            inline as i32
+        }
+        Err(e) => e,
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn rntfs_cached_read(
+    ctx: *mut c_void,
+    state: *const c_void,
+    file_state: *const c_void,
+    resident: *const u8,
+    off: u64,
+    out: *mut u8,
+    len: usize,
+) -> i32 {
+    if ctx.is_null() || out.is_null() || len > MAX_BULK_IO {
+        return EINVAL;
+    }
+    let Some(v) = (unsafe { state.cast::<Volume>().as_ref() }) else {
+        return EINVAL;
+    };
+    let Some(data) = (unsafe { file_state.cast::<FileMapping>().as_ref() }) else {
+        return EINVAL;
+    };
+    // SAFETY: file_state and optional resident buffer are immutable and
+    // owned by a live inode; out is exclusive for this synchronous read.
+    let resident = if resident.is_null() {
+        None
+    } else {
+        Some(unsafe { slice::from_raw_parts(resident, MAX_RECORD) })
+    };
+    let output = unsafe { slice::from_raw_parts_mut(out, len) };
+    match data.read_mode(v, ctx, off, output, resident, true) {
+        Ok(n) => n as i32,
+        Err(e) => e,
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn rntfs_cached_prefetch(
+    ctx: *mut c_void,
+    file_state: *const c_void,
+    off: u64,
+    len: usize,
+) {
+    if ctx.is_null() {
+        return;
+    }
+    if let Some(data) = unsafe { file_state.cast::<FileMapping>().as_ref() } {
+        let _ = data.prefetch(ctx, off, len);
+    }
+}
+
+const UPCASE_BYTES: usize = 65_536 * 2;
+
+fn upcase(table: &[u8], word: u16) -> Res<u16> {
+    u16_at(table, word as usize * 2)
+}
+
+fn folded_name(table: &[u8], name: &[u8], output: &mut [u16]) -> Res<usize> {
+    let name = core::str::from_utf8(name).map_err(|_| EINVAL)?;
+    let mut length = 0usize;
+    for word in name.encode_utf16() {
+        *output.get_mut(length).ok_or(EOPNOTSUPP)? = upcase(table, word)?;
+        length = length.checked_add(1).ok_or(OVERFLOW)?;
+    }
+    Ok(length)
+}
+
+fn names_equal(table: &[u8], left: &[u8], right: &[u8]) -> Res<bool> {
+    let left = core::str::from_utf8(left).map_err(|_| EINVAL)?;
+    let right = core::str::from_utf8(right).map_err(|_| EINVAL)?;
+    let mut a = left.encode_utf16();
+    let mut b = right.encode_utf16();
+    loop {
+        match (a.next(), b.next()) {
+            (Some(x), Some(y)) if upcase(table, x)? == upcase(table, y)? => {}
+            (None, None) => return Ok(true),
+            _ => return Ok(false),
+        }
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn rntfs_validate_upcase(table: *const u8, len: usize) -> i32 {
+    if table.is_null() || len != UPCASE_BYTES {
+        return EINVAL;
+    }
+    // SAFETY: immutable table allocated and filled by C during mount.
+    let table = unsafe { slice::from_raw_parts(table, len) };
+    for word in 0..=u16::MAX {
+        let Ok(mapped) = upcase(table, word) else {
+            return EIO;
+        };
+        if (mapped == 0 && word != 0)
+            || (mapped == b'/' as u16 && word != b'/' as u16)
+            || upcase(table, mapped) != Ok(mapped)
+        {
+            return EIO;
+        }
+    }
+    for ch in b'a'..=b'z' {
+        if upcase(table, ch as u16) != Ok((ch - 32) as u16) {
+            return EIO;
+        }
+    }
+    0
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn rntfs_fold_name(
+    table: *const u8,
+    name: *const u8,
+    len: usize,
+    out: *mut u16,
+) -> i32 {
+    if table.is_null() || name.is_null() || out.is_null() || len > 255 {
+        return EINVAL;
+    }
+    // SAFETY: C supplies an immutable mounted table/name and an exclusive
+    // stack buffer of 255 UTF-16 code units; no pointer escapes.
+    let table = unsafe { slice::from_raw_parts(table, UPCASE_BYTES) };
+    let name = unsafe { slice::from_raw_parts(name, len) };
+    let out = unsafe { slice::from_raw_parts_mut(out, 255) };
+    match folded_name(table, name, out) {
+        Ok(n) => n as i32,
+        Err(e) => e,
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn rntfs_name_equal(
+    table: *const u8,
+    a: *const u8,
+    alen: usize,
+    b: *const u8,
+    blen: usize,
+) -> i32 {
+    if table.is_null() || a.is_null() || b.is_null() || alen > 255 || blen > 255 {
+        return EINVAL;
+    }
+    // SAFETY: immutable mounted table and valid dentry byte slices.
+    let table = unsafe { slice::from_raw_parts(table, UPCASE_BYTES) };
+    let a = unsafe { slice::from_raw_parts(a, alen) };
+    let b = unsafe { slice::from_raw_parts(b, blen) };
+    match names_equal(table, a, b) {
+        Ok(equal) => equal as i32,
+        Err(e) => e,
+    }
+}
+
+// FFI boundary: C allocates an aligned state of the returned size and separate
+// 4096-byte scratch/output buffers. Calls are synchronous. Once initialized,
+// the state is immutable; every concurrent call receives fresh scratch.
+#[no_mangle]
+pub extern "C" fn rntfs_state_size() -> usize {
+    size_of::<Volume>()
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn rntfs_open(
+    ctx: *mut c_void,
+    state: *mut c_void,
+    disk_size: u64,
+    buf: *mut u8,
+    len: usize,
+) -> i32 {
+    if state.is_null() || buf.is_null() || ctx.is_null() || len != MAX_RECORD {
+        return EINVAL;
+    }
+    // SAFETY: the C glue owns these allocations; scratch is distinct from state.
+    let scratch = unsafe { slice::from_raw_parts_mut(buf, len) };
+    match Volume::open(ctx, disk_size, scratch) {
+        Ok(v) => {
+            unsafe { state.cast::<Volume>().write(v) };
+            0
+        }
+        Err(e) => e,
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn rntfs_record_count(state: *const c_void) -> u64 {
+    // SAFETY: state is initialized, still live, and immutable after mount.
+    unsafe { state.cast::<Volume>().as_ref() }.map_or(0, |v| v.records)
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn rntfs_info(
+    ctx: *mut c_void,
+    state: *const c_void,
+    num: u64,
+    buf: *mut u8,
+    len: usize,
+    out: *mut FileInfo,
+) -> i32 {
+    if buf.is_null() || out.is_null() || ctx.is_null() || len != MAX_RECORD {
+        return EINVAL;
+    }
+    let Some(v) = (unsafe { state.cast::<Volume>().as_ref() }) else {
+        return EINVAL;
+    };
+    let scratch = unsafe { slice::from_raw_parts_mut(buf, len) };
+    match v.record(ctx, num, scratch).and_then(info) {
+        Ok(value) => {
+            unsafe { out.write(value) };
+            0
+        }
+        Err(e) => e,
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn rntfs_file_read(
+    ctx: *mut c_void,
+    state: *const c_void,
+    num: u64,
+    seq: u16,
+    offset: u64,
+    buf: *mut u8,
+    count: usize,
+    scratch: *mut u8,
+    scratch_len: usize,
+) -> i32 {
+    if buf.is_null()
+        || scratch.is_null()
+        || ctx.is_null()
+        || count > 4096
+        || scratch_len != MAX_RECORD
+    {
+        return EINVAL;
+    }
+    let Some(v) = (unsafe { state.cast::<Volume>().as_ref() }) else {
+        return EINVAL;
+    };
+    // SAFETY: separate C-owned buffers sized by the validated lengths.
+    let output = unsafe { slice::from_raw_parts_mut(buf, count) };
+    let temp = unsafe { slice::from_raw_parts_mut(scratch, scratch_len) };
+    match read_file(v, ctx, num, seq, offset, output, temp) {
+        Ok(n) => n as i32,
+        Err(e) => e,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::{fs, vec, vec::Vec};
+
+    // Test-only backing store is a private Vec of a disposable image.
+    #[no_mangle]
+    unsafe extern "C" fn rntfs_read_disk(
+        ctx: *mut c_void,
+        offset: u64,
+        buf: *mut u8,
+        len: usize,
+    ) -> i32 {
+        if ctx.is_null() || buf.is_null() {
+            return EINVAL;
+        }
+        let image = unsafe { &*ctx.cast::<Vec<u8>>() };
+        let Ok(start) = usize::try_from(offset) else {
+            return EIO;
+        };
+        let Ok(source) = bytes(image, start, len) else {
+            return EIO;
+        };
+        unsafe { slice::from_raw_parts_mut(buf, len) }.copy_from_slice(source);
+        0
+    }
+
+    #[no_mangle]
+    unsafe extern "C" fn rntfs_read_disk_bulk(
+        ctx: *mut c_void,
+        off: u64,
+        buf: *mut u8,
+        len: usize,
+    ) -> i32 {
+        unsafe { rntfs_read_disk(ctx, off, buf, len) }
+    }
+
+    #[no_mangle]
+    extern "C" fn rntfs_readahead_disk(_ctx: *mut c_void, _off: u64, _len: usize) {}
+
+    #[no_mangle]
+    extern "C" fn rntfs_emit_index(
+        _ctx: *mut c_void,
+        _record: u64,
+        _name: *const u8,
+        _len: usize,
+        _directory: u8,
+    ) -> i32 {
+        1
+    }
+
+    fn geometry() -> Geometry {
+        Geometry {
+            volume_bytes: 4096 * 1000,
+            cluster: 4096,
+            record_size: 1024,
+            mft_offset: 4096,
+        }
+    }
+    fn boot() -> [u8; 512] {
+        let mut b = [0; 512];
+        b[3..11].copy_from_slice(b"NTFS    ");
+        b[11..13].copy_from_slice(&512u16.to_le_bytes());
+        b[13] = 8;
+        b[40..48].copy_from_slice(&8192u64.to_le_bytes());
+        b[48..56].copy_from_slice(&4u64.to_le_bytes());
+        b[64] = (-10i8) as u8;
+        b[510..].copy_from_slice(&[0x55, 0xaa]);
+        b
+    }
+    #[test]
+    fn geometry_bounds_and_malformed_sectors() {
+        let b = boot();
+        let g = Geometry::parse(&b, 8192 * 512).unwrap();
+        assert_eq!(
+            (g.cluster, g.record_size, g.mft_offset),
+            (4096, 1024, 16384)
+        );
+        assert!(Geometry::parse(&b, 8192 * 512 - 1).is_err());
+        for len in 0..512 {
+            assert!(Geometry::parse(&b[..len], 8192 * 512).is_err());
+        }
+        for spc in [0, 3, 7, 129, 255] {
+            let mut bad = b;
+            bad[13] = spc;
+            assert!(Geometry::parse(&bad, 8192 * 512).is_err());
+        }
+        for code in [0, 1, (-128i8) as u8, (-63i8) as u8, (-8i8) as u8] {
+            let mut bad = b;
+            bad[64] = code;
+            if code == 1 {
+                continue;
+            }
+            assert!(Geometry::parse(&bad, 8192 * 512).is_err());
+        }
+        let mut bad = b;
+        bad[40..48].fill(0xff);
+        assert!(Geometry::parse(&bad, u64::MAX).is_err());
+        let mut bad = b;
+        bad[48..56].fill(0xff);
+        assert!(Geometry::parse(&bad, u64::MAX).is_err());
+    }
+    #[test]
+    fn signed_fragmented_and_sparse_runs() {
+        let g = geometry();
+        // LCN 10, LCN 8, sparse, then relative LCN 11 (sparse retains previous LCN).
+        let runs = Runs::decode(
+            &[0x11, 2, 10, 0x11, 1, 0xfe, 0x01, 3, 0x11, 1, 3, 0],
+            g,
+            true,
+        )
+        .unwrap();
+        assert_eq!(runs.count, 4);
+        assert_eq!(runs.covered, 7 * 4096);
+        assert_eq!(runs.values[0].disk, 10 * 4096);
+        assert_eq!(runs.values[1].disk, 8 * 4096);
+        assert_eq!(runs.values[2].disk, SPARSE);
+        assert_eq!(runs.values[3].disk, 11 * 4096);
+        assert!(Runs::decode(&[0x01, 2, 0], g, false).is_err());
+        // Negative LCN, invalid nibble lengths, zero run, past device,
+        // truncated offset, unterminated runlist.
+        for bad in [
+            &[0x11, 1, 0xff, 0][..],
+            &[0x10, 1, 0][..],
+            &[0x19, 1, 0][..],
+            &[0x11, 0, 1, 0][..],
+            &[0x12, 0xff, 0xff, 1, 0][..],
+            &[0x11, 1][..],
+            &[0x11, 1, 2][..],
+        ] {
+            assert!(Runs::decode(bad, g, true).is_err());
+        }
+        let mut too_many = Vec::new();
+        for _ in 0..33 {
+            too_many.extend([0x11, 1, 1]);
+        }
+        too_many.push(0);
+        assert_eq!(Runs::decode(&too_many, g, true).err(), Some(EOPNOTSUPP));
+    }
+    fn record_with_usa() -> [u8; 1024] {
+        let mut rec = [0u8; 1024];
+        rec[..4].copy_from_slice(b"FILE");
+        rec[4..6].copy_from_slice(&48u16.to_le_bytes());
+        rec[6..8].copy_from_slice(&3u16.to_le_bytes());
+        rec[20..22].copy_from_slice(&56u16.to_le_bytes());
+        rec[48..54].copy_from_slice(&[0xaa, 0xbb, 0x11, 0x22, 0x33, 0x44]);
+        rec[510..512].copy_from_slice(&[0xaa, 0xbb]);
+        rec[1022..1024].copy_from_slice(&[0xaa, 0xbb]);
+        rec
+    }
+    #[test]
+    fn usa_checks_all_words_before_mutating() {
+        let mut r = record_with_usa();
+        fixup(&mut r).unwrap();
+        assert_eq!(&r[510..512], &[0x11, 0x22]);
+        assert_eq!(&r[1022..], &[0x33, 0x44]);
+        let mut bad = record_with_usa();
+        bad[1022] ^= 1;
+        let snapshot = bad;
+        assert!(fixup(&mut bad).is_err());
+        assert_eq!(bad, snapshot);
+        let mut bad = record_with_usa();
+        bad[4..6].copy_from_slice(&509u16.to_le_bytes());
+        assert!(fixup(&mut bad).is_err());
+    }
+    #[test]
+    fn unicode_names_and_bounds() {
+        let input: Vec<u8> = "Привет🌍"
+            .encode_utf16()
+            .flat_map(u16::to_le_bytes)
+            .collect();
+        let mut out = [0u8; 255];
+        let n = utf16_name(&input, &mut out).unwrap();
+        assert_eq!(&out[..n], "Привет🌍".as_bytes());
+        for bad in [
+            &[][..],
+            &[0, 0][..],
+            &[0, 0xd8][..],
+            &[b'/', 0][..],
+            &[b'.', 0][..],
+            &[1][..],
+        ] {
+            assert!(utf16_name(bad, &mut out).is_err());
+        }
+        let huge: Vec<u8> = "文"
+            .repeat(100)
+            .encode_utf16()
+            .flat_map(u16::to_le_bytes)
+            .collect();
+        assert_eq!(utf16_name(&huge, &mut out), Err(EOPNOTSUPP));
+    }
+    #[test]
+    fn deterministic_malformed_metadata_never_panics() {
+        let mut random = 0x9e3779b97f4a7c15u64;
+        let mut b = [0u8; 1024];
+        for i in 0..5000 {
+            for byte in &mut b {
+                random ^= random << 13;
+                random ^= random >> 7;
+                random ^= random << 17;
+                *byte = random as u8;
+            }
+            let n = i % 1025;
+            let _ = Geometry::parse(&b[..n], u64::MAX);
+            let _ = Runs::decode(&b[..n], geometry(), true);
+            let _ = visit(&b[..n], |_| Ok(()));
+            let _ = fixup(&mut b[..n]);
+            // Try malformed headers that reach deeper checks, not just magic.
+            b[..4].copy_from_slice(b"FILE");
+            let _ = fixup(&mut b);
+        }
+    }
+    #[test]
+    fn real_ntfs_fixture_through_same_parser() {
+        let mut image =
+            fs::read("images/good.img").expect("generate fixtures with scripts/test-vm.sh");
+        let ctx = (&mut image as *mut Vec<u8>).cast();
+        let mut scratch = [0u8; MAX_RECORD];
+        let volume = Volume::open(ctx, image.len() as u64, &mut scratch).unwrap();
+        let root = volume.record(ctx, 5, &mut scratch).unwrap();
+        let root_seq = info(root).unwrap().sequence;
+        let mut names = Vec::new();
+        for n in 16..volume.records {
+            let record = match volume.record(ctx, n, &mut scratch) {
+                Ok(r) => r,
+                Err(ENOENT) => continue,
+                Err(e) => panic!("record {n}: {e}"),
+            };
+            let mut out = DirectoryEntry {
+                info: FileInfo {
+                    size: 0,
+                    sequence: 0,
+                    directory: 0,
+                    reserved: [0; 5],
+                },
+                name_len: 0,
+                name: [0; 255],
+            };
+            if dirent(record, 5, root_seq, &mut out).unwrap() {
+                let name = std::str::from_utf8(&out.name[..out.name_len as usize])
+                    .unwrap()
+                    .to_owned();
+                let mut payload = vec![0u8; out.info.size as usize];
+                let copied = read_file(
+                    &volume,
+                    ctx,
+                    n,
+                    out.info.sequence,
+                    0,
+                    &mut payload,
+                    &mut scratch,
+                )
+                .unwrap();
+                assert_eq!(copied, payload.len());
+                let expected = match name.as_str() {
+                    "hello.txt" => "images/hello.txt",
+                    "large.bin" => "images/large.bin",
+                    "Привет.txt" => "images/unicode.txt",
+                    _ => panic!("unexpected {name}"),
+                };
+                assert_eq!(payload, fs::read(expected).unwrap());
+                names.push(name);
+            }
+        }
+        assert_eq!(names.len(), 3);
+        for bad in ["bad-boot", "bad-usa", "bad-run", "bad-dirty"] {
+            let mut img = fs::read(format!("images/{bad}.img")).unwrap();
+            let ctx = (&mut img as *mut Vec<u8>).cast();
+            assert!(
+                Volume::open(ctx, img.len() as u64, &mut scratch).is_err(),
+                "{bad}"
+            );
+        }
+    }
+    fn table_for(v: &Volume, ctx: *mut c_void, scratch: &mut [u8]) -> Vec<u8> {
+        let seq = info(v.record(ctx, 10, scratch).unwrap()).unwrap().sequence;
+        let mut table = vec![0; UPCASE_BYTES];
+        assert_eq!(
+            read_file(v, ctx, 10, seq, 0, &mut table, scratch).unwrap(),
+            UPCASE_BYTES
+        );
+        table
+    }
+
+    fn lookup_test(
+        v: &Volume,
+        ctx: *mut c_void,
+        parent: u64,
+        table: &[u8],
+        name: &str,
+    ) -> (u64, FileInfo) {
+        let mut dir = [0u8; MAX_RECORD];
+        let mut file = [0u8; MAX_RECORD];
+        let mut work = vec![0; INDEX_WORK];
+        let seq = info(v.record(ctx, parent, &mut dir).unwrap())
+            .unwrap()
+            .sequence;
+        index_lookup(
+            v,
+            ctx,
+            parent,
+            seq,
+            table,
+            name.as_bytes(),
+            &mut dir,
+            &mut file,
+            &mut work,
+        )
+        .unwrap()
+        .unwrap()
+    }
+
+    #[test]
+    fn actual_i30_tree_nested_unicode_and_live_file_verification() {
+        let mut image = fs::read("images/complex.img").unwrap();
+        let ctx = (&mut image as *mut Vec<u8>).cast();
+        let mut scratch = [0u8; MAX_RECORD];
+        let v = Volume::open(ctx, image.len() as u64, &mut scratch).unwrap();
+        let table = table_for(&v, ctx, &mut scratch);
+        let (docs, dinfo) = lookup_test(&v, ctx, 5, &table, "DOCS");
+        assert_eq!(dinfo.directory, 1);
+        let (nested, _) = lookup_test(&v, ctx, docs, &table, "子目录");
+        let (file, finfo) = lookup_test(&v, ctx, nested, &table, "ДАННЫЕ.TXT");
+        let mut resident = [0u8; MAX_RECORD];
+        let cached =
+            FileMapping::new(&v, ctx, file, finfo.sequence, &mut scratch, &mut resident).unwrap();
+        let mut got = [0u8; 64];
+        let n = cached.read(&v, ctx, 0, &mut got, Some(&resident)).unwrap();
+        assert_eq!(&got[..n], b"Nested Unicode directories\n");
+        let _ = lookup_test(&v, ctx, docs, &table, "GRÜßE.TXT");
+        let (wide, winfo) = lookup_test(&v, ctx, 5, &table, "wide");
+        let mut work = vec![0; INDEX_WORK];
+        let mut entries = Vec::new();
+        assert!(walk_index(
+            &v,
+            ctx,
+            wide,
+            winfo.sequence,
+            &mut scratch,
+            &mut work,
+            |reference, name, dir| {
+                assert!(!dir);
+                let mut utf8 = [0u8; 255];
+                let n = utf16_name(name, &mut utf8)?;
+                entries.push((
+                    reference & REF_MASK,
+                    std::str::from_utf8(&utf8[..n]).unwrap().to_owned(),
+                ));
+                Ok(true)
+            }
+        )
+        .unwrap());
+        assert_eq!(entries.len(), 180);
+        for (i, (record, name)) in entries.iter().enumerate() {
+            assert_eq!(name, &format!("entry-{i:03}-long-name.txt"));
+            assert_eq!(lookup_test(&v, ctx, wide, &table, name).0, *record);
+            assert_eq!(
+                lookup_test(&v, ctx, wide, &table, &name.to_uppercase()).0,
+                *record
+            );
+        }
+        let mut dir = [0u8; MAX_RECORD];
+        let mut file = [0u8; MAX_RECORD];
+        assert!(index_lookup(
+            &v,
+            ctx,
+            wide,
+            winfo.sequence,
+            &table,
+            b"absent.txt",
+            &mut dir,
+            &mut file,
+            &mut work
+        )
+        .unwrap()
+        .is_none());
+
+        // Corrupt an actual INDX sector trailer. No writes by the parser;
+        // the copy in the test's private RAM is deliberately damaged.
+        let record = v.record(ctx, wide, &mut scratch).unwrap();
+        let tree = IndexTree::open(record, v.geometry).unwrap();
+        let disk = tree.allocation.unwrap().0.values[0].disk as usize;
+        image[disk + 510] ^= 0xff;
+        assert!(walk_index(
+            &v,
+            ctx,
+            wide,
+            winfo.sequence,
+            &mut scratch,
+            &mut work,
+            |_, _, _| Ok(true)
+        )
+        .is_err());
+    }
+
+    #[test]
+    fn cached_fragmented_and_true_sparse_runs() {
+        let mut image = fs::read("images/complex.img").unwrap();
+        let ctx = (&mut image as *mut Vec<u8>).cast();
+        let mut scratch = [0u8; MAX_RECORD];
+        let v = Volume::open(ctx, image.len() as u64, &mut scratch).unwrap();
+        let table = table_for(&v, ctx, &mut scratch);
+        let (fragment, metadata) = lookup_test(&v, ctx, 5, &table, "fragment.bin");
+        let mut resident = [0; MAX_RECORD];
+        let f = FileMapping::new(
+            &v,
+            ctx,
+            fragment,
+            metadata.sequence,
+            &mut scratch,
+            &mut resident,
+        )
+        .unwrap();
+        assert!(f.runs.count >= 2);
+        let mut output = vec![0u8; f.size as usize];
+        assert_eq!(f.read(&v, ctx, 0, &mut output, None).unwrap(), output.len());
+        for (i, &value) in output.iter().enumerate() {
+            assert_eq!(value, ((i / 4096 * 17 + (i % 4096) * 31) % 251) as u8);
+        }
+        let mut sparse = fs::read("images/sparse-real.img").unwrap();
+        let ctx = (&mut sparse as *mut Vec<u8>).cast();
+        let v = Volume::open(ctx, sparse.len() as u64, &mut scratch).unwrap();
+        let table = table_for(&v, ctx, &mut scratch);
+        let (file, metadata) = lookup_test(&v, ctx, 5, &table, "sparse.bin");
+        let f = FileMapping::new(
+            &v,
+            ctx,
+            file,
+            metadata.sequence,
+            &mut scratch,
+            &mut resident,
+        )
+        .unwrap();
+        assert!(f.runs.values[..f.runs.count]
+            .iter()
+            .any(|r| r.disk == SPARSE));
+        let mut out = vec![0u8; f.size as usize];
+        assert_eq!(f.read(&v, ctx, 0, &mut out, None).unwrap(), out.len());
+        for (i, &value) in out.iter().enumerate() {
+            assert_eq!(value, if i % (1024 * 1024) == 0 { b'X' } else { 0 });
+        }
+        assert_eq!(f.read(&v, ctx, f.size, &mut out, None).unwrap(), 0);
+    }
+
+    #[test]
+    fn malformed_index_nodes_and_child_limits_do_not_panic() {
+        let v = Volume {
+            geometry: geometry(),
+            mft: Runs {
+                values: [EMPTY_RUN; MAX_RUNS],
+                count: 0,
+                covered: 0,
+            },
+            records: 128,
+        };
+        let mut visited = [0u8; INDEX_VISITED];
+        let mut workspace = vec![0; INDEX_WORK - INDEX_VISITED];
+        let tree = IndexTree {
+            root: &[],
+            allocation: None,
+            bitmap: None,
+            block: 512,
+            vcn_unit: 512,
+        };
+        let mut walker = IndexWalk {
+            tree,
+            volume: &v,
+            ctx: core::ptr::null_mut(),
+            parent: 5,
+            seq: 1,
+            visited: &mut visited,
+            search: None,
+        };
+        let mut r = 0x5ca1ab1eu32;
+        let mut data = [0u8; 4096];
+        for i in 0..3000 {
+            for b in &mut data {
+                r = r.wrapping_mul(1664525).wrapping_add(1013904223);
+                *b = (r >> 24) as u8;
+            }
+            let n = 32 + i % 4065;
+            data[..4].copy_from_slice(&16u32.to_le_bytes());
+            data[4..8].copy_from_slice(&(n as u32).to_le_bytes());
+            data[8..12].copy_from_slice(&(n as u32).to_le_bytes());
+            data[12] = 0;
+            let _ = walker.node(&data[..n], 0, &mut workspace, &mut |_, _, _| Ok(true));
+        }
+    }
+}

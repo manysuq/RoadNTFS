@@ -1,0 +1,294 @@
+#!/usr/bin/env python3
+"""Build and run real guest tests. All writable storage is newly created here.
+Never runs guest PID 1 binaries or loads modules on the host."""
+import argparse
+import collections
+import gzip
+import hashlib
+import pathlib
+import os
+import re
+import shutil
+import statistics
+import struct
+import subprocess as sp
+import tempfile
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+IMAGES = ROOT / "images"
+TMP = ROOT / "tmp"
+GOOD = ("good.img", "bad-boot.img", "bad-usa.img", "bad-run.img", "bad-dirty.img")
+PAYLOAD = {"hello.txt": b"Hello from the Rust NTFS kernel driver!\n",
+           "large.bin": bytes((i*37 + (i>>9) + 13) % 251 for i in range(255123)),
+           "unicode.txt": "Привет, NTFS!\n".encode()}
+SPARSE_SHA = "bc860c693cb558a70a35000a6255454e843f4c65359416c559221dbe6db710c7"
+KVER = os.uname().release
+KERNEL = pathlib.Path(os.environ.get("RNTFS_KERNEL_IMAGE", "/boot/vmlinuz-linux"))
+
+def run(*a, **kwargs):
+    return sp.run([str(x) for x in a], check=True, **kwargs)
+
+def regular(path):
+    if path.is_symlink() or not path.is_file() or path.stat().st_nlink != 1:
+        raise RuntimeError(f"Refusing non-private regular file: {path}")
+    return path
+
+def exclusive(path, data=None, size=None):
+    with path.open("xb") as f:
+        if data is not None:
+            f.write(data)
+        if size is not None:
+            f.truncate(size)
+
+def format_image(path, size):
+    exclusive(path,size=size)
+    run("mkntfs","-F","-Q","-s","512","-c","4096","-L","RNTFS_TEST",regular(path))
+
+def sha(path):
+    with regular(path).open("rb") as f:
+        return hashlib.file_digest(f,"sha256").hexdigest()
+
+def attr(record, kind):
+    pos = struct.unpack_from("<H", record, 20)[0]
+    while pos+8 <= len(record):
+        t,n = struct.unpack_from("<II",record,pos)
+        if t==0xffffffff:
+            break
+        if n<24 or pos+n>len(record):
+            raise RuntimeError("Unexpected generated MFT attribute")
+        if t==kind:
+            return pos
+        pos+=n
+    raise RuntimeError(f"Generated record lacks attr {kind:x}")
+
+def simple():
+    names = [IMAGES/n for n in GOOD + tuple(PAYLOAD)]
+    if all(p.exists() for p in names):
+        for p in names:
+            regular(p)
+        return
+    if any(p.exists() for p in names):
+        raise RuntimeError("Incomplete simple fixture set; use a fresh checkout")
+    with tempfile.TemporaryDirectory(prefix="simple-",dir=TMP) as d:
+        d=pathlib.Path(d)
+        good=d/"good.img"
+        format_image(good,32*1024**2)
+        for name,data in PAYLOAD.items():
+            exclusive(d/name,data=data)
+            dest="/Привет.txt" if name=="unicode.txt" else "/"+name
+            run("ntfscp","-f",regular(good),d/name,dest)
+        raw=bytearray(good.read_bytes())
+        sector=struct.unpack_from("<H",raw,11)[0]
+        cluster=sector*raw[13]
+        mft=struct.unpack_from("<Q",raw,48)[0]*cluster
+        rs=struct.unpack_from("<b",raw,64)[0]
+        record_size=(1<<-rs) if rs<0 else rs*cluster
+        assert sector==512 and record_size>=512
+        rec=raw[mft:mft+record_size]
+        assert rec[:4]==b"FILE"
+        run_attr=attr(rec,0x80)
+        run_off=struct.unpack_from("<H",rec,run_attr+32)[0]
+        record3=mft+3*record_size
+        rec3=raw[record3:record3+record_size]
+        assert rec3[:4]==b"FILE"
+        vi=attr(rec3,0x70)
+        value_off=struct.unpack_from("<H",rec3,vi+20)[0]
+        mutations = {"bad-boot.img":(3,b"BADFS"),
+                     "bad-usa.img":(mft+sector-2,bytes([raw[mft+sector-2]^0xff])),
+                     "bad-run.img":(mft+run_attr+run_off,b"\x10"),
+                     "bad-dirty.img":(record3+vi+value_off+10,b"\x01")}
+        for name,(offset,data) in mutations.items():
+            bad=bytearray(raw)
+            bad[offset:offset+len(data)]=data
+            exclusive(d/name,data=bad)
+        for p in names:
+            # No overwrite: hard link temporary private file and unlink origin.
+            os.link(d/p.name,p)
+            (d/p.name).unlink()
+
+def get_native(dst):
+    base=pathlib.Path("/lib/modules")/KVER/"kernel/fs/ntfs3"
+    for suffix in ("",".zst",".xz",".gz"):
+        src=base/("ntfs3.ko"+suffix)
+        if src.is_file():
+            if suffix:
+                cmd={".zst":"zstd",".xz":"xz",".gz":"gzip"}[suffix]
+                with dst.open("xb") as f:
+                    run(cmd,"-dc",src,stdout=f)
+            else:
+                shutil.copyfile(src,dst)
+            return
+    raise RuntimeError("Need stock ntfs3 module for this kernel")
+
+def initramfs(kind, guest):
+    root=guest/"root"
+    root.mkdir()
+    run("cc","-Wall","-Wextra","-O2","-static",ROOT/"guest"/(kind+".c"),"-o",root/"init")
+    if kind!="prepare":
+        shutil.copyfile(ROOT/"rust_ntfs.ko",root/"rust_ntfs.ko")
+        for cmd in ("ls","cat","sha256sum"):
+            src=pathlib.Path(shutil.which(cmd))
+            dest=root/"usr/bin"/cmd
+            dest.parent.mkdir(parents=True,exist_ok=True)
+            shutil.copyfile(src,dest)
+            dest.chmod(0o755)
+            ldd=run("ldd",src,capture_output=True,text=True).stdout
+            for line in ldd.splitlines():
+                # Copy exact loader path and all resolved shared dependencies.
+                for path in re.findall(r"(?<!\S)/(?:[^\s()]+)",line):
+                    lib=pathlib.Path(path)
+                    out=root/path.lstrip("/")
+                    out.parent.mkdir(parents=True,exist_ok=True)
+                    if lib.is_file():
+                        shutil.copyfile(lib,out)
+                        out.chmod(0o755)
+    if kind!="init":
+        get_native(root/"ntfs3.ko")
+    # Python only orchestrates cpio; no host filesystem mounts or device nodes.
+    listing=b"".join(os.fsencode(str(p.relative_to(root)))+b"\0"
+                     for p in sorted(root.rglob("*")))
+    archive=guest/(kind+".cpio.gz")
+    with archive.open("xb") as f:
+        cp=sp.Popen(["cpio","--null","-o","--format=newc"],cwd=root,stdin=sp.PIPE,stdout=sp.PIPE)
+        gz=sp.Popen(["gzip","-1"],stdin=cp.stdout,stdout=f)
+        cp.stdout.close()
+        cp.communicate(listing)
+        if cp.returncode or gz.wait():
+            raise RuntimeError("initramfs packing failed")
+    return archive
+
+def qemu(archive, paths, log, writable=False):
+    for p in paths:
+        regular(p)
+        if not p.resolve().is_relative_to(ROOT):
+            raise RuntimeError("Image must be inside this experimental checkout")
+    # The only RW exception is a freshly generated image prepared exclusively
+    # by the stock ntfs3 module in a PID 1 guest, not by rustntfs.
+    if writable and (len(paths)!=1 or archive.name!="prepare.cpio.gz"):
+        raise RuntimeError("Unsafe writable guest request")
+    args=["qemu-system-x86_64","-smp","2","-m","768","-nodefaults",
+          "-display","none","-serial","stdio","-monitor","none","-net","none",
+          "-no-reboot","-kernel",str(KERNEL),"-initrd",str(archive),
+          "-append","console=ttyS0 rdinit=/init panic=3 loglevel=5"]
+    cpus=os.environ.get("RNTFS_CPUSET")
+    if cpus:
+        args=["taskset","-c",cpus]+args
+    for i,p in enumerate(paths):
+        assert "," not in str(p)
+        args+=["-drive",f"if=none,id=d{i},file={p},format=raw,cache=none,readonly={'off' if writable else 'on'}",
+               "-device",f"virtio-blk-pci,drive=d{i}"]
+    with log.open("xb") as f:
+        run(*args,stdout=f,stderr=sp.STDOUT,timeout=240)
+    output=log.read_text(errors="replace")
+    print(output)
+    if re.search(r"BUG:|WARNING: CPU:|Kernel panic|Oops:", output):
+        raise RuntimeError("Guest kernel error")
+
+def complex_images():
+    complex_path=IMAGES/"complex.img"
+    if complex_path.exists():
+        regular(complex_path)
+    else:
+        with tempfile.TemporaryDirectory(prefix="prepare-",dir=TMP) as d:
+            d=pathlib.Path(d)
+            p=d/"complex.img"
+            format_image(p,256*1024**2)
+            qemu(initramfs("prepare",d),[p],d/"prepare.log",writable=True)
+            if "FIXTURE_PREP=PASS" not in (d/"prepare.log").read_text():
+                raise RuntimeError("Native fixture preparation failed")
+            os.link(p,complex_path)
+            p.unlink()
+    sparse=IMAGES/"sparse-real.img"
+    if not sparse.exists():
+        with gzip.open(ROOT/"tests/fixtures/sparse-real.img.gz","rb") as f:
+            data=f.read(32*1024**2+1)
+        if len(data)!=32*1024**2 or hashlib.sha256(data).hexdigest()!=SPARSE_SHA:
+            raise RuntimeError("Damaged synthetic sparse fixture")
+        exclusive(sparse,data=data)
+    if sha(sparse)!=SPARSE_SHA:
+        raise RuntimeError("Unexpected sparse fixture hash")
+
+def checks(log, mode):
+    output=log.read_text(errors="replace")
+    if mode=="test":
+        if "RNTFS_GUEST_RESULT=PASS" not in output:
+            raise RuntimeError("Guest smoke test failed")
+        for name,data in PAYLOAD.items():
+            effective="Привет.txt" if name=="unicode.txt" else name
+            assert hashlib.sha256(data).hexdigest()+"  /mnt/"+effective in output
+        return
+    if "BENCH_GUEST=PASS" not in output:
+        raise RuntimeError("Guest benchmark failed")
+    samples=collections.defaultdict(dict)
+    sums=collections.defaultdict(set)
+    for l in output.splitlines():
+        if l.startswith("BENCH "):
+            p=dict(x.split("=",1) for x in l.split()[1:])
+            slot=samples[p["workload"],p["cache"],p["driver"]]
+            rep=int(p["rep"])
+            assert rep not in slot
+            slot[rep]=float(p["ms"])
+            sums[p["workload"]].add((p["sum"],p["units"]))
+    expected_workloads={"seq64MiB","random4KiB","list180x10","stat180","small180"}
+    assert set(samples)=={(w,c,d) for w in expected_workloads
+                          for c in ("cold","warm") for d in ("ntfs3","rustntfs")}
+    assert all(set(a)=={0,1,2} for a in samples.values())
+    assert set(sums)==expected_workloads and all(len(a)==1 for a in sums.values())
+    hashes=collections.defaultdict(dict)
+    for digest,name in re.findall(r"^([a-f0-9]{64})  /([^\n]+)$",output,re.M):
+        root,rel=name.split("/",1)
+        assert root not in hashes[rel]
+        hashes[rel][root]=digest
+    expected={"bench.bin","fragment.bin","docs/子目录/данные.txt","docs/Grüße.txt","sparse.bin"}
+    assert set(hashes)==expected
+    for rel,values in hashes.items():
+        assert set(values)==({"sparse-rust","sparse-native"} if rel=="sparse.bin" else {"rust","native"})
+        assert len(set(values.values()))==1
+    for k,v in sorted(samples.items()):
+        times=[v[i] for i in range(3)]
+        print(*k, f"{statistics.median(times):.3f} ms", "samples", times)
+
+def main():
+    args=argparse.ArgumentParser()
+    args.add_argument("mode",choices=("test","bench"))
+    opt=args.parse_args()
+    if os.geteuid()==0:
+        raise RuntimeError("Do not run host scripts as root")
+    os.chdir(ROOT)
+    for p in (IMAGES,TMP):
+        if p.is_symlink():
+            raise RuntimeError("Refusing symlink directory")
+        p.mkdir(exist_ok=True)
+    simple()
+    complex_images()
+    run("make","-j2")
+    with tempfile.TemporaryDirectory(prefix=opt.mode+"-",dir=TMP) as d:
+        d=pathlib.Path(d)
+        if opt.mode=="test":
+            run("/usr/bin/rustc","--test","--edition=2021","-C","overflow-checks=yes",
+                "parser.rs","-o",d/"parser-tests")
+            run(d/"parser-tests","--test-threads=2")
+            paths=[IMAGES/n for n in GOOD]
+            archive=initramfs("init",d)
+        else:
+            paths=[]
+            for n in ("complex.img","sparse-real.img"):
+                for driver in ("rust","native"):
+                    p=d/(driver+"-"+n)
+                    run("cp","--reflink=auto","--sparse=always",regular(IMAGES/n),p)
+                    paths.append(p)
+            archive=initramfs("bench",d)
+        pre=[sha(p) for p in paths]
+        log=d/"guest.log"
+        qemu(archive,paths,log)
+        checks(log,opt.mode)
+        assert [sha(p) for p in paths]==pre
+        print("All attached read-only images unchanged.")
+        # Persist only non-sensitive synthetic test results.
+        fd,out=tempfile.mkstemp(prefix=opt.mode+"-",suffix=".log",dir=TMP)
+        with os.fdopen(fd,"wb") as f:
+            f.write(log.read_bytes())
+        print("Log:",out)
+
+if __name__=="__main__":
+    main()

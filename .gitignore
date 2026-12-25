@@ -1,0 +1,13 @@
+*.o
+*.ko
+*.mod
+*.mod.c
+*.cmd
+Module.symvers
+modules.order
+/tmp/
+/images/
+/guest/initramfs.cpio.gz
+/guest/init
+
+__pycache__/
