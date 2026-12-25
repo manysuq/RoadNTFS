@@ -46,10 +46,12 @@ int main(void){
 #elif defined(EDIT_RENAME_FAIL) || defined(EDIT_UNLINK_FAIL)
  mountjournal("experimental_journal");verify_state(0);
  #ifdef EDIT_RENAME_FAIL
- ck(rename(OLD,NEW)<0&&errno==EIO,"injected rename transaction EIO");
+ int rc=rename(OLD,NEW),new_state=1;
  #else
- ck(unlink(OLD)<0&&errno==EIO,"injected unlink transaction EIO");
+ int rc=unlink(OLD),new_state=2;
  #endif
+ if(!rc){verify_state(new_state);ck(!umount("/mnt"),"completed namespace unmount");native(new_state);puts("METADATA_FAULT_SWEEP_COMPLETE");stop(1);}
+ ck(rc<0&&errno==EIO,"injected namespace transaction EIO");
  ck(open(DIR "sentinel.txt",O_RDONLY)<0&&errno==EIO,"further opens refused after failure");cut();
 #elif defined(EDIT_RECOVERY_FAIL)
  ck(mount("/dev/vda","/mnt","rustntfs",0,"experimental_journal")<0,"interrupted namespace recovery refuses mount");cut();

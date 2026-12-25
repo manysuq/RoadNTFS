@@ -58,7 +58,9 @@ int main(void){
 #elif defined(RESIZE_FAIL)
  baseline();mountjournal("experimental_journal");verify();
  int fd=open(PATH,O_RDWR|O_DSYNC);ck(fd>=0,"open resize transaction");
- ck(pwrite(fd,"NEWDATA!",8,12)<0&&errno==EIO,"injected extending-write transaction EIO");
+ ssize_t rc=pwrite(fd,"NEWDATA!",8,12);
+ if(rc==8){memcpy(expected+12,"NEWDATA!",8);size=20;verify_fd(fd);close(fd);ck(!umount("/mnt"),"completed resize unmount");native();puts("METADATA_FAULT_SWEEP_COMPLETE");stop(1);}
+ ck(rc<0&&errno==EIO,"injected extending-write transaction EIO");
  ck(fsync(fd)<0&&errno==EIO,"resize failure latch");
  ck(pwrite(fd,"X",1,0)<0&&errno==EIO,"further writes refused");
  ck(pread(fd,b,sizeof(b),0)<0&&errno==EIO,"reads refused until recovery");cut();

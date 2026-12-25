@@ -46,10 +46,12 @@ int main(void){
 #elif defined(DIR_MKDIR_FAIL) || defined(DIR_RMDIR_FAIL)
  mountjournal("experimental_journal");state(0);
  #ifdef DIR_MKDIR_FAIL
- ck(mkdir(NEW,0755)<0&&errno==EIO,"injected mkdir EIO");
+ int rc=mkdir(NEW,0755),new_state=1;
  #else
- ck(rmdir(VICTIM)<0&&errno==EIO,"injected rmdir EIO");
+ int rc=rmdir(VICTIM),new_state=2;
  #endif
+ if(!rc){state(new_state);ck(!umount("/mnt"),"completed directory unmount");native(new_state);puts("METADATA_FAULT_SWEEP_COMPLETE");stop(1);}
+ ck(rc<0&&errno==EIO,"injected directory metadata EIO");
  ck(open(DIR "kept-dir/ok.txt",O_RDONLY)<0&&errno==EIO,"failed transaction latch");cut();
 #elif defined(DIR_RECOVERY_FAIL)
  ck(mount("/dev/vda","/mnt","rustntfs",0,"experimental_journal")<0,"interrupted directory recovery refuses mount");cut();

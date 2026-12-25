@@ -12,14 +12,23 @@ def load(name):
     sp=importlib.util.spec_from_file_location(name,pathlib.Path(__file__).with_name(name+".py"))
     mod=importlib.util.module_from_spec(sp);sp.loader.exec_module(mod);return mod
 jt=load("journal-test")
+ms=load("metadata-fault-sweep")
 rt=load("resident-test")
 B=4096
-def guest(variant,disk,cfg=None,cut=False):
+def guest(variant,disk,cfg=None,cut=False,allow_complete=False):
     d=disk.parent;arc=vm.initramfs("create-"+variant,d);log=d/(variant+".log")
-    vm.qemu(arc,[disk],log,writable=True,fault_config=cfg,cut_marker="JOURNAL_POWER_CUT_READY" if cut else None)
-    if cut:assert "JOURNAL_POWER_CUT_READY" in log.read_text()
-    else:assert "CREATE_GUEST=PASS" in log.read_text()
+    vm.qemu(arc,[disk],log,writable=True,fault_config=cfg,
+            cut_marker="JOURNAL_POWER_CUT_READY" if cut else None,
+            completed_marker="METADATA_FAULT_SWEEP_COMPLETE" if allow_complete else None)
+    output=log.read_text()
+    actual_cut="JOURNAL_POWER_CUT_READY" in output
+    if cut and not (allow_complete and "METADATA_FAULT_SWEEP_COMPLETE" in output):
+        assert actual_cut
+    else:
+        if allow_complete:assert "I/O error, dev" not in output
+        assert "CREATE_GUEST=PASS" in output
     vm.persist(log,"create-"+variant)
+    return actual_cut
 
 def ordinal_conf(path,ordinal):
     text=f'[inject-error]\nevent = "write_aio"\nerrno = "5"\nonce = "on"\nimmediately = "on"\nstate = "{ordinal}"\n'
@@ -27,10 +36,13 @@ def ordinal_conf(path,ordinal):
         text+=f'\n[set-state]\nevent = "write_aio"\nstate = "{i}"\nnew_state = "{i+1}"\n'
     vm.exclusive(path,data=text.encode());return path
 
-def header(img,base):
-    generation,state,slot=jt.latest(img,base)
+def header(img,base,slot=None):
+    if slot is None:slot=jt.latest(img,base)[2]
     raw=img.read_bytes()
     h=raw[base+slot*B:base+(slot+1)*B]
+    assert h[:8]==b"RNTFSU01" and jt.crc32c(h[:-4])==struct.unpack_from("<I",h,B-4)[0]
+    version,state,generation=struct.unpack_from("<IIQ",h,8)
+    assert version in (2,3) and state in (1,2)
     count=struct.unpack_from("<I",h,68)[0]
     number=struct.unpack_from("<Q",h,72)[0];seq=struct.unpack_from("<H",h,80)[0]
     parent,pseq=struct.unpack_from("<QQ",h,88)
@@ -118,38 +130,11 @@ def main():
         jbase=runs[0][1]
         d,clean=jt.new_guest_dir(root,"init",seed);guest("init",clean)
         assert jt.latest(clean,jbase)[1]==0
-        baseline=jt.normalized(clean,jbase)
-        # 8 old/new image writes, PREPARED(9), dirty(10), MFT(11),
-        # bitmap(12), parent(13), COMMITTED(14), dirty-clear(15), CLEAN(16).
-        scenarios=[("bitmap",12,1,2,False),("parent",13,1,3,False),
-                   ("commit",14,1,4,False),("dirty-clear",15,2,4,True),
-                   ("clean-header",16,2,4,True)]
-        for label,ordinal,expected_state,applied,committed in scenarios:
-            d,failed=jt.new_guest_dir(root,label+"-failure",clean)
-            guest("fail",failed,ordinal_conf(d/"fault.conf",ordinal),cut=True)
-            hdr=header(failed,jbase)
-            assert hdr[0]==expected_state
-            plan=independent_create_oracle(clean,failed,jbase,hdr)
-            old,new=hdr[-2:]
-            pending=baseline.copy()
-            for i in range(applied):pending[plan[i]:plan[i]+B]=new[i]
-            if label=="clean-header":pending[plan[0]:plan[0]+B]=old[0]
-            assert jt.normalized(failed,jbase)==pending
-            expected_new=baseline.copy()
-            for i in range(1,4):expected_new[plan[i]:plan[i]+B]=new[i]
-            src=failed
-            if label=="commit":
-                d,interrupted=jt.new_guest_dir(root,"rollback-failure",failed)
-                guest("recovery-fail",interrupted,rt.config(d/"fault.conf",plan[2]//512),cut=True)
-                assert jt.latest(interrupted,jbase)[1]==1
-                pending[plan[1]:plan[1]+B]=old[1]
-                assert jt.normalized(interrupted,jbase)==pending
-                src=interrupted
-            d,recovered=jt.new_guest_dir(root,label+"-recover",src)
-            guest("recover-new" if committed else "recover-old",recovered)
-            assert jt.latest(recovered,jbase)[1]==0
-            assert jt.normalized(recovered,jbase)==(expected_new if committed else baseline)
-            print("Exact whole-volume bounded create rollback/finalization after",label,"interruption.")
+        def inspect(img,slot=None):
+            h=header(img,jbase,slot)
+            plan=independent_create_oracle(clean,img,jbase,h)
+            return h[0],plan,h[-2],h[-1]
+        ms.sweep(root,clean,jbase,"create",guest,"fail","recover-old","recover-new","recovery-fail",inspect)
     assert vm.sha(source)==before
     print("CREATE_SUITE=PASS: original synthetic seed unchanged.")
 if __name__=="__main__":main()

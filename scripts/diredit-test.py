@@ -5,13 +5,19 @@ import run as vm
 def load(name):
     sp=importlib.util.spec_from_file_location(name,pathlib.Path(__file__).with_name(name+'.py'))
     mod=importlib.util.module_from_spec(sp);sp.loader.exec_module(mod);return mod
-jt=load('journal-test');rt=load('resident-test');ct=load('create-test');nt=load('nameedit-test')
+jt=load('journal-test');rt=load('resident-test');ct=load('create-test');nt=load('nameedit-test');ms=load('metadata-fault-sweep')
 B=4096
-def guest(variant,disk,cfg=None,cut=False):
+def guest(variant,disk,cfg=None,cut=False,allow_complete=False):
     d=disk.parent;arc=vm.initramfs('diredit-'+variant,d);log=d/(variant+'.log')
-    vm.qemu(arc,[disk],log,writable=True,fault_config=cfg,cut_marker='JOURNAL_POWER_CUT_READY' if cut else None)
-    assert ('JOURNAL_POWER_CUT_READY' if cut else 'DIREDIT_GUEST=PASS') in log.read_text()
+    vm.qemu(arc,[disk],log,writable=True,fault_config=cfg,cut_marker='JOURNAL_POWER_CUT_READY' if cut else None,
+            completed_marker='METADATA_FAULT_SWEEP_COMPLETE' if allow_complete else None)
+    output=log.read_text();actual_cut='JOURNAL_POWER_CUT_READY' in output
+    if cut and not (allow_complete and 'METADATA_FAULT_SWEEP_COMPLETE' in output):assert actual_cut
+    else:
+        if allow_complete:assert 'I/O error, dev' not in output
+        assert 'DIREDIT_GUEST=PASS' in output
     vm.persist(log,'diredit-'+variant)
+    return actual_cut
 def oracle(seed,hdr,op):
     state,kind,num,seq,par,pseq,entries,old,new=hdr
     mk=op=='mkdir';assert kind==(8 if mk else 9)
@@ -62,28 +68,11 @@ def main():
         log=d/'prep.log';vm.qemu(vm.initramfs('ns-prep',d),[seed],log,writable=True);assert 'NS_PREP=PASS' in log.read_text()
         runs=jt.mapping(seed,jt.JNAME);assert len(runs)==1 and runs[0][2]==jt.JLEN;jbase=runs[0][1]
         d,clean=jt.new_guest_dir(root,'init',seed);guest('init',clean)
-        baseline=jt.normalized(clean,jbase);assert jt.latest(clean,jbase)[1]==0
         for op in ('mkdir','rmdir'):
-            for label,ordinal,state,applied in [('second-target',12,1,2),('third-target',13,1,3),('commit',14,1,4),('dirty-clear',15,2,4),('clean',16,2,4)]:
-                d,failed=jt.new_guest_dir(root,op+'-'+label,clean)
-                guest(op+'-fail',failed,ct.ordinal_conf(d/'fault.conf',ordinal),cut=True)
-                hdr=ct.header(failed,jbase);assert hdr[0]==state
-                plan=oracle(clean,hdr,op);old,new=hdr[-2:];pending=baseline.copy()
-                for i in range(applied):pending[plan[i]:plan[i]+B]=new[i]
-                if label=='clean':pending[plan[0]:plan[0]+B]=old[0]
-                assert jt.normalized(failed,jbase)==pending
-                expected_new=baseline.copy()
-                for i in range(1,len(plan)):expected_new[plan[i]:plan[i]+B]=new[i]
-                src=failed
-                if label=='commit':
-                    d,interrupted=jt.new_guest_dir(root,op+'-rollback',failed)
-                    guest('recovery-fail',interrupted,rt.config(d/'fault.conf',plan[2]//512),cut=True)
-                    pending[plan[1]:plan[1]+B]=old[1];assert jt.normalized(interrupted,jbase)==pending;src=interrupted
-                d,recovered=jt.new_guest_dir(root,op+'-'+label+'-recover',src)
-                guest(op+'-new' if state==2 else 'recover-old',recovered)
-                assert jt.latest(recovered,jbase)[1]==0
-                assert jt.normalized(recovered,jbase)==(expected_new if state==2 else baseline)
-                print('Exact whole-volume',op,'rollback/finalization after',label)
+            def inspect(img,slot=None):
+                hdr=ct.header(img,jbase,slot);plan=oracle(clean,hdr,op)
+                return hdr[0],plan,hdr[-2],hdr[-1]
+            ms.sweep(root,clean,jbase,op,guest,op+'-fail','recover-old',op+'-new','recovery-fail',inspect)
     assert vm.sha(source)==before
     print('DIREDIT_SUITE=PASS: all original fixtures unchanged.')
 if __name__=='__main__':main()

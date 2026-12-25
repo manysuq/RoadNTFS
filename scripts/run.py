@@ -177,7 +177,7 @@ def initramfs(kind, guest):
                     if lib.is_file():
                         shutil.copyfile(lib,out)
                         out.chmod(0o755)
-    if kind in ("prepare","bench","rw","journalbench","journalfrag","journal-init","journal-recover","resident-init","resident-recover-old","resident-recover-new","ns-prep","metaprep","metabench","create-init","create-recover-old","create-recover-new","resize-init","resize-recover-old","resize-recover-new","nameedit-init","nameedit-recover-old","nameedit-rename-new","nameedit-unlink-new","diredit-init","diredit-recover-old","diredit-mkdir-new","diredit-rmdir-new","compression","attrlist","attrlist-prepare","i30bitmap","mftlist","sector","dirlist","link-prepare","link","prepare-dirperf","dirperf","large-runs-prepare","large-runs","streams"):
+    if kind in ("prepare","bench","rw","journalbench","journalfrag","journal-init","journal-recover","resident-init","resident-fail","resident-recover-old","resident-recover-new","ns-prep","metaprep","metabench","create-init","create-fail","create-recover-old","create-recover-new","resize-init","resize-fail","resize-recover-old","resize-recover-new","nameedit-init","nameedit-rename-fail","nameedit-unlink-fail","nameedit-recover-old","nameedit-rename-new","nameedit-unlink-new","diredit-init","diredit-mkdir-fail","diredit-rmdir-fail","diredit-recover-old","diredit-mkdir-new","diredit-rmdir-new","compression","attrlist","attrlist-prepare","i30bitmap","mftlist","sector","dirlist","link-prepare","link","prepare-dirperf","dirperf","large-runs-prepare","large-runs","streams"):
         get_native(root/"ntfs3.ko")
     # Python only orchestrates cpio; no host filesystem mounts or device nodes.
     listing=b"".join(os.fsencode(str(p.relative_to(root)))+b"\0"
@@ -192,7 +192,7 @@ def initramfs(kind, guest):
             raise RuntimeError("initramfs packing failed")
     return archive
 
-def qemu(archive, paths, log, writable=False, fault_config=None, cut_marker=None, logical_sector=512):
+def qemu(archive, paths, log, writable=False, fault_config=None, cut_marker=None, logical_sector=512, completed_marker=None):
     for p in paths:
         regular(p)
         if not p.resolve().is_relative_to(ROOT):
@@ -241,6 +241,10 @@ def qemu(archive, paths, log, writable=False, fault_config=None, cut_marker=None
                "-device",f"virtio-blk-pci,drive=d{i},logical_block_size={logical_sector},physical_block_size={logical_sector}"]
     if cut_marker is not None and archive.name not in ("journal-fail.cpio.gz","journal-read-fail.cpio.gz","journal-recovery-fail.cpio.gz","resident-fail.cpio.gz","resident-recovery-fail.cpio.gz","create-fail.cpio.gz","create-recovery-fail.cpio.gz","resize-fail.cpio.gz","resize-recovery-fail.cpio.gz","nameedit-rename-fail.cpio.gz","nameedit-unlink-fail.cpio.gz","nameedit-recovery-fail.cpio.gz","diredit-mkdir-fail.cpio.gz","diredit-rmdir-fail.cpio.gz","diredit-recovery-fail.cpio.gz"):
         raise RuntimeError("Power-cut guard")
+    if completed_marker is not None and (not cut_marker or completed_marker!="METADATA_FAULT_SWEEP_COMPLETE"
+            or archive.name not in ("resident-fail.cpio.gz","create-fail.cpio.gz","resize-fail.cpio.gz",
+                                    "nameedit-rename-fail.cpio.gz","nameedit-unlink-fail.cpio.gz","diredit-mkdir-fail.cpio.gz","diredit-rmdir-fail.cpio.gz")):
+        raise RuntimeError("Unexpected fault sweep completion marker")
     with log.open("xb") as f:
         if cut_marker is None:
             run(*args,stdout=f,stderr=sp.STDOUT,timeout=240)
@@ -257,7 +261,10 @@ def qemu(archive, paths, log, writable=False, fault_config=None, cut_marker=None
                         break
                     time.sleep(.02)
                 else:
-                    raise RuntimeError("Power-cut guest exited or timed out before marker")
+                    if not (completed_marker and proc.poll()==0 and completed_marker.encode() in log.read_bytes()):
+                        print(log.read_text(errors="replace")[-8000:])
+                        raise RuntimeError("Power-cut guest exited or timed out before marker")
+                    print("Fault ordinal exceeded operation writes; guest verified completion.")
             finally:
                 if proc.poll() is None:
                     proc.kill()
