@@ -1,0 +1,7 @@
+MOUNTBENCH driver=base workload=mount rep=0 ms=15.472 sum=0 sectors=296
+MOUNTBENCH driver=base workload=stat1200 rep=0 ms=63.217 sum=48000 sectors=3512
+MOUNTBENCH driver=base workload=small1200 rep=0 ms=87.887 sum=48000 sectors=3496
+MOUNTBENCH driver=single workload=mount rep=0 ms=12.167 sum=0 sectors=296
+MOUNTBENCH driver=single workload=stat1200 rep=0 ms=56.431 sum=48000 sectors=3512
+MOUNTBENCH driver=single workload=small1200 rep=0 ms=96.023 sum=48000 sectors=3496
+FAIL readonly mount errno=5

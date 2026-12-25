@@ -276,6 +276,59 @@ extern int rntfs_name_equal(const u8 *, const u8 *, size_t, const u8 *, size_t);
 int rntfs_read_disk(void *ctx, u64 off, u8 *dst, size_t count);
 int rntfs_read_disk_window(void *, u64, u8 *, size_t, size_t);
 
+/* Batch only actual requested contiguous metadata reads on immutable RO
+ * mounts. Unlike speculative readahead, all buffer heads stay referenced
+ * until every submitted read has completed and each requested block is checked.
+ * Do not retry a failed block via sb_bread and accidentally hide that error. */
+#define RNTFS_META_READ_BHS 32
+static int rntfs_read_disk_batches(struct super_block *sb, u64 off, u8 *dst,
+                                  size_t count)
+{
+    struct buffer_head *bhs[RNTFS_META_READ_BHS];
+
+    while (count) {
+        size_t inner = off & (sb->s_blocksize - 1);
+        size_t span = min_t(size_t, count,
+                            RNTFS_META_READ_BHS * (size_t)sb->s_blocksize - inner);
+        unsigned int nr = DIV_ROUND_UP(inner + span, sb->s_blocksize);
+        sector_t first = off >> sb->s_blocksize_bits;
+        unsigned int acquired = 0, i;
+        size_t copied = 0;
+        int rc = -EIO;
+
+        for (; acquired < nr; acquired++) {
+            bhs[acquired] = sb_getblk(sb, first + acquired);
+            if (!bhs[acquired])
+                goto release;
+        }
+        bh_read_batch(nr, bhs);
+        /* The kernel batch API force-locks and queues all buffers, but
+         * does not wait for completion. Drain every held reference even
+         * if an earlier read failed, then check the completed results. */
+        for (i = 0; i < nr; i++)
+            wait_on_buffer(bhs[i]);
+        for (i = 0; i < nr; i++)
+            if (!buffer_uptodate(bhs[i]))
+                goto release;
+        for (i = 0; i < nr; i++) {
+            size_t n = min_t(size_t, span - copied, sb->s_blocksize - inner);
+            memcpy(dst + copied, bhs[i]->b_data + inner, n);
+            copied += n;
+            inner = 0;
+        }
+        rc = 0;
+release:
+        for (i = 0; i < acquired; i++)
+            brelse(bhs[i]);
+        if (rc)
+            return rc;
+        off += span;
+        dst += span;
+        count -= span;
+    }
+    return 0;
+}
+
 /* Called only by the synchronous parser in process context. No user pointer
  * crosses this interface. The block buffer always stays referenced during copy. */
 int rntfs_read_disk(void *ctx, u64 off, u8 *dst, size_t count)
@@ -285,6 +338,8 @@ int rntfs_read_disk(void *ctx, u64 off, u8 *dst, size_t count)
 	u64 limit = bdev_nr_bytes(sb->s_bdev);
 	if (check_add_overflow(off, (u64)count, &end) || end > limit)
 		return -EIO;
+	if (sb_rdonly(sb) && count > sb->s_blocksize - (off & (sb->s_blocksize - 1)))
+		return rntfs_read_disk_batches(sb, off, dst, count);
 	while (count) {
 		sector_t block = off >> sb->s_blocksize_bits;
 		size_t inner = off & (sb->s_blocksize - 1);

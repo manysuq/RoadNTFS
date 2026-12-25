@@ -394,11 +394,15 @@ def initramfs(kind, guest, old_module=None):
         get_native(root/"ntfs3.ko")
     if kind in ("readprofile","prepare-prefixmix","prefixedge-prep"):
         get_native(root/"ntfs3.ko")
-    if kind in ("scatterwidebench","scattersortbench","readcompactbench","prefixbench","prefixblockbench","mftprefetchbench"):
+    if kind in ("scatterwidebench","scattersortbench","readcompactbench","prefixbench","prefixblockbench","mftprefetchbench","mountreadbench"):
         baseline=regular(guest/"baseline-rust_ntfs.ko")
         if not baseline.resolve().is_relative_to(ROOT):raise RuntimeError("baseline module must be a private experimental copy")
         shutil.copyfile(baseline,root/"rust_ntfs_baseline.ko")
         get_native(root/"ntfs3.ko")
+    if kind=="mountreadbench":
+        single=regular(guest/"single-rust_ntfs.ko")
+        if not single.resolve().is_relative_to(ROOT):raise RuntimeError("single module must be a private experimental copy")
+        shutil.copyfile(single,root/"rust_ntfs_single.ko")
     if kind+".cpio.gz" in STAGINGFINAL2_NAMES and STAGINGFINAL2_NAMES[kind+".cpio.gz"].startswith(("verify-","recover-")):
         get_native(root/"ntfs3.ko")
     if kind.startswith("deferredmeta-verify-") or kind=="deferredmeta-stress" or kind.startswith("stagingnew-verify-") or kind.startswith("stagingplus-verify-") or kind=="stagingplus-recover-unlink" or kind.startswith("staginglater-verify-") or kind.startswith("staginglater-recover-") or (kind.startswith("scatterwide-") and kind.endswith("-native")):
@@ -498,7 +502,7 @@ def qemu(archive, paths, log, writable=False, fault_config=None, cut_marker=None
         write_fault=write_fault or (writable and archive.name in stagingfinal2_faults)
         write_fault=write_fault or (writable and archive.name in tuple(f"scatterwide-{slots}-{mode}.cpio.gz" for slots in (64,128) for mode in ("rmw-fail","write-fail","flush-fail")))
         write_fault=write_fault or (writable and archive.name in nr_faults)
-        read_fault=not writable and archive.name in ("readfault.cpio.gz","readfault-once.cpio.gz","mftfault.cpio.gz","readspan-fault.cpio.gz","readspan-once.cpio.gz")
+        read_fault=not writable and archive.name in ("readfault.cpio.gz","readfault-once.cpio.gz","mftfault.cpio.gz","readspan-fault.cpio.gz","readspan-once.cpio.gz","mountreadfault.cpio.gz")
         if not (write_fault or read_fault) or fault_config.resolve().parent!=archive.resolve().parent:
             raise RuntimeError("Fault-injection guard")
     if fault_config is not None:

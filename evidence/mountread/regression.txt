@@ -1,0 +1,26 @@
+test result: ok. 108 passed; 0 failed; 2 ignored; 0 measured; 0 filtered out; finished in 12.15s
+RNTFS_GUEST_RESULT=PASS
+All attached read-only images unchanged.
+READSTRESS_GUEST=PASS
+READSTRESS_GUEST=PASS
+READSTRESS_GUEST=PASS
+READSTRESS_GUEST=PASS
+READSTRESS_SUITE=PASS: all original/read-only clones unchanged.
+=== sector-test ===
+SECTOR_GUEST=PASS
+SECTOR_GUEST=PASS
+=== attrlist-test ===
+ATTRLIST_GUEST=PASS
+=== compression-test ===
+COMPRESSION_GUEST=PASS
+=== statfs-test ===
+STATFS_GUEST=PASS
+STATFS_GUEST=PASS
+STATFS_GUEST=PASS
+STATFS_GUEST=PASS
+=== mftlist-test ===
+MFTLIST_GUEST=PASS
+MFTLIST_GUEST=PASS
+=== streams-test ===
+STREAM_GUEST=PASS
+STREAM_GUEST=PASS

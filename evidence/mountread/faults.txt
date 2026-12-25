@@ -1,0 +1,7 @@
+MOUNTREAD_FAULT offset=0 once=True: actual required table EIO mount refused, original SHA identical
+MOUNTREAD_FAULT offset=0 once=False: actual required table EIO mount refused, original SHA identical
+MOUNTREAD_FAULT offset=15 once=True: actual required table EIO mount refused, original SHA identical
+MOUNTREAD_FAULT offset=15 once=False: actual required table EIO mount refused, original SHA identical
+MOUNTREAD_FAULT offset=31 once=True: actual required table EIO mount refused, original SHA identical
+MOUNTREAD_FAULT offset=31 once=False: actual required table EIO mount refused, original SHA identical
+MOUNTREAD_FAULT_SUITE=PASS
