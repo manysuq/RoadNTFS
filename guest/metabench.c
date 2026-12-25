@@ -20,6 +20,10 @@ static void ck(int x,const char *label){if(!x){fprintf(stderr,"FAIL %s errno=%d\
 static void module(const char *path){int fd=open(path,O_RDONLY);ck(fd>=0&&!syscall(SYS_finit_module,fd,"",0),path);close(fd);}
 static double ms(void){struct timespec t;clock_gettime(CLOCK_MONOTONIC_RAW,&t);return t.tv_sec*1000.0+t.tv_nsec/1000000.0;}
 static void path(char *p,size_t n,int i){snprintf(p,n,"/mnt/meta-%02d/file.bin",i);}
+#ifdef METABENCH_NAMEEDIT
+static void renamed(char *p,size_t n,int i){snprintf(p,n,"/mnt/meta-%02d/renamed.bin",i);}
+static void absent(const char *p){struct stat st;ck(stat(p,&st)<0&&errno==ENOENT,"name absent");}
+#endif
 static void flush(int fd){ck(!syncfs(fd),"syncfs durable metadata");}
 static void expected(int i,unsigned char data[96]){
  memset(data,0,96);
@@ -58,12 +62,36 @@ static void driver(int rust,int rep){
   double at=ms();ck(!ftruncate(fds[x],k%2?96:48),"resident truncate");flush(fds[x]);total+=ms()-at;
  }
  sample(rust,rep,"resize24",GROUP*4,total);
- for(int x=0;x<GROUP;x++){verify(rep*GROUP+x,fds[x]);close(fds[x]);}
+ for(int x=0;x<GROUP;x++)verify(rep*GROUP+x,fds[x]);
+#ifdef METABENCH_NAMEEDIT
+ total=0;
+ for(int x=0;x<GROUP;x++){
+  int i=rep*GROUP+x;char dst[96];path(p,sizeof(p),i);renamed(dst,sizeof(dst),i);
+  double at=ms();ck(!rename(p,dst),"resident rename");flush(fds[x]);total+=ms()-at;
+  absent(p);verify(i,fds[x]);close(fds[x]);
+ }
+ sample(rust,rep,"rename6",GROUP,total);total=0;
+ for(int x=GROUP/2;x<GROUP;x++){
+  int i=rep*GROUP+x;char dir[96],dst[96];snprintf(dir,sizeof(dir),"/mnt/meta-%02d",i);renamed(dst,sizeof(dst),i);
+  int dfd=open(dir,O_RDONLY|O_DIRECTORY);ck(dfd>=0,"parent directory");
+  double at=ms();ck(!unlink(dst),"closed resident unlink");flush(dfd);total+=ms()-at;
+  close(dfd);absent(dst);
+ }
+ sample(rust,rep,"unlink3",GROUP/2,total);
+#else
+ for(int x=0;x<GROUP;x++)close(fds[x]);
+#endif
  ck(!umount("/mnt"),"unmount");
 }
 static void verify_all(const char *dev,const char *fs,unsigned long flags,const char *opt){
  ck(!mount(dev,"/mnt",fs,flags,opt),"independent reopen");
- for(int i=0;i<GROUP*REPS;i++){char p[96];path(p,sizeof(p),i);int fd=open(p,O_RDONLY);ck(fd>=0,"reopen");verify(i,fd);close(fd);}
+ for(int i=0;i<GROUP*REPS;i++){
+  char p[96];path(p,sizeof(p),i);
+#ifdef METABENCH_NAMEEDIT
+  absent(p);renamed(p,sizeof(p),i);if(i%GROUP>=GROUP/2){absent(p);continue;}
+#endif
+  int fd=open(p,O_RDONLY);ck(fd>=0,"reopen");verify(i,fd);close(fd);
+ }
  ck(!umount("/mnt"),"unmount reopened");
 }
 int main(void){

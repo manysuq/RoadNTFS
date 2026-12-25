@@ -151,6 +151,8 @@ def initramfs(kind, guest):
         if kind=="readfault-once":extra.append("-DRNTFS_FAULT_ONCE=1")
         if kind=="mftfault":extra=["-DRNTFS_MFT_FAULT=1"]
         if kind=="readstress":extra=["-DRNTFS_EXPECT_LARGE=1"]
+    if kind=="metabench" and os.environ.get("RNTFS_META_NAMEEDIT")=="1":
+        extra.append("-DMETABENCH_NAMEEDIT=1")
     run("cc","-Wall","-Wextra","-O2","-static","-pthread",*extra,ROOT/"guest"/(source+".c"),"-o",root/"init")
     if kind not in ("prepare","attrlist-prepare","prepare-dirperf"):
         shutil.copyfile(ROOT/"rust_ntfs.ko",root/"rust_ntfs.ko")
