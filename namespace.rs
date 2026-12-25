@@ -2560,6 +2560,7 @@ mod tests {
             records: 128,
             mft_listed: false,
             root_listed: false,
+            large_boot_index: false,
         }
     }
     fn table() -> Vec<u8> {
