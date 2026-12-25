@@ -3672,16 +3672,28 @@ pub unsafe extern "C" fn rntfs_map_direct_read(
 // and initialized tail can still use the checked slow path for one folio.
 fn preferred_folio_order<T:AsRef<[Run]>>(f:&FileMapping<T>,page:u64,maximum:u32)->Res<u32> {
     if f.resident_len.is_some()||f.compression_unit!=0||page<512||!page.is_power_of_two() {return Ok(0);}
-    let mut order=maximum.min(4);
+    let max=maximum.min(4);
+    let mut exact=max;
+    let large=page.checked_shl(max).ok_or(OVERFLOW)?;
+    let end=f.size.min(f.initialized);
+    // Keep larger folios when only a small fraction intersect an interior
+    // run boundary. The C path can issue their checked allocated subspans
+    // asynchronously; dense fragmentation still uses exact aligned order.
+    let mut crossed=0u64;let mut previous=None;
     for r in f.runs.all()? {
         if r.logical==0 {continue;}
-        if r.logical>=f.size.min(f.initialized) {break;}
-        if r.logical%page!=0 {return Ok(0);}
-        order=order.min(r.logical.checked_div(page).ok_or(EIO)?.trailing_zeros());
-        if order==0 {break;}
+        if r.logical>=end {break;}
+        if r.logical.checked_rem(page)!=Some(0) {exact=0;}
+        else {exact=exact.min(r.logical.checked_div(page).ok_or(EIO)?.trailing_zeros());}
+        if r.logical.checked_rem(large)!=Some(0) {
+            let group=r.logical.checked_div(large).ok_or(EIO)?;
+            if previous!=Some(group){crossed=crossed.checked_add(1).ok_or(OVERFLOW)?;previous=Some(group);}
+        }
     }
-    Ok(order)
+    let full=end.checked_div(large).ok_or(EIO)?;
+    if exact<max && full>=8 && crossed<=full/8 {Ok(max)}else{Ok(exact)}
 }
+
 #[no_mangle]
 pub unsafe extern "C" fn rntfs_preferred_folio_order(file_state:*const c_void,page:usize,maximum:u32)->u32 {
     unsafe{cached_mapping(file_state)}.and_then(|f|preferred_folio_order(&f,page as u64,maximum)).unwrap_or(0)
@@ -6965,6 +6977,12 @@ mod tests {
         f.runs.covered=81920;f.size=81920;f.initialized=81920;
         assert_eq!(preferred_folio_order(&f,4096,4),Ok(2));
         f.runs.count=1;f.runs.values[0].bytes=81920;assert_eq!(preferred_folio_order(&f,4096,4),Ok(4));
+        // A small dense prefix in a large otherwise contiguous file should
+        // not force the entire mapping down to order 0.
+        f.runs.count=2;f.runs.values[0].bytes=4096;
+        f.runs.values[1].logical=4096;f.runs.values[1].bytes=8*1024*1024-4096;
+        f.runs.covered=8*1024*1024;f.size=f.runs.covered;f.initialized=f.size;
+        assert_eq!(preferred_folio_order(&f,4096,4),Ok(4));
         f.compression_unit=65536;assert_eq!(preferred_folio_order(&f,4096,4),Ok(0));
     }
     #[test]

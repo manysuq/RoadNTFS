@@ -45,11 +45,28 @@ int main(void){
  if(getpid()!=1)return 125;
  setvbuf(stdout,NULL,_IONBF,0);mkdir("/dev",0755);mkdir("/mnt",0755);mkdir("/proc",0755);
  check(!mount("devtmpfs","/dev","devtmpfs",0,NULL)||errno==EBUSY,"devtmpfs");check(!mount("proc","/proc","proc",0,NULL)||errno==EBUSY,"proc");
+#ifdef RNTFS_READSPAN_COMPARE
+ module("/ntfs3.ko");
+ const char *devs[]={"/dev/vda","/dev/vdb"};
+ const char *datasets[]={"81-runs","4096-runs"};
+ const char *labels[]={"rust-old","rust-new","ntfs3"};
+ for(int dataset=0;dataset<2;dataset++)for(int rep=0;rep<6;rep++)for(int order=0;order<3;order++){
+  int driver=(rep+order)%3;
+  const char *fs=driver==2?"ntfs3":"rustntfs";
+  if(driver!=2)module(driver==0?"/rust_ntfs_old.ko":"/rust_ntfs.ko");
+  check(!mount(devs[dataset],"/mnt",fs,MS_RDONLY,NULL),"benchmark mount");
+  for(int work=0;work<3;work++)for(int warm=0;warm<2;warm++)measure(labels[driver],datasets[dataset],work,rep,warm);
+  check(!umount("/mnt"),"benchmark unmount");
+  if(driver!=2)check(!syscall(SYS_delete_module,"rust_ntfs",0),"unload exact variant");
+ }
+ check(!syscall(SYS_delete_module,"ntfs3",0),"unload stock");
+#else
  module("/rust_ntfs.ko");module("/ntfs3.ko");const char*devs[]={"/dev/vda","/dev/vdb"};const char*datasets[]={"81-runs","4096-runs"};const char*drivers[]={"rustntfs","ntfs3"};
  for(int dataset=0;dataset<2;dataset++)for(int rep=0;rep<3;rep++)for(int order=0;order<2;order++){
   const char*fs=drivers[(rep+order)%2];check(!mount(devs[dataset],"/mnt",fs,MS_RDONLY,NULL),"benchmark mount");
   for(int work=0;work<3;work++)for(int warm=0;warm<2;warm++)measure(fs,datasets[dataset],work,rep,warm);
   check(!umount("/mnt"),"benchmark unmount");
  }
+#endif
  stop(1);
 }

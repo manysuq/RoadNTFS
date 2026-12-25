@@ -1,0 +1,117 @@
+LARGE_RUN_PREP=PASS
+PASS: devtmpfs
+PASS: enable guest diagnostic console
+PASS: module debug only in this test
+PASS: guest proc
+PASS: enable actual module dynamic debug
+PASS: RO mount
+PASS: mapped file open
+PASS: train sequential read large folios
+PASS: train sequential read large folios
+PASS: train sequential read large folios
+PASS: train sequential read large folios
+PASS: train sequential read large folios
+PASS: train sequential read large folios
+PASS: train sequential read large folios
+PASS: train sequential read large folios
+PASS: train sequential read large folios
+PASS: train sequential read large folios
+PASS: train sequential read large folios
+PASS: train sequential read large folios
+[    1.982075][    T1] rustntfs: multi-folio submitted pos=4194304 bytes=65536 spans=16
+[    1.982529][    T1] rustntfs: multi-folio submitted pos=4259840 bytes=65536 spans=16
+[    1.982703][    T1] rustntfs: multi-folio submitted pos=4325376 bytes=65536 spans=16
+[    1.982760][    T1] rustntfs: multi-folio submitted pos=4390912 bytes=65536 spans=16
+[    1.983140][    T1] rustntfs: multi-folio submitted pos=4456448 bytes=65536 spans=16
+PASS: train sequential read large folios
+PASS: train sequential read large folios
+PASS: train sequential read large folios
+PASS: train sequential read large folios
+PASS: train sequential read large folios
+PASS: train sequential read large folios
+PASS: train sequential read large folios
+PASS: train sequential read large folios
+PASS: train sequential read large folios
+PASS: train sequential read large folios
+PASS: train sequential read large folios
+PASS: train sequential read large folios
+PASS: train sequential read large folios
+PASS: train sequential read large folios
+PASS: train sequential read large folios
+PASS: train sequential read large folios
+PASS: train sequential read large folios
+PASS: train sequential read large folios
+PASS: train sequential read large folios
+PASS: train sequential read large folios
+PASS: queue middle multi-span readahead
+[    2.000984][    T1] rustntfs: multi-folio submitted pos=4194304 bytes=65536 spans=16
+PASS: persistent errored subspan not visible as successful data
+[    2.003371][    T1] rustntfs: multi-folio submitted pos=4194304 bytes=65536 spans=16
+PASS: persistent failed subspan demanded returns EIO
+PASS: mmap fault fixture
+PASS: fault child
+PASS: fault child
+[    2.015309][   T67] rustntfs: multi-folio submitted pos=4194304 bytes=65536 spans=16
+[    2.016938][   T67] rustntfs: multi-folio submitted pos=4194304 bytes=65536 spans=16
+[    2.017586][   T67] rustntfs: multi-folio submitted pos=4194304 bytes=65536 spans=16
+PASS: failed subspan mmap SIGBUS
+PASS: separate unaffected region exact
+PASS: unmount and drain callbacks
+PASS: guest proc unmount
+PASS: unload
+READSPAN_FAULT_GUEST=PASS
+readspan-fault actual multi-BIO covering injected logical 3rd cluster confirmed, image SHA unchanged.
+PASS: devtmpfs
+PASS: enable guest diagnostic console
+PASS: module debug only in this test
+PASS: guest proc
+PASS: enable actual module dynamic debug
+PASS: RO mount
+PASS: mapped file open
+PASS: train sequential read large folios
+PASS: train sequential read large folios
+PASS: train sequential read large folios
+PASS: train sequential read large folios
+PASS: train sequential read large folios
+PASS: train sequential read large folios
+PASS: train sequential read large folios
+PASS: train sequential read large folios
+PASS: train sequential read large folios
+PASS: train sequential read large folios
+PASS: train sequential read large folios
+PASS: train sequential read large folios
+[    1.974596][    T1] rustntfs: multi-folio submitted pos=4194304 bytes=65536 spans=16
+[    1.975197][    T1] rustntfs: multi-folio submitted pos=4259840 bytes=65536 spans=16
+[    1.975269][    T1] rustntfs: multi-folio submitted pos=4325376 bytes=65536 spans=16
+PASS: train sequ[    1.975298][    T1] rustntfs: multi-folio submitted pos=4390912 bytes=65536 spans=16
+[    1.975411][    T1] rustntfs: multi-folio submitted pos=4456448 bytes=65536 spans=16
+PASS: train sequential read large folios
+PASS: train sequential read large folios
+PASS: train sequential read large folios
+PASS: train sequential read large folios
+PASS: train sequential read large folios
+PASS: train sequential read large folios
+PASS: train sequential read large folios
+PASS: train sequential read large folios
+PASS: train sequential read large folios
+PASS: train sequential read large folios
+PASS: train sequential read large folios
+PASS: train sequential read large folios
+PASS: train sequential read large folios
+PASS: train sequential read large folios
+PASS: train sequential read large folios
+PASS: train sequential read large folios
+PASS: train sequential read large folios
+PASS: train sequential read large folios
+PASS: train sequential read large folios
+PASS: queue middle multi-span readahead
+[    1.994266][    T1] rustntfs: multi-folio submitted pos=4194304 bytes=65536 spans=16
+PASS: one-shot retry full data
+[    1.995201][    T1] rustntfs: multi-folio submitted pos=4259840 bytes=65536 spans=16
+PASS: separate unaffected region exact
+PASS: unmount and drain callbacks
+PASS: guest proc unmount
+PASS: unload
+READSPAN_FAULT_GUEST=PASS
+readspan-once actual multi-BIO covering injected logical 3rd cluster confirmed, image SHA unchanged.
+READSPAN_FAULT_SUITE=PASS
