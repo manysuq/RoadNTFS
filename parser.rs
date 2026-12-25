@@ -2126,6 +2126,16 @@ fn upcase(table: &[u8], word: u16) -> Res<u16> {
 }
 
 fn folded_name(table: &[u8], name: &[u8], output: &mut [u16]) -> Res<usize> {
+    // ASCII is valid UTF-8 and exactly one UTF-16 word per byte. Keep the
+    // volume's actual UpCase table even for punctuation/case; no assumption
+    // that a nonstandard validated table equals the host's Unicode rules.
+    if name.is_ascii() {
+        let target = output.get_mut(..name.len()).ok_or(EOPNOTSUPP)?;
+        for (dst, src) in target.iter_mut().zip(name.iter()) {
+            *dst = upcase(table, *src as u16)?;
+        }
+        return Ok(target.len());
+    }
     let name = core::str::from_utf8(name).map_err(|_| EINVAL)?;
     let mut length = 0usize;
     for word in name.encode_utf16() {
@@ -2136,6 +2146,23 @@ fn folded_name(table: &[u8], name: &[u8], output: &mut [u16]) -> Res<usize> {
 }
 
 fn names_equal(table: &[u8], left: &[u8], right: &[u8]) -> Res<bool> {
+    if table.len() != UPCASE_BYTES {
+        return Err(EIO);
+    }
+    if left.is_ascii() && right.is_ascii() {
+        if left.len() != right.len() {
+            return Ok(false);
+        }
+        if left == right {
+            return Ok(true);
+        }
+        for (a, b) in left.iter().zip(right.iter()) {
+            if upcase(table, *a as u16)? != upcase(table, *b as u16)? {
+                return Ok(false);
+            }
+        }
+        return Ok(true);
+    }
     let left = core::str::from_utf8(left).map_err(|_| EINVAL)?;
     let right = core::str::from_utf8(right).map_err(|_| EINVAL)?;
     let mut a = left.encode_utf16();
