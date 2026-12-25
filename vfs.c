@@ -61,6 +61,8 @@ struct rntfs_file_data {
  * memory. Never cache mutable namespaces: only immutable RO mounts.
  */
 #define RNTFS_DIR_CACHE_BUDGET (4 * 1024 * 1024)
+#define RNTFS_LARGE_INDEX_BUDGET (16UL * 1024 * 1024)
+#define RNTFS_LARGE_INDEX_LIMIT (544UL * 1024)
 #define RNTFS_DIR_CACHE_LIMIT 4096
 #define RNTFS_DIR_CACHE_NAMES (1024 * 1024)
 struct rntfs_dir_data {
@@ -89,6 +91,7 @@ struct rntfs_sb {
 	u8 *retired; /* freed MFT slots not reused until remount */
 	struct mutex write_lock;
 	atomic_long_t dir_cache_bytes;
+	atomic_long_t large_index_bytes;
 };
 struct rntfs_context {
 	bool experimental_overwrite;
@@ -122,18 +125,19 @@ extern int rntfs_security_get(void *, const void *, u64, u16, u32, u8 *, u8 *, s
 extern int rntfs_stream_list(void *, const void *, u64, u16, u8 *, u8 *, size_t);
 extern int rntfs_stream_get(void *, const void *, u64, u16, const u8 *, size_t, u8 *, u8 *, size_t, void *, size_t);
 extern size_t rntfs_index_workspace_size(void);
+extern size_t rntfs_index_next_workspace_size(size_t);
 extern size_t rntfs_dir_cache_entry_size(void);
 extern int rntfs_dir_cache_capacity(void *, const void *, u64, u16, u8 *, u8 *, size_t *);
 extern int rntfs_collect_dir_cache(void *, const void *, u64, u16,
-				  const u8 *, u8 *, u8 *, void *, size_t, u8 *, size_t);
+				  const u8 *, u8 *, u8 *, size_t, void *, size_t, u8 *, size_t);
 extern int rntfs_cached_dir_lookup(void *, const void *, u64, u16,
 				  const u8 *, const u8 *, size_t,
 				  const void *, size_t, const u8 *, size_t, u8 *, u64 *, struct rntfs_info *);
 extern int rntfs_cached_dir_iterate(const void *, size_t, const u8 *, size_t, u64, void *);
 
-extern int rntfs_index_iterate(void *, const void *, u64, u16, u64, u8 *, u8 *, void *);
+extern int rntfs_index_iterate(void *, const void *, u64, u16, u64, u8 *, u8 *, size_t, void *);
 extern int rntfs_index_lookup(void *, const void *, u64, u16, const u8 *, const u8 *,
-			      size_t, u8 *, u8 *, u8 *, u64 *, struct rntfs_info *);
+			      size_t, u8 *, u8 *, u8 *, size_t, u64 *, struct rntfs_info *);
 int rntfs_emit_index(void *ctx, u64 record, const u8 *name, size_t len, u8 directory);
 extern int rntfs_file_read(void *, const void *, u64, u16, u64, u8 *, size_t,
 			   u8 *, size_t);
@@ -590,6 +594,34 @@ static struct inode *rntfs_iget(struct super_block *sb, u64 number,
  * original checked traversal, so it cannot make an invalid lookup valid.
  * Entry count/name bounds are checked in Rust; C owns publication and lifetime.
  */
+/* Common 4K scratch stays unchanged; only a validated larger I30 root
+ * requests graduated heap workspace. Charge expanded transient buffers to
+ * a per-mount budget so parallel lookup cannot allocate without a bound. */
+static void rntfs_free_index_work(struct rntfs_sb *mnt, u8 *work, size_t size)
+{
+    if (!work) return;
+    kvfree(work);
+    if (size > rntfs_index_workspace_size()) atomic_long_sub(size,&mnt->large_index_bytes);
+}
+static int rntfs_grow_index_work(struct super_block *sb, u8 **work, size_t *size)
+{
+    struct rntfs_sb *mnt = sb->s_fs_info;
+    size_t next = rntfs_index_next_workspace_size(*size);
+    u8 *fresh;
+    if (!sb_rdonly(sb) || !next || next > RNTFS_LARGE_INDEX_LIMIT || next <= *size)
+        return -EOPNOTSUPP;
+    if (atomic_long_add_return(next,&mnt->large_index_bytes) > RNTFS_LARGE_INDEX_BUDGET) {
+        atomic_long_sub(next,&mnt->large_index_bytes);
+        return -ENOMEM;
+    }
+    fresh = kvmalloc(next,GFP_NOFS);
+    if (!fresh) { atomic_long_sub(next,&mnt->large_index_bytes); return -ENOMEM; }
+    rntfs_free_index_work(mnt,*work,*size);
+    *work = fresh;
+    *size = next;
+    return 0;
+}
+
 static struct rntfs_dir_data *rntfs_get_dir_cache(struct inode *parent)
 {
 	struct super_block *sb = parent->i_sb;
@@ -638,9 +670,14 @@ static struct rntfs_dir_data *rntfs_get_dir_cache(struct inode *parent)
 	names = kvzalloc(name_capacity, GFP_NOFS);
 	if (!entries || !names)
 		goto out;
-	count = rntfs_collect_dir_cache(sb, mnt->parser, parent->i_ino,
-					parent->i_generation, mnt->upcase,
-					scratch, work, entries, capacity, names, name_capacity);
+    do {
+        count = rntfs_collect_dir_cache(sb, mnt->parser, parent->i_ino,
+            parent->i_generation, mnt->upcase,scratch, work,work_size,
+            entries, capacity, names, name_capacity);
+        if (count != -ENOBUFS) break;
+        count = rntfs_grow_index_work(sb,&work,&work_size);
+        if (count) break;
+    } while (true);
 	if (count < 0 || count > capacity) {
 		WRITE_ONCE(data->disabled, true);
 		goto out;
@@ -659,7 +696,7 @@ out:
 		atomic_long_sub(bytes, &mnt->dir_cache_bytes);
 	kvfree(entries);
 	kvfree(names);
-	kvfree(work);
+	rntfs_free_index_work(mnt,work,work_size);
 	kfree(scratch);
 	mutex_unlock(&data->lock);
 	return smp_load_acquire(&data->entries) ? data : NULL;
@@ -708,11 +745,15 @@ static struct dentry *rntfs_lookup(struct inode *parent, struct dentry *dentry,
 		workspace = kvmalloc(work_size, GFP_NOFS);
 		if (!dir_record || !workspace)
 			goto out;
-		rc = rntfs_index_lookup(sb, mount->parser, parent->i_ino,
-					parent->i_generation, mount->upcase,
-					dentry->d_name.name, dentry->d_name.len,
-					dir_record, file_record, workspace,
-					&selected, &selected_info);
+        do {
+            rc = rntfs_index_lookup(sb, mount->parser, parent->i_ino,
+                parent->i_generation, mount->upcase,dentry->d_name.name,
+                dentry->d_name.len,dir_record,file_record,workspace,work_size,
+                &selected,&selected_info);
+            if (rc != -ENOBUFS) break;
+            rc = rntfs_grow_index_work(sb,&workspace,&work_size);
+            if (rc) break;
+        } while (true);
 	}
 	if (rc == 1 && mount->journal_number != selected)
 		inode = rntfs_iget(sb, selected, &selected_info,
@@ -720,7 +761,7 @@ static struct dentry *rntfs_lookup(struct inode *parent, struct dentry *dentry,
 out:
 	if (locked)
 		mutex_unlock(&mount->write_lock);
-	kvfree(workspace);
+	rntfs_free_index_work(mount,workspace,work_size);
 	kfree(dir_record);
 	kfree(file_record);
 	if (rc < 0)
@@ -777,14 +818,22 @@ static int rntfs_iterate(struct file *file, struct dir_context *ctx)
 			rc = -EIO;
 		else if (mount->journal && !parent->i_nlink)
 			rc = -ESTALE;
-		else
-			rc = rntfs_index_iterate(sb, mount->parser, parent->i_ino, parent->i_generation,
-						 ctx->pos - 2, dir_record, workspace, &emit);
+        else {
+            loff_t start = ctx->pos;
+            do {
+                rc = rntfs_index_iterate(sb,mount->parser,parent->i_ino,
+                    parent->i_generation,ctx->pos-2,dir_record,workspace,work_size,&emit);
+                if (rc != -ENOBUFS) break;
+                if (ctx->pos != start) { rc = -EIO; break; }
+                rc = rntfs_grow_index_work(sb,&workspace,&work_size);
+                if (rc) break;
+            } while (true);
+        }
 		if (mount->journal)
 			mutex_unlock(&mount->write_lock);
 	}
 	kfree(dir_record);
-	kvfree(workspace);
+	rntfs_free_index_work(mount,workspace,work_size);
 	return rc;
 }
 
@@ -2143,6 +2192,7 @@ static int rntfs_fill_super(struct super_block *sb, struct fs_context *fc)
 	mount->experimental_overwrite = !sb_rdonly(sb);
 	mutex_init(&mount->write_lock);
 	atomic_long_set(&mount->dir_cache_bytes, 0);
+	atomic_long_set(&mount->large_index_bytes, 0);
 	atomic_long_set(&mount->large_maps, 0);
 	sb->s_magic = RNTFS_MAGIC;
 	sb->s_time_gran = 100;

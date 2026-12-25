@@ -94,6 +94,8 @@ MFTLIST.md, SECTORS.md, DIRLIST.md, REPARSE.md and scripts/*-test.py. Directory
 snapshot cache falls back to full list resolution when needed.
 Read-only virtual NTFS DOS flags and validated raw legacy/modern Windows
 security descriptors are exposed with the explicit limits in SECURITY_METADATA.md.
+RO directory B-tree block sizes through 64KiB use bounded graduated workspace;
+see INDEX_GEOMETRY.md for native comparisons and mutable-mount refusals.
 
 The compressed synthetic true-sparse fixture in `tests/fixtures/` is
 independent of user data and prior checkouts. Its 32 MiB NTFS volume

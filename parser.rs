@@ -954,6 +954,7 @@ struct Volume {
     records: u64,
     mft_listed: bool,
     root_listed: bool,
+    large_boot_index: bool,
 }
 impl Volume {
     fn open(ctx: *mut c_void, disk_size: u64, scratch: &mut [u8]) -> Res<Self> {
@@ -968,6 +969,16 @@ impl Volume {
         let boot = scratch.get_mut(..512).ok_or(EINVAL)?;
         disk_read(ctx, disk_size, 0, boot)?;
         let g = Geometry::parse(boot, disk_size)?;
+        let code = *boot.get(68).ok_or(EIO)? as i8;
+        let boot_index = if code < 0 {
+            1u64.checked_shl((-(code as i16)) as u32).ok_or(EOPNOTSUPP)?
+        } else {
+            g.cluster.checked_mul(code as u64).ok_or(OVERFLOW)?
+        };
+        if !(512..=INDEX_LARGE_BLOCK_MAX as u64).contains(&boot_index) || !boot_index.is_power_of_two() {
+            return Err(EOPNOTSUPP);
+        }
+        let large_boot_index = boot_index > INDEX_BLOCK_MAX as u64;
         let rec = scratch.get_mut(..g.record_size).ok_or(EINVAL)?;
         disk_read(ctx, g.volume_bytes, g.mft_offset, rec)?;
         fixup(rec)?;
@@ -1004,6 +1015,7 @@ impl Volume {
                 records,
                 mft_listed: true,
                 root_listed: false,
+                large_boot_index,
             };
             for e in entries.get(1..).ok_or(EIO)? {
                 if e.vcn != v.mft.covered.checked_div(g.cluster).ok_or(EIO)? {
@@ -1045,6 +1057,7 @@ impl Volume {
                 records,
                 mft_listed: false,
                 root_listed: false,
+                large_boot_index,
             }
         };
         // The normal path never accepts a dirty volume. Only an explicit
@@ -1503,10 +1516,24 @@ fn read_file(
 // child VCN, allocation bounds and bitmap membership; never scan stale
 // unlinked MFT names as directory entries.
 const INDEX_DEPTH: usize = 8;
-const INDEX_BLOCK_MAX: usize = 4096;
+const INDEX_BLOCK_MAX: usize = 4096; // existing writer/journal geometry
+const INDEX_LARGE_BLOCK_MAX: usize = 65536; // read-only geometry extension
 const INDEX_VISITED: usize = 1024; // up to 8192 allocated index blocks
-const INDEX_TREE_WORK: usize = INDEX_DEPTH * INDEX_BLOCK_MAX + 2 * INDEX_VISITED + 3 * MAX_RECORD;
+const INDEX_FIXED_WORK: usize = 2 * INDEX_VISITED + 3 * MAX_RECORD;
+const INDEX_TREE_WORK: usize = INDEX_DEPTH * INDEX_BLOCK_MAX + INDEX_FIXED_WORK;
 const INDEX_WORK: usize = INDEX_TREE_WORK + MAX_RECORD;
+const INDEX_WORK_BOUND: usize = INDEX_DEPTH * INDEX_LARGE_BLOCK_MAX + INDEX_FIXED_WORK + MAX_RECORD;
+fn valid_index_work(size: usize) -> bool {
+    if !(INDEX_WORK..=INDEX_WORK_BOUND).contains(&size) { return false; }
+    let Some(nodes) = size.checked_sub(INDEX_FIXED_WORK + MAX_RECORD) else { return false; };
+    nodes % INDEX_DEPTH == 0 && (nodes / INDEX_DEPTH).is_power_of_two()
+}
+#[no_mangle]
+pub extern "C" fn rntfs_index_next_workspace_size(size: usize) -> usize {
+    if !valid_index_work(size) || size == INDEX_WORK_BOUND { return 0; }
+    let Some(nodes) = size.checked_sub(INDEX_FIXED_WORK + MAX_RECORD) else { return 0; };
+    nodes.checked_mul(2).and_then(|n| n.checked_add(INDEX_FIXED_WORK + MAX_RECORD)).filter(|&n| n <= INDEX_WORK_BOUND).unwrap_or(0)
+}
 
 // Reader-only projection of named I30 streams described by attribute
 // lists. The list and extent records are supplied as independent bounded
@@ -1713,7 +1740,7 @@ impl<'a> IndexTree<'a> {
             return Err(EOPNOTSUPP);
         }
         let block = u32_at(root, 8)? as usize;
-        if block < 512 || block > INDEX_BLOCK_MAX || !block.is_power_of_two() {
+        if block < 512 || block > INDEX_LARGE_BLOCK_MAX || !block.is_power_of_two() {
             return Err(EOPNOTSUPP);
         }
         let unit = if block as u64 >= g.cluster {
@@ -1721,6 +1748,9 @@ impl<'a> IndexTree<'a> {
         } else {
             512
         };
+        if u64::from(*root.get(12).ok_or(EIO)?) != (block as u64).checked_div(unit).ok_or(EIO)? || bytes(root,13,3)? != [0;3] {
+            return Err(EIO);
+        }
         if let Some((_, init)) = allocation {
             let blocks = init.checked_div(block as u64).ok_or(EIO)?;
             if init % block as u64 != 0
@@ -1777,12 +1807,10 @@ impl IndexWalk<'_> {
             return Err(EIO);
         } // cycle or repeated child
         *seen |= mask;
-        if work.len() < INDEX_BLOCK_MAX {
-            return Err(EOPNOTSUPP);
+        if work.len() < self.tree.block {
+            return Err(EOPNOTSUPP); // strict depth cap reached, not a retry
         }
-        // Reserve one full slot per level, even for 512-byte index blocks.
-        let (slot, rest) = work.split_at_mut(INDEX_BLOCK_MAX);
-        let node = slot.get_mut(..self.tree.block).ok_or(EIO)?;
+        let (node, rest) = work.split_at_mut(self.tree.block);
         runs.read(self.ctx, self.volume.geometry, offset, node)?;
         fixup_indx(node)?;
         if u64_at(node, 16)? != vcn {
@@ -1918,7 +1946,15 @@ fn walk_index_filtered(
     if u16_at(record, 22)? & 2 == 0 || u16_at(record, 16)? != seq {
         return Err(EIO);
     }
-    let work = work.get_mut(..INDEX_TREE_WORK).ok_or(EINVAL)?;
+    // Callers supply either the full workspace or the tree-only prefix
+    // (lookup reserves the last record for listed-file resolution). Check
+    // capacity before touching any visitor/output and reserve exact slots.
+    let tree_work = if valid_index_work(work.len()) {
+        work.len().checked_sub(MAX_RECORD).ok_or(EINVAL)?
+    } else if work.len().checked_add(MAX_RECORD).is_some_and(valid_index_work) {
+        work.len()
+    } else { return Err(EINVAL); };
+    let work = work.get_mut(..tree_work).ok_or(EINVAL)?;
     let (bitmap_buf, work) = work.split_at_mut(INDEX_VISITED);
     let (ext_record, work) = work.split_at_mut(MAX_RECORD);
     let (list_buf, work) = work.split_at_mut(MAX_RECORD);
@@ -1945,6 +1981,10 @@ fn walk_index_filtered(
     };
     let root = tree.root;
     let (visited, scratch) = work.split_at_mut(INDEX_VISITED);
+    let required = tree.block.checked_mul(INDEX_DEPTH).ok_or(OVERFLOW)?;
+    // ENOBUFS is exclusively a pre-emission signal; C can safely retry
+    // a larger heap scratch without duplicate names or moved cookies.
+    let scratch = scratch.get_mut(..required).ok_or(ENOBUFS)?;
     visited.fill(0);
     let mut walk = IndexWalk {
         tree,
@@ -2173,10 +2213,11 @@ fn index_lookup(
     let mut folded = [0u16; 255];
     let len = folded_name(table, wanted, &mut folded)?;
     let wanted_folded = folded.get(..len).ok_or(EIO)?;
-    if work.len() != INDEX_WORK {
+    if !valid_index_work(work.len()) {
         return Err(EINVAL);
     }
-    let (work, list_scratch) = work.split_at_mut(INDEX_TREE_WORK);
+    let tree_work = work.len().checked_sub(MAX_RECORD).ok_or(EINVAL)?;
+    let (work, list_scratch) = work.split_at_mut(tree_work);
     walk_index_filtered(
         v,
         ctx,
@@ -2273,9 +2314,10 @@ pub unsafe extern "C" fn rntfs_index_iterate(
     mut skip: u64,
     dir_record: *mut u8,
     work: *mut u8,
+    work_len: usize,
     cb: *mut c_void,
 ) -> i32 {
-    if ctx.is_null() || dir_record.is_null() || work.is_null() || cb.is_null() {
+    if ctx.is_null() || dir_record.is_null() || work.is_null() || !valid_index_work(work_len) || cb.is_null() {
         return EINVAL;
     }
     let Some(v) = (unsafe { state.cast::<Volume>().as_ref() }) else {
@@ -2284,7 +2326,7 @@ pub unsafe extern "C" fn rntfs_index_iterate(
     // SAFETY: C allocates fresh independent fixed-size scratch and callback
     // context for one synchronous VFS directory iteration.
     let dir_record = unsafe { slice::from_raw_parts_mut(dir_record, MAX_RECORD) };
-    let work = unsafe { slice::from_raw_parts_mut(work, INDEX_WORK) };
+    let work = unsafe { slice::from_raw_parts_mut(work, work_len) };
     match walk_index(
         v,
         ctx,
@@ -2336,6 +2378,7 @@ pub unsafe extern "C" fn rntfs_index_lookup(
     dir_record: *mut u8,
     file_record: *mut u8,
     work: *mut u8,
+    work_len: usize,
     number: *mut u64,
     out: *mut FileInfo,
 ) -> i32 {
@@ -2345,7 +2388,7 @@ pub unsafe extern "C" fn rntfs_index_lookup(
         || wanted_len > 255
         || dir_record.is_null()
         || file_record.is_null()
-        || work.is_null()
+        || work.is_null() || !valid_index_work(work_len)
         || number.is_null()
         || out.is_null()
     {
@@ -2360,7 +2403,7 @@ pub unsafe extern "C" fn rntfs_index_lookup(
     let wanted = unsafe { slice::from_raw_parts(wanted, wanted_len) };
     let d = unsafe { slice::from_raw_parts_mut(dir_record, MAX_RECORD) };
     let f = unsafe { slice::from_raw_parts_mut(file_record, MAX_RECORD) };
-    let w = unsafe { slice::from_raw_parts_mut(work, INDEX_WORK) };
+    let w = unsafe { slice::from_raw_parts_mut(work, work_len) };
     match index_lookup(v, ctx, parent, seq, table, wanted, d, f, w) {
         Ok(Some((n, metadata))) => {
             unsafe {
@@ -2614,6 +2657,7 @@ pub unsafe extern "C" fn rntfs_collect_dir_cache(
     table: *const u8,
     scratch: *mut u8,
     work: *mut u8,
+    work_len: usize,
     output: *mut c_void,
     capacity: usize,
     names: *mut u8,
@@ -2622,7 +2666,7 @@ pub unsafe extern "C" fn rntfs_collect_dir_cache(
     if ctx.is_null()
         || table.is_null()
         || scratch.is_null()
-        || work.is_null()
+        || work.is_null() || !valid_index_work(work_len)
         || output.is_null()
         || capacity == 0
         || capacity > DIR_CACHE_LIMIT
@@ -2640,7 +2684,7 @@ pub unsafe extern "C" fn rntfs_collect_dir_cache(
     let entries = unsafe { slice::from_raw_parts_mut(output.cast::<CachedDirEntry>(), capacity) };
     let table = unsafe { slice::from_raw_parts(table, UPCASE_BYTES) };
     let scratch = unsafe { slice::from_raw_parts_mut(scratch, MAX_RECORD) };
-    let work = unsafe { slice::from_raw_parts_mut(work, INDEX_WORK) };
+    let work = unsafe { slice::from_raw_parts_mut(work, work_len) };
     let names = unsafe { slice::from_raw_parts_mut(names, name_capacity) };
     match collect_dir_cache(v, ctx, parent, seq, table, scratch, work, entries, names) {
         Ok(n) => n as i32,
@@ -5340,7 +5384,7 @@ pub unsafe extern "C" fn rntfs_open_recovery(
 #[no_mangle]
 pub unsafe extern "C" fn rntfs_requires_ro(state: *const c_void) -> i32 {
     unsafe { state.cast::<Volume>().as_ref() }.map_or(1, |v| {
-        (v.mft_listed || v.root_listed || v.geometry.sector != 512) as i32
+        (v.mft_listed || v.root_listed || v.large_boot_index || v.geometry.sector != 512) as i32
     })
 }
 
@@ -5813,6 +5857,43 @@ mod tests {
         let v=Volume::open(ctx,image.len() as u64,&mut dir).unwrap();let table=table_for(&v,ctx,&mut dir);let (wide,meta)=lookup_test(&v,ctx,5,&table,"wide");
         assert_eq!(dir_cache_capacity(&v,ctx,wide,meta.sequence,&mut dir,&mut bitmap).err(),Some(EOPNOTSUPP));
         let (alias,a)=lookup_test(&v,ctx,wide,&table,"E179~1.TXT");let (long,b)=lookup_test(&v,ctx,wide,&table,"entry-179-long-name.txt");assert_eq!(alias,long);assert_eq!(a.nlink,1);assert_eq!(b.nlink,1);
+    }
+
+    #[test]
+    fn index_workspace_graduation_is_bounded() {
+        let mut size=INDEX_WORK;
+        for block in [4096usize,8192,16384,32768,65536] {
+            assert_eq!(size,INDEX_DEPTH*block+INDEX_FIXED_WORK+MAX_RECORD);
+            assert!(valid_index_work(size));
+            size=rntfs_index_next_workspace_size(size);
+        }
+        assert_eq!(size,0);
+        for bad in [0,INDEX_WORK-1,INDEX_WORK+1,INDEX_WORK_BOUND+1,usize::MAX] {
+            assert!(!valid_index_work(bad));assert_eq!(rntfs_index_next_workspace_size(bad),0);
+        }
+    }
+    #[test]
+    #[ignore = "requires native wider-index fixture generated by scripts/index-geometry-test.py"]
+    fn native_wide_index_retry_is_pre_emission() {
+        let mut image=fs::read(std::env::var("RNTFS_WIDE_INDEX_TEST_IMAGE").unwrap()).unwrap();let ctx=(&mut image as *mut Vec<u8>).cast();
+        let mut dir=[0u8;MAX_RECORD];let mut file=[0u8;MAX_RECORD];let v=Volume::open(ctx,image.len() as u64,&mut dir).unwrap();let table=table_for(&v,ctx,&mut dir);
+        let (wide,meta)=lookup_test(&v,ctx,5,&table,"wide");
+        let mut size=INDEX_WORK;
+        while size<INDEX_WORK_BOUND {
+            let mut work=vec![0;size];let mut calls=0usize;
+            assert_eq!(walk_index(&v,ctx,wide,meta.sequence,&mut dir,&mut work,|_,_,_|{calls+=1;Ok(true)}),Err(ENOBUFS));assert_eq!(calls,0);
+            assert_eq!(index_lookup(&v,ctx,wide,meta.sequence,&table,b"entry-090-long-name.txt",&mut dir,&mut file,&mut work).err(),Some(ENOBUFS));
+            size=rntfs_index_next_workspace_size(size);
+        }
+        let mut work=vec![0;INDEX_WORK_BOUND];let mut calls=0usize;
+        walk_index(&v,ctx,wide,meta.sequence,&mut dir,&mut work,|_,_,_|{calls+=1;Ok(true)}).unwrap();assert_eq!(calls,180);
+        let mut bitmap=[0u8;INDEX_VISITED];let(cap,names)=dir_cache_capacity(&v,ctx,wide,meta.sequence,&mut dir,&mut bitmap).unwrap();let mut cache=vec![EMPTY_CACHED_ENTRY;cap];let mut arena=vec![0;names];
+        let mut small=vec![0;INDEX_WORK];assert_eq!(collect_dir_cache(&v,ctx,wide,meta.sequence,&table,&mut dir,&mut small,&mut cache,&mut arena),Err(ENOBUFS));assert!(cache.iter().all(|e|e.reference==0));
+        let n=collect_dir_cache(&v,ctx,wide,meta.sequence,&table,&mut dir,&mut work,&mut cache,&mut arena).unwrap();assert_eq!(n,180);
+        assert!(cached_dir_lookup(&v,ctx,wide,meta.sequence,&table,b"ENTRY-090-LONG-NAME.TXT",&cache[..n],&arena,&mut file).unwrap().is_some());
+        let mut image=fs::read(std::env::var("RNTFS_WIDE_INDEX_LISTED_IMAGE").unwrap()).unwrap();let ctx=(&mut image as *mut Vec<u8>).cast();let v=Volume::open(ctx,image.len() as u64,&mut dir).unwrap();let table=table_for(&v,ctx,&mut dir);let (wide,meta)=lookup_test(&v,ctx,5,&table,"wide");
+        assert_eq!(dir_cache_capacity(&v,ctx,wide,meta.sequence,&mut dir,&mut bitmap).err(),Some(EOPNOTSUPP));
+        let size=rntfs_index_next_workspace_size(rntfs_index_next_workspace_size(INDEX_WORK));let mut work=vec![0;size];let(_,info)=index_lookup(&v,ctx,wide,meta.sequence,&table,b"entry-179-long-name.txt",&mut dir,&mut file,&mut work).unwrap().unwrap();assert_eq!(info.size,29);
     }
 
     fn geometry() -> Geometry {
@@ -6624,6 +6705,7 @@ mod tests {
             records: 128,
             mft_listed: false,
             root_listed: false,
+            large_boot_index: false,
         };
         let mut visited = [0u8; INDEX_VISITED];
         let mut workspace = vec![0; INDEX_WORK - INDEX_VISITED];
