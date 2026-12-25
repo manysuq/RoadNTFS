@@ -2422,6 +2422,12 @@ static int rntfs_resize_locked(struct inode *inode, u64 new_size, u64 off,
 	int rc;
 	if (new_size==old_size && !count)
         return 0;
+    /* Every supported size-changing transaction has exactly one FILE_NAME
+     * and updates its owning I30 key. Reject unsupported hardlinked size
+     * changes before any helper drains pending data; same-size writes use
+     * the ordinary data or resident path instead. */
+    if (inode->i_nlink != 1)
+        return -EOPNOTSUPP;
 	if (data && !data->resident) {
         if (new_size>RNTFS_MAX_MAPPED_SIZE && new_size>old_size)
             return rntfs_bulk_locked(inode,new_size,off,input,count,released);
