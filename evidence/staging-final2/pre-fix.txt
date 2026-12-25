@@ -1,0 +1,24 @@
+PASS: equal-size linked truncate no-op
+PASS: third link early refusal
+PASS: linked growth early refusal
+PASS: stat named source/alias
+PASS: exact link count and allocated sectors
+PASS: stat named source/alias
+PASS: alias preserves source inode identity and size
+STAGINGFINAL2_POWER_CUT_READY
+
+Log: /workspace/roadntfs-home/projects/rust-ntfs-kernel-staging-final2/tmp/stagingfinal2-link1-noop-linked-d31xnb95.log
+Traceback (most recent call last):
+  File "/workspace/roadntfs-home/projects/rust-ntfs-kernel-staging-final2/scripts/stagingfinal2-test.py", line 107, in <module>
+    if __name__=='__main__':main()
+                            ~~~~^^
+  File "/workspace/roadntfs-home/projects/rust-ntfs-kernel-staging-final2/scripts/stagingfinal2-test.py", line 105, in main
+    d=root/fixture;d.mkdir();links_cases(d,fixture,n,cross,native)
+                             ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/roadntfs-home/projects/rust-ntfs-kernel-staging-final2/scripts/stagingfinal2-test.py", line 88, in links_cases
+    noop(root,linked,fixture,'noop-linked')
+    ~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/roadntfs-home/projects/rust-ntfs-kernel-staging-final2/scripts/stagingfinal2-test.py", line 55, in noop
+    _,img=jt.new_guest_dir(pathlib.Path(p),'run',seed);guest(fixture,mode,img);assert vm.sha(img)==sha==vm.sha(seed)
+                                                                                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError

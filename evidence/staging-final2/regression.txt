@@ -1,0 +1,29 @@
+STAGINGFINAL2 fragmented old 4-cluster physical mapping: [292, 294, 296, 293]
+STAGINGFINAL2 bulk4 bulk kind 46: exact raw old/new CRC, prior data + metadata, native full data and inode identity
+STAGINGLATER failed drain bulk-fail: only DATA PREPARED, exact old full raw recovery + native RO, no new metadata
+STAGINGFINAL2 bulk4 bulk blocked by actual prior DATA target EIO, no metadata publication
+STAGINGFINAL2 bulk12 noop-wide: early unsupported/no-op operations with pending stage entirely byte-identical
+STAGINGFINAL2 link1 add kind 49: exact raw old/new CRC, prior data + metadata, native full data and inode identity
+STAGINGFINAL2 link1 remove kind 50: exact raw old/new CRC, prior data + metadata, native full data and inode identity
+STAGINGFINAL2 link1 noop-linked: early unsupported/no-op operations with pending stage entirely byte-identical
+STAGINGFINAL2 link2 add kind 49: exact raw old/new CRC, prior data + metadata, native full data and inode identity
+STAGINGFINAL2 link2 remove kind 50: exact raw old/new CRC, prior data + metadata, native full data and inode identity
+STAGINGLATER failed drain add-fail: only DATA PREPARED, exact old full raw recovery + native RO, no new metadata
+STAGINGFINAL2 link2 add blocked by actual prior DATA target EIO, no metadata publication
+STAGINGLATER failed drain remove-fail: only DATA PREPARED, exact old full raw recovery + native RO, no new metadata
+STAGINGFINAL2 link2 remove blocked by actual prior DATA target EIO, no metadata publication
+STAGINGFINAL2 link2 noop-linked: early unsupported/no-op operations with pending stage entirely byte-identical
+STAGINGFINAL2 cross4 add kind 51: exact raw old/new CRC, prior data + metadata, native full data and inode identity
+STAGINGFINAL2 cross4 remove kind 52: exact raw old/new CRC, prior data + metadata, native full data and inode identity
+STAGINGLATER failed drain add-fail: only DATA PREPARED, exact old full raw recovery + native RO, no new metadata
+STAGINGFINAL2 cross4 add blocked by actual prior DATA target EIO, no metadata publication
+STAGINGLATER failed drain remove-fail: only DATA PREPARED, exact old full raw recovery + native RO, no new metadata
+STAGINGFINAL2 cross4 remove blocked by actual prior DATA target EIO, no metadata publication
+STAGINGFINAL2 cross4 noop-linked: early unsupported/no-op operations with pending stage entirely byte-identical
+STAGINGFINAL2 native2 add kind 49: exact raw old/new CRC, prior data + metadata, native full data and inode identity
+STAGINGFINAL2 native2 remove kind 50: exact raw old/new CRC, prior data + metadata, native full data and inode identity
+STAGINGFINAL2 native2 noop-linked: early unsupported/no-op operations with pending stage entirely byte-identical
+STAGINGFINAL2 crossnative2 add kind 51: exact raw old/new CRC, prior data + metadata, native full data and inode identity
+STAGINGFINAL2 crossnative2 remove kind 52: exact raw old/new CRC, prior data + metadata, native full data and inode identity
+STAGINGFINAL2 crossnative2 noop-linked: early unsupported/no-op operations with pending stage entirely byte-identical
+STAGINGFINAL2_SUITE=PASS all all originals unchanged

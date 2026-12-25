@@ -58,16 +58,20 @@ def success(seed,img,old,new,mode):
     assert vm.run('ntfscat',img,'/'+TARGET,capture_output=True).stdout==data[:sz];vm.run('ntfsfix','-n',img)
     print('Independent bulk success',old,'to',new,mode,'old physical prefix',disks,'added contiguous suffix',cand,'native bits/zero stale bytes and exact FN/I30.')
 
-def oracle(seed,failed,jbase,hdr,old_n,new_n):
+def oracle(seed,failed,jbase,hdr,old_n,new_n,slot=None,prior_patches=()):
     state,kind,num,seq,par,pseq,items,old,new=hdr;assert kind==46 and len(items)==new_n+4 and state in (1,2)
-    raw=failed.read_bytes();slot=jt.latest(failed,jbase)[2];sz=final_size(new_n)
+    raw=failed.read_bytes();slot=jt.latest(failed,jbase)[2] if slot is None else slot;sz=final_size(new_n)
     assert struct.unpack_from('<QQI',raw,jbase+slot*B+108)==(sz,sz-len(PAYLOAD),len(PAYLOAD))
     v=a.RawVolume(seed);disks,size,_=mapped.mapping_info(v,num,old_n);assert size==len(original(old_n));cand=select(v,disks,new_n);all_disks=disks+cand
     target=v.location(num);parent=v.location(par);dirty=v.location(3);bits=[v.bit_location(x) for x in cand];bitmap=bits[0]//B*B
     plan=[dirty//B*B]+[x*B for x in all_disks]+[bitmap,target//B*B,parent//B*B];bi,ti,pi=new_n+1,new_n+2,new_n+3
     assert [x[0] for x in items]==plan and len(set(plan))==new_n+4 and all(x//B*B==bitmap for x in bits)
     for d,pic in zip(plan,old):assert v.raw[d:d+B]==pic
-    data,_=expected(old_n,new_n,'pwrite');assert b''.join(new[1:bi])==data
+    data,_=expected(old_n,new_n,'pwrite');data=bytearray(data)
+    for off,payload in prior_patches:
+        assert off+len(payload)<=size
+        data[off:off+len(payload)]=payload
+    assert b''.join(new[1:bi])==data
     for i in range(old_n+1,new_n+1):assert any(old[i]),'preseeded stale free data must be nonzero'
     bm=bytearray(old[bi]);
     for lcn,at in zip(cand,bits):assert not bm[at%B]&(1<<(lcn%8));bm[at%B]|=1<<(lcn%8)
