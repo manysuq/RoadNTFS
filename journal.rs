@@ -63,6 +63,7 @@ pub(crate) const KIND_CROSS_LINK_ADD: u32 = 39;
 pub(crate) const KIND_CROSS_LINK_REMOVE: u32 = 40;
 pub(crate) const KIND_NR_UNLINK:u32=35;
 pub(crate) const KIND_INDEX_NR_UNLINK:u32=43;
+pub(crate) const KIND_GROW_BULK:u32=46;
 const ENTRY_AT: usize = 128;
 const ENTRY_SIZE: usize = 16;
 const CRC_AT: usize = BLOCK - 4;
@@ -247,6 +248,7 @@ impl Header {
                     | KIND_GROW_TWO
                     | KIND_MAPPED_RESIZE
                     | KIND_GROW_MANY
+                    | KIND_GROW_BULK
                     | KIND_TAIL_FREE
             ) && (self.argument != 0 || self.write_offset != 0 || self.write_length != 0)
             {
@@ -330,6 +332,16 @@ impl Header {
                 {
                     return Err(EUCLEAN);
                 }
+            } else if self.kind==KIND_GROW_BULK {
+                // 5..12 total mapped clusters, at most 16 blocks. The old
+                // 1..4 prefix count is derived from the exact old FILE.
+                if !(9..=16).contains(&self.count)||self.target_number<24
+                    || self.offset<16||self.offset==self.target_number||self.offset==d.number||self.length>u16::MAX as u64
+                    || self.argument <= (self.count-5) as u64*BLOCK as u64
+                    || self.argument > (self.count-4) as u64*BLOCK as u64
+                    || (self.write_length==0&&self.write_offset!=0)
+                    || (self.write_length!=0&&self.write_offset.checked_add(self.write_length as u64).ok_or(OVERFLOW)?!=self.argument)
+                {return Err(EUCLEAN);}
             } else if self.kind == KIND_GROW_MANY {
                 // N=2..3 old clusters, one new cluster, bitmap, target,
                 // parent, dirty. At most 8 blocks; two pictures <=64KiB.
@@ -776,6 +788,7 @@ impl Journal {
                 | KIND_GROW_TWO
                 | KIND_MAPPED_RESIZE
                 | KIND_GROW_MANY
+                | KIND_GROW_BULK
                 | KIND_FREE_MANY
                 | KIND_TAIL_FREE
                 | KIND_NR_UNLINK
@@ -830,6 +843,7 @@ impl Journal {
                         | KIND_GROW_TWO
                     | KIND_MAPPED_RESIZE
                     | KIND_GROW_MANY
+                    | KIND_GROW_BULK
                     | KIND_FREE_MANY
                     | KIND_TAIL_FREE
                     | KIND_NR_UNLINK
@@ -872,6 +886,7 @@ impl Journal {
                     | KIND_GROW_TWO
                     | KIND_MAPPED_RESIZE
                     | KIND_GROW_MANY
+                    | KIND_GROW_BULK
                     | KIND_FREE_MANY
                     | KIND_TAIL_FREE
                     | KIND_NR_UNLINK
@@ -905,7 +920,7 @@ impl Journal {
                     io.flush()?;
                 }
             }
-        } else if h.kind == KIND_GROW_MANY {
+        } else if matches!(h.kind,KIND_GROW_MANY|KIND_GROW_BULK) {
             // Remove newly allocated mapping and duplicated parent size,
             // then release its native bitmap bit, then restore every old
             // data block including the prior bytes of the free cluster.
@@ -1514,6 +1529,7 @@ impl Journal {
             KIND_GROW_TWO => 6,
             KIND_MAPPED_RESIZE if (5..=7).contains(&plan.len()) => plan.len(),
             KIND_GROW_MANY if (7..=8).contains(&plan.len()) => plan.len(),
+            KIND_GROW_BULK if (9..=16).contains(&plan.len()) => plan.len(),
             KIND_FREE_MANY | KIND_TAIL_FREE | KIND_NR_UNLINK if (6..=8).contains(&plan.len()) => plan.len(),
             KIND_INDEX_NR_UNLINK if (6..=7).contains(&plan.len()) => plan.len(),
             _ => return Err(EINVAL),
@@ -1688,6 +1704,7 @@ impl Journal {
                 | KIND_GROW_TWO
                 | KIND_MAPPED_RESIZE
                 | KIND_GROW_MANY
+                | KIND_GROW_BULK
                 | KIND_FREE_MANY | KIND_INDEX_PROMOTE | KIND_INDEX_SPLIT | KIND_INDEX_ROOT_PROMOTE | KIND_INDEX_DEEP_SPLIT | KIND_INDEX_MKDIR | KIND_INDEX_RMDIR | KIND_INDEX_DIR_RENAME | KIND_INDEX_CROSSLEAF_RENAME | KIND_INDEX_SEPARATOR_RESIZE | KIND_INDEX_SEPARATOR_RENAME | KIND_NR_UNLINK | KIND_INDEX_NR_UNLINK
         ) {
             // Allocation data and bitmap reservation must each be durable
@@ -1710,7 +1727,7 @@ impl Journal {
                     || (matches!(h.kind,KIND_NR_UNLINK|KIND_INDEX_NR_UNLINK) && (1..=3).contains(&i))
                     || (h.kind == KIND_GROW_TWO && (i == 2 || i == 3))
                     || (h.kind == KIND_MAPPED_RESIZE && i == count - 3)
-                    || (h.kind == KIND_GROW_MANY && (i == count - 4 || i == count - 3))
+                    || (matches!(h.kind,KIND_GROW_MANY|KIND_GROW_BULK) && (i == count - 4 || i == count - 3))
                 {
                     io.flush()?;
                 }
@@ -4140,6 +4157,64 @@ mod tests {
             let before=io.durable.clone();let mut j=Journal::open(&mut io,desc(),false,&mut scratch).unwrap();
             assert_eq!(j.recover(&mut io,&plan,&mut scratch),Err(EUCLEAN));assert_eq!(before,io.durable);assert!(j.header.pending());
         }
+    }
+
+    fn bulk_model(n:usize)->(Sim,Vec<u64>,Vec<u8>,Vec<u8>){
+        let count=n+4;let plan:Vec<u64>=(0..count).map(|i|64*1024+i as u64*8*1024).collect();
+        let mut io=seed();let mut old=vec![0u8;count*BLOCK];let mut new=vec![0u8;count*BLOCK];
+        for (i,p) in plan.iter().enumerate(){let v=*p as usize;io.live[v..v+BLOCK].fill(0x20+i as u8);old[i*BLOCK..(i+1)*BLOCK].copy_from_slice(&io.live[v..v+BLOCK]);new[i*BLOCK..(i+1)*BLOCK].fill(0xa0+i as u8);}
+        io.durable.clone_from(&io.live);(io,plan,old,new)
+    }
+    fn bulk_tx(j:&mut Journal,io:&mut impl Io,n:usize,plan:&[u64],new:&[u8],work:&mut [u8])->Res<()>{
+        let off=(n-1) as u64*BLOCK as u64;
+        j.transact_namespace(io,KIND_GROW_BULK,63,7,70,2,off+15,off,15,plan,new,work)
+    }
+    #[test]
+    fn bulk_5_8_12_serial_batched_all_cut_points_and_multi_bit_order(){
+        for n in [5,8,12] {
+            for batch in [false,true] {
+                for cut in [Cut::Before,Cut::After,Cut::Torn] {
+                    for step in 1..=80 {
+                        let (mut io,plan,old,new)=bulk_model(n);let count=plan.len();let mut work=vec![0;if batch{metadata_workspace_bytes(count).unwrap()}else{BLOCK}];
+                        let mut scratch=[0;BLOCK];let mut j=Journal::open(&mut io,desc(),false,&mut scratch).unwrap();io.step=0;io.fail=Some((step,cut));let result=bulk_tx(&mut j,&mut io,n,&plan,&new,&mut work);io.crash();
+                        let read=|p:u64| &io.durable[p as usize..p as usize+BLOCK];let bi=n+1;
+                        if (bi..count).any(|i|read(plan[i])!=&old[i*BLOCK..(i+1)*BLOCK]){
+                            for i in 1..=n{assert_eq!(read(plan[i]),&new[i*BLOCK..(i+1)*BLOCK],"all data initialized first {n} {cut:?} {step}");}
+                        }
+                        if (n+2..count).any(|i|read(plan[i])!=&old[i*BLOCK..(i+1)*BLOCK]){assert_eq!(read(plan[bi]),&new[bi*BLOCK..(bi+1)*BLOCK],"all new allocation bits durable first");}
+                        let mut j=Journal::open(&mut io,desc(),false,&mut scratch).unwrap();let committed=j.header.committed();if j.header.pending(){j.recover(&mut io,&plan,&mut scratch).unwrap();}
+                        let mut got=vec![0;count*BLOCK];for (i,p) in plan.iter().enumerate(){let v=*p as usize;got[i*BLOCK..(i+1)*BLOCK].copy_from_slice(&io.durable[v..v+BLOCK]);}
+                        assert_eq!(got[..BLOCK],old[..BLOCK]);assert!(got[BLOCK..]==old[BLOCK..]||got[BLOCK..]==new[BLOCK..]);if committed||result.is_ok(){assert_eq!(got[BLOCK..],new[BLOCK..]);}assert!(!j.header.pending());
+                    }
+                }
+            }
+        }
+    }
+    #[test]
+    fn bulk_repeated_undo_never_release_still_mapped_new_suffix(){
+        for n in [5,8,12] {
+            let (mut io,plan,old,new)=bulk_model(n);let mut scratch=[0;BLOCK];let mut j=Journal::open(&mut io,desc(),false,&mut scratch).unwrap();
+            io.step=0;io.fail=Some((2*plan.len()+n+12,Cut::Before));assert!(bulk_tx(&mut j,&mut io,n,&plan,&new,&mut scratch).is_err());io.crash();let pending=io.durable.clone();
+            for cut in [Cut::Before,Cut::After,Cut::Torn] {
+                for step in 1..=36 {
+                    let mut io=Sim::new();io.live.clone_from(&pending);io.durable.clone_from(&pending);let mut j=Journal::open(&mut io,desc(),false,&mut scratch).unwrap();assert!(j.header.pending()&&!j.header.committed());
+                    io.step=0;io.fail=Some((step,cut));let _=j.recover(&mut io,&plan,&mut scratch);io.crash();let read=|p:u64| &io.durable[p as usize..p as usize+BLOCK];let bi=n+1;
+                    if read(plan[bi])!=&new[bi*BLOCK..(bi+1)*BLOCK]{for i in bi+1..plan.len(){assert_eq!(read(plan[i]),&old[i*BLOCK..(i+1)*BLOCK],"old mapping before all released bits");}}
+                    if (1..=n).any(|i|read(plan[i])!=&new[i*BLOCK..(i+1)*BLOCK]){assert_eq!(read(plan[bi]),&old[bi*BLOCK..(bi+1)*BLOCK],"old bits before former free bytes restored");}
+                    let mut j=Journal::open(&mut io,desc(),false,&mut scratch).unwrap();if j.header.pending(){j.recover(&mut io,&plan,&mut scratch).unwrap();}assert!(!j.header.pending());
+                    for (i,p) in plan.iter().enumerate(){let v=*p as usize;assert_eq!(&io.durable[v..v+BLOCK],&old[i*BLOCK..(i+1)*BLOCK]);}
+                }
+            }
+        }
+    }
+    #[test]
+    fn bulk_header_rejects_larger_or_inconsistent_workspace_ranges(){
+        let (mut io,plan,_old,new)=bulk_model(12);let mut scratch=[0;BLOCK];let mut j=Journal::open(&mut io,desc(),false,&mut scratch).unwrap();
+        let before=io.durable.clone();
+        assert_eq!(j.transact_namespace(&mut io,KIND_GROW_BULK,63,7,70,2,13*BLOCK as u64,0,0,&plan,&new,&mut scratch),Err(EUCLEAN));
+        assert_eq!(j.transact_namespace(&mut io,KIND_GROW_BULK,63,7,70,2,11*BLOCK as u64,0,0,&plan,&new,&mut scratch),Err(EUCLEAN));
+        assert_eq!(j.transact_namespace(&mut io,KIND_GROW_BULK,63,7,70,2,12*BLOCK as u64,0,1,&plan,&new,&mut scratch),Err(EUCLEAN));
+        assert_eq!(before,io.durable);assert!(!j.header.pending());
     }
 
 }

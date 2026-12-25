@@ -510,3 +510,5 @@ Physical multi-cluster truncate/release: [RELEASE_MANY.md](RELEASE_MANY.md).
 Atomic closed nonresident unlink: [UNLINK_NONRESIDENT.md](UNLINK_NONRESIDENT.md).
 
 Atomic closed nonresident unlink from allocated I30: [UNLINK_INDEX_NONRESIDENT.md](UNLINK_INDEX_NONRESIDENT.md).
+
+Bounded one-transaction allocation growth through twelve clusters: [BULK_GROWTH.md](BULK_GROWTH.md).
