@@ -1223,6 +1223,8 @@ static int rntfs_alloc_locked(struct inode *inode, u64 new_size, u64 off,
 	data->resident = NULL;
 	data->write_verified = false;
 	i_size_write(inode, new_size);
+	inode_set_mtime_to_ts(inode, rntfs_ntfs_timestamp(time100ns));
+	inode_set_ctime_to_ts(inode, rntfs_ntfs_timestamp(time100ns));
 	inode->i_blocks = RNTFS_SCRATCH / 512;
 cache_unlock:
 	filemap_invalidate_unlock(mapping);
@@ -1283,6 +1285,8 @@ static int rntfs_grow_one_locked(struct inode *inode, u64 new_size, u64 off,
 	}
 	data->write_verified = false;
 	i_size_write(inode, new_size);
+	inode_set_mtime_to_ts(inode, rntfs_ntfs_timestamp(time100ns));
+	inode_set_ctime_to_ts(inode, rntfs_ntfs_timestamp(time100ns));
 	inode->i_blocks = RNTFS_SCRATCH / 512;
 cache_unlock:
 	filemap_invalidate_unlock(mapping);
@@ -1340,6 +1344,8 @@ static int rntfs_free_one_locked(struct inode *inode)
 	resident = NULL;
 	data->write_verified = false;
 	i_size_write(inode, 0);
+	inode_set_mtime_to_ts(inode, rntfs_ntfs_timestamp(time100ns));
+	inode_set_ctime_to_ts(inode, rntfs_ntfs_timestamp(time100ns));
 	inode->i_blocks = 0;
 cache_unlock:
 	filemap_invalidate_unlock(mapping);
@@ -1415,6 +1421,8 @@ static int rntfs_resize_locked(struct inode *inode, u64 new_size, u64 off,
 	if (count)
 		memcpy(data->resident + off, input, count);
 	i_size_write(inode, new_size);
+	inode_set_mtime_to_ts(inode, rntfs_ntfs_timestamp(time100ns));
+	inode_set_ctime_to_ts(inode, rntfs_ntfs_timestamp(time100ns));
 	inode->i_blocks = 0; /* resident DATA still owns no separate clusters */
 cache_unlock:
 	filemap_invalidate_unlock(mapping);
@@ -1848,6 +1856,8 @@ static int rntfs_namespace_edit(struct inode *parent, struct dentry *source,
             mnt->write_failed = true;
         goto unlock;
     }
+    if (!unlink)
+        inode_set_ctime_to_ts(inode, rntfs_ntfs_timestamp(time100ns));
     if (unlink) {
         mnt->retired[inode->i_ino / 8] |= 1U << (inode->i_ino % 8);
         clear_nlink(inode);

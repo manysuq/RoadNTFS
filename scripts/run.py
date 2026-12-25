@@ -358,7 +358,7 @@ def checks(log, mode):
         root,rel=name.split("/",1)
         assert root not in hashes[rel]
         hashes[rel][root]=digest
-    expected={"statfs-rw.cpio.gz":1,"bench.bin","fragment.bin","docs/子目录/данные.txt","docs/Grüße.txt","sparse.bin"}
+    expected={"bench.bin","fragment.bin","docs/子目录/данные.txt","docs/Grüße.txt","sparse.bin"}
     assert set(hashes)==expected
     for rel,values in hashes.items():
         assert set(values)==({"sparse-rust","sparse-native"} if rel=="sparse.bin" else {"rust","native"})
