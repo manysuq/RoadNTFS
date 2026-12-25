@@ -1167,7 +1167,8 @@ pub struct FileInfo {
     size: u64,
     sequence: u16,
     directory: u8,
-    reserved: [u8; 5], // [0]: reparse; [1]: valid SI timestamp bit mask
+    reserved: [u8; 3], // [0]: reparse; [1]: valid SI timestamp bit mask
+    nlink: u16, // real non-DOS hard links; directories retain synthetic 2
     times: [u64; 4], // creation, last data change, last MFT change, last access
 }
 #[cfg(test)]
@@ -1308,12 +1309,80 @@ fn standard_times(record: &[u8]) -> Res<StandardTimes> {
     visit(record, |a| times.observe(a))?;
     Ok(times)
 }
+// The MFT link_count counts FILE_NAME records including separate short
+// DOS aliases. Linux hardlink count excludes namespace2, but includes
+// POSIX, Win32 and the combined Win32+DOS namespace3 once each.
+#[derive(Default)]
+struct FileLinks {
+    total: u16,
+    dos: u16,
+    win32: u16,
+}
+fn filename_value(a: Attr<'_>) -> Res<&[u8]> {
+    if a.kind != FILE_NAME || a.named || !a.resident || a.flags != 0 { return Err(EIO); }
+    let value = a.value()?;
+    let n = *value.get(64).ok_or(EIO)? as usize;
+    let ns = *value.get(65).ok_or(EIO)?;
+    if n == 0 || ns > 3 || u64_at(value,0)? >> 48 == 0 { return Err(EIO); }
+    bytes(value,66,n.checked_mul(2).ok_or(OVERFLOW)?)?;
+    Ok(value)
+}
+impl FileLinks {
+    fn observe(&mut self, a: Attr<'_>) -> Res<()> {
+        if a.kind != FILE_NAME { return Ok(()); }
+        let value=filename_value(a)?;
+        let ns=*value.get(65).ok_or(EIO)?;
+        self.total=self.total.checked_add(1).ok_or(OVERFLOW)?;
+        if ns==2 {self.dos=self.dos.checked_add(1).ok_or(OVERFLOW)?;}
+        else if ns==1 {self.win32=self.win32.checked_add(1).ok_or(OVERFLOW)?;}
+        Ok(())
+    }
+    fn finish(&self, raw:u16) -> Res<u16> {
+        if raw!=self.total || self.dos>self.win32 || raw==self.dos {return Err(EIO);}
+        raw.checked_sub(self.dos).ok_or(EIO)
+    }
+}
+// DOS-only names must be paired with Win32 names in the same parent. The
+// check runs only on records with DOS aliases, never ordinary POSIX lookups.
+fn verify_dos_parents(record:&[u8])->Res<()> {
+    visit(record,|a|{
+        if a.kind!=FILE_NAME {return Ok(());}
+        let value=filename_value(a)?;
+        if *value.get(65).ok_or(EIO)?!=2 {return Ok(());}
+        let parent=u64_at(value,0)?;
+        let mut dos=0u16;let mut win=0u16;
+        visit(record,|b|{
+            if b.kind!=FILE_NAME {return Ok(());}
+            let val=filename_value(b)?;
+            if u64_at(val,0)?==parent {
+                match *val.get(65).ok_or(EIO)? {2=>dos=dos.checked_add(1).ok_or(OVERFLOW)?,1=>win=win.checked_add(1).ok_or(OVERFLOW)?,_=>{}}
+            }
+            Ok(())
+        })?;
+        if dos>win {return Err(EIO);}
+        Ok(())
+    })
+}
+fn record_nlink(record:&[u8])->Res<u16>{
+    let mut links=FileLinks::default();visit(record,|a|links.observe(a))?;
+    if links.dos!=0 {verify_dos_parents(record)?;}
+    links.finish(u16_at(record,18)?)
+}
 fn info(record: &[u8]) -> Res<FileInfo> {
     let directory = ((u16_at(record, 22)? & 2) != 0) as u8;
     let mut times = StandardTimes::default();
-    // Observe SI during the already-required strict DATA walk; no extra MFT
-    // read, no separate pass on ordinary and cached lookups.
-    let attr = data_attr_observe(record, |a| times.observe(a))?;
+    let mut links = FileLinks::default();
+    // Observe SI and regular FILE_NAME counts during the already-required
+    // strict DATA walk; no extra MFT read/pass for ordinary POSIX lookups.
+    let attr = data_attr_observe(record, |a| {
+        times.observe(a)?;
+        if directory == 0 {links.observe(a)?;}
+        Ok(())
+    })?;
+    let nlink=if directory!=0 {2} else {
+        if links.dos!=0 {verify_dos_parents(record)?;}
+        links.finish(u16_at(record,18)?)?
+    };
     let size = if directory != 0 {
         0
     } else if let Some(a) = attr {
@@ -1335,7 +1404,8 @@ fn info(record: &[u8]) -> Res<FileInfo> {
         size,
         sequence: u16_at(record, 16)?,
         directory,
-        reserved: [0, times.valid, 0, 0, 0],
+        reserved: [0, times.valid, 0],
+        nlink,
         times: times.ticks,
     })
 }
@@ -1935,6 +2005,48 @@ fn record_has_link_name(record: &[u8], parent: u64, seq: u16, name: &[u8]) -> Re
     })?;
     Ok(found)
 }
+fn verify_listed_record_names(record:&[u8],list:&[u8],reference:u64)->Res<()> {
+    visit(record,|a|{
+        if a.kind!=FILE_NAME {return Ok(());}
+        filename_value(a)?;
+        let id=u16_at(a.raw,14)?;
+        let mut at=0usize;let mut found=false;
+        while let Some(e)=next_list_entry(list,&mut at)? {
+            if e.reference==reference && e.kind==FILE_NAME && !e.named && e.id==id && e.vcn==0 {
+                if found {return Err(EIO);}
+                found=true;
+            }
+        }
+        if !found {return Err(EIO);}
+        Ok(())
+    })
+}
+// DOS/Win32 pairs can live in different extension records. Validate the
+// parent pairing over the bounded attribute list; no pointers to record
+// scratch survive another read. Ordinary listed POSIX files skip this pass.
+fn verify_listed_dos_parents(v:&Volume,ctx:*mut c_void,num:u64,seq:u16,list:&[u8],scratch:&mut[u8])->Res<()> {
+    let mut at=0usize;
+    while let Some(e)=next_list_entry(list,&mut at)? {
+        if e.kind!=FILE_NAME || e.named {continue;}
+        listed_record(v,ctx,num,seq,false,e,scratch)?;
+        let a=listed_stream_attr(scratch.get(..v.geometry.record_size).ok_or(EIO)?,e)?;
+        let value=filename_value(a)?;
+        if *value.get(65).ok_or(EIO)?!=2 {continue;}
+        let parent=u64_at(value,0)?;
+        let mut pos=0usize;let mut dos=0u16;let mut win=0u16;
+        while let Some(other)=next_list_entry(list,&mut pos)? {
+            if other.kind!=FILE_NAME || other.named {continue;}
+            listed_record(v,ctx,num,seq,false,other,scratch)?;
+            let a=listed_stream_attr(scratch.get(..v.geometry.record_size).ok_or(EIO)?,other)?;
+            let val=filename_value(a)?;
+            if u64_at(val,0)?==parent {
+                match *val.get(65).ok_or(EIO)? {2=>dos=dos.checked_add(1).ok_or(OVERFLOW)?,1=>win=win.checked_add(1).ok_or(OVERFLOW)?,_=>{}}
+            }
+        }
+        if dos>win {return Err(EIO);}
+    }
+    Ok(())
+}
 fn listed_record_has_name(
     v: &Volume,
     ctx: *mut c_void,
@@ -1946,11 +2058,14 @@ fn listed_record_has_name(
     name: &[u8],
     scratch: &mut [u8],
     list_buf: &mut [u8],
-) -> Res<bool> {
+) -> Res<(bool,u16)> {
     let record = v.record(ctx, number, scratch)?;
+    let raw_count=u16_at(record,18)?;
     let list = attr_list(record)?.ok_or(EIO)?;
     let n = load_attr_list(v, ctx, list, list_buf)?;
     let list = list_buf.get(..n).ok_or(EIO)?;
+    let mut links=FileLinks::default();
+    if !directory {verify_listed_record_names(record,list,number|((file_seq as u64)<<48))?;}
     let mut at = 0usize;
     let mut count = 0usize;
     let mut found = false;
@@ -1965,6 +2080,10 @@ fn listed_record_has_name(
         listed_record(v, ctx, number, file_seq, directory, e, scratch)?;
         let rec = scratch.get(..v.geometry.record_size).ok_or(EIO)?;
         let a = listed_stream_attr(rec, e)?;
+        if !directory {
+            verify_listed_record_names(rec,list,e.reference)?;
+            links.observe(a)?;
+        }
         if a.flags != 0 || !a.resident {
             return Err(EIO);
         }
@@ -1980,7 +2099,11 @@ fn listed_record_has_name(
             found = true;
         }
     }
-    Ok(found)
+    let nlink=if directory {2} else {
+        if links.dos!=0 {verify_listed_dos_parents(v,ctx,number,file_seq,list,scratch)?;}
+        links.finish(raw_count)?
+    };
+    Ok((found,nlink))
 }
 // Directory lookup only needs the listed stream's VCN-zero logical size.
 // iget instantiates and validates the *entire* mapping before publishing a
@@ -2080,11 +2203,12 @@ fn index_lookup(
                     size: size as u64,
                     sequence: file_seq,
                     directory: 0,
-                    reserved: [1, times.valid, 0, 0, 0],
+                    reserved: [1, times.valid, 0],
+                    nlink: record_nlink(record)?,
                     times: times.ticks,
                 }
             } else if attr_list(record)?.is_some() {
-                if !listed_record_has_name(
+                let (found,nlink) = listed_record_has_name(
                     v,
                     ctx,
                     number,
@@ -2095,9 +2219,8 @@ fn index_lookup(
                     name,
                     file_record,
                     list_scratch,
-                )? {
-                    return Err(EIO);
-                }
+                )?;
+                if !found { return Err(EIO); }
                 let size = if dir {
                     0
                 } else {
@@ -2110,7 +2233,8 @@ fn index_lookup(
                     size,
                     sequence: file_seq,
                     directory: dir as u8,
-                    reserved: [0, times.valid, 0, 0, 0],
+                    reserved: [0, times.valid, 0],
+                    nlink,
                     times: times.ticks,
                 }
             } else {
@@ -5237,7 +5361,8 @@ pub unsafe extern "C" fn rntfs_info(
                 size: 0,
                 sequence: u16_at(record, 16)?,
                 directory: 1,
-                reserved: [0, times.valid, 0, 0, 0],
+                reserved: [0, times.valid, 0],
+                nlink: 2,
                 times: times.ticks,
             });
         }
@@ -5616,6 +5741,27 @@ mod tests {
         let mut no=StandardTimes::default();no.observe(Attr{raw:&short,..a}).unwrap();assert_eq!(no.valid,0);
     }
 
+    #[test]
+    fn dos_aliases_are_not_real_hardlinks() {
+        fn filename(ns:u8)->[u8;96] {
+            let mut raw=[0;96];
+            raw[16..20].copy_from_slice(&68u32.to_le_bytes());
+            raw[20..22].copy_from_slice(&24u16.to_le_bytes());
+            raw[24..32].copy_from_slice(&(5u64|(1u64<<48)).to_le_bytes());
+            raw[88]=1;raw[89]=ns;raw[90]=b'x';raw
+        }
+        let mut links=FileLinks::default();
+        for ns in [0,1,2,3] {
+            let raw=filename(ns);
+            links.observe(Attr{kind:FILE_NAME,raw:&raw,resident:true,named:false,flags:0}).unwrap();
+        }
+        assert_eq!(links.finish(4),Ok(3));assert_eq!(links.finish(3),Err(EIO));
+        let mut only_dos=FileLinks::default();let raw=filename(2);
+        only_dos.observe(Attr{kind:FILE_NAME,raw:&raw,resident:true,named:false,flags:0}).unwrap();
+        assert_eq!(only_dos.finish(1),Err(EIO));
+        let raw=filename(4);assert!(links.observe(Attr{kind:FILE_NAME,raw:&raw,resident:true,named:false,flags:0}).is_err());
+    }
+
     fn geometry() -> Geometry {
         Geometry {
             volume_bytes: 4096 * 1000,
@@ -5801,7 +5947,8 @@ mod tests {
                     size: 0,
                     sequence: 0,
                     directory: 0,
-                    reserved: [0; 5],
+                    reserved: [0; 3],
+                    nlink: 0,
                     times: [0; 4],
                 },
                 name_len: 0,
