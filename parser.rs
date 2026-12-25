@@ -3429,7 +3429,7 @@ fn named_data_name(a: Attr<'_>) -> Res<&[u8]> {
     let off = u16_at(a.raw, 10)? as usize;
     let minimum = if a.resident {
         24
-    } else if a.flags & 0x8001 != 0 {
+    } else if a.flags & 0x8001 != 0 && u64_at(a.raw, 16)? == 0 {
         72
     } else {
         64
@@ -3494,7 +3494,8 @@ fn stream_record(
     num: u64,
     seq: u16,
     scratch: &mut [u8],
-) -> Res<usize> {
+    list_buf: &mut [u8],
+) -> Res<(usize, Option<usize>)> {
     if num < 16 {
         return Err(EOPNOTSUPP);
     }
@@ -3502,10 +3503,208 @@ fn stream_record(
     if u16_at(r, 16)? != seq {
         return Err(EIO);
     }
-    if u16_at(r, 22)? & 2 != 0 || attr_list(r)?.is_some() {
+    if u16_at(r, 22)? & 2 != 0 {
         return Err(EOPNOTSUPP);
     }
-    Ok(r.len())
+    let list = attr_list(r)?
+        .map(|a| load_attr_list(v, ctx, a, list_buf))
+        .transpose()?;
+    Ok((r.len(), list))
+}
+// Preserve exact raw names from the checked list record, without extending
+// the existing compact ListEntry used by metadata/writer parsing.
+fn next_named_list_entry<'a>(list: &'a [u8], at: &mut usize) -> Res<Option<(ListEntry, &'a [u8])>> {
+    let start = *at;
+    let Some(e) = next_list_entry(list, at)? else {
+        return Ok(None);
+    };
+    let raw = list.get(start..*at).ok_or(EIO)?;
+    let name = if e.named {
+        let n = *raw.get(6).ok_or(EIO)? as usize;
+        let off = *raw.get(7).ok_or(EIO)? as usize;
+        if off % 2 != 0 {
+            return Err(EIO);
+        }
+        bytes(raw, off, n.checked_mul(2).ok_or(OVERFLOW)?)?
+    } else {
+        &[]
+    };
+    Ok(Some((e, name)))
+}
+fn listed_named_attr<'a>(record: &'a [u8], e: ListEntry, name: &[u8]) -> Res<Attr<'a>> {
+    if e.kind != DATA || !e.named {
+        return Err(EIO);
+    }
+    let mut found = None;
+    visit(record, |a| {
+        if u16_at(a.raw, 14)? == e.id {
+            if found.is_some() || a.kind != DATA || !a.named || named_data_name(a)? != name {
+                return Err(EIO);
+            }
+            let vcn = if a.resident { 0 } else { u64_at(a.raw, 16)? };
+            if vcn != e.vcn {
+                return Err(EIO);
+            }
+            found = Some(a);
+        }
+        Ok(())
+    })?;
+    found.ok_or(EIO)
+}
+fn verify_named_record(record: &[u8], list: &[u8], reference: u64) -> Res<()> {
+    visit(record, |a| {
+        if a.kind != DATA || !a.named {
+            return Ok(());
+        }
+        let name = named_data_name(a)?;
+        let id = u16_at(a.raw, 14)?;
+        let vcn = if a.resident { 0 } else { u64_at(a.raw, 16)? };
+        let mut at = 0usize;
+        let mut found = false;
+        while let Some((e, raw)) = next_named_list_entry(list, &mut at)? {
+            if e.reference == reference
+                && e.kind == DATA
+                && e.named
+                && e.id == id
+                && e.vcn == vcn
+                && raw == name
+            {
+                if found {
+                    return Err(EIO);
+                }
+                found = true;
+            }
+        }
+        if !found {
+            return Err(EIO);
+        }
+        Ok(())
+    })
+}
+// Validate the base and every named DATA extension's exact reference/name and
+// all named DATA entries within each visited record. No recursive traversal,
+// no retained pointer to a record scratch buffer. The list is <=4096 bytes.
+// Header VCN continuity is checked for *every* named stream; full runlist
+// allocation/physical validation is done on the selected stream in get.
+fn validate_named_list(
+    v: &Volume,
+    ctx: *mut c_void,
+    num: u64,
+    seq: u16,
+    list: &[u8],
+    scratch: &mut [u8],
+) -> Res<()> {
+    let record = v.record(ctx, num, scratch)?;
+    verify_named_record(record, list, num | ((seq as u64) << 48))?;
+    let mut at = 0usize;
+    let mut count = 0usize;
+    let mut last_kind = 0u32;
+    let mut utf = [0; STREAM_NAME_BYTES];
+    loop {
+        let start = at;
+        let Some((e, name)) = next_named_list_entry(list, &mut at)? else {
+            break;
+        };
+        count = count.checked_add(1).ok_or(OVERFLOW)?;
+        if count > 128 || e.kind < last_kind {
+            return Err(EIO);
+        }
+        last_kind = e.kind;
+        if e.kind != DATA || !e.named {
+            continue;
+        }
+        stream_utf8(name, &mut utf)?;
+        listed_extent(v, ctx, num, seq, e, scratch)?;
+        let record = scratch.get(..v.geometry.record_size).ok_or(EIO)?;
+        verify_named_record(record, list, e.reference)?;
+        let a = listed_named_attr(record, e, name)?;
+        if !a.resident && u64_at(a.raw, 24)? < e.vcn {
+            return Err(EIO);
+        }
+        // Scan only prior list entries: the latest same-name segment must
+        // end exactly where this one begins; a second VCN0 is ambiguous.
+        let mut prior = None;
+        let mut pos = 0usize;
+        while pos < start {
+            let (other, raw) = next_named_list_entry(list, &mut pos)?.ok_or(EIO)?;
+            if other.kind == DATA && other.named && raw == name {
+                prior = Some(other);
+            }
+        }
+        if e.vcn == 0 {
+            if prior.is_some() {
+                return Err(EIO);
+            }
+        } else {
+            let prev = prior.ok_or(EIO)?;
+            if prev.vcn >= e.vcn {
+                return Err(EIO);
+            }
+            listed_extent(v, ctx, num, seq, prev, scratch)?;
+            let a = listed_named_attr(
+                scratch.get(..v.geometry.record_size).ok_or(EIO)?,
+                prev,
+                name,
+            )?;
+            if a.resident || u64_at(a.raw, 24)?.checked_add(1).ok_or(OVERFLOW)? != e.vcn {
+                return Err(EIO);
+            }
+        }
+    }
+    Ok(())
+}
+fn emit_stream_name(
+    raw: &[u8],
+    len: &mut usize,
+    out: &mut Option<&mut [u8]>,
+    utf: &mut [u8; STREAM_NAME_BYTES],
+) -> Res<()> {
+    let Some(n) = stream_utf8(raw, utf)? else {
+        return Ok(());
+    };
+    let hex_len = n.checked_mul(2).ok_or(OVERFLOW)?;
+    let entry_len = STREAM_PREFIX
+        .len()
+        .checked_add(hex_len)
+        .and_then(|x| x.checked_add(1))
+        .ok_or(OVERFLOW)?;
+    let end = len.checked_add(entry_len).ok_or(OVERFLOW)?;
+    if end > STREAM_VALUE_MAX {
+        return Err(E2BIG);
+    }
+    if let Some(buf) = out.as_deref_mut() {
+        let dest = buf.get_mut(*len..end).ok_or(ERANGE)?;
+        let (prefix, rest) = dest.split_at_mut(STREAM_PREFIX.len());
+        prefix.copy_from_slice(STREAM_PREFIX);
+        let (hex, zero) = rest.split_at_mut(hex_len);
+        for (p, b) in hex.chunks_exact_mut(2).zip(utf.get(..n).ok_or(EIO)?) {
+            *p.first_mut().ok_or(EIO)? = *HEX.get((b >> 4) as usize).ok_or(EIO)?;
+            *p.get_mut(1).ok_or(EIO)? = *HEX.get((b & 15) as usize).ok_or(EIO)?;
+        }
+        zero.fill(0);
+    }
+    *len = end;
+    Ok(())
+}
+fn listed_stream_list(
+    v: &Volume,
+    ctx: *mut c_void,
+    num: u64,
+    seq: u16,
+    list: &[u8],
+    scratch: &mut [u8],
+    mut out: Option<&mut [u8]>,
+) -> Res<usize> {
+    validate_named_list(v, ctx, num, seq, list, scratch)?;
+    let mut at = 0usize;
+    let mut len = 0usize;
+    let mut utf = [0; STREAM_NAME_BYTES];
+    while let Some((e, name)) = next_named_list_entry(list, &mut at)? {
+        if e.kind == DATA && e.named && e.vcn == 0 {
+            emit_stream_name(name, &mut len, &mut out, &mut utf)?;
+        }
+    }
+    Ok(len)
 }
 fn stream_list(record: &[u8], mut out: Option<&mut [u8]>) -> Res<usize> {
     let mut len = 0usize;
@@ -3526,31 +3725,7 @@ fn stream_list(record: &[u8], mut out: Option<&mut [u8]>) -> Res<usize> {
         if duplicates != 1 {
             return Err(EIO);
         }
-        let Some(n) = stream_utf8(raw, &mut utf)? else {
-            return Ok(());
-        };
-        let hex_len = n.checked_mul(2).ok_or(OVERFLOW)?;
-        let entry_len = STREAM_PREFIX
-            .len()
-            .checked_add(hex_len)
-            .and_then(|x| x.checked_add(1))
-            .ok_or(OVERFLOW)?;
-        let end = len.checked_add(entry_len).ok_or(OVERFLOW)?;
-        if end > STREAM_VALUE_MAX {
-            return Err(E2BIG);
-        }
-        if let Some(buf) = out.as_deref_mut() {
-            let dest = buf.get_mut(len..end).ok_or(ERANGE)?;
-            let (prefix, rest) = dest.split_at_mut(STREAM_PREFIX.len());
-            prefix.copy_from_slice(STREAM_PREFIX);
-            let (hex, zero) = rest.split_at_mut(hex_len);
-            for (p, b) in hex.chunks_exact_mut(2).zip(utf.get(..n).ok_or(EIO)?) {
-                *p.first_mut().ok_or(EIO)? = *HEX.get((b >> 4) as usize).ok_or(EIO)?;
-                *p.get_mut(1).ok_or(EIO)? = *HEX.get((b & 15) as usize).ok_or(EIO)?;
-            }
-            zero.fill(0);
-        }
-        len = end;
+        emit_stream_name(raw, &mut len, &mut out, &mut utf)?;
         Ok(())
     })?;
     Ok(len)
@@ -3657,6 +3832,17 @@ fn stream_get(
         resident_len: None,
         listed: false,
     };
+    read_stream_map(v, ctx, &map, output, extra)
+}
+fn read_stream_map<T: AsRef<[Run]>>(
+    v: &Volume,
+    ctx: *mut c_void,
+    map: &FileMapping<T>,
+    output: Option<&mut [u8]>,
+    extra: &mut [u8],
+) -> Res<usize> {
+    let size = map.size;
+    let unit = map.compression_unit;
     let n = usize::try_from(size).map_err(|_| OVERFLOW)?;
     let Some(out) = output else {
         return Ok(n);
@@ -3672,6 +3858,160 @@ fn stream_get(
     let (scratch, decoded) = work.split_at_mut(unit);
     let mut cached = u64::MAX;
     map.compressed_read(v, ctx, 0, out, scratch, decoded, &mut cached)
+}
+fn listed_stream_get(
+    v: &Volume,
+    ctx: *mut c_void,
+    num: u64,
+    seq: u16,
+    list: &[u8],
+    scratch: &mut [u8],
+    encoded: &[u8],
+    output: Option<&mut [u8]>,
+    storage: &mut [Run],
+    extra: &mut [u8],
+) -> Res<usize> {
+    let mut wanted = [0; STREAM_NAME_BYTES];
+    let n = unhex_name(encoded, &mut wanted)?;
+    let wanted = wanted.get(..n).ok_or(EINVAL)?;
+    validate_named_list(v, ctx, num, seq, list, scratch)?;
+    let mut all = RunStorage::empty(storage);
+    let mut meta = None;
+    let mut resident = None;
+    let mut at = 0usize;
+    let mut utf = [0; STREAM_NAME_BYTES];
+    while let Some((e, name)) = next_named_list_entry(list, &mut at)? {
+        if e.kind != DATA || !e.named {
+            continue;
+        }
+        let Some(n) = stream_utf8(name, &mut utf)? else {
+            continue;
+        };
+        if utf.get(..n).ok_or(EIO)? != wanted {
+            continue;
+        }
+        if resident.is_some() || e.vcn != all.covered.checked_div(v.geometry.cluster).ok_or(EIO)? {
+            return Err(EIO);
+        }
+        listed_extent(v, ctx, num, seq, e, scratch)?;
+        let a = listed_named_attr(scratch.get(..v.geometry.record_size).ok_or(EIO)?, e, name)?;
+        if a.flags & !0x8001 != 0 {
+            return Err(EOPNOTSUPP);
+        }
+        if a.resident {
+            if meta.is_some() || e.vcn != 0 {
+                return Err(EIO);
+            }
+            resident = Some((e, name));
+            continue;
+        }
+        let unit = if a.flags & 1 != 0 {
+            let exp = u16_at(a.raw, 34)?;
+            if a.flags != 1
+                || v.geometry.cluster > 4096
+                || (e.vcn == 0 && exp != 4)
+                || (e.vcn != 0 && exp != 0 && exp != 4)
+            {
+                return Err(EOPNOTSUPP);
+            }
+            v.geometry.cluster.checked_mul(16).ok_or(OVERFLOW)?
+        } else {
+            0
+        };
+        if e.vcn == 0 {
+            let alloc = u64_at(a.raw, 40)?;
+            let size = u64_at(a.raw, 48)?;
+            let init = u64_at(a.raw, 56)?;
+            if size > STREAM_VALUE_MAX as u64 {
+                return Err(E2BIG);
+            }
+            if init > size || size > alloc {
+                return Err(EIO);
+            }
+            let used = if a.flags & 0x8001 != 0 {
+                Some(u64_at(a.raw, 64)?)
+            } else {
+                None
+            };
+            meta = Some((a.flags, unit, alloc, size, init, used));
+        } else {
+            let (flags, first_unit, _, _, _, _) = meta.ok_or(EIO)?;
+            if flags != a.flags || first_unit != unit {
+                return Err(EIO);
+            }
+        }
+        let off = u16_at(a.raw, 32)? as usize;
+        let prev = all.covered;
+        all.append_encoded(
+            a.raw.get(off..).ok_or(EIO)?,
+            v.geometry,
+            true,
+            true,
+            EOPNOTSUPP,
+        )?;
+        let clusters = all
+            .covered
+            .checked_sub(prev)
+            .ok_or(EIO)?
+            .checked_div(v.geometry.cluster)
+            .ok_or(EIO)?;
+        if clusters == 0
+            || e.vcn.checked_add(clusters).ok_or(OVERFLOW)?
+                != u64_at(a.raw, 24)?.checked_add(1).ok_or(OVERFLOW)?
+        {
+            return Err(EIO);
+        }
+    }
+    if let Some((e, name)) = resident {
+        listed_extent(v, ctx, num, seq, e, scratch)?;
+        let a = listed_named_attr(scratch.get(..v.geometry.record_size).ok_or(EIO)?, e, name)?;
+        let data = a.value()?;
+        if let Some(out) = output {
+            out.get_mut(..data.len())
+                .ok_or(ERANGE)?
+                .copy_from_slice(data);
+        }
+        return Ok(data.len());
+    }
+    let (flags, unit, alloc, size, init, used) = meta.ok_or(ENODATA)?;
+    if all.covered != alloc || size > alloc {
+        return Err(EIO);
+    }
+    let mut actual = 0u64;
+    let mut sparse = false;
+    if unit != 0 && all.covered.checked_rem(unit).ok_or(EIO)? != 0 {
+        return Err(EIO);
+    }
+    for r in all.all()? {
+        if r.disk == SPARSE {
+            if flags == 0 {
+                return Err(EIO);
+            }
+            sparse = true;
+        } else {
+            if unit != 0 && sparse && r.logical.checked_rem(unit).ok_or(EIO)? != 0 {
+                return Err(EIO);
+            }
+            sparse = false;
+            actual = actual.checked_add(r.bytes).ok_or(OVERFLOW)?;
+        }
+    }
+    if used.is_some_and(|n| n != actual) {
+        return Err(EIO);
+    }
+    let map = FileMapping {
+        size,
+        initialized: init,
+        compression_unit: unit,
+        runs: all,
+        resident_len: None,
+        listed: true,
+    };
+    read_stream_map(v, ctx, &map, output, extra)
+}
+#[no_mangle]
+pub extern "C" fn rntfs_stream_scratch_size() -> usize {
+    2 * MAX_RECORD
 }
 #[no_mangle]
 pub extern "C" fn rntfs_stream_workspace_size(compressed: i32) -> usize {
@@ -3697,14 +4037,28 @@ pub unsafe extern "C" fn rntfs_stream_list(
     let Some(v) = (unsafe { state.cast::<Volume>().as_ref() }) else {
         return EINVAL;
     };
-    let scratch = unsafe { slice::from_raw_parts_mut(scratch, MAX_RECORD) };
+    let scratch = unsafe { slice::from_raw_parts_mut(scratch, 2 * MAX_RECORD) };
+    let (record, list_buf) = scratch.split_at_mut(MAX_RECORD);
     let output = if len == 0 {
         None
     } else {
         Some(unsafe { slice::from_raw_parts_mut(out, len) })
     };
-    let result = stream_record(v, ctx, num, seq, scratch)
-        .and_then(|n| stream_list(scratch.get(..n).ok_or(EIO)?, output));
+    let result = stream_record(v, ctx, num, seq, record, list_buf).and_then(|(n, list)| {
+        if let Some(len) = list {
+            listed_stream_list(
+                v,
+                ctx,
+                num,
+                seq,
+                list_buf.get(..len).ok_or(EIO)?,
+                record,
+                output,
+            )
+        } else {
+            stream_list(record.get(..n).ok_or(EIO)?, output)
+        }
+    });
     match result {
         Ok(n) => n as i32,
         Err(e) => e,
@@ -3740,7 +4094,8 @@ pub unsafe extern "C" fn rntfs_stream_get(
     let Some(v) = (unsafe { state.cast::<Volume>().as_ref() }) else {
         return EINVAL;
     };
-    let scratch = unsafe { slice::from_raw_parts_mut(scratch, MAX_RECORD) };
+    let scratch = unsafe { slice::from_raw_parts_mut(scratch, 2 * MAX_RECORD) };
+    let (record, list_buf) = scratch.split_at_mut(MAX_RECORD);
     let name = unsafe { slice::from_raw_parts(name, name_len) };
     let output = if len == 0 {
         None
@@ -3752,16 +4107,31 @@ pub unsafe extern "C" fn rntfs_stream_get(
     let extra = unsafe {
         slice::from_raw_parts_mut(work.add(STREAM_RUN_BYTES), work_len - STREAM_RUN_BYTES)
     };
-    let result = stream_record(v, ctx, num, seq, scratch).and_then(|n| {
-        stream_get(
-            v,
-            ctx,
-            scratch.get(..n).ok_or(EIO)?,
-            name,
-            output,
-            runs,
-            extra,
-        )
+    let result = stream_record(v, ctx, num, seq, record, list_buf).and_then(|(n, list)| {
+        if let Some(len) = list {
+            listed_stream_get(
+                v,
+                ctx,
+                num,
+                seq,
+                list_buf.get(..len).ok_or(EIO)?,
+                record,
+                name,
+                output,
+                runs,
+                extra,
+            )
+        } else {
+            stream_get(
+                v,
+                ctx,
+                record.get(..n).ok_or(EIO)?,
+                name,
+                output,
+                runs,
+                extra,
+            )
+        }
     });
     match result {
         Ok(n) => n as i32,
