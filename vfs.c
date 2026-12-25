@@ -163,6 +163,7 @@ extern int rntfs_free_many_refresh(void *, const void *, void *, u64, u16, size_
 extern int rntfs_tail_prepare(void *, const void *, const void *, u64, u16, size_t, u64, u64, u8 *, u8 *, u64 *, u16 *, u64 *);
 extern int rntfs_tail_commit(void *, const void *, void *, u64, u16, u64, u16, size_t, u64, const u8 *, const u64 *, u8 *);
 extern int rntfs_tail_refresh(void *, const void *, void *, u64, u16, size_t, u64, const u64 *, u8 *, u8 *);
+extern int rntfs_unlink_many(void *, const void *, void *, const u8 *, void *, u64, u16, u64, u16, size_t, u8 *, u8 *, u8 *);
 
 
 extern int rntfs_namespace_move(void *, const void *, void *, const u8 *, u64, u16, u64, u16, u64, u16, const u8 *, size_t, u64, u8 *, u8 *, u8 *);
@@ -2091,13 +2092,43 @@ static int rntfs_namespace_edit(struct inode *parent, struct dentry *source,
         rc = -EIO;
         goto unlock;
     }
-    if (operation == 1 && !((struct rntfs_file_data *)inode->i_private)->resident) {
-        rc = -EOPNOTSUPP;
-        goto unlock;
-    }
     if (!parent->i_nlink || !inode->i_nlink || (cross && !new_parent->i_nlink) || (unlink && atomic_read(opens))) {
         rc = -EBUSY;
         goto unlock;
+    }
+    if (operation == 1 && !data->resident) {
+        struct address_space *mapping = inode->i_mapping;
+        size_t n = inode->i_blocks / (RNTFS_SCRATCH / 512);
+        if (!n || n > 3 || inode->i_blocks != n * (RNTFS_SCRATCH / 512) ||
+            data->compression_unit || i_size_read(inode) <= 0 ||
+            i_size_read(inode) > n * RNTFS_SCRATCH) {
+            rc = -EOPNOTSUPP;
+            goto unlock;
+        }
+        // Closed only and both namespace/mount locks held. Allocate all
+        // new transaction buffers before touching disk. Do not separately
+        // truncate a still-named file if unlink later fails.
+        kvfree(blocks);
+        kvfree(scratch);
+        blocks = kvmalloc((n + 5) * RNTFS_SCRATCH, GFP_NOFS);
+        scratch = kmalloc(RNTFS_SCRATCH, GFP_NOFS);
+        if (!blocks || !scratch) { rc = -ENOMEM; goto unlock; }
+        filemap_invalidate_lock(mapping);
+        rc = filemap_write_and_wait(mapping);
+        if (!rc) rc = invalidate_inode_pages2(mapping);
+        if (!rc)
+            rc = rntfs_unlink_many(sb,mnt->parser,mnt->journal,mnt->upcase,data->parser,
+                    parent->i_ino,parent->i_generation,inode->i_ino,inode->i_generation,n,
+                    blocks,scratch,&attempted);
+        if (!rc) {
+            // Rust tombstoned the validated cache after committed FILE
+            // readback. No stale mapping can expose the freed clusters.
+            data->write_verified = false;
+            i_size_write(inode,0);
+            inode->i_blocks = 0;
+        }
+        filemap_invalidate_unlock(mapping);
+        goto edit_done;
     }
     if (cross)
         rc = rntfs_namespace_move(sb, mnt->parser, mnt->journal, mnt->upcase,
@@ -2119,6 +2150,7 @@ static int rntfs_namespace_edit(struct inode *parent, struct dentry *source,
             unlink?NULL:dest->d_name.name,unlink?0:dest->d_name.len,
             time100ns,unlink,blocks,scratch,index_work,&attempted);
     }
+edit_done:
     if (rc) {
         if (attempted)
             mnt->write_failed = true;
