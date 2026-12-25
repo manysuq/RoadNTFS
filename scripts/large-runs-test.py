@@ -3,7 +3,7 @@
 Existing allocated clusters are reordered, extents occupy native free MFT records;
 real native ntfscat and stock ntfs3 validate all valid cases, no real devices.
 """
-import tempfile,pathlib,re,struct,importlib.util,hashlib
+import tempfile,pathlib,re,struct,importlib.util,hashlib,argparse,statistics,collections
 import run as vm
 spec=importlib.util.spec_from_file_location('at',pathlib.Path(__file__).with_name('attrlist-test.py'))
 at=importlib.util.module_from_spec(spec);spec.loader.exec_module(at)
@@ -108,14 +108,31 @@ def build(seed,out,payload,mode):
     read_relayout(seed,out,baseline,raw)
     return count
 
+def bench(d,paths):
+    sub=d/'bench';sub.mkdir();before=[vm.sha(p) for p in paths];log=sub/'guest.log'
+    vm.qemu(vm.initramfs('large-runs-bench',sub),paths,log)
+    assert 'LARGE_RUN_BENCH=PASS' in log.read_text();assert [vm.sha(p) for p in paths]==before
+    samples=collections.defaultdict(dict);sums=collections.defaultdict(set)
+    for line in log.read_text().splitlines():
+        if line.startswith('LARGE_BENCH '):
+            info=dict(x.split('=',1) for x in line.split()[1:]);key=(info['dataset'],info['workload'],info['cache'],info['driver']);rep=int(info['rep']);assert rep not in samples[key];samples[key][rep]=float(info['ms']);sums[(info['dataset'],info['workload'])].add((info['sum'],info['units']))
+    assert len(samples)==24 and all(set(x)=={0,1,2} for x in samples.values()) and all(len(x)==1 for x in sums.values())
+    for ds in ('81-runs','4096-runs'):
+        for work in ('seq128K','random4K','mmap-page-touch'):
+            for cache in ('cold','warm'):
+                rust=[samples[(ds,work,cache,'rustntfs')][i] for i in range(3)];stock=[samples[(ds,work,cache,'ntfs3')][i] for i in range(3)]
+                rm,sm=statistics.median(rust),statistics.median(stock)
+                print(f'BENCH_SUMMARY {ds} {work} {cache}: Rust {rm:.3f}ms {rust}; stock {sm:.3f}ms {stock}; stock/Rust={sm/rm:.3f}x')
+    vm.persist(log,'large-runs-bench')
 def main():
+    ap=argparse.ArgumentParser();ap.add_argument("--bench",action="store_true");ap.add_argument("--bench-only",action="store_true");args=ap.parse_args()
     vm.os.chdir(vm.ROOT);vm.TMP.mkdir(exist_ok=True);vm.IMAGES.mkdir(exist_ok=True);vm.run('make','-j2')
     with tempfile.TemporaryDirectory(prefix='large-runs-',dir=vm.TMP) as path:
         d=pathlib.Path(path);prep=d/'prep';prep.mkdir();seed=prep/'volume.img';vm.format_image(seed,128*1024**2)
         log=prep/'guest.log';vm.qemu(vm.initramfs('large-runs-prepare',prep),[seed],log,writable=True);assert 'LARGE_RUN_PREP=PASS' in log.read_text()
         payload=bytes((i*37+(i>>9)+13)%251 for i in range(SIZE));src=d/'payload';vm.exclusive(src,data=payload);vm.run('ntfscp','-f',seed,src,'/heavy.bin')
         paths=[]
-        for mode in ('single','listed','sparse','max','over','bad-vcn','bad-overlap'):
+        for mode in (('single','max') if args.bench_only else ('single','listed','sparse','max','over','bad-vcn','bad-overlap')):
             p=d/(mode+'.img');n=build(seed,p,payload,mode);paths.append(p)
             if mode=='max':assert n==4096
             if mode=='over':assert n>4096
@@ -127,6 +144,8 @@ def main():
                 actual=vm.run('ntfscat',p,'/heavy.bin',capture_output=True).stdout
                 assert actual==expected,(mode,len(actual),len(expected),next((i for i,(a,b) in enumerate(zip(actual,expected)) if a!=b),None))
                 print(mode,'native ntfscat SHA256',hashlib.sha256(actual).hexdigest())
+        if args.bench_only:bench(d,paths);return
+        if args.bench:bench(d,[paths[0],paths[3]])
         before=[vm.sha(p) for p in paths];log=d/'guest.log';vm.qemu(vm.initramfs('large-runs',d),paths,log)
         assert 'LARGE_RUN_GUEST=PASS' in log.read_text();assert [vm.sha(p) for p in paths]==before;vm.persist(log,'large-runs')
         rw=d/'rw';rw.mkdir();clone=vm.clone(paths[0],rw/'volume.img');log=rw/'guest.log';vm.qemu(vm.initramfs('large-runs-rw',rw),[clone],log,writable=True)
