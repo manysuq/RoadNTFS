@@ -16,6 +16,7 @@ pub(crate) mod times_write;
 #[path = "hardlink_write.rs"]
 pub(crate) mod hardlink_write;
 #[path = "indexwrite.rs"] pub(crate) mod indexwrite;
+#[path = "replace.rs"] pub(crate) mod replace;
 
 pub(crate) const CREATE_BLOCKS: usize = 4;
 const RETIRED_BYTES: usize = (MAX_RECORDS / 8) as usize;

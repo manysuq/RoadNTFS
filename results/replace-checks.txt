@@ -1,0 +1,19 @@
+PASS: NOREPLACE preserves both names
+PASS: source inode and open handle retained
+PASS: victim FILE retired until remount
+PASS: same source inode after reopen
+Independent entire source FILE/parent I30/victim inactive FILE/MFT bitmap/dirty raw old/new reconstruction.
+Independent entire source FILE/parent I30/victim inactive FILE/MFT bitmap/dirty raw old/new reconstruction.
+Independent entire source FILE/parent I30/victim inactive FILE/MFT bitmap/dirty raw old/new reconstruction.
+Independent entire source FILE/parent I30/victim inactive FILE/MFT bitmap/dirty raw old/new reconstruction.
+Independent entire source FILE/parent I30/victim inactive FILE/MFT bitmap/dirty raw old/new reconstruction.
+Independent entire source FILE/parent I30/victim inactive FILE/MFT bitmap/dirty raw old/new reconstruction.
+Independent entire source FILE/parent I30/victim inactive FILE/MFT bitmap/dirty raw old/new reconstruction.
+Independent entire source FILE/parent I30/victim inactive FILE/MFT bitmap/dirty raw old/new reconstruction.
+Independent entire source FILE/parent I30/victim inactive FILE/MFT bitmap/dirty raw old/new reconstruction.
+replace: all actual write ordinals 1..11 exercised; ordinal 12 had no write to inject
+REPLACE_SWEEP=PASS: all observed write ordinals, exact independent recovery and torn fixture
+Independent entire source FILE/parent I30/victim inactive FILE/MFT bitmap/dirty raw old/new reconstruction.
+Checksum-consistent dishonest victim sequence refused SHA-identically.
+Source allocation bit mismatch refused, SHA unchanged.
+REPLACE_SUITE=PASS: all original synthetic images unchanged.
