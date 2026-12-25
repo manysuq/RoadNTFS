@@ -12,7 +12,7 @@ def extend(seed,out,mode,nonresident=False,mut=None):
  def phys(runs,off,n):return ls.phys(runs,off,n,c)
  mft0=at.decoded(raw,phys(mft,0,rs),rs);mftdata=next(a for a in at.attrs(mft0) if at.u32(a,0)==0x80);count=at.u64(mftdata,56)//rs
  num=int(re.search(r'Dumping Inode (\d+)',vm.run('ntfsinfo','-F','/wof.bin',seed,capture_output=True,text=True).stdout)[1]);loc=phys(mft,num*rs,rs);base=at.decoded(raw,loc,rs);seq=at.u16(base,16);attrs=list(at.attrs(base))
- a=w.data(attrs) if mode=='unnamed' else w.rp(attrs) if mode=='reparse' else w.named(attrs)
+ a=w.data(attrs) if mode=='unnamed' else w.rp(attrs) if mode=='reparse' else w.st.named(attrs,'Notes') if mode=='other' else w.named(attrs)
  ex=next(i for i in range(24,count) if not raw[phys(bitmap,i//8,1)]&(1<<(i%8)))
  xloc=phys(mft,ex*rs,rs);xseq=(at.u16(raw,xloc+16)+1)&65535 or 1
  if mode=='unnamed':
