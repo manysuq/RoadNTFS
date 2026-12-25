@@ -1,0 +1,165 @@
+All five fresh synthetic QEMU regression suites completed exit 0. No preboot retries in this run.
+=== tmp/audit-group-full-fault.log
+BATCH_SMOKE=PASS
+BATCH_FAULT=PASS bulk46 old-log-payload exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS bulk46 new-log-payload exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS bulk46 prepared exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS bulk46 phase-0-target-0 exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS bulk46 phase-1-target-1 exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS bulk46 phase-1-target-12 exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS bulk46 phase-2-target-13 exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS bulk46 phase-3-target-14 exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS bulk46 phase-3-target-15 exact ordered phases and whole-volume serial recovery
+BATCH_MIXED_RECOVERY=PASS bulk46
+BATCH_FAULT=PASS bulk46 committed exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS promote55 old-log-payload exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS promote55 new-log-payload exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS promote55 prepared exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS promote55 phase-0-target-0 exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS promote55 phase-1-target-1 exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS promote55 phase-1-target-12 exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS promote55 phase-2-target-13 exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS promote55 phase-3-target-14 exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS promote55 phase-3-target-15 exact ordered phases and whole-volume serial recovery
+BATCH_MIXED_RECOVERY=PASS promote55
+BATCH_FAULT=PASS promote55 committed exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS extend56 old-log-payload exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS extend56 new-log-payload exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS extend56 prepared exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS extend56 phase-0-target-0 exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS extend56 phase-1-target-1 exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS extend56 phase-1-target-12 exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS extend56 phase-2-target-13 exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS extend56 phase-3-target-14 exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS extend56 phase-3-target-15 exact ordered phases and whole-volume serial recovery
+BATCH_MIXED_RECOVERY=PASS extend56
+BATCH_FAULT=PASS extend56 committed exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS life-same old-log-payload exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS life-same new-log-payload exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS life-same prepared exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS life-same phase-0-target-0 exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS life-same phase-1-target-1 exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS life-same phase-1-target-12 exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS life-same phase-2-target-14 exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS life-same phase-2-target-15 exact ordered phases and whole-volume serial recovery
+BATCH_MIXED_RECOVERY=PASS life-same
+BATCH_FAULT=PASS life-same committed exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS life-tail old-log-payload exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS life-tail new-log-payload exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS life-tail prepared exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS life-tail phase-0-target-0 exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS life-tail phase-1-target-1 exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS life-tail phase-1-target-6 exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS life-tail phase-2-target-14 exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS life-tail phase-2-target-15 exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS life-tail phase-3-target-13 exact ordered phases and whole-volume serial recovery
+BATCH_MIXED_RECOVERY=PASS life-tail
+BATCH_FAULT=PASS life-tail committed exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS life-zero old-log-payload exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS life-zero new-log-payload exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS life-zero prepared exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS life-zero phase-0-target-0 exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS life-zero phase-1-target-14 exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS life-zero phase-1-target-15 exact ordered phases and whole-volume serial recovery
+BATCH_FAULT=PASS life-zero phase-2-target-13 exact ordered phases and whole-volume serial recovery
+BATCH_MIXED_RECOVERY=PASS life-zero
+BATCH_FAULT=PASS life-zero committed exact ordered phases and whole-volume serial recovery
+BATCH_PHASE_SUITE=PASS
+=== tmp/audit-regression-allocate.log
+ALLOCATION_SMOKE=PASS, original baseline untouched; Rust reopen/native remount and independent bytes.
+Prepared publication failure leaves original image intact.
+Exact whole-volume allocation rollback after dirty interruption.
+Exact whole-volume allocation rollback after data interruption.
+Exact whole-volume allocation rollback after bitmap interruption.
+Exact whole-volume allocation rollback after target interruption.
+Exact whole-volume allocation rollback after parent interruption.
+Exact whole-volume allocation rollback after commit interruption.
+Exact whole-volume allocation finalization after dirty-clear interruption.
+Exact whole-volume allocation finalization after clean-header interruption.
+Checksum-consistent dishonest NEW data/slack refused before any recovery write.
+ALLOCATION_FAULT_SUITE=PASS including allocation-bit/active-file/BadClus/MFT-bit and dishonest-checksum log refusal.
+=== tmp/audit-regression-ownership.log
+alloc7 dirty MFT block crosslink refused before transaction, full image SHA unchanged.
+alloc7 target MFT block crosslink refused before transaction, full image SHA unchanged.
+alloc7 parent MFT block crosslink refused before transaction, full image SHA unchanged.
+alloc7 dirty old-overlay recovery crosslink refused, full image SHA unchanged.
+alloc7 target old-overlay recovery crosslink refused, full image SHA unchanged.
+alloc7 parent old-overlay recovery crosslink refused, full image SHA unchanged.
+grow12 dirty MFT block crosslink refused before transaction, full image SHA unchanged.
+grow12 target MFT block crosslink refused before transaction, full image SHA unchanged.
+grow12 parent MFT block crosslink refused before transaction, full image SHA unchanged.
+PASS: dishonest checksum-valid log refused before replay
+grow12 dirty old-overlay recovery crosslink refused, full image SHA unchanged.
+PASS: dishonest checksum-valid log refused before replay
+grow12 target old-overlay recovery crosslink refused, full image SHA unchanged.
+PASS: dishonest checksum-valid log refused before replay
+grow12 parent old-overlay recovery crosslink refused, full image SHA unchanged.
+MFT_BLOCK_OWNERSHIP_SUITE=PASS (six preflight + six pending recovery corrupt aliases, whole images unchanged).
+=== tmp/audit-regression-unlink.log
+UNLINK_SMOKE=PASS actual closed unlink1/2/3, open EBUSY, same-mount data reuse, native remount.
+Exact unlink1 whole-volume rollback after commit
+Exact unlink1 whole-volume finalization after dirty-clear
+UNLINK_FAULT_SUITE=PASS unlink1
+Exact unlink2 whole-volume rollback after commit
+Exact unlink2 whole-volume finalization after dirty-clear
+UNLINK_FAULT_SUITE=PASS unlink2
+Prepared publication failure leaves original name and data intact.
+Exact unlink3 whole-volume rollback after target-0
+Exact unlink3 whole-volume rollback after target-1
+Exact unlink3 whole-volume rollback after target-2
+Exact unlink3 whole-volume rollback after target-3
+Exact unlink3 whole-volume rollback after target-4
+Exact unlink3 whole-volume rollback after commit
+Exact unlink3 whole-volume finalization after dirty-clear
+Exact unlink3 whole-volume finalization after clean-header
+PASS: invalid unlink log or witness refused
+CRC-valid dishonest new block 3 refused byte-identically.
+PASS: invalid unlink log or witness refused
+CRC-valid dishonest new block 4 refused byte-identically.
+PASS: invalid unlink log or witness refused
+CRC-valid dishonest new block 5 refused byte-identically.
+PASS: invalid unlink log or witness refused
+Changed live witness refused byte-identically.
+PASS: invalid unlink log or witness refused
+Pending owner alias 3 refused byte-identically.
+PASS: invalid unlink log or witness refused
+Pending owner alias 4 refused byte-identically.
+PASS: invalid unlink log or witness refused
+Pending owner alias 5 refused byte-identically.
+Preflight old-data physical owner alias refused byte-identically.
+Preflight mft-bitmap physical owner alias refused byte-identically.
+Preflight volume-bitmap physical owner alias refused byte-identically.
+Preflight touched MFT alias dirty refused byte-identically.
+Preflight touched MFT alias target refused byte-identically.
+Preflight touched MFT alias parent refused byte-identically.
+UNLINK_FAULT_SUITE=PASS unlink3
+=== tmp/audit-regression-index-nr.log
+INDEX_NR_SMOKE=PASS 1/2 clusters, allocated leaf exact membership/native statfs/remount.
+Exact whole-volume indexed-unlink1 rollback after commit
+Exact whole-volume indexed-unlink1 finalization after dirty-clear
+INDEX_NR_FAULT_SUITE=PASS indexed-unlink1
+Exact whole-volume indexed-unlink2 rollback after target-0
+Exact whole-volume indexed-unlink2 rollback after target-1
+Exact whole-volume indexed-unlink2 rollback after target-2
+Exact whole-volume indexed-unlink2 rollback after target-3
+Exact whole-volume indexed-unlink2 rollback after target-4
+Exact whole-volume indexed-unlink2 rollback after commit
+Exact whole-volume indexed-unlink2 finalization after dirty-clear
+Exact whole-volume indexed-unlink2 finalization after clean-header
+CRC-valid dishonest new block 1 refused SHA-identically.
+CRC-valid dishonest new block 3 refused SHA-identically.
+CRC-valid dishonest new block 4 refused SHA-identically.
+CRC-valid dishonest new block 5 refused SHA-identically.
+Changed immutable live data witness refused SHA-identically.
+Pending physical owner alias 1 refused SHA-identically.
+Pending physical owner alias 3 refused SHA-identically.
+Pending physical owner alias 4 refused SHA-identically.
+Pending physical owner alias 5 refused SHA-identically.
+Preflight index alias refused SHA-identically.
+Preflight data alias refused SHA-identically.
+Preflight mftbitmap alias refused SHA-identically.
+Preflight volbitmap alias refused SHA-identically.
+Preflight dirty alias refused SHA-identically.
+Preflight target alias refused SHA-identically.
+INDEX_NR_FAULT_SUITE=PASS indexed-unlink2
+Valid mapped internal separator unlink refused, all name/data/image bytes unchanged.

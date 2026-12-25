@@ -299,6 +299,68 @@ fn audit_record<'a>(
     v.raw_record(ctx, n, scratch)
 }
 
+/// One private read-only audit's MFT group cache. A 4KiB MFT physical
+/// block contains four 1KiB FILE records in the writer's proven geometry.
+/// Each record is fixed up and checked separately; caller visits each
+/// record exactly once in increasing logical order. Cache by *logical*
+/// group, not disk address: even a corrupt physical alias must be reread,
+/// never interpret a previous USA-fixed record as raw disk data.
+struct AuditRecordGroup {
+    group: Option<u64>,
+    next: u64,
+    overlay: bool,
+}
+impl AuditRecordGroup {
+    fn new() -> Self {
+        Self { group: None, next: 0, overlay: false }
+    }
+    fn record<'a>(
+        &mut self, v: &Volume, ctx: *mut c_void, n: u64,
+        old: Option<AuditOverlay<'_>>, scratch: &'a mut [u8],
+    ) -> Res<&'a [u8]> {
+        if n != self.next || n >= v.records { return Err(EUCLEAN); }
+        self.next = n.checked_add(1).ok_or(OVERFLOW)?;
+        if v.geometry.record_size != 1024 || v.geometry.cluster != CLUSTER || scratch.len() < 4096 {
+            self.group=None;
+            return audit_record(v,ctx,n,old,scratch);
+        }
+        let group = n / 4;
+        let inner = (n % 4) as usize * 1024;
+        if self.group != Some(group) {
+            // mft_block proves the entire physical 4 KiB mapping lies in
+            // one non-sparse validated MFT run. Preserve the prior reader
+            // on unsupported/noncanonical geometry rather than widening it.
+            let m = match mft_block(v,n) {
+                Ok(m)=>m,
+                Err(_)=>{self.group=None;return audit_record(v,ctx,n,old,scratch);}
+            };
+            if m.inner!=inner {return Err(EUCLEAN);}
+            let raw = scratch.get_mut(..4096).ok_or(EIO)?;
+            self.overlay=false;
+            if let Some(o)=old {
+                for (disk,index) in o.mft {
+                    if m.disk==disk {
+                        let offset=index.checked_mul(4096).ok_or(OVERFLOW)?;
+                        raw.copy_from_slice(bytes(o.blocks,offset,4096)?);
+                        self.overlay=true;
+                        break;
+                    }
+                }
+            }
+            if !self.overlay { disk_read(ctx,v.geometry.volume_bytes,m.disk,raw)?; }
+            self.group=Some(group);
+        }
+        // Unlike a persistent inode cache, these in-place fixed records are
+        // private to this monotonic scan; no later group may reuse them.
+        let rec=scratch.get_mut(inner..inner+1024).ok_or(EIO)?;
+        if rec.get(..4)==Some(&[0,0,0,0]) {return Err(ENOENT);}
+        fixup(rec)?;
+        if u16_at(rec,22)?&1==0 {return Err(ENOENT);}
+        if u16_at(rec,16)?==0 {return Err(if self.overlay{EUCLEAN}else{EIO});}
+        Ok(rec)
+    }
+}
+
 fn volume_bit(
     v: &Volume,
     ctx: *mut c_void,
@@ -480,6 +542,7 @@ fn audit_claims_bound(v:&Volume,ctx:*mut c_void,b:&BitmapMap,p:AllocationPlaceme
     let mut found_data_owner = false;
     let mut found_mft_bitmap_owner=false;
     let mut found_mft_bitmap_block=false;
+    let mut records=AuditRecordGroup::new();
     for n in 0..v.records {
         if n / 8 != bit_at {
             bit_at = n / 8;
@@ -498,7 +561,7 @@ fn audit_claims_bound(v:&Volume,ctx:*mut c_void,b:&BitmapMap,p:AllocationPlaceme
 
         }
         let used = bits[0] & (1u8 << (n % 8)) != 0;
-        let rec = match audit_record(v, ctx, n, old, scratch) {
+        let rec = match records.record(v, ctx, n, old, scratch) {
             Ok(x) => {
                 if !used {
                     return Err(EUCLEAN);
@@ -1229,3 +1292,47 @@ pub(crate) mod large_resize;
 
 #[path = "promote_bulk.rs"]
 pub(crate) mod promote_bulk;
+
+
+#[cfg(test)]
+mod audit_group_tests {
+    use super::*;
+    use std::{fs, vec::Vec};
+    fn compare(v:&Volume,ctx:*mut c_void,old:Option<AuditOverlay<'_>>) {
+        let mut serial=[0u8;MAX_RECORD];let mut grouped=[0u8;MAX_RECORD];let mut g=AuditRecordGroup::new();
+        for n in 0..v.records {
+            let a=audit_record(v,ctx,n,old,&mut serial).map(|r|r.to_vec());
+            let b=g.record(v,ctx,n,old,&mut grouped).map(|r|r.to_vec());
+            assert_eq!(a,b,"MFT record {n}");
+        }
+        assert_eq!(g.record(v,ctx,0,old,&mut grouped),Err(EUCLEAN));
+    }
+    #[test]
+    fn grouped_real_mft_matches_serial_for_every_record() {
+        for fixture in ["images/good.img","images/complex.img"] {
+            let mut image=fs::read(fixture).unwrap();let ctx=(&mut image as *mut Vec<u8>).cast();
+            let mut scratch=[0;MAX_RECORD];let v=Volume::open(ctx,image.len() as u64,&mut scratch).unwrap();
+            compare(&v,ctx,None);
+        }
+    }
+    #[test]
+    fn old_overlay_group_and_live_corruption_preserve_exact_serial_proof() {
+        let mut image=fs::read("images/good.img").unwrap();let ctx=(&mut image as *mut Vec<u8>).cast();let mut scratch=[0;MAX_RECORD];
+        let v=Volume::open(ctx,image.len() as u64,&mut scratch).unwrap();let m=mft_block(&v,3).unwrap();let off=m.disk as usize;let old=image[off..off+4096].to_vec();
+        // Live whole MFT cluster can contain torn new bytes; only the
+        // checksummed old overlay is authoritative for that exact block.
+        image[off+1024..off+3072].fill(0x64);
+        let o=AuditOverlay{blocks:&old,mft:[(m.disk,0),(u64::MAX,0),(u64::MAX,0)],bitmap:None,mft_bitmap:None};
+        compare(&v,ctx,Some(o));compare(&v,ctx,None);
+    }
+    #[test]
+    fn repeated_physical_mft_mapping_is_not_reused_after_usa_fixup() {
+        let mut image=fs::read("images/good.img").unwrap();let ctx=(&mut image as *mut Vec<u8>).cast();let mut scratch=[0;MAX_RECORD];
+        let mut v=Volume::open(ctx,image.len() as u64,&mut scratch).unwrap();let m=mft_block(&v,0).unwrap();
+        v.mft.values.fill(EMPTY_RUN);v.mft.values[0]=Run{logical:0,bytes:4096,disk:m.disk};v.mft.values[1]=Run{logical:4096,bytes:4096,disk:m.disk};v.mft.count=2;v.mft.covered=8192;v.records=8;
+        // The global owner proof separately rejects overlap. This unit test
+        // ensures the grouped parser sees the same raw bytes on both logical
+        // visits, rather than accidentally re-fixing its cached record.
+        compare(&v,ctx,None);
+    }
+}
