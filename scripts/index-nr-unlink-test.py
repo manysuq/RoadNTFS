@@ -43,9 +43,9 @@ def new_leaf(old,vcn,entry):
     node[24+at:24+nu]=node[24+at+l:24+used];node[24+nu:24+used]=bytes(l);struct.pack_into('<I',node,28,nu)
     return rt.seal(node)
 
-def oracle(seed,failed,base,hdr,n):
+def oracle(seed,failed,base,hdr,n,slot=None):
     state,kind,num,seq,par,pseq,items,old,new=hdr;assert kind==43 and len(items)==n+5 and state in (1,2)
-    raw=failed.read_bytes();slot=jt.latest(failed,base)[2];assert struct.unpack_from('<QQI',raw,base+slot*B+108)==(0,0,0)
+    raw=failed.read_bytes();slot=jt.latest(failed,base)[2] if slot is None else slot;assert struct.unpack_from('<QQI',raw,base+slot*B+108)==(0,0,0)
     vol=a.RawVolume(seed);parent,vcn,leaf,entry=find_leaf(vol,n);assert parent==par and num==rt.inode(seed,target(n))
     disks,sz,_=mapped.mapping_info(vol,num,n);assert sz==len(original(n))
     tm=vol.location(num);dm=vol.location(3);mb=a.stream_location(vol.mftbits,num//8);vb=[vol.bit_location(x) for x in disks];vblock=vb[0]//B*B

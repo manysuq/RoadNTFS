@@ -1,0 +1,12 @@
+STAGINGLATER independent staged data then kind 37 alloc-sep-resize: exact normalized whole raw + native RO
+STAGINGLATER independent staged data then kind 38 alloc-sep-rename: exact normalized whole raw + native RO
+STAGINGLATER independent staged data then kind 41 root-delete: exact normalized whole raw + native RO
+STAGINGLATER failed drain sep-delete-fail: only DATA PREPARED, exact old full raw recovery + native RO, no new metadata
+STAGINGLATER independent staged data then kind 42 alloc-delete: exact normalized whole raw + native RO
+STAGINGLATER independent staged data then kind 43 nr1: exact normalized whole raw + native RO
+STAGINGLATER independent staged data then kind 43 nr2: exact normalized whole raw + native RO
+STAGINGLATER failed drain nr-fail: only DATA PREPARED, exact old full raw recovery + native RO, no new metadata
+STAGINGLATER independent staged data then kind 45 dir-move: exact normalized whole raw + native RO
+STAGINGLATER failed drain dir-move-fail: only DATA PREPARED, exact old full raw recovery + native RO, no new metadata
+STAGINGLATER MFT initialization conflicts on active strict staged mount: entire raw image byte-identical
+STAGINGLATER_SUITE=PASS: all original fixtures unchanged.
