@@ -36,3 +36,17 @@ must both be durable before PREPARED and live submission must remain serial.
 
 Experimental only, synthetic VM images; no host filesystem mount/module load
 or real disk. This is not native Windows $LogFile compatibility.
+
+
+## Exact paired performance result, optional branch
+
+Nine same-guest rotated runs, exact prior and modified module identities,
+170 creates with matched file fsync and syncfs and native remount/data proof.
+The actual fault harness independently confirms 16 prior vs 10 new real
+write requests (37.5% fewer), unchanged live target sequence and durable
+barriers. Wall time is inconclusive: median create_total 23.142ms/op
+batched vs22.602 prior (2.4% slower), later136 22.039 vs22.314 (1.2% faster),
+large guest scheduling/IO outliers. Baseline/native create medians varied
+substantially. All nine triplets verified exact and original SHA unchanged.
+Retain as optional tested local branch, no claimed wall-time improvement.
+Full samples: results/indexbatch-compare-raw.txt.
