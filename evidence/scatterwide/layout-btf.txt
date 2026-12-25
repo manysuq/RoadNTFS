@@ -1,0 +1,74 @@
+struct rntfs_raw_pending {
+	size_t                     capacity;             /*     0     8 */
+	struct rntfs_raw_batch *   large_batch;          /*     8     8 */
+	struct rntfs_raw_slot      slots[];              /*    16     0 */
+
+	/* size: 16, cachelines: 1, members: 3 */
+	/* last cacheline: 16 bytes */
+};
+
+struct rntfs_raw_slot {
+	u64                        logical;              /*     0     8 */
+	u64                        physical;             /*     8     8 */
+	u16                        lo;                   /*    16     2 */
+	u16                        hi;                   /*    18     2 */
+
+	/* size: 24, cachelines: 1, members: 4 */
+	/* padding: 4 */
+	/* last cacheline: 24 bytes */
+};
+
+struct rntfs_raw_batch {
+	struct buffer_head *       bhs[128];             /*     0  1024 */
+	/* --- cacheline 16 boundary (1024 bytes) --- */
+	u64                        offsets[128];         /*  1024  1024 */
+	/* --- cacheline 32 boundary (2048 bytes) --- */
+	u8                         order[128];           /*  2048   128 */
+
+	/* size: 2176, cachelines: 34, members: 3 */
+};
+
+struct rntfs_pending {
+	struct inode *             inode;                /*     0     8 */
+	u64                        start;                /*     8     8 */
+	u64                        end;                  /*    16     8 */
+	u64                        aligned;              /*    24     8 */
+	size_t                     blocks;               /*    32     8 */
+	u64                        plan[32];             /*    40   256 */
+	/* --- cacheline 4 boundary (256 bytes) was 40 bytes ago --- */
+	struct rntfs_raw_pending * raw;                  /*   296     8 */
+	u8 *                       bytes;                /*   304     8 */
+	u8 *                       work;                 /*   312     8 */
+	/* --- cacheline 5 boundary (320 bytes) --- */
+	u8 *                       header;               /*   320     8 */
+
+	/* size: 328, cachelines: 6, members: 10 */
+	/* last cacheline: 8 bytes */
+};
+
+struct rntfs_sb {
+	atomic_long_t              large_maps;           /*     0     8 */
+	void *                     parser;               /*     8     8 */
+	u8 *                       upcase;               /*    16     8 */
+	bool                       experimental_overwrite; /*    24     1 */
+	bool                       deferred_data;        /*    25     1 */
+	bool                       buffered_data;        /*    26     1 */
+	bool                       buffered_dirty;       /*    27     1 */
+	bool                       write_failed;         /*    28     1 */
+
+	/* XXX 3 bytes hole, try to pack */
+
+	void *                     journal;              /*    32     8 */
+	u64                        journal_number;       /*    40     8 */
+	u8 *                       retired;              /*    48     8 */
+	struct mutex               write_lock __attribute__((__aligned__(8))); /*    56    24 */
+	/* --- cacheline 1 boundary (64 bytes) was 16 bytes ago --- */
+	struct rntfs_pending       pending;              /*    80   328 */
+	/* --- cacheline 6 boundary (384 bytes) was 24 bytes ago --- */
+	atomic_long_t              dir_cache_bytes;      /*   408     8 */
+
+	/* size: 416, cachelines: 7, members: 14 */
+	/* sum members: 413, holes: 1, sum holes: 3 */
+	/* forced alignments: 1 */
+	/* last cacheline: 32 bytes */
+} __attribute__((__aligned__(8)));
