@@ -486,3 +486,5 @@ write and pre-PREPARED read failure verified full raw image.
 Integrated one-cluster allocation: [ALLOCATION.md](ALLOCATION.md).
 
 Existing one-cluster positive resize and append: [GROW_ONE.md](GROW_ONE.md).
+
+Truncate-to-zero / one-cluster deallocation: [FREE_ONE.md](FREE_ONE.md).

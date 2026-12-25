@@ -194,6 +194,13 @@ impl<'a> AuditOverlay<'a> {
             bitmap: None,
         }
     }
+    fn free(p: AllocationPlacement, blocks: &'a [u8]) -> Self {
+        Self {
+            blocks,
+            mft: [(p.dirty.disk, 0), (p.target.disk, 1), (p.parent.disk, 2)],
+            bitmap: Some((p.bitmap.disk, 3)),
+        }
+    }
 }
 // During recovery use logged OLD MFT block images for the three affected
 // blocks: the live target may already contain the new run, or a torn record.
@@ -993,3 +1000,6 @@ pub(crate) unsafe extern "C" fn rntfs_alloc_refresh(
         Err(e) => e,
     }
 }
+
+#[path = "free_one.rs"]
+pub(crate) mod free_one;

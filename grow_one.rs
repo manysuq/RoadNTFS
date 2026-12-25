@@ -9,16 +9,16 @@ pub(crate) const GROW_BLOCKS: usize = 4;
 pub(crate) const GROW_BYTES: usize = GROW_BLOCKS * 4096;
 
 #[derive(Clone, Copy)]
-struct Existing {
-    id: Identity,
-    disk: u64,
-    size: u64,
-    attr_at: usize,
+pub(super) struct Existing {
+    pub(super) id: Identity,
+    pub(super) disk: u64,
+    pub(super) size: u64,
+    pub(super) attr_at: usize,
 }
 
 // Only the same strict ordinary SI/FN/unnamed DATA file identity accepted
 // for promotion, with the one difference that DATA is one allocated run.
-fn existing_one(v: &Volume, record: &[u8], seq: u16) -> Res<Existing> {
+pub(super) fn existing_one(v: &Volume, record: &[u8], seq: u16) -> Res<Existing> {
     if u16_at(record, 22)? & 3 != 1
         || u16_at(record, 16)? != seq
         || seq == 0
