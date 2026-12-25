@@ -1,0 +1,6 @@
+Old-data capture failure leaves every raw byte unchanged.
+Exact whole-volume rollback after payload interruption.
+Exact whole-volume rollback after prepare interruption.
+Exact whole-volume rollback after target interruption.
+Exact whole-volume rollback after commit interruption.
+JOURNAL_SUITE=PASS: all original fixtures unchanged.
