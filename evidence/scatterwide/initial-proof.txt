@@ -1,0 +1,21 @@
+SW independently verified slots=64 case=mode: byte-identical complete image
+SW independently verified slots=64 case=before: byte-identical complete image
+SW independently verified slots=64 case=overflow: exact raw or bounded target mixture + native RO
+SW independently verified slots=64 case=overflow-multi: exact raw or bounded target mixture + native RO
+SW independently verified slots=64 case=fsync: exact raw or bounded target mixture + native RO
+SW independently verified slots=64 case=rmw-fail: exact raw or bounded target mixture + native RO
+SW independently verified slots=64 case=write-fail: exact raw or bounded target mixture + native RO
+SW independently verified slots=64 case=flush-fail: exact raw or bounded target mixture + native RO
+SW independently verified slots=64 case=other: exact raw or bounded target mixture + native RO
+SW independently verified slots=128 case=mode: byte-identical complete image
+SW independently verified slots=128 case=before: byte-identical complete image
+SW independently verified slots=128 case=overflow: exact raw or bounded target mixture + native RO
+SW independently verified slots=128 case=overflow-multi: exact raw or bounded target mixture + native RO
+SW independently verified slots=128 case=fsync: exact raw or bounded target mixture + native RO
+SW independently verified slots=128 case=rmw-fail: exact raw or bounded target mixture + native RO
+SW independently verified slots=128 case=write-fail: exact raw or bounded target mixture + native RO
+SW independently verified slots=128 case=flush-fail: exact raw or bounded target mixture + native RO
+SW independently verified slots=128 case=other: exact raw or bounded target mixture + native RO
+SW_SUITE=PASS: all original synthetic fixtures unchanged.
+
+Actual guest cases: 18
