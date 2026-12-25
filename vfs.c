@@ -316,10 +316,16 @@ static int rntfs_init_file(struct inode *inode, const struct rntfs_info *info,
 	data->resident = kmalloc(RNTFS_SCRATCH, GFP_NOFS);
 	if (!data->parser || !data->resident)
 		goto fail;
-	if (checked_record)
+	if (checked_record) {
 		rc = rntfs_cache_file_checked_record(mount->parser, info->sequence,
 						    checked_record, data->parser, data->resident);
-	else
+		if (rc == -EOPNOTSUPP) {
+			scratch = kmalloc(RNTFS_SCRATCH, GFP_NOFS);
+			if (!scratch) { rc = -ENOMEM; goto fail; }
+			rc = rntfs_cache_file(sb, mount->parser, inode->i_ino, info->sequence,
+					      scratch, data->parser, data->resident);
+		}
+	} else
 		rc = rntfs_cache_file(sb, mount->parser, inode->i_ino, info->sequence,
 				      scratch, data->parser, data->resident);
 	if (rc < 0)
@@ -504,7 +510,11 @@ static struct dentry *rntfs_lookup(struct inode *parent, struct dentry *dentry,
 					     dentry->d_name.name, dentry->d_name.len,
 					     cached->entries, cached->count, file_record,
 					     &selected, &selected_info);
-	} else {
+		/* Listed data needs the full lookup resolver, not cached info(). */
+		if (rc == -EOPNOTSUPP)
+			cached = NULL;
+	}
+	if (!cached) {
 		dir_record = kmalloc(RNTFS_SCRATCH, GFP_NOFS);
 		workspace = kvmalloc(work_size, GFP_NOFS);
 		if (!dir_record || !workspace)
