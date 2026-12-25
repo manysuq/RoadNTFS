@@ -39,6 +39,8 @@ static void check_file(size_t unit,int mode,int concurrency){size_t len=(mode==2
 static void __attribute__((unused)) check_all(const char *driver){
  #ifdef WOF_GEOMETRY
  const size_t units[]={4096,8192,16384,8192,4096};const int modes[]={1,1,1,1,1};const int count=5;
+ #elif defined(WOF_EXTRA_ADS)
+ const size_t units[]={8192,8192,8192};const int modes[]={1,1,1};const int count=3;
  #elif defined(WOF_XPRESS_ORACLE)
  const size_t units[]={4096,8192,16384};const int modes[]={7,7,7};const int count=3;
  #elif defined(WOF_LISTED)
@@ -50,7 +52,11 @@ static void __attribute__((unused)) check_all(const char *driver){
  #else
  const size_t units[]={4096};const int modes[]={0};const int count=1;
  #endif
- for(int i=0;i<count;i++){char dev[]="/dev/vda";dev[7]+=i;ck(!mount(dev,"/mnt",driver,MS_RDONLY,NULL),"WOF mount");if(!strcmp(driver,"rustntfs"))check_folio(units[i],modes[i]);check_file(units[i],modes[i],!strcmp(driver,"rustntfs"));char b[8];errno=0;ck(readlink("/mnt/wof.bin",b,sizeof(b))<0&&errno==EINVAL,"WOF is not symlink");if(!strcmp(driver,"rustntfs")){errno=0;ck(getxattr("/mnt/wof.bin","user.ntfs.stream.576f66436f6d7072657373656444617461",NULL,0)<0,"no compressed backing ADS alias");}ck(!umount("/mnt"),"WOF unmount");}
+ for(int i=0;i<count;i++){char dev[]="/dev/vda";dev[7]+=i;ck(!mount(dev,"/mnt",driver,MS_RDONLY,NULL),"WOF mount");if(!strcmp(driver,"rustntfs"))check_folio(units[i],modes[i]);check_file(units[i],modes[i],!strcmp(driver,"rustntfs"));char b[8];errno=0;ck(readlink("/mnt/wof.bin",b,sizeof(b))<0&&errno==EINVAL,"WOF is not symlink");if(!strcmp(driver,"rustntfs")){errno=0;ck(getxattr("/mnt/wof.bin","user.ntfs.stream.576f66436f6d7072657373656444617461",NULL,0)<0,"no compressed backing ADS alias");
+#ifdef WOF_EXTRA_ADS
+ errno=0;ck(getxattr("/mnt/wof.bin","user.ntfs.stream.4e6f746573",NULL,0)<0,"unrelated ADS stays unprojected on WOF");
+#endif
+ }ck(!umount("/mnt"),"WOF unmount");}
 }
 static void __attribute__((unused)) check_large(const char *driver){
  const unsigned long long boundary=1ULL<<32,total=boundary+123;struct stat st;struct timespec t0,t1;ck(!mount("/dev/vda","/mnt",driver,MS_RDONLY,NULL),"large WOF mount");clock_gettime(CLOCK_MONOTONIC,&t0);ck(!stat("/mnt/wof.bin",&st)&&S_ISREG(st.st_mode)&&(unsigned long long)st.st_size==total,"WOF >4GiB logical size");int fd=open("/mnt/wof.bin",O_RDONLY);ck(fd>=0,"large WOF open");clock_gettime(CLOCK_MONOTONIC,&t1);printf("WOF_LARGE_OPEN_US driver=%s us=%lld blocks=%lld\n",driver,(long long)(t1.tv_sec-t0.tv_sec)*1000000+(t1.tv_nsec-t0.tv_nsec)/1000,(long long)st.st_blocks);
@@ -60,7 +66,7 @@ static void __attribute__((unused)) check_large(const char *driver){
 int main(void){if(getpid()!=1)return 125;setvbuf(stdout,NULL,_IONBF,0);setvbuf(stderr,NULL,_IONBF,0);mkdir("/dev",0755);mkdir("/mnt",0755);ck(!mount("devtmpfs","/dev","devtmpfs",0,NULL)||errno==EBUSY,"devtmpfs");
 #if defined(WOF_LARGE)
  module("/ntfs3.ko");check_large("ntfs3");ck(!syscall(SYS_delete_module,"ntfs3",0),"unload stock");module("/rust_ntfs.ko");check_large("rustntfs");stop(1);
-#elif defined(WOF_BAD_META) || defined(WOF_LISTED_BAD)
+#elif defined(WOF_BAD_META) || defined(WOF_LISTED_BAD) || defined(WOF_EXTRA_ADS_BAD)
  module("/rust_ntfs.ko");for(char c='a';c<='p';c++){char dev[]="/dev/vda";dev[7]=c;if(access(dev,F_OK))break;ck(!mount(dev,"/mnt","rustntfs",MS_RDONLY,NULL),"malformed WOF image RO mount");errno=0;int fd=open("/mnt/wof.bin",O_RDONLY);ck(fd<0&&(errno==EIO||errno==EOPNOTSUPP||errno==EINVAL),"invalid WOF metadata refuses inode");ck(!umount("/mnt"),"malformed unmount");}stop(1);
 #elif defined(WOF_LZX_BAD)
  module("/rust_ntfs.ko");for(char c='a';c<='d';c++){char dev[]="/dev/vda";dev[7]=c;if(access(dev,F_OK))break;ck(!mount(dev,"/mnt","rustntfs",MS_RDONLY,NULL),"malformed LZX mount");int fd=open("/mnt/wof.bin",O_RDONLY);ck(fd>=0,"validated LZX map");unsigned char b[128];errno=0;ck(pread(fd,b,sizeof(b),0)<0&&errno==EIO,"invalid LZX chunk read EIO");ck(pread(fd,b,sizeof(b),32768)==sizeof(b),"raw LZX chunk readable");for(size_t i=0;i<sizeof(b);i++)if(b[i]!=(i*37+19)%251)stop(0);errno=0;ck(pread(fd,b,sizeof(b),0)<0&&errno==EIO,"no stale decoded LZX bytes");close(fd);ck(!umount("/mnt"),"malformed LZX unmount");}stop(1);

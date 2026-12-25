@@ -14,6 +14,27 @@ pub(crate) fn list_attr(record: &[u8]) -> Res<Option<Attr<'_>>> {
 pub(crate) use listed::mapping as mapping_listed;
 const TAG: u32 = 0x80000017;
 const STREAM: &[u8] = b"W\0o\0f\0C\0o\0m\0p\0r\0e\0s\0s\0e\0d\0D\0a\0t\0a\0";
+// The authoritative packed stream has the canonical name. Clearly
+// unrelated ADS can coexist, but never accept a possible case-alias as a
+// second backing stream. ASCII folding is fixed; conservatively refuse a
+// non-ASCII same-length potential alias if every other code unit agrees.
+// No unrelated stream data are read or exposed.
+fn backing_name(name: &[u8]) -> Res<bool> {
+    if name == STREAM {
+        return Ok(true);
+    }
+    if name.len() != STREAM.len() {
+        return Ok(false);
+    }
+    for (a, b) in name.chunks_exact(2).zip(STREAM.chunks_exact(2)) {
+        let a = u16_at(a, 0)?;
+        let b = u16_at(b, 0)?;
+        if a < 128 && (a as u8).to_ascii_lowercase() != (b as u8).to_ascii_lowercase() {
+            return Ok(false);
+        }
+    }
+    Err(EOPNOTSUPP)
+}
 const MAX_CHUNKS: u64 = 1 << 20; // bounded inode-open table validation
 struct Parts<'a> {
     logical: u64,
@@ -101,7 +122,7 @@ fn parts(record: &[u8]) -> Res<Option<Parts<'_>>> {
                 if unnamed.replace(a).is_some() {
                     return Err(EIO);
                 }
-            } else if named_data_name(a)? == STREAM {
+            } else if backing_name(named_data_name(a)?)? {
                 if stream.replace(a).is_some() {
                     return Err(EIO);
                 }

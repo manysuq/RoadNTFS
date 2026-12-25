@@ -117,9 +117,7 @@ fn verify_record(record: &[u8], list: &[u8], reference: u64, base_ref: u64) -> R
                 return Err(EOPNOTSUPP);
             }
             let name = named_data_name(a)?;
-            if name != STREAM {
-                return Err(EOPNOTSUPP);
-            }
+            let _ = backing_name(name)?;
             name
         } else {
             &[]
@@ -231,12 +229,10 @@ pub(crate) fn mapping<T: AsRef<[Run]> + AsMut<[Run]>>(
         let start = pos;
         let (e, name) = next_named_list_entry(list, &mut pos)?.ok_or(EIO)?;
         entries = entries.checked_add(1).ok_or(OVERFLOW)?;
-        if entries > 128
-            || e.kind < last_kind
-            || (!name.is_empty() && (e.kind != DATA || name != STREAM))
-        {
+        if entries > 128 || e.kind < last_kind || (!name.is_empty() && e.kind != DATA) {
             return Err(EIO);
         }
+        let backing = if e.named { backing_name(name)? } else { false };
         last_kind = e.kind;
         if e.reference != base_ref && !matches!(e.kind, DATA | REPARSE_POINT) {
             return Err(EOPNOTSUPP);
@@ -246,11 +242,12 @@ pub(crate) fn mapping<T: AsRef<[Run]> + AsMut<[Run]>>(
         let mut seen = e.reference == base_ref;
         while prior < start {
             let (p, raw) = next_named_list_entry(list, &mut prior)?.ok_or(EIO)?;
+            if p.kind == DATA && e.kind == DATA && p.vcn == e.vcn && raw == name {
+                return Err(EIO);
+            }
             if p.reference == e.reference {
                 seen = true;
-                if p.id == e.id
-                    || (p.kind == e.kind && p.vcn == e.vcn && raw == name && e.kind == DATA)
-                {
+                if p.id == e.id {
                     return Err(EIO);
                 }
             }
@@ -291,6 +288,11 @@ pub(crate) fn mapping<T: AsRef<[Run]> + AsMut<[Run]>>(
             sparse_bytes = sparse_bytes
                 .checked_add(sparse_extent(v, a, e.vcn)?)
                 .ok_or(OVERFLOW)?;
+            continue;
+        }
+        // A named stream unrelated to the WOF payload has exact list
+        // identity but is not part of this mapping; don't read its runs.
+        if !backing {
             continue;
         }
         packed_count = packed_count.checked_add(1).ok_or(OVERFLOW)?;
