@@ -24,7 +24,7 @@ payload completion subset is permitted, but every nonjournal target byte and
 unused log tail must be unchanged. After PREPARED, the independent old/new
 FILE/INDX/MFT allocation oracle verifies full payload CRCs and exact live
 serial-prefix writes; recovery must produce complete old or committed new
-normalized image. It also checks torn sector history, interrupted reverse
+normalized image. It also checks torn sector history, interrupted
 rollback, forged CRC-valid leaf routing, impossible live byte, malformed USA,
 I30 bitmap and physical crosslink refusal, native remount and exact namespace.
 
