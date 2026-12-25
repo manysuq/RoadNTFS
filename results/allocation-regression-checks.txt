@@ -1,0 +1,834 @@
+=== allocation-old-resize-regression ===
+/workspace/roadntfs-home/projects/rust-ntfs-kernel-alloc/tmp/simple-wv37ennk/good.img is not a block device.
+mkntfs forced anyway.
+The partition start sector was not specified for /workspace/roadntfs-home/projects/rust-ntfs-kernel-alloc/tmp/simple-wv37ennk/good.img and it could not be obtained automatically.  It has been set to 0.
+The number of sectors per track was not specified for /workspace/roadntfs-home/projects/rust-ntfs-kernel-alloc/tmp/simple-wv37ennk/good.img and it could not be obtained automatically.  It has been set to 0.
+The number of heads was not specified for /workspace/roadntfs-home/projects/rust-ntfs-kernel-alloc/tmp/simple-wv37ennk/good.img and it could not be obtained automatically.  It has been set to 0.
+To boot from a device, Windows needs the 'partition start sector', the 'sectors per track' and the 'number of heads' to be set.
+Windows will not be able to boot from this device.
+Creating NTFS volume structures.
+mkntfs completed successfully. Have a nice day.
+/workspace/roadntfs-home/projects/rust-ntfs-kernel-alloc/tmp/prepare-aue04qhl/complex.img is not a block device.
+mkntfs forced anyway.
+The partition start sector was not specified for /workspace/roadntfs-home/projects/rust-ntfs-kernel-alloc/tmp/prepare-aue04qhl/complex.img and it could not be obtained automatically.  It has been set to 0.
+The number of sectors per track was not specified for /workspace/roadntfs-home/projects/rust-ntfs-kernel-alloc/tmp/prepare-aue04qhl/complex.img and it could not be obtained automatically.  It has been set to 0.
+The number of heads was not specified for /workspace/roadntfs-home/projects/rust-ntfs-kernel-alloc/tmp/prepare-aue04qhl/complex.img and it could not be obtained automatically.  It has been set to 0.
+To boot from a device, Windows needs the 'partition start sector', the 'sectors per track' and the 'number of heads' to be set.
+Windows will not be able to boot from this device.
+Creating NTFS volume structures.
+mkntfs completed successfully. Have a nice day.
+3141 blocks
+make -C /lib/modules/7.3.8-arch1-1/build M=/workspace/roadntfs-home/projects/rust-ntfs-kernel-alloc RUSTC=/usr/bin/rustc modules
+make[1]: Entering directory '/usr/lib/modules/7.3.8-arch1-1/build'
+make[2]: Entering directory '/workspace/roadntfs-home/projects/rust-ntfs-kernel-alloc'
+  RUSTC [M] parser.o
+  LD [M]  rust_ntfs.o
+  MODPOST Module.symvers
+  LD [M]  rust_ntfs.ko
+  BTF [M] rust_ntfs.ko
+make[2]: Leaving directory '/workspace/roadntfs-home/projects/rust-ntfs-kernel-alloc'
+make[1]: Leaving directory '/usr/lib/modules/7.3.8-arch1-1/build'
+7535 blocks
+7536 blocks
+6165 blocks
+7535 blocks
+6165 blocks
+/workspace/roadntfs-home/projects/rust-ntfs-kernel-alloc/guest/resize.c:34:13: warning: ‘baseline’ defined but not used [-Wunused-function]
+   34 | static void baseline(void){memset(expected,0,sizeof(expected));memcpy(expected,"base",4);size=4;}
+      |             ^~~~~~~~
+6164 blocks
+7535 blocks
+6165 blocks
+7535 blocks
+6165 blocks
+7535 blocks
+[    0.822153][    T1] mtrr: your CPUs had inconsistent fixed MTRR settings
+[    0.823127][    T1] mtrr: your CPUs had inconsistent variable MTRR settings
+[    0.823292][    T1] mtrr: your CPUs had inconsistent MTRRdefType settings
+[    0.823470][    T1] virt/tdx: TDX not supported by the host platform
+[    1.031822][    T1] acpi PNP0A03:00: fail to add MMCONFIG information, can't access extended configuration space under this bridge
+[    1.116128][    T1] ACPI: IRQ 4 override to edge(!), high(!)
+PUNCH_HOLE unsupported: Operation not supported
+Sparse candidate: size=8388608 allocated=8388608
+Native NTFS3 prepared complex image
+FIXTURE_PREP=PASS
+[    2.886799][    T1] reboot: Power down
+
+[    0.818023][    T1] mtrr: your CPUs had inconsistent fixed MTRR settings
+[    0.818984][    T1] mtrr: your CPUs had inconsistent variable MTRR settings
+[    0.819140][    T1] mtrr: your CPUs had inconsistent MTRRdefType settings
+[    0.819325][    T1] virt/tdx: TDX not supported by the host platform
+[    1.044572][    T1] acpi PNP0A03:00: fail to add MMCONFIG information, can't access extended configuration space under this bridge
+[    1.130464][    T1] ACPI: IRQ 4 override to edge(!), high(!)
+PASS: devtmpfs
+PASS: stock module
+PASS: stock RW seed
+PASS: empty resident I30 directory
+PASS: native temporary reserve directory
+PASS: native journal allocation
+PASS: preallocated clean journal zeros
+PASS: native highest-record sentinel
+PASS: stock allocated and freed initialized MFT entries
+PASS: stock clean unmount
+PASS: native unload
+NS_PREP=PASS
+[    1.961674][    T1] reboot: Power down
+
+[    0.827943][    T1] mtrr: your CPUs had inconsistent fixed MTRR settings
+[    0.828108][    T1] mtrr: your CPUs had inconsistent variable MTRR settings
+[    0.828265][    T1] mtrr: your CPUs had inconsistent MTRRdefType settings
+[    0.829157][    T1] virt/tdx: TDX not supported by the host platform
+[    1.041135][    T1] acpi PNP0A03:00: fail to add MMCONFIG information, can't access extended configuration space under this bridge
+[    1.129746][    T1] ACPI: IRQ 4 override to edge(!), high(!)
+PASS: devtmpfs
+[    1.766530][    T1] rust_ntfs: loading out-of-tree module taints kernel.
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: create empty file
+PASS: resident size exact
+PASS: resident contents exact incl zero fill
+PASS: EOF exact
+PASS: ordinary write extends empty resident file
+PASS: resident size exact
+PASS: resident contents exact incl zero fill
+PASS: EOF exact
+PASS: past EOF write creates initialized zero gap
+PASS: resident size exact
+PASS: resident contents exact incl zero fill
+PASS: EOF exact
+PASS: same-length resident overwrite
+PASS: resident size exact
+PASS: resident contents exact incl zero fill
+PASS: EOF exact
+PASS: truncate shrinks
+PASS: resident size exact
+PASS: resident contents exact incl zero fill
+PASS: EOF exact
+PASS: truncate grows with zeros
+PASS: resident size exact
+PASS: resident contents exact incl zero fill
+PASS: EOF exact
+PASS: oversize resident truncate refused
+PASS: resident size exact
+PASS: resident contents exact incl zero fill
+PASS: EOF exact
+PASS: oversize extending write refused
+PASS: resident size exact
+PASS: resident contents exact incl zero fill
+PASS: EOF exact
+PASS: O_TRUNC to zero
+PASS: resident size exact
+PASS: resident contents exact incl zero fill
+PASS: EOF exact
+PASS: ordinary write after O_TRUNC
+PASS: resident size exact
+PASS: resident contents exact incl zero fill
+PASS: EOF exact
+PASS: resident resize fsync
+PASS: open verification file
+PASS: resident size exact
+PASS: resident contents exact incl zero fill
+PASS: EOF exact
+PASS: resize clean unmount
+PASS: explicit journal mount
+PASS: open verification file
+PASS: resident size exact
+PASS: resident contents exact incl zero fill
+PASS: EOF exact
+PASS: resize clean reopen
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount
+PASS: open verification file
+PASS: resident size exact
+PASS: resident contents exact incl zero fill
+PASS: EOF exact
+PASS: native unmount
+PASS: native unload
+RESIZE_GUEST=PASS
+[    2.213504][    T1] reboot: Power down
+
+Log: /workspace/roadntfs-home/projects/rust-ntfs-kernel-alloc/tmp/resize-init-n7znwj9n.log
+Independent header parse: volume.img (26, 0, 1)
+Abrupt QEMU power-cut after marker: JOURNAL_POWER_CUT_READY
+[    0.015000][    T0] tsc: Unable to calibrate against PIT
+[    0.538004][    T1] mtrr: your CPUs had inconsistent fixed MTRR settings
+[    0.538818][    T1] mtrr: your CPUs had inconsistent variable MTRR settings
+[    0.539018][    T1] mtrr: your CPUs had inconsistent MTRRdefType settings
+[    0.539198][    T1] virt/tdx: TDX not supported by the host platform
+[    0.761961][    T1] acpi PNP0A03:00: fail to add MMCONFIG information, can't access extended configuration space under this bridge
+[    0.840862][    T1] ACPI: IRQ 4 override to edge(!), high(!)
+PASS: devtmpfs
+[    1.477769][    T1] rust_ntfs: loading out-of-tree module taints kernel.
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open verification file
+PASS: resident size exact
+PASS: resident contents exact incl zero fill
+PASS: EOF exact
+PASS: open resize transaction
+PASS: injected extending-write transaction EIO
+[    1.585073][    C0] I/O error, dev vda, sector 464 op 0x1:(WRITE) flags 0x800800 phys_seg 1 prio class 2
+[    1.585176][    C0] Buffer I/O error on dev vda, logical block 58, lost sync page write
+PASS: resize failure latch
+PASS: further writes refused
+PASS: reads refused until recovery
+JOURNAL_POWER_CUT_READY
+
+Log: /workspace/roadntfs-home/projects/rust-ntfs-kernel-alloc/tmp/resize-fail-zwaxpm_s.log
+Independent header parse: volume.img (27, 1, 0)
+Independent header parse: volume.img (27, 1, 0)
+Independent resident DATA, zero gap, FILE_NAME sizes, parent I30 duplicate key and dirty oracle all correct.
+[    0.806619][    T1] mtrr: your CPUs had inconsistent fixed MTRR settings
+[    0.807509][    T1] mtrr: your CPUs had inconsistent variable MTRR settings
+[    0.807642][    T1] mtrr: your CPUs had inconsistent MTRRdefType settings
+[    0.807813][    T1] virt/tdx: TDX not supported by the host platform
+[    1.016667][    T1] acpi PNP0A03:00: fail to add MMCONFIG information, can't access extended configuration space under this bridge
+[    1.099472][    T1] ACPI: IRQ 4 override to edge(!), high(!)
+PASS: devtmpfs
+[    1.748416][    T1] rust_ntfs: loading out-of-tree module taints kernel.
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open verification file
+PASS: resident size exact
+PASS: resident contents exact incl zero fill
+PASS: EOF exact
+PASS: resize recovery clean unmount
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount
+PASS: open verification file
+PASS: resident size exact
+PASS: resident contents exact incl zero fill
+PASS: EOF exact
+PASS: native unmount
+PASS: native unload
+RESIZE_GUEST=PASS
+[    2.019624][    T1] reboot: Power down
+
+Log: /workspace/roadntfs-home/projects/rust-ntfs-kernel-alloc/tmp/resize-recover-old-ntwaj0_o.log
+Independent header parse: volume.img (28, 0, 1)
+Exact whole-volume resident resize rollback/finalization after parent interruption.
+Abrupt QEMU power-cut after marker: JOURNAL_POWER_CUT_READY
+[    0.801753][    T1] mtrr: your CPUs had inconsistent fixed MTRR settings
+[    0.802162][    T1] mtrr: your CPUs had inconsistent variable MTRR settings
+[    0.802335][    T1] mtrr: your CPUs had inconsistent MTRRdefType settings
+[    0.802567][    T1] virt/tdx: TDX not supported by the host platform
+[    1.019570][    T1] acpi PNP0A03:00: fail to add MMCONFIG information, can't access extended configuration space under this bridge
+[    1.102296][    T1] ACPI: IRQ 4 override to edge(!), high(!)
+PASS: devtmpfs
+[    1.741909][    T1] rust_ntfs: loading out-of-tree module taints kernel.
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open verification file
+PASS: resident size exact
+PASS: resident contents exact incl zero fill
+PASS: EOF exact
+PASS: open resize transaction
+[    1.852281][    C0] I/O error, dev vda, sector 67032 op 0x1:(WRITE) flags 0x800800 phys_seg 1 prio class 2
+[    1.852403][    C0] Buffer I/O error on dev vda, logical block 8379, lost sync page write
+PASS: injected extending-write transaction EIO
+PASS: resize failure latch
+PASS: further writes refused
+PASS: reads refused until recovery
+JOURNAL_POWER_CUT_READY
+
+Log: /workspace/roadntfs-home/projects/rust-ntfs-kernel-alloc/tmp/resize-fail-blysxibg.log
+Independent header parse: volume.img (27, 1, 0)
+Independent header parse: volume.img (27, 1, 0)
+Independent resident DATA, zero gap, FILE_NAME sizes, parent I30 duplicate key and dirty oracle all correct.
+Abrupt QEMU power-cut after marker: JOURNAL_POWER_CUT_READY
+[    0.792865][    T1] mtrr: your CPUs had inconsistent fixed MTRR settings
+[    0.793430][    T1] mtrr: your CPUs had inconsistent variable MTRR settings
+[    0.793563][    T1] mtrr: your CPUs had inconsistent MTRRdefType settings
+[    0.793722][    T1] virt/tdx: TDX not supported by the host platform
+[    1.006890][    T1] acpi PNP0A03:00: fail to add MMCONFIG information, can't access extended configuration space under this bridge
+[    1.089779][    T1] ACPI: IRQ 4 override to edge(!), high(!)
+PASS: devtmpfs
+[    1.728206][    T1] rust_ntfs: loading out-of-tree module taints kernel.
+PASS: /rust_ntfs.ko
+[    1.826074][    C0] I/O error, dev vda, sector 464 op 0x1:(WRITE) flags 0x800800 phys_seg 1 prio class 2
+[    1.826194][    C0] Buffer I/O error on dev vda, logical block 58, lost sync page write
+PASS: injected resize rollback failure refuses mount
+JOURNAL_POWER_CUT_READY
+Log: /workspace/roadntfs-home/projects/rust-ntfs-kernel-alloc/tmp/resize-recovery-fail-eno_lh9w.log
+Independent header parse: volume.img (27, 1, 0)
+[    0.015000][    T0] tsc: Unable to calibrate against PIT
+[    0.533272][    T1] mtrr: your CPUs had inconsistent fixed MTRR settings
+[    0.533874][    T1] mtrr: your CPUs had inconsistent variable MTRR settings
+[    0.534003][    T1] mtrr: your CPUs had inconsistent MTRRdefType settings
+[    0.534176][    T1] virt/tdx: TDX not supported by the host platform
+[    0.678054][    T1] acpi PNP0A03:00: fail to add MMCONFIG information, can't access extended configuration space under this bridge
+[    0.771559][    T1] ACPI: IRQ 4 override to edge(!), high(!)
+PASS: devtmpfs
+[    1.434947][    T1] rust_ntfs: loading out-of-tree module taints kernel.
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open verification file
+PASS: resident size exact
+PASS: resident contents exact incl zero fill
+PASS: EOF exact
+PASS: resize recovery clean unmount
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount
+PASS: open verification file
+PASS: resident size exact
+PASS: resident contents exact incl zero fill
+PASS: EOF exact
+PASS: native unmount
+PASS: native unload
+RESIZE_GUEST=PASS
+[    1.710964][    T1] reboot: Power down
+
+Log: /workspace/roadntfs-home/projects/rust-ntfs-kernel-alloc/tmp/resize-recover-old-6z_8z1wk.log
+Independent header parse: volume.img (28, 0, 1)
+Exact whole-volume resident resize rollback/finalization after commit interruption.
+Abrupt QEMU power-cut after marker: JOURNAL_POWER_CUT_READY
+[    0.818951][    T1] mtrr: your CPUs had inconsistent fixed MTRR settings
+[    0.819304][    T1] mtrr: your CPUs had inconsistent variable MTRR settings
+[    0.819512][    T1] mtrr: your CPUs had inconsistent MTRRdefType settings
+[    0.820358][    T1] virt/tdx: TDX not supported by the host platform
+[    1.013689][    T1] acpi PNP0A03:00: fail to add MMCONFIG information, can't access extended configuration space under this bridge
+[    1.098782][    T1] ACPI: IRQ 4 override to edge(!), high(!)
+PASS: devtmpfs
+[    1.719916][    T1] rust_ntfs: loading out-of-tree module taints kernel.
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open verification file
+PASS: resident size exact
+PASS: resident contents exact incl zero fill
+PASS: EOF exact
+PASS: open resize transaction
+[    2.306365][    C0] I/O error, dev vda, sector 32 op 0x1:(WRITE) flags 0x800800 phys_seg 1 prio class 2
+[    2.306484][    C0] Buffer I/O error on dev vda, logical block 4, lost sync page write
+PASS: injected extending-write transaction EIO
+PASS: resize failure latch
+PASS: further writes refused
+PASS: reads refused until recovery
+JOURNAL_POWER_CUT_READY
+
+Log: /workspace/roadntfs-home/projects/rust-ntfs-kernel-alloc/tmp/resize-fail-mj9ni93r.log
+Independent header parse: volume.img (28, 2, 1)
+Independent header parse: volume.img (28, 2, 1)
+Independent resident DATA, zero gap, FILE_NAME sizes, parent I30 duplicate key and dirty oracle all correct.
+[    0.803129][    T1] mtrr: your CPUs had inconsistent fixed MTRR settings
+[    0.803453][    T1] mtrr: your CPUs had inconsistent variable MTRR settings
+[    0.803625][    T1] mtrr: your CPUs had inconsistent MTRRdefType settings
+[    0.804482][    T1] virt/tdx: TDX not supported by the host platform
+[    1.021525][    T1] acpi PNP0A03:00: fail to add MMCONFIG information, can't access extended configuration space under this bridge
+[    1.105847][    T1] ACPI: IRQ 4 override to edge(!), high(!)
+PASS: devtmpfs
+[    1.751538][    T1] rust_ntfs: loading out-of-tree module taints kernel.
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open verification file
+PASS: resident size exact
+PASS: resident contents exact incl zero fill
+PASS: EOF exact
+PASS: resize recovery clean unmount
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount
+PASS: open verification file
+PASS: resident size exact
+PASS: resident contents exact incl zero fill
+PASS: EOF exact
+PASS: native unmount
+PASS: native unload
+RESIZE_GUEST=PASS
+[    2.020951][    T1] reboot: Power down
+
+Log: /workspace/roadntfs-home/projects/rust-ntfs-kernel-alloc/tmp/resize-recover-new-p4gsdedj.log
+Independent header parse: volume.img (29, 0, 0)
+Exact whole-volume resident resize rollback/finalization after dirty-clear interruption.
+Abrupt QEMU power-cut after marker: JOURNAL_POWER_CUT_READY
+[    0.015000][    T0] tsc: Unable to calibrate against PIT
+[    0.513915][    T1] mtrr: your CPUs had inconsistent fixed MTRR settings
+[    0.514759][    T1] mtrr: your CPUs had inconsistent variable MTRR settings
+[    0.514924][    T1] mtrr: your CPUs had inconsistent MTRRdefType settings
+[    0.515106][    T1] virt/tdx: TDX not supported by the host platform
+[    0.731260][    T1] acpi PNP0A03:00: fail to add MMCONFIG information, can't access extended configuration space under this bridge
+[    0.806505][    T1] ACPI: IRQ 4 override to edge(!), high(!)
+PASS: devtmpfs
+[    1.406965][    T1] rust_ntfs: loading out-of-tree module taints kernel.
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open verification file
+PASS: resident size exact
+PASS: resident contents exact incl zero fill
+PASS: EOF exact
+PASS: open resize transaction
+[    1.515409][    C0] I/O error, dev vda, sector 67024 op 0x1:(WRITE) flags 0x800800 phys_seg 1 prio class 2
+[    1.515510][    C0] Buffer I/O error on dev vda, logical block 8378, lost sync page write
+PASS: injected extending-write transaction EIO
+PASS: resize failure latch
+PASS: further writes refused
+PASS: reads refused until recovery
+JOURNAL_POWER_CUT_READY
+
+Log: /workspace/roadntfs-home/projects/rust-ntfs-kernel-alloc/tmp/resize-fail-opju2qx8.log
+Independent header parse: volume.img (28, 2, 1)
+Independent header parse: volume.img (28, 2, 1)
+Independent resident DATA, zero gap, FILE_NAME sizes, parent I30 duplicate key and dirty oracle all correct.
+[    0.793275][    T1] mtrr: your CPUs had inconsistent fixed MTRR settings
+[    0.793636][    T1] mtrr: your CPUs had inconsistent variable MTRR settings
+[    0.793849][    T1] mtrr: your CPUs had inconsistent MTRRdefType settings
+[    0.794675][    T1] virt/tdx: TDX not supported by the host platform
+[    1.004776][    T1] acpi PNP0A03:00: fail to add MMCONFIG information, can't access extended configuration space under this bridge
+[    1.081014][    T1] ACPI: IRQ 4 override to edge(!), high(!)
+PASS: devtmpfs
+[    1.708414][    T1] rust_ntfs: loading out-of-tree module taints kernel.
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open verification file
+PASS: resident size exact
+PASS: resident contents exact incl zero fill
+PASS: EOF exact
+PASS: resize recovery clean unmount
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount
+PASS: open verification file
+PASS: resident size exact
+PASS: resident contents exact incl zero fill
+PASS: EOF exact
+PASS: native unmount
+PASS: native unload
+RESIZE_GUEST=PASS
+[    1.959824][    T1] reboot: Power down
+
+Log: /workspace/roadntfs-home/projects/rust-ntfs-kernel-alloc/tmp/resize-recover-new-rl_ld67l.log
+Independent header parse: volume.img (29, 0, 0)
+Exact whole-volume resident resize rollback/finalization after clean-header interruption.
+RESIZE_SUITE=PASS: original synthetic seed unchanged.
+=== allocation-old-create-regression ===
+make -C /lib/modules/7.3.8-arch1-1/build M=/workspace/roadntfs-home/projects/rust-ntfs-kernel-alloc RUSTC=/usr/bin/rustc modules
+make[1]: Entering directory '/usr/lib/modules/7.3.8-arch1-1/build'
+make[2]: Entering directory '/workspace/roadntfs-home/projects/rust-ntfs-kernel-alloc'
+make[2]: Leaving directory '/workspace/roadntfs-home/projects/rust-ntfs-kernel-alloc'
+make[1]: Leaving directory '/usr/lib/modules/7.3.8-arch1-1/build'
+7535 blocks
+7535 blocks
+6164 blocks
+7535 blocks
+6164 blocks
+7535 blocks
+6164 blocks
+6164 blocks
+7535 blocks
+6164 blocks
+7535 blocks
+6164 blocks
+7535 blocks
+[    0.768831][    T1] mtrr: your CPUs had inconsistent fixed MTRR settings
+[    0.769650][    T1] mtrr: your CPUs had inconsistent variable MTRR settings
+[    0.769786][    T1] mtrr: your CPUs had inconsistent MTRRdefType settings
+[    0.769954][    T1] virt/tdx: TDX not supported by the host platform
+[    0.948109][    T1] acpi PNP0A03:00: fail to add MMCONFIG information, can't access extended configuration space under this bridge
+[    1.025729][    T1] ACPI: IRQ 4 override to edge(!), high(!)
+PASS: devtmpfs
+PASS: stock module
+PASS: stock RW seed
+PASS: empty resident I30 directory
+PASS: native temporary reserve directory
+PASS: native journal allocation
+PASS: preallocated clean journal zeros
+PASS: native highest-record sentinel
+PASS: stock allocated and freed initialized MFT entries
+PASS: stock clean unmount
+PASS: native unload
+NS_PREP=PASS
+[    1.870914][    T1] reboot: Power down
+
+[    0.770823][    T1] mtrr: your CPUs had inconsistent fixed MTRR settings
+[    0.771068][    T1] mtrr: your CPUs had inconsistent variable MTRR settings
+[    0.771234][    T1] mtrr: your CPUs had inconsistent MTRRdefType settings
+[    0.772071][    T1] virt/tdx: TDX not supported by the host platform
+[    0.980350][    T1] acpi PNP0A03:00: fail to add MMCONFIG information, can't access extended configuration space under this bridge
+[    1.060628][    T1] ACPI: IRQ 4 override to edge(!), high(!)
+PASS: devtmpfs
+[    1.688185][    T1] rust_ntfs: loading out-of-tree module taints kernel.
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: create empty zeta
+PASS: create sorted alpha before zeta
+PASS: open resident I30 directory
+PASS: directory index exact
+PASS: lookup created empty resident file
+PASS: empty resident file exact
+PASS: lookup created empty resident file
+PASS: empty resident file exact
+PASS: no incomplete create visible
+PASS: lookup created empty resident file
+PASS: empty resident file exact
+PASS: duplicate folded create refused
+PASS: reserved device name refused
+PASS: more restrictive unsupported mode refused
+PASS: root create refused
+PASS: clean create unmount
+PASS: explicit journal mount
+PASS: open resident I30 directory
+PASS: directory index exact
+PASS: lookup created empty resident file
+PASS: empty resident file exact
+PASS: lookup created empty resident file
+PASS: empty resident file exact
+PASS: no incomplete create visible
+PASS: clean journal reopen
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 after metadata create
+PASS: open resident I30 directory
+PASS: directory index exact
+PASS: lookup created empty resident file
+PASS: empty resident file exact
+PASS: lookup created empty resident file
+PASS: empty resident file exact
+PASS: no incomplete create visible
+PASS: native unmount
+PASS: native unload
+CREATE_GUEST=PASS
+[    2.020071][    T1] reboot: Power down
+
+Log: /workspace/roadntfs-home/projects/rust-ntfs-kernel-alloc/tmp/create-init-1318b2ex.log
+Independent header parse: volume.img (8, 0, 1)
+Abrupt QEMU power-cut after marker: JOURNAL_POWER_CUT_READY
+[    0.766466][    T1] mtrr: your CPUs had inconsistent fixed MTRR settings
+[    0.766768][    T1] mtrr: your CPUs had inconsistent variable MTRR settings
+[    0.766898][    T1] mtrr: your CPUs had inconsistent MTRRdefType settings
+[    0.767064][    T1] virt/tdx: TDX not supported by the host platform
+[    0.963220][    T1] acpi PNP0A03:00: fail to add MMCONFIG information, can't access extended configuration space under this bridge
+[    1.044278][    T1] ACPI: IRQ 4 override to edge(!), high(!)
+PASS: devtmpfs
+[    1.661902][    T1] rust_ntfs: loading out-of-tree module taints kernel.
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open resident I30 directory
+PASS: directory index exact
+PASS: lookup created empty resident file
+PASS: empty resident file exact
+PASS: lookup created empty resident file
+PASS: empty resident file exact
+PASS: no incomplete create visible
+[    1.763094][    C1] I/O error, dev vda, sector 16 op 0x1:(WRITE) flags 0x800800 phys_seg 1 prio class 2
+[    1.763191][    C1] Buffer I/O error on dev vda, logical block 2, lost sync page write
+PASS: injected create transaction failure returned EIO
+PASS: further create refused until recovery
+JOURNAL_POWER_CUT_READY
+Log: /workspace/roadntfs-home/projects/rust-ntfs-kernel-alloc/tmp/create-fail-p7q65tek.log
+Independent header parse: volume.img (9, 1, 0)
+Independent MFT record, resident I30 order, bitmap single-bit and dirty oracle all correct.
+[    0.015000][    T0] tsc: Unable to calibrate against PIT
+[    0.511862][    T1] mtrr: your CPUs had inconsistent fixed MTRR settings
+[    0.512645][    T1] mtrr: your CPUs had inconsistent variable MTRR settings
+[    0.512816][    T1] mtrr: your CPUs had inconsistent MTRRdefType settings
+[    0.512984][    T1] virt/tdx: TDX not supported by the host platform
+[    0.696185][    T1] acpi PNP0A03:00: fail to add MMCONFIG information, can't access extended configuration space under this bridge
+[    0.768697][    T1] ACPI: IRQ 4 override to edge(!), high(!)
+PASS: devtmpfs
+[    1.383994][    T1] rust_ntfs: loading out-of-tree module taints kernel.
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open resident I30 directory
+PASS: directory index exact
+PASS: lookup created empty resident file
+PASS: empty resident file exact
+PASS: lookup created empty resident file
+PASS: empty resident file exact
+PASS: no incomplete create visible
+PASS: recovered create journal clean
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 after metadata create
+PASS: open resident I30 directory
+PASS: directory index exact
+PASS: lookup created empty resident file
+PASS: empty resident file exact
+PASS: lookup created empty resident file
+PASS: empty resident file exact
+PASS: no incomplete create visible
+PASS: native unmount
+PASS: native unload
+CREATE_GUEST=PASS
+[    1.720160][    T1] reboot: Power down
+
+Log: /workspace/roadntfs-home/projects/rust-ntfs-kernel-alloc/tmp/create-recover-old-lc7uapvz.log
+Independent header parse: volume.img (10, 0, 1)
+Exact whole-volume bounded create rollback/finalization after bitmap interruption.
+Abrupt QEMU power-cut after marker: JOURNAL_POWER_CUT_READY
+[    0.832485][    T1] mtrr: your CPUs had inconsistent fixed MTRR settings
+[    0.833371][    T1] mtrr: your CPUs had inconsistent variable MTRR settings
+[    0.833500][    T1] mtrr: your CPUs had inconsistent MTRRdefType settings
+[    0.833671][    T1] virt/tdx: TDX not supported by the host platform
+[    1.021228][    T1] acpi PNP0A03:00: fail to add MMCONFIG information, can't access extended configuration space under this bridge
+[    1.109440][    T1] ACPI: IRQ 4 override to edge(!), high(!)
+PASS: devtmpfs
+[    1.743696][    T1] rust_ntfs: loading out-of-tree module taints kernel.
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open resident I30 directory
+PASS: directory index exact
+PASS: lookup created empty resident file
+PASS: empty resident file exact
+PASS: lookup created empty resident file
+PASS: empty resident file exact
+PASS: no incomplete create visible
+[    1.848417][    C1] I/O error, dev vda, sector 464 op 0x1:(WRITE) flags 0x800800 phys_seg 1 prio class 2
+PASS: injected c[    1.848527][    C1] Buffer I/O error on dev vda, logical block 58, lost sync page write
+reate transaction failure returned EIO
+PASS: further create refused until recovery
+JOURNAL_POWER_CUT_READY
+
+Log: /workspace/roadntfs-home/projects/rust-ntfs-kernel-alloc/tmp/create-fail-40qm0e8t.log
+Independent header parse: volume.img (9, 1, 0)
+Independent MFT record, resident I30 order, bitmap single-bit and dirty oracle all correct.
+[    0.812969][    T1] mtrr: your CPUs had inconsistent fixed MTRR settings
+[    0.813453][    T1] mtrr: your CPUs had inconsistent variable MTRR settings
+[    0.813583][    T1] mtrr: your CPUs had inconsistent MTRRdefType settings
+[    0.813754][    T1] virt/tdx: TDX not supported by the host platform
+[    1.018273][    T1] acpi PNP0A03:00: fail to add MMCONFIG information, can't access extended configuration space under this bridge
+[    1.110582][    T1] ACPI: IRQ 4 override to edge(!), high(!)
+PASS: devtmpfs
+[    1.791064][    T1] rust_ntfs: loading out-of-tree module taints kernel.
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open resident I30 directory
+PASS: directory index exact
+PASS: lookup created empty resident file
+PASS: empty resident file exact
+PASS: lookup created empty resident file
+PASS: empty resident file exact
+PASS: no incomplete create visible
+PASS: recovered create journal clean
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 after metadata create
+PASS: open resident I30 directory
+PASS: directory index exact
+PASS: lookup created empty resident file
+PASS: empty resident file exact
+PASS: lookup created empty resident file
+PASS: empty resident file exact
+PASS: no incomplete create visible
+PASS: native unmount
+PASS: native unload
+CREATE_GUEST=PASS
+[    2.093802][    T1] reboot: Power down
+
+Log: /workspace/roadntfs-home/projects/rust-ntfs-kernel-alloc/tmp/create-recover-old-mmv_3e1u.log
+Independent header parse: volume.img (10, 0, 1)
+Exact whole-volume bounded create rollback/finalization after parent interruption.
+Abrupt QEMU power-cut after marker: JOURNAL_POWER_CUT_READY
+[    0.820371][    T1] mtrr: your CPUs had inconsistent fixed MTRR settings
+[    0.821061][    T1] mtrr: your CPUs had inconsistent variable MTRR settings
+[    0.821242][    T1] mtrr: your CPUs had inconsistent MTRRdefType settings
+[    0.821413][    T1] virt/tdx: TDX not supported by the host platform
+[    1.048214][    T1] acpi PNP0A03:00: fail to add MMCONFIG information, can't access extended configuration space under this bridge
+[    1.138034][    T1] ACPI: IRQ 4 override to edge(!), high(!)
+PASS: devtmpfs
+[    1.882248][    T1] rust_ntfs: loading out-of-tree module taints kernel.
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open resident I30 directory
+PASS: directory index exact
+PASS: lookup created empty resident file
+PASS: empty resident file exact
+PASS: lookup created empty resident file
+PASS: empty resident file exact
+PASS: no incomplete create visible
+[    1.994880][    C1] I/O error, dev vda, sector 67032 op 0x1:(WRITE) flags 0x800800 phys_seg 1 prio class 2
+[    1.994997][    C1] Buffer I/O error on dev vda, logical block 8379, lost sync page write
+PASS: injected create transaction failure returned EIO
+PASS: further create refused until recovery
+JOURNAL_POWER_CUT_READY
+
+Log: /workspace/roadntfs-home/projects/rust-ntfs-kernel-alloc/tmp/create-fail-vco_vlvm.log
+Independent header parse: volume.img (9, 1, 0)
+Independent MFT record, resident I30 order, bitmap single-bit and dirty oracle all correct.
+Abrupt QEMU power-cut after marker: JOURNAL_POWER_CUT_READY
+[    0.825540][    T1] mtrr: your CPUs had inconsistent fixed MTRR settings
+[    0.826192][    T1] mtrr: your CPUs had inconsistent variable MTRR settings
+[    0.826367][    T1] mtrr: your CPUs had inconsistent MTRRdefType settings
+[    0.826555][    T1] virt/tdx: TDX not supported by the host platform
+[    1.038000][    T1] acpi PNP0A03:00: fail to add MMCONFIG information, can't access extended configuration space under this bridge
+[    1.122374][    T1] ACPI: IRQ 4 override to edge(!), high(!)
+PASS: devtmpfs
+[    1.782350][    T1] rust_ntfs: loading out-of-tree module taints kernel.
+PASS: /rust_ntfs.ko
+[    1.840243][    C1] I/O error, dev vda, sector 16 op 0x1:(WRITE) flags 0x800800 phys_seg 1 prio class 2
+[    1.840366][    C1] Buffer I/O error on dev vda, logical block 2, lost sync page write
+PASS: injected create recovery mount refused
+JOURNAL_POWER_CUT_READY
+
+Log: /workspace/roadntfs-home/projects/rust-ntfs-kernel-alloc/tmp/create-recovery-fail-d2zt9_en.log
+Independent header parse: volume.img (9, 1, 0)
+[    0.015000][    T0] tsc: Unable to calibrate against PIT
+[    0.536481][    T1] mtrr: your CPUs had inconsistent fixed MTRR settings
+[    0.536824][    T1] mtrr: your CPUs had inconsistent variable MTRR settings
+[    0.537008][    T1] mtrr: your CPUs had inconsistent MTRRdefType settings
+[    0.537886][    T1] virt/tdx: TDX not supported by the host platform
+[    0.761528][    T1] acpi PNP0A03:00: fail to add MMCONFIG information, can't access extended configuration space under this bridge
+[    0.844629][    T1] ACPI: IRQ 4 override to edge(!), high(!)
+PASS: devtmpfs
+[    1.518457][    T1] rust_ntfs: loading out-of-tree module taints kernel.
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open resident I30 directory
+PASS: directory index exact
+PASS: lookup created empty resident file
+PASS: empty resident file exact
+PASS: lookup created empty resident file
+PASS: empty resident file exact
+PASS: no incomplete create visible
+PASS: recovered create journal clean
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 after metadata create
+PASS: open resident I30 directory
+PASS: directory index exact
+PASS: lookup created empty resident file
+PASS: empty resident file exact
+PASS: lookup created empty resident file
+PASS: empty resident file exact
+PASS: no incomplete create visible
+PASS: native unmount
+PASS: native unload
+CREATE_GUEST=PASS
+[    1.910910][    T1] reboot: Power down
+
+Log: /workspace/roadntfs-home/projects/rust-ntfs-kernel-alloc/tmp/create-recover-old-2mrvmbmn.log
+Independent header parse: volume.img (10, 0, 1)
+Exact whole-volume bounded create rollback/finalization after commit interruption.
+Abrupt QEMU power-cut after marker: JOURNAL_POWER_CUT_READY
+[    0.015000][    T0] tsc: Unable to calibrate against PIT
+[    0.551364][    T1] mtrr: your CPUs had inconsistent fixed MTRR settings
+[    0.551854][    T1] mtrr: your CPUs had inconsistent variable MTRR settings
+[    0.552025][    T1] mtrr: your CPUs had inconsistent MTRRdefType settings
+[    0.552238][    T1] virt/tdx: TDX not supported by the host platform
+[    0.780693][    T1] acpi PNP0A03:00: fail to add MMCONFIG information, can't access extended configuration space under this bridge
+[    0.873095][    T1] ACPI: IRQ 4 override to edge(!), high(!)
+PASS: devtmpfs
+[    1.551425][    T1] rust_ntfs: loading out-of-tree module taints kernel.
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open resident I30 directory
+PASS: directory index exact
+PASS: lookup created empty resident file
+PASS: empty resident file exact
+PASS: lookup created empty resident file
+PASS: empty resident file exact
+PASS: no incomplete create visible
+[    1.749802][    C1] I/O error, dev vda, sector 32 op 0x1:(WRITE) flags 0x800800 phys_seg 1 prio class 2
+[    1.749917][    C1] Buffer I/O error on dev vda, logical block 4, lost sync page write
+PASS: injected create transaction failure returned EIO
+PASS: further create refused until recovery
+JOURNAL_POWER_CUT_READY
+
+Log: /workspace/roadntfs-home/projects/rust-ntfs-kernel-alloc/tmp/create-fail-a7h90qs3.log
+Independent header parse: volume.img (10, 2, 1)
+Independent MFT record, resident I30 order, bitmap single-bit and dirty oracle all correct.
+[    0.825597][    T1] mtrr: your CPUs had inconsistent fixed MTRR settings
+[    0.826418][    T1] mtrr: your CPUs had inconsistent variable MTRR settings
+[    0.826594][    T1] mtrr: your CPUs had inconsistent MTRRdefType settings
+[    0.826783][    T1] virt/tdx: TDX not supported by the host platform
+[    1.035001][    T1] acpi PNP0A03:00: fail to add MMCONFIG information, can't access extended configuration space under this bridge
+[    1.126840][    T1] ACPI: IRQ 4 override to edge(!), high(!)
+PASS: devtmpfs
+[    1.786793][    T1] rust_ntfs: loading out-of-tree module taints kernel.
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open resident I30 directory
+PASS: directory index exact
+PASS: lookup created empty resident file
+PASS: empty resident file exact
+PASS: lookup created empty resident file
+PASS: empty resident file exact
+PASS: lookup created empty resident file
+PASS: empty resident file exact
+PASS: recovered create journal clean
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 after metadata create
+PASS: open resident I30 directory
+PASS: directory index exact
+PASS: lookup created empty resident file
+PASS: empty resident file exact
+PASS: lookup created empty resident file
+PASS: empty resident file exact
+PASS: lookup created empty resident file
+PASS: empty resident file exact
+PASS: native unmount
+PASS: native unload
+CREATE_GUEST=PASS
+[    2.063022][    T1] reboot: Power down
+
+Log: /workspace/roadntfs-home/projects/rust-ntfs-kernel-alloc/tmp/create-recover-new-n9sga3js.log
+Independent header parse: volume.img (11, 0, 0)
+Exact whole-volume bounded create rollback/finalization after dirty-clear interruption.
+Abrupt QEMU power-cut after marker: JOURNAL_POWER_CUT_READY
+[    0.833041][    T1] mtrr: your CPUs had inconsistent fixed MTRR settings
+[    0.833930][    T1] mtrr: your CPUs had inconsistent variable MTRR settings
+[    0.834104][    T1] mtrr: your CPUs had inconsistent MTRRdefType settings
+[    0.834284][    T1] virt/tdx: TDX not supported by the host platform
+[    1.028276][    T1] acpi PNP0A03:00: fail to add MMCONFIG information, can't access extended configuration space under this bridge
+[    1.116933][    T1] ACPI: IRQ 4 override to edge(!), high(!)
+PASS: devtmpfs
+[    1.762008][    T1] rust_ntfs: loading out-of-tree module taints kernel.
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open resident I30 directory
+PASS: directory index exact
+PASS: lookup created empty resident file
+PASS: empty resident file exact
+PASS: lookup created empty resident file
+PASS: empty resident file exact
+PASS: no incomplete create visible
+PASS: injected create transaction failure returned EIO
+[    1.868795][    C1] I/O error, dev vda, sector 67024 op 0x1:(WRITE) flags 0x800800 phys_seg 1 prio class 2
+[    1.868912][    C1] Buffer I/O error on dev vda, logical block 8378, lost sync page write
+PASS: further create refused until recovery
+JOURNAL_POWER_CUT_READY
+
+Log: /workspace/roadntfs-home/projects/rust-ntfs-kernel-alloc/tmp/create-fail-hj6q_i9f.log
+Independent header parse: volume.img (10, 2, 1)
+Independent MFT record, resident I30 order, bitmap single-bit and dirty oracle all correct.
+[    0.823085][    T1] mtrr: your CPUs had inconsistent fixed MTRR settings
+[    0.823343][    T1] mtrr: your CPUs had inconsistent variable MTRR settings
+[    0.823744][    T1] mtrr: your CPUs had inconsistent MTRRdefType settings
+[    0.823947][    T1] virt/tdx: TDX not supported by the host platform
+[    1.040872][    T1] acpi PNP0A03:00: fail to add MMCONFIG information, can't access extended configuration space under this bridge
+[    1.128401][    T1] ACPI: IRQ 4 override to edge(!), high(!)
+PASS: devtmpfs
+[    1.790597][    T1] rust_ntfs: loading out-of-tree module taints kernel.
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open resident I30 directory
+PASS: directory index exact
+PASS: lookup created empty resident file
+PASS: empty resident file exact
+PASS: lookup created empty resident file
+PASS: empty resident file exact
+PASS: lookup created empty resident file
+PASS: empty resident file exact
+PASS: recovered create journal clean
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 after metadata create
+PASS: open resident I30 directory
+PASS: directory index exact
+PASS: lookup created empty resident file
+PASS: empty resident file exact
+PASS: lookup created empty resident file
+PASS: empty resident file exact
+PASS: lookup created empty resident file
+PASS: empty resident file exact
+PASS: native unmount
+PASS: native unload
+CREATE_GUEST=PASS
+[    2.060274][    T1] reboot: Power down
+
+Log: /workspace/roadntfs-home/projects/rust-ntfs-kernel-alloc/tmp/create-recover-new-vge2fb0l.log
+Independent header parse: volume.img (11, 0, 0)
+Exact whole-volume bounded create rollback/finalization after clean-header interruption.
+CREATE_SUITE=PASS: original synthetic seed unchanged.

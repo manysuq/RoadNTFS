@@ -5,6 +5,8 @@
 //! links, ACL inheritance implementation, or full NTFS namespace semantics.
 #![cfg_attr(test, allow(dead_code))]
 use super::*;
+#[path = "allocation.rs"]
+pub(crate) mod allocation;
 
 pub(crate) const CREATE_BLOCKS: usize = 4;
 const RETIRED_BYTES: usize = (MAX_RECORDS / 8) as usize;

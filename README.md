@@ -455,3 +455,5 @@ serial implementation (128 KiB x32 647.54→461.35 ms), but stock ntfs3 was
 transaction contract is stricter than native data writeback semantics.
 No speed claim for writes against stock. Actual independent fragmented
 write and pre-PREPARED read failure verified full raw image.
+
+Integrated one-cluster allocation: [ALLOCATION.md](ALLOCATION.md).

@@ -1389,6 +1389,8 @@ const INDEX_BLOCK_MAX: usize = 4096;
 const INDEX_VISITED: usize = 1024; // up to 8192 allocated index blocks
 const INDEX_TREE_WORK: usize = INDEX_DEPTH * INDEX_BLOCK_MAX + 2 * INDEX_VISITED + 3 * MAX_RECORD;
 const INDEX_WORK: usize = INDEX_TREE_WORK + MAX_RECORD;
+const JOURNAL_WORK: usize = if INDEX_WORK > 2 * namespace::allocation::ALLOC_BYTES { INDEX_WORK } else { 2 * namespace::allocation::ALLOC_BYTES };
+const _: () = assert!(JOURNAL_WORK >= INDEX_WORK && JOURNAL_WORK <= 65536);
 
 // Reader-only projection of named I30 streams described by attribute
 // lists. The list and extent records are supplied as independent bounded
@@ -3864,6 +3866,9 @@ pub extern "C" fn rntfs_metadata_workspace_size(count: usize) -> usize {
 }
 
 #[no_mangle]
+pub extern "C" fn rntfs_journal_workspace_size() -> usize { JOURNAL_WORK }
+
+#[no_mangle]
 pub extern "C" fn rntfs_journal_state_size() -> usize {
     size_of::<journal::Journal>()
 }
@@ -3904,11 +3909,11 @@ pub unsafe extern "C" fn rntfs_journal_attach(
     let t = unsafe { slice::from_raw_parts(table, UPCASE_BYTES) };
     let d = unsafe { slice::from_raw_parts_mut(dir, MAX_RECORD) };
     let f = unsafe { slice::from_raw_parts_mut(file, MAX_RECORD) };
-    let w = unsafe { slice::from_raw_parts_mut(work, INDEX_WORK) };
+    let w = unsafe { slice::from_raw_parts_mut(work, JOURNAL_WORK) };
     let a = unsafe { slice::from_raw_parts_mut(aux, MAX_RECORD) };
     let b = unsafe { slice::from_raw_parts_mut(block, journal::BLOCK) };
     let mut attach = || -> Res<journal::Journal> {
-        let (n, i) = journal_find(v, ctx, t, d, f, w)?.ok_or(ENOENT)?;
+        let (n, i) = journal_find(v, ctx, t, d, f, w.get_mut(..INDEX_WORK).ok_or(EINVAL)?)?.ok_or(ENOENT)?;
         if i.directory != 0 {
             return Err(EUCLEAN);
         }
@@ -3958,6 +3963,9 @@ pub unsafe extern "C" fn rntfs_journal_attach(
                 j.recover(&mut io, &plan, b)?;
             } else if matches!(j.header.kind, journal::KIND_UNLINK | journal::KIND_RMDIR) {
                 let plan = namespace::recover_unlink(v, ctx, t, &j, &mut io, w, d, a)?;
+                j.recover(&mut io, &plan, b)?;
+            } else if j.header.kind == journal::KIND_ALLOCATE {
+                let plan = namespace::allocation::recover_allocate(v, ctx, &j, &mut io, w, d, a)?;
                 j.recover(&mut io, &plan, b)?;
             } else {
                 check_volume_info(v.record(ctx, 3, d)?)?;
@@ -4231,6 +4239,25 @@ unsafe fn cached_mapping<'a>(ptr: *const c_void) -> Res<FileMapping<&'a [Run]>> 
         },
     })
 }
+// Physical sectors for nonresident mappings, including sparse/compressed
+// streams' actually mapped runs. Resident stat retains the original
+// driver convention. This makes conversion and subsequent reopen agree.
+#[no_mangle]
+pub unsafe extern "C" fn rntfs_file_allocated_blocks(file_state: *const c_void, blocks: *mut u64) -> i32 {
+    if blocks.is_null() {return EINVAL;}
+    let f=match unsafe {cached_mapping(file_state)} {Ok(f)=>f,Err(e)=>return e};
+    let calc = || -> Res<u64> {
+        if f.resident_len.is_some() {return Ok(f.size.checked_add(511).ok_or(OVERFLOW)?/512);}
+        let mut total=0u64;
+        for r in f.runs.all()? {
+            if r.disk!=SPARSE {total=total.checked_add(r.bytes).ok_or(OVERFLOW)?;}
+        }
+        if total%512!=0 {return Err(EIO);}
+        Ok(total/512)
+    };
+    match calc(){Ok(n)=>{unsafe{blocks.write(n)};0},Err(e)=>e}
+}
+
 #[no_mangle]
 pub extern "C" fn rntfs_file_state_size() -> usize {
     map_bytes(MAX_RUNS)
