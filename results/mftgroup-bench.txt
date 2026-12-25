@@ -1,0 +1,284 @@
+Six rotated same-QEMU triplets, exact prior 53e9294 vs grouped 16d579c vs stock ntfs3
+round 0 grouped mount_init 79.984987 ms/op
+round 0 grouped mkdir_rmdir_syncfs 18.496654 ms/op
+round 0 grouped create_fsync_syncfs 22.044938 ms/op
+round 0 grouped same_leaf_rename 20.036257 ms/op
+round 0 grouped cross_leaf_rename 113.372386 ms/op
+round 0 grouped leaf_resize 18.625993 ms/op
+round 0 grouped unlink_syncfs 18.437556 ms/op
+round 0 baseline mount_init 64.189803 ms/op
+round 0 baseline mkdir_rmdir_syncfs 16.438811 ms/op
+round 0 baseline create_fsync_syncfs 21.454786 ms/op
+round 0 baseline same_leaf_rename 35.076940 ms/op
+round 0 baseline cross_leaf_rename 105.921791 ms/op
+round 0 baseline leaf_resize 18.420266 ms/op
+round 0 baseline unlink_syncfs 18.955336 ms/op
+round 0 ntfs3 mount_init 21.243710 ms/op
+round 0 ntfs3 mkdir_rmdir_syncfs 3.339757 ms/op
+round 0 ntfs3 create_fsync_syncfs 6.444913 ms/op
+round 0 ntfs3 same_leaf_rename 3.578386 ms/op
+round 0 ntfs3 cross_leaf_rename 3.452853 ms/op
+round 0 ntfs3 leaf_resize 3.244050 ms/op
+round 0 ntfs3 unlink_syncfs 2.980090 ms/op
+round 1 baseline mount_init 75.378349 ms/op
+round 1 baseline mkdir_rmdir_syncfs 16.649882 ms/op
+round 1 baseline create_fsync_syncfs 21.086343 ms/op
+round 1 baseline same_leaf_rename 63.516235 ms/op
+round 1 baseline cross_leaf_rename 25.165521 ms/op
+round 1 baseline leaf_resize 21.690145 ms/op
+round 1 baseline unlink_syncfs 20.383341 ms/op
+round 1 ntfs3 mount_init 21.426437 ms/op
+round 1 ntfs3 mkdir_rmdir_syncfs 3.346942 ms/op
+round 1 ntfs3 create_fsync_syncfs 5.932960 ms/op
+round 1 ntfs3 same_leaf_rename 3.795572 ms/op
+round 1 ntfs3 cross_leaf_rename 5.691862 ms/op
+round 1 ntfs3 leaf_resize 4.798390 ms/op
+round 1 ntfs3 unlink_syncfs 3.018370 ms/op
+round 1 grouped mount_init 62.687605 ms/op
+round 1 grouped mkdir_rmdir_syncfs 18.494987 ms/op
+round 1 grouped create_fsync_syncfs 54.106982 ms/op
+round 1 grouped same_leaf_rename 21.923140 ms/op
+round 1 grouped cross_leaf_rename 30.916769 ms/op
+round 1 grouped leaf_resize 27.967196 ms/op
+round 1 grouped unlink_syncfs 28.334508 ms/op
+round 2 ntfs3 mount_init 39.365839 ms/op
+round 2 ntfs3 mkdir_rmdir_syncfs 3.554543 ms/op
+round 2 ntfs3 create_fsync_syncfs 5.941012 ms/op
+round 2 ntfs3 same_leaf_rename 3.853587 ms/op
+round 2 ntfs3 cross_leaf_rename 4.776569 ms/op
+round 2 ntfs3 leaf_resize 3.301752 ms/op
+round 2 ntfs3 unlink_syncfs 2.834566 ms/op
+round 2 grouped mount_init 61.241687 ms/op
+round 2 grouped mkdir_rmdir_syncfs 23.080178 ms/op
+round 2 grouped create_fsync_syncfs 34.551832 ms/op
+round 2 grouped same_leaf_rename 20.745763 ms/op
+round 2 grouped cross_leaf_rename 112.413753 ms/op
+round 2 grouped leaf_resize 20.269749 ms/op
+round 2 grouped unlink_syncfs 20.289226 ms/op
+round 2 baseline mount_init 73.946368 ms/op
+round 2 baseline mkdir_rmdir_syncfs 17.246352 ms/op
+round 2 baseline create_fsync_syncfs 21.789861 ms/op
+round 2 baseline same_leaf_rename 65.042685 ms/op
+round 2 baseline cross_leaf_rename 26.013686 ms/op
+round 2 baseline leaf_resize 19.599263 ms/op
+round 2 baseline unlink_syncfs 19.723979 ms/op
+round 3 grouped mount_init 83.187020 ms/op
+round 3 grouped mkdir_rmdir_syncfs 61.719634 ms/op
+round 3 grouped create_fsync_syncfs 62.037701 ms/op
+round 3 grouped same_leaf_rename 22.721072 ms/op
+round 3 grouped cross_leaf_rename 28.217506 ms/op
+round 3 grouped leaf_resize 19.404475 ms/op
+round 3 grouped unlink_syncfs 19.626378 ms/op
+round 3 baseline mount_init 61.993263 ms/op
+round 3 baseline mkdir_rmdir_syncfs 35.816615 ms/op
+round 3 baseline create_fsync_syncfs 31.492982 ms/op
+round 3 baseline same_leaf_rename 21.943369 ms/op
+round 3 baseline cross_leaf_rename 25.706726 ms/op
+round 3 baseline leaf_resize 62.850832 ms/op
+round 3 baseline unlink_syncfs 19.081331 ms/op
+round 3 ntfs3 mount_init 21.172179 ms/op
+round 3 ntfs3 mkdir_rmdir_syncfs 3.308099 ms/op
+round 3 ntfs3 create_fsync_syncfs 6.345895 ms/op
+round 3 ntfs3 same_leaf_rename 3.738308 ms/op
+round 3 ntfs3 cross_leaf_rename 3.558436 ms/op
+round 3 ntfs3 leaf_resize 3.504456 ms/op
+round 3 ntfs3 unlink_syncfs 3.323489 ms/op
+round 4 baseline mount_init 88.391673 ms/op
+round 4 baseline mkdir_rmdir_syncfs 17.030317 ms/op
+round 4 baseline create_fsync_syncfs 37.277673 ms/op
+round 4 baseline same_leaf_rename 19.853565 ms/op
+round 4 baseline cross_leaf_rename 26.490164 ms/op
+round 4 baseline leaf_resize 23.560669 ms/op
+round 4 baseline unlink_syncfs 253.363716 ms/op
+round 4 ntfs3 mount_init 58.942468 ms/op
+round 4 ntfs3 mkdir_rmdir_syncfs 40.785001 ms/op
+round 4 ntfs3 create_fsync_syncfs 6.315055 ms/op
+round 4 ntfs3 same_leaf_rename 4.016947 ms/op
+round 4 ntfs3 cross_leaf_rename 3.929907 ms/op
+round 4 ntfs3 leaf_resize 4.107850 ms/op
+round 4 ntfs3 unlink_syncfs 3.004853 ms/op
+round 4 grouped mount_init 63.162802 ms/op
+round 4 grouped mkdir_rmdir_syncfs 19.107286 ms/op
+round 4 grouped create_fsync_syncfs 37.238298 ms/op
+round 4 grouped same_leaf_rename 21.291215 ms/op
+round 4 grouped cross_leaf_rename 24.968304 ms/op
+round 4 grouped leaf_resize 18.670032 ms/op
+round 4 grouped unlink_syncfs 21.318599 ms/op
+round 5 ntfs3 mount_init 31.656771 ms/op
+round 5 ntfs3 mkdir_rmdir_syncfs 4.533336 ms/op
+round 5 ntfs3 create_fsync_syncfs 6.134872 ms/op
+round 5 ntfs3 same_leaf_rename 41.168782 ms/op
+round 5 ntfs3 cross_leaf_rename 10.913539 ms/op
+round 5 ntfs3 leaf_resize 4.910566 ms/op
+round 5 ntfs3 unlink_syncfs 2.993659 ms/op
+round 5 grouped mount_init 63.093923 ms/op
+round 5 grouped mkdir_rmdir_syncfs 17.338103 ms/op
+round 5 grouped create_fsync_syncfs 22.424367 ms/op
+round 5 grouped same_leaf_rename 19.414975 ms/op
+round 5 grouped cross_leaf_rename 70.177529 ms/op
+round 5 grouped leaf_resize 21.776559 ms/op
+round 5 grouped unlink_syncfs 18.508565 ms/op
+round 5 baseline mount_init 60.768033 ms/op
+round 5 baseline mkdir_rmdir_syncfs 16.725980 ms/op
+round 5 baseline create_fsync_syncfs 54.558234 ms/op
+round 5 baseline same_leaf_rename 21.370494 ms/op
+round 5 baseline cross_leaf_rename 26.082661 ms/op
+round 5 baseline leaf_resize 20.669489 ms/op
+round 5 baseline unlink_syncfs 24.815213 ms/op
+create_fsync_syncfs            grouped    35.895 [22.045,62.038] baseline    26.641 [21.086,54.558] ntfs3     6.225 [5.933,6.445] grouped/baseline 1.347x grouped/native 5.766x
+cross_leaf_rename              grouped    50.547 [24.968,113.372] baseline    26.048 [25.166,105.922] ntfs3     4.353 [3.453,10.914] grouped/baseline 1.941x grouped/native 11.611x
+leaf_resize                    grouped    19.837 [18.626,27.967] baseline    21.180 [18.420,62.851] ntfs3     3.806 [3.244,4.911] grouped/baseline 0.937x grouped/native 5.212x
+mkdir_rmdir_syncfs             grouped    18.802 [17.338,61.720] baseline    16.878 [16.439,35.817] ntfs3     3.451 [3.308,40.785] grouped/baseline 1.114x grouped/native 5.449x
+mount_init                     grouped    63.128 [61.242,83.187] baseline    69.068 [60.768,88.392] ntfs3    26.542 [21.172,58.942] grouped/baseline 0.914x grouped/native 2.378x
+same_leaf_rename               grouped    21.018 [19.415,22.721] baseline    28.510 [19.854,65.043] ntfs3     3.825 [3.578,41.169] grouped/baseline 0.737x grouped/native 5.496x
+unlink_syncfs                  grouped    19.958 [18.438,28.335] baseline    20.054 [18.955,253.364] ntfs3     2.999 [2.835,3.323] grouped/baseline 0.995x grouped/native 6.654x
+MFTGROUP_BENCH_SUITE=PASS; source hash unchanged; all native remounts exact.
+
+Three same-QEMU paired clean mount batches, 12 repetitions per cache mode each
+round 0 grouped repeat #0 64.215166 ms
+round 0 baseline repeat #0 55.230581 ms
+round 0 baseline repeat #1 55.533553 ms
+round 0 grouped repeat #1 52.891350 ms
+round 0 grouped repeat #2 54.363029 ms
+round 0 baseline repeat #2 53.741401 ms
+round 0 baseline repeat #3 54.440206 ms
+round 0 grouped repeat #3 53.990714 ms
+round 0 grouped repeat #4 53.924763 ms
+round 0 baseline repeat #4 52.761699 ms
+round 0 baseline repeat #5 54.260308 ms
+round 0 grouped repeat #5 52.601549 ms
+round 0 grouped repeat #6 52.511828 ms
+round 0 baseline repeat #6 52.963985 ms
+round 0 baseline repeat #7 51.552113 ms
+round 0 grouped repeat #7 52.700878 ms
+round 0 grouped repeat #8 54.008983 ms
+round 0 baseline repeat #8 86.761994 ms
+round 0 baseline repeat #9 54.423873 ms
+round 0 grouped repeat #9 58.527101 ms
+round 0 grouped repeat #10 54.582442 ms
+round 0 baseline repeat #10 55.046451 ms
+round 0 baseline repeat #11 65.015474 ms
+round 0 grouped repeat #11 51.125401 ms
+round 0 grouped cold #0 51.707038 ms
+round 0 baseline cold #0 53.158100 ms
+round 0 baseline cold #1 54.054385 ms
+round 0 grouped cold #1 53.999690 ms
+round 0 grouped cold #2 51.831062 ms
+round 0 baseline cold #2 52.944221 ms
+round 0 baseline cold #3 51.735349 ms
+round 0 grouped cold #3 51.669238 ms
+round 0 grouped cold #4 52.088901 ms
+round 0 baseline cold #4 53.482230 ms
+round 0 baseline cold #5 53.798600 ms
+round 0 grouped cold #5 54.873379 ms
+round 0 grouped cold #6 52.637355 ms
+round 0 baseline cold #6 53.375883 ms
+round 0 baseline cold #7 53.962272 ms
+round 0 grouped cold #7 63.805677 ms
+round 0 grouped cold #8 53.815819 ms
+round 0 baseline cold #8 52.356306 ms
+round 0 baseline cold #9 56.612431 ms
+round 0 grouped cold #9 51.146134 ms
+round 0 grouped cold #10 51.748819 ms
+round 0 baseline cold #10 51.578583 ms
+round 0 baseline cold #11 77.163648 ms
+round 0 grouped cold #11 53.946055 ms
+round 1 grouped repeat #0 58.389241 ms
+round 1 baseline repeat #0 53.861618 ms
+round 1 baseline repeat #1 57.020097 ms
+round 1 grouped repeat #1 59.217926 ms
+round 1 grouped repeat #2 55.814069 ms
+round 1 baseline repeat #2 56.099656 ms
+round 1 baseline repeat #3 52.190667 ms
+round 1 grouped repeat #3 55.741663 ms
+round 1 grouped repeat #4 58.104578 ms
+round 1 baseline repeat #4 54.939969 ms
+round 1 baseline repeat #5 57.925232 ms
+round 1 grouped repeat #5 52.648084 ms
+round 1 grouped repeat #6 54.148641 ms
+round 1 baseline repeat #6 58.879154 ms
+round 1 baseline repeat #7 53.174560 ms
+round 1 grouped repeat #7 63.763111 ms
+round 1 grouped repeat #8 59.288260 ms
+round 1 baseline repeat #8 57.488695 ms
+round 1 baseline repeat #9 56.763943 ms
+round 1 grouped repeat #9 51.696989 ms
+round 1 grouped repeat #10 61.291076 ms
+round 1 baseline repeat #10 57.776713 ms
+round 1 baseline repeat #11 60.975413 ms
+round 1 grouped repeat #11 61.327219 ms
+round 1 grouped cold #0 51.343000 ms
+round 1 baseline cold #0 56.271988 ms
+round 1 baseline cold #1 53.908529 ms
+round 1 grouped cold #1 58.530663 ms
+round 1 grouped cold #2 54.172694 ms
+round 1 baseline cold #2 52.076310 ms
+round 1 baseline cold #3 52.992360 ms
+round 1 grouped cold #3 51.769877 ms
+round 1 grouped cold #4 49.974991 ms
+round 1 baseline cold #4 53.373218 ms
+round 1 baseline cold #5 49.929270 ms
+round 1 grouped cold #5 52.512258 ms
+round 1 grouped cold #6 52.124423 ms
+round 1 baseline cold #6 54.861911 ms
+round 1 baseline cold #7 52.404137 ms
+round 1 grouped cold #7 50.152134 ms
+round 1 grouped cold #8 54.816727 ms
+round 1 baseline cold #8 61.447373 ms
+round 1 baseline cold #9 56.805770 ms
+round 1 grouped cold #9 54.744225 ms
+round 1 grouped cold #10 55.780198 ms
+round 1 baseline cold #10 55.038892 ms
+round 1 baseline cold #11 51.699244 ms
+round 1 grouped cold #11 62.642948 ms
+round 2 grouped repeat #0 67.600032 ms
+round 2 baseline repeat #0 61.950274 ms
+round 2 baseline repeat #1 82.081482 ms
+round 2 grouped repeat #1 63.771551 ms
+round 2 grouped repeat #2 64.992989 ms
+round 2 baseline repeat #2 55.413842 ms
+round 2 baseline repeat #3 57.349554 ms
+round 2 grouped repeat #3 54.769958 ms
+round 2 grouped repeat #4 53.990952 ms
+round 2 baseline repeat #4 56.696792 ms
+round 2 baseline repeat #5 53.103364 ms
+round 2 grouped repeat #5 52.780225 ms
+round 2 grouped repeat #6 55.148586 ms
+round 2 baseline repeat #6 55.659086 ms
+round 2 baseline repeat #7 56.075236 ms
+round 2 grouped repeat #7 54.953919 ms
+round 2 grouped repeat #8 55.991890 ms
+round 2 baseline repeat #8 74.220214 ms
+round 2 baseline repeat #9 59.950379 ms
+round 2 grouped repeat #9 63.008521 ms
+round 2 grouped repeat #10 55.647618 ms
+round 2 baseline repeat #10 56.352927 ms
+round 2 baseline repeat #11 58.866847 ms
+round 2 grouped repeat #11 58.235977 ms
+round 2 grouped cold #0 52.160347 ms
+round 2 baseline cold #0 65.346419 ms
+round 2 baseline cold #1 53.231651 ms
+round 2 grouped cold #1 57.547016 ms
+round 2 grouped cold #2 59.053013 ms
+round 2 baseline cold #2 57.148814 ms
+round 2 baseline cold #3 68.219561 ms
+round 2 grouped cold #3 52.611130 ms
+round 2 grouped cold #4 51.175596 ms
+round 2 baseline cold #4 50.984860 ms
+round 2 baseline cold #5 54.177401 ms
+round 2 grouped cold #5 51.273502 ms
+round 2 grouped cold #6 51.662811 ms
+round 2 baseline cold #6 52.228704 ms
+round 2 baseline cold #7 53.266885 ms
+round 2 grouped cold #7 56.222546 ms
+round 2 grouped cold #8 57.194084 ms
+round 2 baseline cold #8 55.175172 ms
+round 2 baseline cold #9 71.471269 ms
+round 2 grouped cold #9 58.004436 ms
+round 2 grouped cold #10 57.642478 ms
+round 2 baseline cold #10 58.888694 ms
+round 2 baseline cold #11 55.911389 ms
+round 2 grouped cold #11 55.729256 ms
+repeat 36 matched mounts each: grouped 55.398 [51.125,67.600] baseline 56.087 [51.552,86.762], grouped/baseline 0.988x
+cold 36 matched mounts each: grouped 53.227 [49.975,63.806] baseline 53.854 [49.929,77.164], grouped/baseline 0.988x
+MFTGROUP_MOUNTBENCH_SUITE=PASS; exact source and both clone hashes after every round.
