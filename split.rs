@@ -2,9 +2,13 @@
 //! Bounded split of a full allocated I30 leaf directly below a resident
 //! root. No deeper root expansion/splitting, bitmap growth, or hole reuse.
 use super::*;
+#[path = "rootgrow.rs"]
+pub(crate) mod rootgrow;
+#[path = "deepgrow.rs"]
+pub(crate) mod deepgrow;
 const COUNT: usize = 5;
 const BYTES: usize = COUNT * BLOCK;
-const MAX_LEAVES: u64 = 8;
+const MAX_NODES: u64 = 32;
 const INSERT_MAX: usize = (16 + MAX_FN + 7) & !7;
 
 #[derive(Clone, Copy)]
@@ -182,7 +186,7 @@ fn index_attrs(v: &Volume, rec: &[u8], pseq: u16) -> Res<IndexAttrs> {
                     return Err(EUCLEAN);
                 }
                 let n = allocated / BLOCK as u64;
-                if n == 0 || n >= MAX_LEAVES {
+                if n == 0 || n >= MAX_NODES {
                     return Err(ENOSPC);
                 }
                 alloc = Some((at, a.raw.len(), n));
@@ -198,15 +202,14 @@ fn index_attrs(v: &Volume, rec: &[u8], pseq: u16) -> Res<IndexAttrs> {
     let (alloc_at, alloc_len, blocks) = alloc.ok_or(EOPNOTSUPP)?;
     let (bitmap_at, blen) = bitmap.ok_or(EOPNOTSUPP)?;
     let bitmap = bytes(rec, bitmap_at, blen)?;
-    if blen < 1
-        || *bitmap.first().ok_or(EIO)?
-            != 1u16
-                .checked_shl(u32::try_from(blocks).map_err(|_| OVERFLOW)?)
-                .and_then(|n| n.checked_sub(1))
-                .ok_or(OVERFLOW)? as u8
-        || bitmap.get(1..).ok_or(EIO)?.iter().any(|b| *b != 0)
-    {
-        return Err(EOPNOTSUPP);
+    if (blen as u64).checked_mul(8).ok_or(OVERFLOW)? < blocks {
+        return Err(EUCLEAN);
+    }
+    for (i,&byte) in bitmap.iter().enumerate() {
+        let start=(i as u64).checked_mul(8).ok_or(OVERFLOW)?;
+        let remaining=blocks.saturating_sub(start).min(8);
+        let expected=1u16.checked_shl(remaining as u32).and_then(|n|n.checked_sub(1)).ok_or(OVERFLOW)? as u8;
+        if byte!=expected {return Err(EOPNOTSUPP);}
     }
     Ok(IndexAttrs {
         root_at,

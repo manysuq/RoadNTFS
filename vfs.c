@@ -161,6 +161,8 @@ extern int rntfs_resident_commit(void *, const void *, void *, u64, u16, u64, si
 extern int rntfs_create_prepare(void *, const void *, const void *, const u8 *, u64, u16, const u8 *, size_t, u64, const u8 *, u8, u8 *, u8 *, u64 *, u16 *, u64 *);
 extern int rntfs_create_commit(void *, const void *, void *, u64, u16, u64, u16, u8, const u8 *, const u64 *, u8 *);
 extern size_t rntfs_index_create_workspace_size(void);
+extern int rntfs_index_root_promote(void *, const void *, void *, const u8 *, u64, u16, const u8 *, size_t, const u8 *, u8 *, u8 *, u8 *, u8 *);
+extern int rntfs_index_deep_split(void *, const void *, void *, const u8 *, u64, u16, const u8 *, size_t, const u8 *, u8 *, u8 *, u8 *, u8 *);
 extern int rntfs_index_split(void *, const void *, void *, const u8 *, u64, u16, const u8 *, size_t, const u8 *, u8 *, u8 *, u8 *, u8 *);
 extern int rntfs_index_promote(void *, const void *, void *, const u8 *, u64, u16, const u8 *, size_t, const u8 *, u8 *, u8 *, u8 *, u8 *);
 extern int rntfs_index_separator_rename(void *, const void *, void *, const u8 *, u64, u16, u64, u16, const u8 *, size_t, u64, u8 *, u8 *, u8 *, u8 *);
@@ -2205,7 +2207,7 @@ static int rntfs_create_entry(struct inode *parent, struct dentry *dentry,
 	if (rc)
 		return rc;
 	rc = -ENOMEM;
-	blocks = kvmalloc(5 * RNTFS_SCRATCH, GFP_NOFS);
+	blocks = kvmalloc(6 * RNTFS_SCRATCH, GFP_NOFS);
 	scratch = kvmalloc(rntfs_metadata_workspace_size(4), GFP_NOFS);
 	if (!blocks || !scratch)
 		goto out;
@@ -2249,6 +2251,17 @@ static int rntfs_create_entry(struct inode *parent, struct dentry *dentry,
             rc = rntfs_index_split(sb, mnt->parser, mnt->journal, mnt->upcase,
                 parent->i_ino, parent->i_generation, dentry->d_name.name,
                 dentry->d_name.len, mnt->retired, blocks, scratch, index_work, &attempted);
+            if (rc && !attempted && (rc == -ENOSPC || rc == -EOPNOTSUPP)) {
+                int root_rc=rntfs_index_root_promote(sb,mnt->parser,mnt->journal,mnt->upcase,
+                    parent->i_ino,parent->i_generation,dentry->d_name.name,dentry->d_name.len,
+                    mnt->retired,blocks,scratch,index_work,&attempted);
+                if (!root_rc || (!attempted && (root_rc == -ENOSPC || root_rc == -EOPNOTSUPP))) {
+                    attempted=0;
+                    rc=rntfs_index_deep_split(sb,mnt->parser,mnt->journal,mnt->upcase,
+                        parent->i_ino,parent->i_generation,dentry->d_name.name,dentry->d_name.len,
+                        mnt->retired,blocks,scratch,index_work,&attempted);
+                } else rc=root_rc;
+            }
             if (!rc) {
                 attempted=0;
                 rc = rntfs_index_create(sb, mnt->parser, mnt->journal, mnt->upcase,

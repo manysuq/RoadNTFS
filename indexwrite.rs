@@ -20,7 +20,7 @@ struct Overlay<'a> {
 }
 impl<'a> Overlay<'a> {
     fn block(&self, disk: u64) -> Res<Option<&'a [u8]>> {
-        if self.plan.len() > 5 {
+        if self.plan.len() > 6 {
             return Err(EINVAL);
         }
         for i in 0..self.plan.len() {
@@ -475,6 +475,8 @@ struct Route {
     disk: u64,
     vcn: u64,
     depth: usize,
+    ancestor_vcn: u64,
+    ancestor_disk: u64,
     security: u32,
 }
 #[derive(Clone, Copy)]
@@ -582,10 +584,15 @@ fn route(
                     {
                         return Err(ENOSPC);
                     }
+                    let ancestor_vcn=stack.get(depth.checked_sub(1).ok_or(EIO)?).ok_or(EIO)?.id;
+                    let ancestor_disk=if ancestor_vcn==ROOT {mft_block(v,parent)?.disk}
+                        else {leaf_physical(v,&tree,ancestor_vcn)?};
                     selected = Some(Route {
                         disk: leaf_physical(v, &tree, frame.id)?,
                         vcn: frame.id,
                         depth,
+                        ancestor_vcn,
+                        ancestor_disk,
                         security,
                     });
                 }
@@ -678,7 +685,7 @@ fn route(
                         }
                     }
                     matched=true;
-                    selected=Some(Route{disk:mft_block(v,parent)?.disk,vcn:ROOT,depth:0,security});
+                    selected=Some(Route{disk:mft_block(v,parent)?.disk,vcn:ROOT,depth:0,ancestor_vcn:ROOT,ancestor_disk:mft_block(v,parent)?.disk,security});
                 }
             }
         }
@@ -919,7 +926,7 @@ fn audit_ownership(
     record: &mut [u8],
     old: Option<Overlay<'_>>,
 ) -> Res<()> {
-    if !(3..=5).contains(&plan.len())
+    if !(3..=6).contains(&plan.len())
         || roles.len() != plan.len()
         || (volume.is_none()
             && roles
@@ -928,7 +935,7 @@ fn audit_ownership(
     {
         return Err(EINVAL);
     }
-    let mut owners = [0u8; 5];
+    let mut owners = [0u8; 6];
     let mut cached = u64::MAX;
     let mut bits = 0u8;
     for n in 0..v.records {
@@ -2409,6 +2416,8 @@ mod tests {
         };
         let r = Route {
             depth: 1,
+            ancestor_vcn: ROOT,
+            ancestor_disk: 0,
             disk: 81920,
             vcn: 2,
             security: 257,
@@ -2446,6 +2455,8 @@ mod tests {
         let t = table();
         let r = Route {
             depth: 1,
+            ancestor_vcn: ROOT,
+            ancestor_disk: 0,
             disk: 81920,
             vcn: 2,
             security: 257,
