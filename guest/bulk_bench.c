@@ -35,6 +35,13 @@ static struct io_stats iostats(void){
  }
  fclose(f);stop(0);return out;
 }
+/* Only the dedicated instrumented guest: normal console loglevel hides
+ * KERN_INFO. Read the guest's own ring after timing, never a host log. */
+static void dump_profile_records(void){
+ int fd=open("/dev/kmsg",O_RDONLY|O_NONBLOCK);char buf[4096];ck(fd>=0,"guest kmsg profile records");(void)lseek(fd,0,SEEK_SET);unsigned seen=0;
+ for(unsigned i=0;i<10000;i++){ssize_t n=read(fd,buf,sizeof(buf)-1);if(n<0&&(errno==EAGAIN||errno==EWOULDBLOCK))break;if(n<0&&errno==EPIPE)continue;if(n<=0)break;buf[n]=0;char *line=strstr(buf,"RNTFS_ALLOC_PROFILE phase=");if(line){fputs(line,stdout);if(n&&!strchr(line,'\n'))puts("");seen++;}}
+ close(fd);ck(seen>=12,"all guest instrumentation records collected");
+}
 static unsigned long long verify(size_t sz){int fd=open(PATH,O_RDONLY);ck(fd>=0,"open benchmark file verification");struct stat st;ck(!fstat(fd,&st)&&st.st_size==(off_t)sz,"benchmark logical size exact");ck(pread(fd,buf,sizeof(buf),0)==(ssize_t)sz&&!memcmp(buf,expected,sz),"benchmark exact content");close(fd);return (unsigned long long)st.st_blocks;}
 int main(void){
  setvbuf(stdout,NULL,_IONBF,0);setvbuf(stderr,NULL,_IONBF,0);if(getpid()!=1)return 125;
@@ -65,7 +72,7 @@ int main(void){
 #else
  int rc=ftruncate(fd,TARGET);
 #endif
- unsigned long long tr=now();if(!rc){rc=fsync(fd);}unsigned long long fs=now();if(!rc){rc=syncfs(fd);}unsigned long long end=now();struct io_stats io1=iostats();
+ unsigned long long tr=now();if(!rc){rc=fsync(fd);}unsigned long long fs=now();if(!rc){rc=syncfs(fd);}unsigned long long end=now();struct io_stats io1=iostats();dump_profile_records();
  ck(!rc,"successful durable workload");printf("BULK_BENCH_NS=%llu\n" OP_FIELD "=%llu\nFSYNC_NS=%llu\nSYNCFS_NS=%llu\nREAD_IOS=%llu\nWRITE_IOS=%llu\nWRITE_SECTORS=%llu\nFLUSH_IOS=%llu\n",end-start,tr-start,fs-tr,end-fs,io1.r-io0.r,io1.w-io0.w,io1.sectors-io0.sectors,io1.flush-io0.flush);close(fd);unsigned long long blocks=verify(TARGET);printf("FINAL_ALLOCATED_SECTORS=%llu\n",blocks);
  ck(!statfs("/mnt",&st),"statfs after");printf("ALLOCATED_CLUSTER_DELTA=%lld\n",(long long)before-(long long)st.f_bfree);ck(!umount("/mnt"),"clean workload unmount");
 #ifndef BULK_BENCH_NATIVE

@@ -5,6 +5,7 @@
 
 use core::{ffi::c_void, mem::size_of, slice};
 mod journal;
+mod perf_probe;
 mod lznt1;
 mod namespace;
 mod security;

@@ -231,9 +231,53 @@ extern int rntfs_name_equal(const u8 *, const u8 *, size_t, const u8 *, size_t);
 int rntfs_read_disk(void *ctx, u64 off, u8 *dst, size_t count);
 int rntfs_read_disk_window(void *, u64, u8 *, size_t, size_t);
 
+/* GUEST-ONLY profiling module: no runtime semantics changes. One owning
+ * transaction thread records inclusive durations; other tasks/mounts never
+ * update the counters. These hooks are not part of the production candidate. */
+#define RNTFS_PROFILE_PHASES 12
+static struct task_struct *rntfs_profile_owner;
+static u64 rntfs_profile_ns[RNTFS_PROFILE_PHASES];
+static u64 rntfs_profile_count[RNTFS_PROFILE_PHASES];
+static const char * const rntfs_profile_names[RNTFS_PROFILE_PHASES] = {
+    "whole", "prepare", "commit", "refresh", "ownership", "transaction",
+    "flush", "write_raw", "write_run", "write_blocks", "read", "crc32c"
+};
+u64 rntfs_profile_tick(void);
+void rntfs_profile_record(u32 phase, u64 start);
+u64 rntfs_profile_tick(void)
+{
+    return READ_ONCE(rntfs_profile_owner)==current ? ktime_get_ns() : 0;
+}
+void rntfs_profile_record(u32 phase,u64 start)
+{
+    if (!start || phase>=RNTFS_PROFILE_PHASES || READ_ONCE(rntfs_profile_owner)!=current)
+        return;
+    rntfs_profile_ns[phase]+=ktime_get_ns()-start;
+    rntfs_profile_count[phase]++;
+}
+static u64 rntfs_profile_begin(void)
+{
+    if (cmpxchg(&rntfs_profile_owner,NULL,current)!=NULL)
+        return 0;
+    memset(rntfs_profile_ns,0,sizeof(rntfs_profile_ns));
+    memset(rntfs_profile_count,0,sizeof(rntfs_profile_count));
+    return rntfs_profile_tick();
+}
+static void rntfs_profile_end(u64 start)
+{
+    size_t i;
+    if (!start || READ_ONCE(rntfs_profile_owner)!=current)
+        return;
+    rntfs_profile_record(0,start);
+    for (i=0;i<RNTFS_PROFILE_PHASES;i++)
+        if(rntfs_profile_count[i])
+            pr_info("RNTFS_ALLOC_PROFILE phase=%s count=%llu ns=%llu\n",rntfs_profile_names[i],rntfs_profile_count[i],rntfs_profile_ns[i]);
+    WRITE_ONCE(rntfs_profile_owner,NULL);
+}
+
 /* Called only by the synchronous parser in process context. No user pointer
  * crosses this interface. The block buffer always stays referenced during copy. */
-int rntfs_read_disk(void *ctx, u64 off, u8 *dst, size_t count)
+static int rntfs_read_disk_inner(void *ctx, u64 off, u8 *dst, size_t count)
 {
 	struct super_block *sb = ctx;
 	u64 end;
@@ -254,6 +298,12 @@ int rntfs_read_disk(void *ctx, u64 off, u8 *dst, size_t count)
 		off += n;
 	}
 	return 0;
+}
+
+int rntfs_read_disk(void *ctx,u64 off,u8 *dst,size_t count)
+{
+    u64 t=rntfs_profile_tick();int rc=rntfs_read_disk_inner(ctx,off,dst,count);
+    rntfs_profile_record(10,t);return rc;
 }
 
 /*
@@ -1227,13 +1277,19 @@ static int rntfs_write_block(struct super_block *sb, u64 off, size_t inner,
 	return rc;
 }
 
-int rntfs_write_disk_raw(void *ctx, u64 off, const u8 *src, size_t len)
+static int rntfs_write_disk_raw_inner(void *ctx, u64 off, const u8 *src, size_t len)
 {
 	struct super_block *sb = ctx;
 	const struct rntfs_sb *mnt = sb->s_fs_info;
 	if (!mnt || !mnt->experimental_overwrite || len != RNTFS_SCRATCH)
 		return -EROFS;
 	return rntfs_write_block(sb, off, 0, src, len);
+}
+
+int rntfs_write_disk_raw(void *ctx,u64 off,const u8 *src,size_t len)
+{
+    u64 t=rntfs_profile_tick();int rc=rntfs_write_disk_raw_inner(ctx,off,src,len);
+    rntfs_profile_record(7,t);return rc;
 }
 
 /* Journal-only batch write. A complete block buffer remains coherent with
@@ -1322,14 +1378,20 @@ out:
     return rc;
 }
 
-int rntfs_write_disk_run(void *ctx, u64 off, const u8 *src, size_t len)
+static int rntfs_write_disk_run_inner(void *ctx, u64 off, const u8 *src, size_t len)
 {
     if (!len || len > RNTFS_BATCH || !IS_ALIGNED(len, RNTFS_SCRATCH))
         return -EIO;
     return rntfs_write_disk_batch(ctx, off, NULL, len / RNTFS_SCRATCH, src);
 }
 
-int rntfs_write_disk_blocks(void *ctx, const u64 *plan, size_t count,
+int rntfs_write_disk_run(void *ctx,u64 off,const u8 *src,size_t len)
+{
+    u64 t=rntfs_profile_tick();int rc=rntfs_write_disk_run_inner(ctx,off,src,len);
+    rntfs_profile_record(8,t);return rc;
+}
+
+static int rntfs_write_disk_blocks_inner(void *ctx, const u64 *plan, size_t count,
                             const u8 *src)
 {
     if (!plan)
@@ -1337,12 +1399,24 @@ int rntfs_write_disk_blocks(void *ctx, const u64 *plan, size_t count,
     return rntfs_write_disk_batch(ctx, 0, plan, count, src);
 }
 
-int rntfs_flush_disk(void *ctx)
+int rntfs_write_disk_blocks(void *ctx,const u64 *plan,size_t count,const u8 *src)
+{
+    u64 t=rntfs_profile_tick();int rc=rntfs_write_disk_blocks_inner(ctx,plan,count,src);
+    rntfs_profile_record(9,t);return rc;
+}
+
+static int rntfs_flush_disk_inner(void *ctx)
 {
 	struct super_block *sb = ctx;
 	if (sb_rdonly(sb))
 		return -EROFS;
 	return blkdev_issue_flush(sb->s_bdev);
+}
+
+int rntfs_flush_disk(void *ctx)
+{
+    u64 t=rntfs_profile_tick();int rc=rntfs_flush_disk_inner(ctx);
+    rntfs_profile_record(6,t);return rc;
 }
 
 #define RNTFS_MAX_RESIDENT_SIZE 512
@@ -1895,6 +1969,7 @@ static int rntfs_bulk_locked(struct inode *inode, u64 new_size, u64 off,
     size_t n=DIV_ROUND_UP_ULL(new_size,RNTFS_SCRATCH);
     u64 old_size=i_size_read(inode),parent,plan[RNTFS_MAX_BULK_BLOCKS],time100ns;
     u16 parent_seq;
+    u64 profile_start,profile_phase;
     size_t work_size;
     u8 *blocks=NULL,*scratch=NULL,*inline_buf=NULL,attempted=0;
     int rc;
@@ -1906,19 +1981,24 @@ static int rntfs_bulk_locked(struct inode *inode, u64 new_size, u64 off,
     work_size=mnt->batch_alloc?rntfs_metadata_workspace_size(n+4):RNTFS_SCRATCH;
     if(!work_size||work_size>(RNTFS_MAX_BULK_BLOCKS+1)*RNTFS_SCRATCH)return -EINVAL;
     rc=rntfs_time100ns(&time100ns);if(rc)return rc;
+    profile_start=rntfs_profile_begin();
     blocks=kvmalloc((n+4)*RNTFS_SCRATCH,GFP_NOFS);
     scratch=kvmalloc(work_size,GFP_NOFS);inline_buf=kmalloc(RNTFS_SCRATCH,GFP_NOFS);
     if(!blocks||!scratch||!inline_buf){rc=-ENOMEM;goto out;}
+    profile_phase=rntfs_profile_tick();
     rc=rntfs_bulk_prepare(sb,mnt->parser,mnt->journal,data->parser,inode->i_ino,inode->i_generation,
         old_n,new_size,off,count,input,time100ns,blocks,scratch,&parent,&parent_seq,plan);
+    rntfs_profile_record(1,profile_phase);
     if(rc)goto out;
     filemap_invalidate_lock(mapping);
     rc=filemap_write_and_wait(mapping);if(!rc)rc=invalidate_inode_pages2(mapping);
     if(rc)goto cache_unlock;
+    profile_phase=rntfs_profile_tick();
     rc=rntfs_bulk_commit(sb,mnt->parser,mnt->journal,inode->i_ino,inode->i_generation,
         parent,parent_seq,old_n,new_size,off,count,blocks,plan,scratch,work_size,&attempted);
-    if(!rc)rc=rntfs_bulk_refresh(sb,mnt->parser,data->parser,inode->i_ino,inode->i_generation,
-        old_n,n,new_size,plan+1,scratch,inline_buf);
+    rntfs_profile_record(2,profile_phase);
+    if(!rc){profile_phase=rntfs_profile_tick();rc=rntfs_bulk_refresh(sb,mnt->parser,data->parser,inode->i_ino,inode->i_generation,
+        old_n,n,new_size,plan+1,scratch,inline_buf);rntfs_profile_record(3,profile_phase);}
     if(rc){if(attempted){WRITE_ONCE(mnt->write_failed,true);mapping_set_error(mapping,rc);}goto cache_unlock;}
     data->write_verified=false;i_size_write(inode,new_size);
     inode_set_mtime_to_ts(inode,rntfs_ntfs_timestamp(time100ns));inode_set_ctime_to_ts(inode,rntfs_ntfs_timestamp(time100ns));
@@ -1926,7 +2006,7 @@ static int rntfs_bulk_locked(struct inode *inode, u64 new_size, u64 off,
 cache_unlock:
     filemap_invalidate_unlock(mapping);
 out:
-    kvfree(blocks);kvfree(scratch);kfree(inline_buf);return rc;
+    kvfree(blocks);kvfree(scratch);kfree(inline_buf);rntfs_profile_end(profile_start);return rc;
 }
 
 /* Retain, release a suffix, or return a large mapped file to resident

@@ -835,6 +835,7 @@ pub(crate) unsafe extern "C" fn rntfs_bulk_commit(
         unsafe {
             attempted.write(1);
         }
+        let _profile=crate::perf_probe::guard(5);
         j.transact_namespace(
             &mut io,
             if old_n <= MAX_CLUSTERS_MAPPED {

@@ -183,6 +183,7 @@ const fn crc32c_table() -> [u32; 256] {
 const CRC32C_TABLE: [u32; 256] = crc32c_table();
 
 pub(crate) fn crc32c(data: &[u8]) -> u32 {
+    let _profile=crate::perf_probe::guard(11);
     let mut crc = !0u32;
     for b in data {
         crc = (crc >> 8) ^ CRC32C_TABLE[(crc as u8 ^ *b) as usize];

@@ -410,6 +410,7 @@ fn audit_claims_large(v:&Volume,ctx:*mut c_void,b:&BitmapMap,p:AllocationPlaceme
 }
 #[inline(never)]
 fn audit_claims_bound(v:&Volume,ctx:*mut c_void,b:&BitmapMap,p:AllocationPlacement,claims:&[DataClaim],mft_target:Option<BitmapBlock>,old:Option<AuditOverlay<'_>>,scratch:&mut [u8],mode:u8)->Res<()> {
+    let _profile=crate::perf_probe::guard(4);
 
     if claims.is_empty()
         || claims.len() > if mode!=0 {mapped::MAX_BULK_CLUSTERS}else{mapped::MAX_CLUSTERS_MAPPED}

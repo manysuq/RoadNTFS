@@ -1,0 +1,18 @@
+Instrumented module SHA 1cefaed64138eca70409d24d2005e7af5d47eaa5af97ad136d3ad1e0c2a1d18f kernel 7.3.8-arch1-1 cpus 8-9
+All profile trials identical seed ae42a641dcc76810f3768e8ba2d6f366e28aa8d79ecfd75e7b597cf174d60bba
+PROFILE_TRIAL 1 {'whole': (1, 47100200), 'prepare': (1, 12950183), 'commit': (1, 32312373), 'refresh': (1, 516998), 'ownership': (2, 5166732), 'transaction': (1, 30271593), 'flush': (9, 20094004), 'write_raw': (6, 1390137), 'write_run': (2, 4785215), 'write_blocks': (3, 944110), 'read': (2641, 4252300), 'crc32c': (36, 943102)}
+PROFILE_TRIAL 2 {'whole': (1, 52582431), 'prepare': (1, 12212598), 'commit': (1, 38227738), 'refresh': (1, 468164), 'ownership': (2, 4637689), 'transaction': (1, 36449066), 'flush': (9, 22259471), 'write_raw': (6, 1288610), 'write_run': (2, 8864344), 'write_blocks': (3, 1035152), 'read': (2641, 3809345), 'crc32c': (36, 1005167)}
+PROFILE_TRIAL 3 {'whole': (1, 49699495), 'prepare': (1, 13174347), 'commit': (1, 35015209), 'refresh': (1, 482342), 'ownership': (2, 4835837), 'transaction': (1, 33114739), 'flush': (9, 23282893), 'write_raw': (6, 1326746), 'write_run': (2, 4663147), 'write_blocks': (3, 1009616), 'read': (2641, 4531485), 'crc32c': (36, 906674)}
+PROFILE_SUMMARY commit count 1 median_ms 35.015209 range_ms 32.312373 38.227738
+PROFILE_SUMMARY crc32c count 36 median_ms 0.943102 range_ms 0.906674 1.005167
+PROFILE_SUMMARY flush count 9 median_ms 22.259471 range_ms 20.094004 23.282893
+PROFILE_SUMMARY ownership count 2 median_ms 4.835837 range_ms 4.637689 5.166732
+PROFILE_SUMMARY prepare count 1 median_ms 12.950183 range_ms 12.212598 13.174347
+PROFILE_SUMMARY read count 2641 median_ms 4.2523 range_ms 3.809345 4.531485
+PROFILE_SUMMARY refresh count 1 median_ms 0.482342 range_ms 0.468164 0.516998
+PROFILE_SUMMARY transaction count 1 median_ms 33.114739 range_ms 30.271593 36.449066
+PROFILE_SUMMARY whole count 1 median_ms 49.699495 range_ms 47.1002 52.582431
+PROFILE_SUMMARY write_blocks count 3 median_ms 1.009616 range_ms 0.94411 1.035152
+PROFILE_SUMMARY write_raw count 6 median_ms 1.326746 range_ms 1.28861 1.390137
+PROFILE_SUMMARY write_run count 2 median_ms 4.785215 range_ms 4.663147 8.864344
+INSTRUMENTED_PROFILE=PASS
