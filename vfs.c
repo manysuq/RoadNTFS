@@ -556,6 +556,10 @@ static int rntfs_init_file(struct inode *inode, const struct rntfs_info *info,
 	u8 *scratch = NULL;
 	u64 blocks;
 	int rc = -ENOMEM;
+	/* Compact storage must never enter a mutable inode, even if a future
+	 * caller mistakenly supplies a checked record in that mode. */
+	if (checked_record && (!sb_rdonly(sb) || mount->experimental_overwrite))
+		return -EOPNOTSUPP;
 	if (!size || size > 4096)
 		return -EINVAL;
 	data = kzalloc(sizeof(*data), GFP_NOFS);

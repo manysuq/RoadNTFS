@@ -1,0 +1,39 @@
+test result: ok. 108 passed; 0 failed; 2 ignored; 0 measured; 0 filtered out; finished in 12.16s
+RNTFS_GUEST_RESULT=PASS
+All attached read-only images unchanged.
+=== attrlist-test ===
+ATTRLIST_GUEST=PASS
+=== compression-test ===
+COMPRESSION_GUEST=PASS
+=== large-runs-test ===
+LARGE_RUN_GUEST=PASS
+LARGE_RUN_GUEST=PASS
+=== readstress ===
+READSTRESS_GUEST=PASS
+READSTRESS_GUEST=PASS
+READSTRESS_GUEST=PASS
+READSTRESS_GUEST=PASS
+READSTRESS_SUITE=PASS: all original/read-only clones unchanged.
+=== mftlist-test ===
+MFTLIST_GUEST=PASS
+MFTLIST_GUEST=PASS
+=== dos-lookup-test ===
+DOS_LOOKUP_GUEST=PASS
+=== sector-test ===
+SECTOR_GUEST=PASS
+SECTOR_GUEST=PASS
+=== streams-test ===
+STREAM_GUEST=PASS
+STREAM_GUEST=PASS
+=== rw-regression ===
+RW_GUEST=PASS
+FAULT_GUEST=PASS
+FAULT_GUEST=PASS
+=== resident-smoke ===
+ALLOC_GUEST=PASS
+LINKW_GUEST=PASS
+LINKW_GUEST=PASS
+HARDLINK_WRITE_SUITE=PASS: all original synthetic images unchanged
+test result: ok. 108 passed; 0 failed; 2 ignored; 0 measured; 0 filtered out; finished in 12.17s
+RNTFS_GUEST_RESULT=PASS
+All attached read-only images unchanged.

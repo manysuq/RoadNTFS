@@ -1,0 +1,12 @@
+READPROFILE_SLAB driver=rustntfs phase=before kmalloc_active_bytes=2623904 kmalloc4k_active=56 kmalloc1k_active=372 kmalloc_small_bytes=700896 inode_active=56 dentry_active=780
+READPROFILE_SLAB driver=rustntfs phase=cold_stat kmalloc_active_bytes=4393760 kmalloc4k_active=56 kmalloc1k_active=372 kmalloc_small_bytes=2446176 inode_active=6076 dentry_active=6780
+READPROFILE_SLAB driver=rustntfs phase=warm_stat kmalloc_active_bytes=4393760 kmalloc4k_active=56 kmalloc1k_active=372 kmalloc_small_bytes=2446176 inode_active=6076 dentry_active=6780
+READPROFILE_SLAB driver=rustntfs phase=first_read kmalloc_active_bytes=4393760 kmalloc4k_active=56 kmalloc1k_active=372 kmalloc_small_bytes=2446176 inode_active=6076 dentry_active=6780
+READPROFILE_SLAB driver=rustntfs phase=warm_read kmalloc_active_bytes=4393760 kmalloc4k_active=56 kmalloc1k_active=372 kmalloc_small_bytes=2446176 inode_active=6076 dentry_active=6780
+READPROFILE_SLAB driver=ntfs3 phase=before kmalloc_active_bytes=2914592 kmalloc4k_active=60 kmalloc1k_active=384 kmalloc_small_bytes=902496 inode_active=364 dentry_active=1440
+READPROFILE_SLAB driver=ntfs3 phase=cold_stat kmalloc_active_bytes=9099552 kmalloc4k_active=64 kmalloc1k_active=6408 kmalloc_small_bytes=902496 inode_active=364 dentry_active=6840
+READPROFILE_SLAB driver=ntfs3 phase=warm_stat kmalloc_active_bytes=9099552 kmalloc4k_active=64 kmalloc1k_active=6408 kmalloc_small_bytes=902496 inode_active=364 dentry_active=6840
+READPROFILE_SLAB driver=ntfs3 phase=first_read kmalloc_active_bytes=9099552 kmalloc4k_active=64 kmalloc1k_active=6408 kmalloc_small_bytes=902496 inode_active=364 dentry_active=6840
+READPROFILE_SLAB driver=ntfs3 phase=warm_read kmalloc_active_bytes=9099552 kmalloc4k_active=64 kmalloc1k_active=6408 kmalloc_small_bytes=902496 inode_active=364 dentry_active=6840
+READPROFILE_GUEST=PASS
+READPROFILE_SUITE=PASS: all synthetic images unchanged.
