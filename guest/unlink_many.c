@@ -85,7 +85,13 @@ int main(void){
 #endif
  mountjournal();verify(absent,0);ck(!umount("/mnt"),"recovery clean unmount");ck(!syscall(SYS_delete_module,"rust_ntfs",0),"unload Rust");native(absent,0);stop(1);
 #elif defined(UN_REFUSE) || defined(UN_REFUSE_WIDE)
- module("/rust_ntfs.ko");baseline();mountjournal();verify(0,0);
+ module("/rust_ntfs.ko");baseline();
+#ifdef UN_REFUSE_WIDE
+ mountjournal();
+#else
+ if(mount("/dev/vda","/mnt","rustntfs",0,"experimental_journal")<0){ck(errno==EUCLEAN||errno==EIO||errno==EOPNOTSUPP,"corruption refused by stronger mount audit");stop(1);}
+#endif
+ verify(0,0);
 #ifdef UN_REFUSE_WIDE
  ck(unlink(PATH)<0&&errno==EOPNOTSUPP,"multiple bitmap blocks refused");
 #else
