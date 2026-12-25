@@ -1,0 +1,10 @@
+                 U _RNvNtNtCskknuNapUEHv_4core3str8converts9from_utf8
+                 U __x86_return_thunk
+                 U bcmp
+                 U memcpy
+                 U memset
+                 U rntfs_emit_index
+                 U rntfs_read_disk
+                 U rntfs_read_disk_bulk
+                 U rntfs_read_disk_window
+                 U rntfs_readahead_disk
