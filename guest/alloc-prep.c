@@ -37,6 +37,21 @@ int main(void){
 #ifdef RNTFS_CROSS_LINK_PREP
  ck(!mkdir("/mnt/linkdst",0755),"independent empty resident I30 destination");
 #endif
+#ifdef RNTFS_DIR_MOVE_PREP
+ ck(!mkdir("/mnt/linkdst",0755),"native destination ancestor");
+ for(unsigned i=0;i<4;i++){char p[96];snprintf(p,sizeof(p),"/mnt/reserve/dpad-a-%u",i);
+   fd=open(p,O_CREAT|O_EXCL|O_WRONLY,0644);if(fd<0)stop(0);close(fd);}
+ ck(!mkdir("/mnt/linkdst/inner",0755),"nested destination resident leaf");
+ for(unsigned i=0;i<4;i++){char p[96];snprintf(p,sizeof(p),"/mnt/reserve/dpad-b-%u",i);
+   fd=open(p,O_CREAT|O_EXCL|O_WRONLY,0644);if(fd<0)stop(0);close(fd);}
+ ck(!mkdir("/mnt/sandbox/moving",0755),"source directory");
+ ck(!mkdir("/mnt/sandbox/moving/child",0755),"nonempty source subtree");
+ fd=open("/mnt/sandbox/moving/child/item.txt",O_CREAT|O_EXCL|O_WRONLY,0644);
+ ck(fd>=0&&write(fd,"subtree",7)==7&&!fsync(fd),"nested source payload");close(fd);
+ for(unsigned i=0;i<4;i++){char p[96];snprintf(p,sizeof(p),"/mnt/reserve/dpad-c-%u",i);
+   fd=open(p,O_CREAT|O_EXCL|O_WRONLY,0644);if(fd<0)stop(0);close(fd);}
+ ck(!mkdir("/mnt/sandbox/sibling",0755),"destination sharing the old parent as ancestor");
+#endif
  sync();
  for(unsigned i=0;i<40;i++){char p[96];snprintf(p,sizeof(p),"/mnt/reserve/r-%03u",i);if(unlink(p))stop(0);}
  puts("PASS: stock allocated and freed initialized MFT entries");

@@ -82,7 +82,7 @@ def torn(a,b):
     assert bytes(out) not in (a,b)
     return bytes(out)
 
-def mixed_recovery(root,failed,base,baseline,plan,old,new,guest,recover_old,recovery_fail):
+def mixed_recovery(root,failed,base,baseline,plan,old,new,guest,recover_old,recovery_fail,rollback_order=None):
     # This is an explicitly engineered PREPARED image, not a claim that the
     # actual virtual device persisted the same torn pattern. Keep its header
     # and independently proven old/new log payloads unchanged.
@@ -96,11 +96,13 @@ def mixed_recovery(root,failed,base,baseline,plan,old,new,guest,recover_old,reco
     # Real interrupted undo on the engineered state. Rollback remains
     # sequential, so preceding metadata blocks must be exact restored old.
     d,interrupted=jt.new_guest_dir(root,"interrupted-undo",mixed)
-    point=min(2,len(plan)-1)
+    order=list(range(1,len(plan))) if rollback_order is None else list(rollback_order)
+    assert sorted(order)==list(range(1,len(plan)))
+    point=order[min(1,len(order)-1)]
     guest(recovery_fail,interrupted,sector_conf(d/"fault.conf",plan[point]//512),cut=True)
     assert jt.latest(interrupted,base)[1]==1
     want=pending.copy()
-    for i in range(1,point):
+    for i in order[:order.index(point)]:
         want[plan[i]:plan[i]+B]=old[i]
     assert jt.normalized(interrupted,base)==want
     d,recovered=jt.new_guest_dir(root,"retried-undo",interrupted)
@@ -119,7 +121,7 @@ def mixed_recovery(root,failed,base,baseline,plan,old,new,guest,recover_old,reco
     assert vm.sha(corrupt)==checksum
     print("Engineered mixed/torn PREPARED exact retry rollback; impossible-byte history refused without mutation.")
 
-def sweep(root,clean,base,tag,guest,fail_variant,recover_old,recover_new,recovery_fail,inspect):
+def sweep(root,clean,base,tag,guest,fail_variant,recover_old,recover_new,recovery_fail,inspect,rollback_order=None):
     """Inspect(img, slot=None) -> (state, plan, exact old blocks, new blocks)."""
     original=jt.latest(clean,base)
     assert original[1]==0
@@ -155,7 +157,7 @@ def sweep(root,clean,base,tag,guest,fail_variant,recover_old,recover_new,recover
                 recovery=recover_new if state==2 else recover_old
                 states.add("committed" if state==2 else "prepared")
                 if state==1 and not mixed_done:
-                    mixed_recovery(case,failed,base,baseline,plan,old,new,guest,recover_old,recovery_fail)
+                    mixed_recovery(case,failed,base,baseline,plan,old,new,guest,recover_old,recovery_fail,rollback_order)
                     mixed_done=True
             elif generation==original[0]+3 and state==0:
                 # A higher valid CLEAN header proves commit. Previous

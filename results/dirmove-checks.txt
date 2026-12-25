@@ -1,0 +1,30 @@
+PASS: native destination ancestor
+PASS: destination sharing the old parent as ancestor
+PASS: openat old directory handle
+PASS: move into sibling with source parent as destination ancestor
+PASS: return through shared ancestor
+dirmove ordinal 1: exact rollback/finalize after state 0, generation 2
+dirmove ordinal 2: exact rollback/finalize after state 0, generation 2
+dirmove ordinal 3: exact rollback/finalize after state 0, generation 2
+Independent exact directory child I30 unchanged, target FILE_NAME parent changed, source/dest keys and dirty verified.
+dirmove ordinal 4: exact rollback/finalize after state 1, generation 3
+Independent exact directory child I30 unchanged, target FILE_NAME parent changed, source/dest keys and dirty verified.
+dirmove ordinal 5: exact rollback/finalize after state 1, generation 3
+Independent exact directory child I30 unchanged, target FILE_NAME parent changed, source/dest keys and dirty verified.
+dirmove ordinal 6: exact rollback/finalize after state 1, generation 3
+Independent exact directory child I30 unchanged, target FILE_NAME parent changed, source/dest keys and dirty verified.
+dirmove ordinal 7: exact rollback/finalize after state 1, generation 3
+Independent exact directory child I30 unchanged, target FILE_NAME parent changed, source/dest keys and dirty verified.
+dirmove ordinal 8: exact rollback/finalize after state 1, generation 3
+Independent exact directory child I30 unchanged, target FILE_NAME parent changed, source/dest keys and dirty verified.
+dirmove ordinal 9: exact rollback/finalize after state 2, generation 4
+Independent exact directory child I30 unchanged, target FILE_NAME parent changed, source/dest keys and dirty verified.
+dirmove ordinal 10: exact rollback/finalize after state 2, generation 4
+Fault ordinal exceeded operation writes; guest verified completion.
+Independent exact directory child I30 unchanged, target FILE_NAME parent changed, source/dest keys and dirty verified.
+dirmove: all actual write ordinals 1..10 exercised; ordinal 11 had no write to inject
+DIRMOVE_SWEEP=PASS: all observed write ordinals, exact independent recovery and torn fixture
+Independent exact directory child I30 unchanged, target FILE_NAME parent changed, source/dest keys and dirty verified.
+Corrupt untouched ancestor parent reference refused before replay, SHA unchanged.
+Malformed native directory EA mode refused without modifying any volume byte.
+DIRMOVE_SUITE=PASS: all original synthetic images unchanged.

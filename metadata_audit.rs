@@ -15,7 +15,7 @@ impl<'a> Overlay<'a> {
         Ok(None)
     }
 }
-fn old_record<'a>(v:&Volume,ctx:*mut c_void,n:u64,scratch:&'a mut [u8],overlay:Option<Overlay<'_>>)->Res<&'a [u8]> {
+pub(super) fn old_record<'a>(v:&Volume,ctx:*mut c_void,n:u64,scratch:&'a mut [u8],overlay:Option<Overlay<'_>>)->Res<&'a [u8]> {
     if let Some(o)=overlay {
         let loc=mft_block(v,n)?;
         if let Some(block)=o.block(loc.disk)? {
