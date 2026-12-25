@@ -1,0 +1,2 @@
+[    1.687663][    T1] Kernel panic - not syncing: Attempted to kill init! exitcode=0x00000004
+[    1.690734][    T1] RIP: 0033:0x4591cb

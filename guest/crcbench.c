@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
 #define _GNU_SOURCE
 #include <errno.h>
+#include <cpuid.h>
 #include <fcntl.h>
 #include <linux/reboot.h>
 #include <stdio.h>
@@ -53,6 +54,7 @@ int main(void){
  if(getpid()!=1)return 125;
  setvbuf(stdout,NULL,_IONBF,0);setvbuf(stderr,NULL,_IONBF,0);
  mkdir("/dev",0755);mkdir("/mnt",0755);ck(!mount("devtmpfs","/dev","devtmpfs",0,NULL)||errno==EBUSY,"devtmpfs");
+ unsigned int a,b,c,d;ck(__get_cpuid(1,&a,&b,&c,&d),"CPUID feature leaf");printf("CRCBENCH_CPUID sse42=%d pclmul=%d\n",!!(c&bit_SSE4_2),!!(c&bit_PCLMUL));
  module("/ntfs3.ko");
  static const int order[6][3]={{0,1,2},{1,2,0},{2,0,1},{0,2,1},{2,1,0},{1,0,2}};
  for(int rep=0;rep<6;rep++)for(int i=0;i<3;i++)driver(order[rep][i],rep);

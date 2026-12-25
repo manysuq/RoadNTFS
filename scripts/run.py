@@ -499,6 +499,12 @@ def qemu(archive, paths, log, writable=False, fault_config=None, cut_marker=None
           "-display","none","-serial","stdio","-monitor","none","-net","none",
           "-no-reboot","-kernel",str(KERNEL),"-initrd",str(archive),
           "-append","console=ttyS0 rdinit=/init panic=3 loglevel=5"]
+    # Optional CPU feature comparison only for this exact private benchmark.
+    crc_cpu=os.environ.get("RNTFS_CRC_CPU")
+    if crc_cpu:
+        if archive.name!="crcbench.cpio.gz" or crc_cpu!="max":
+            raise RuntimeError("Invalid CRC benchmark CPU variant")
+        args.extend(("-cpu","max"))
     cpus=os.environ.get("RNTFS_CPUSET")
     if cpus:
         args=["taskset","-c",cpus]+args

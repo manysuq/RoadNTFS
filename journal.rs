@@ -173,7 +173,6 @@ fn p64(out: &mut [u8], at: usize, n: u64) -> Res<()> {
     put(out, at, &n.to_le_bytes())
 }
 
-#[cfg(any(test, not(CONFIG_CRC32)))]
 const fn crc32c_table() -> [u32; 256] {
     let mut tab = [0; 256];
     let mut i = 0;
@@ -190,29 +189,32 @@ const fn crc32c_table() -> [u32; 256] {
     }
     tab
 }
-#[cfg(any(test, not(CONFIG_CRC32)))]
 const CRC32C_TABLE: [u32; 256] = crc32c_table();
 
-#[cfg(all(not(test), CONFIG_CRC32))]
+#[cfg(all(not(test), CONFIG_CRC32, CONFIG_CRC32_ARCH))]
 unsafe extern "C" {
     #[link_name = "crc32c"]
     fn kernel_crc32c(crc: u32, data: *const u8, len: usize) -> u32;
+    fn crc32_optimizations() -> u32;
 }
 
-// Exact same Castagnoli CRC on disk. Use the kernel's architecture-dispatched
-// library when configured; it performs no initial/final XOR itself. Keep the
-// portable table implementation for host parser tests and kernels without it.
-#[cfg(all(not(test), CONFIG_CRC32))]
+// Exact same Castagnoli CRC on disk. The portable table is retained when the
+// kernel has no runtime architecture acceleration for CRC32C. In particular
+// the generic kernel implementation did not improve actual QEMU workloads.
 pub(crate) fn crc32c(data: &[u8]) -> u32 {
-    // SAFETY: immutable slice valid for its full length; crc32c reads exactly
-    // len bytes synchronously and accepts arbitrary byte alignment. A kernel
-    // library may use its supported CPU acceleration, with a portable fallback.
-    if data.is_empty() { return 0; }
-    !unsafe { kernel_crc32c(!0u32, data.as_ptr(), data.len()) }
-}
-
-#[cfg(any(test, not(CONFIG_CRC32)))]
-pub(crate) fn crc32c(data: &[u8]) -> u32 {
+    #[cfg(all(not(test), CONFIG_CRC32, CONFIG_CRC32_ARCH))]
+    {
+        // CRC32C_OPTIMIZATION, include/linux/crc32.h. The kernel reports actual
+        // usable architecture features, not merely CONFIG_CRC32_ARCH.
+        const CRC32C_OPTIMIZATION: u32 = 1 << 2;
+        // SAFETY: the query takes no pointers or parameters. crc32c consumes
+        // the immutable slice synchronously at arbitrary alignment, and does
+        // not invert its initial/final value. Empty slices return zero here.
+        if data.is_empty() { return 0; }
+        if unsafe { crc32_optimizations() } & CRC32C_OPTIMIZATION != 0 {
+            return !unsafe { kernel_crc32c(!0u32, data.as_ptr(), data.len()) };
+        }
+    }
     let mut crc = !0u32;
     for b in data {
         crc = (crc >> 8) ^ CRC32C_TABLE[(crc as u8 ^ *b) as usize];
