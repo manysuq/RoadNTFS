@@ -33,7 +33,8 @@ The test workflow never loads this module into the host kernel.
   path is read-only. Reconfigure cannot toggle mode; dirty volumes are refused.
   Bounded resident file creation, extending write, grow/shrink and truncate
   exist only in custom journal mode. Bounded same-directory rename and
-  closed resident-file unlink are also available there.
+  closed resident-file unlink, bounded mkdir/rmdir and nested directories
+  are also available there.
 - On the experimental path, the Rust verifier proves a plain fully
   initialized nonresident file's physical mapping, checks every active
   MFT record for crosslinks and verifies NTFS allocation bitmap bits.
@@ -55,6 +56,7 @@ RNTFS_CPUSET=0-3 make resident-test
 RNTFS_CPUSET=0-3 make create-test
 RNTFS_CPUSET=0-3 make resize-test
 RNTFS_CPUSET=0-3 make nameedit-test
+RNTFS_CPUSET=0-3 make diredit-test
 RNTFS_CPUSET=0-3 make readstress
 ```
 
@@ -350,7 +352,7 @@ scenarios also passed. No source volumes modified. See
 
 Creation produces an empty resident file. Its bounded growth/resize is
 supported by the journal path below. Bounded rename/unlink is described
-below. Directory creation, MFT/index growth and general extent allocation are still unsupported;
+below. MFT/index growth and general extent allocation are still unsupported;
 incorrect layouts fail closed.
 
 ### Bounded resident write extension / truncate
@@ -406,7 +408,32 @@ passed exact whole-image raw verification; independent MFT/FILENAME/I30/
 bitmap checks and native remount succeeded. 168 pure cut/tear scenarios,
 31/31 host Rust tests. See `results/nameedit-suite-checks.txt`.
 
-The next stage is bounded directory creation/removal and general allocation only after proving
+### Bounded mkdir and rmdir
+
+In journal mode, a resident leaf parent can acquire a new empty directory
+using a validated free initialized MFT slot, MFT bitmap bit, single
+FILE_NAME, standard information and the native resident `$I30` root with
+terminal leaf entry. Real nested mkdir/create/write/unlink/rmdir are
+supported; rmdir is limited to empty plain resident-I30 directories.
+Nonempty and open directory removal fail, retired record numbers are not
+reused until remount, and removed directory references cannot reopen or
+create children. Directory mode is synthetic 0755, link counts approximate
+(2 at iget, adjusted for same-mount creations and removals), and ACL
+inheritance, index growth and complex native directory layouts are not
+implemented. No root-directory mutation. Directory creation/removal each
+uses four separately verified old/new image blocks and the same dirty,
+COMMITTED and CLEAN barriers; replay reconstructs exact empty native index
+and parent duplicate key/bitmap mutation.
+
+`make diredit-test` real nested tree creation, file data, nonempty/open
+refusal, unlink/removal, inode retirement, clean reopen/stock remount.
+Ten actual injected metadata-write failures and two interrupted-recovery
+cases, independent MFT/FN/empty I30/parent key/bitmap oracle, full raw image
+rollback/finalization checks PASS. 168 new pure namespace protocol cut/tear
+scenarios. 35/35 Rust host tests at this milestone.
+See `results/diredit-suite-checks.txt`.
+
+The next stage is broader rename and general allocation only after proving
 allocation/bitmap and MFT/index updates, NTFS durability ordering,
 journaling/recovery semantics, crash injection and independent cross-driver
 verification. The current restriction protects data; exposing these

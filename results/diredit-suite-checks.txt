@@ -1,0 +1,560 @@
+PASS: devtmpfs
+PASS: stock module
+PASS: stock RW seed
+PASS: empty resident I30 directory
+PASS: native temporary reserve directory
+PASS: native journal allocation
+PASS: preallocated clean journal zeros
+PASS: native highest-record sentinel
+PASS: stock allocated and freed initialized MFT entries
+PASS: stock clean unmount
+PASS: native unload
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: mkdir branch
+PASS: directory stat
+PASS: open directory
+PASS: read actual directory entries
+PASS: nested mkdir
+PASS: directory stat
+PASS: open directory
+PASS: read actual directory entries
+PASS: create nested file
+PASS: write nested file
+PASS: open nested sentinel
+PASS: nested sentinel bytes
+PASS: nonempty parent rmdir refused
+PASS: nonempty child rmdir refused
+PASS: unlink nested resident file
+PASS: open child directory
+PASS: open directory removal refused
+PASS: rmdir empty child
+PASS: directory absent
+PASS: rmdir empty parent
+PASS: directory absent
+PASS: mkdir retained directory
+PASS: directory stat
+PASS: open directory
+PASS: read actual directory entries
+PASS: retired directory inode not reused
+PASS: nested retained file
+PASS: mkdir victim directory
+PASS: directory stat
+PASS: open directory
+PASS: read actual directory entries
+PASS: open nested sentinel
+PASS: nested sentinel bytes
+PASS: directory stat
+PASS: open directory
+PASS: read actual directory entries
+PASS: directory absent
+PASS: duplicate mkdir refused
+PASS: reserved mkdir refused
+PASS: clean directory edits unmount
+PASS: explicit journal mount
+PASS: directory stat
+PASS: open directory
+PASS: read actual directory entries
+PASS: open nested sentinel
+PASS: nested sentinel bytes
+PASS: directory stat
+PASS: open directory
+PASS: read actual directory entries
+PASS: directory absent
+PASS: clean reopen
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount
+PASS: directory stat
+PASS: open directory
+PASS: read actual directory entries
+PASS: open nested sentinel
+PASS: nested sentinel bytes
+PASS: directory stat
+PASS: open directory
+PASS: read actual directory entries
+PASS: directory absent
+PASS: stock unmount
+PASS: stock unload
+DIREDIT_GUEST=PASS
+Independent header parse: volume.img (35, 0, 0)
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: directory stat
+PASS: open directory
+PASS: read actual directory entries
+PASS: open nested sentinel
+PASS: nested sentinel bytes
+PASS: directory stat
+PASS: open directory
+PASS: read actual directory entries
+PASS: directory absent
+PASS: injected mkdir EIO
+PASS: failed transaction latch
+JOURNAL_POWER_CUT_READY
+Independent header parse: volume.img (36, 1, 1)
+Independent mkdir MFT, empty resident I30 directory, sorted parent index, bitmap and dirty verified.
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: directory stat
+PASS: open directory
+PASS: read actual directory entries
+PASS: open nested sentinel
+PASS: nested sentinel bytes
+PASS: directory stat
+PASS: open directory
+PASS: read actual directory entries
+PASS: directory absent
+PASS: clean recovered unmount
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount
+PASS: directory stat
+PASS: open directory
+PASS: read actual directory entries
+PASS: open nested sentinel
+PASS: nested sentinel bytes
+PASS: directory stat
+PASS: open directory
+PASS: read actual directory entries
+PASS: directory absent
+PASS: stock unmount
+PASS: stock unload
+DIREDIT_GUEST=PASS
+Independent header parse: volume.img (37, 0, 0)
+Exact whole-volume mkdir rollback/finalization after second-target
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: directory stat
+PASS: open directory
+PASS: read actual directory entries
+PASS: open nested sentinel
+PASS: nested sentinel bytes
+PASS: directory stat
+PASS: open directory
+PASS: read actual directory entries
+PASS: directory absent
+PASS: injected mkdir EIO
+PASS: failed transaction latch
+JOURNAL_POWER_CUT_READY
+Independent header parse: volume.img (36, 1, 1)
+Independent mkdir MFT, empty resident I30 directory, sorted parent index, bitmap and dirty verified.
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: directory stat
+PASS: open directory
+PASS: read actual directory entries
+PASS: open nested sentinel
+PASS: nested sentinel bytes
+PASS: directory stat
+PASS: open directory
+PASS: read actual directory entries
+PASS: directory absent
+PASS: clean recovered unmount
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount
+PASS: directory stat
+PASS: open directory
+PASS: read actual directory entries
+PASS: open nested sentinel
+PASS: nested sentinel bytes
+PASS: directory stat
+PASS: open directory
+PASS: read actual directory entries
+PASS: directory absent
+PASS: stock unmount
+PASS: stock unload
+DIREDIT_GUEST=PASS
+Independent header parse: volume.img (37, 0, 0)
+Exact whole-volume mkdir rollback/finalization after third-target
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: directory stat
+PASS: open directory
+PASS: read actual directory entries
+PASS: open nested sentinel
+PASS: nested sentinel bytes
+PASS: directory stat
+PASS: open directory
+PASS: read actual directory entries
+PASS: directory absent
+PASS: injected mkdir EIO
+PASS: failed transaction latch
+JOURNAL_POWER_CUT_READY
+Independent header parse: volume.img (36, 1, 1)
+Independent mkdir MFT, empty resident I30 directory, sorted parent index, bitmap and dirty verified.
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: interrupted directory recovery refuses mount
+JOURNAL_POWER_CUT_READY
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: directory stat
+PASS: open directory
+PASS: read actual directory entries
+PASS: open nested sentinel
+PASS: nested sentinel bytes
+PASS: directory stat
+PASS: open directory
+PASS: read actual directory entries
+PASS: directory absent
+PASS: clean recovered unmount
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount
+PASS: directory stat
+PASS: open directory
+PASS: read actual directory entries
+PASS: open nested sentinel
+PASS: nested sentinel bytes
+PASS: directory stat
+PASS: open directory
+PASS: read actual directory entries
+PASS: directory absent
+PASS: stock unmount
+PASS: stock unload
+DIREDIT_GUEST=PASS
+Independent header parse: volume.img (37, 0, 0)
+Exact whole-volume mkdir rollback/finalization after commit
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: directory stat
+PASS: open directory
+PASS: read actual directory entries
+PASS: open nested sentinel
+PASS: nested sentinel bytes
+PASS: directory stat
+PASS: open directory
+PASS: read actual directory entries
+PASS: directory absent
+PASS: injected mkdir EIO
+PASS: failed transaction latch[    1.787057][    C0] I/O error, dev vda, sector 32 op 0x1:(WRITE) flags 0x800800 phys_seg 1 prio class 2
+JOURNAL_POWER_CUT_READY
+Independent header parse: volume.img (37, 2, 0)
+Independent mkdir MFT, empty resident I30 directory, sorted parent index, bitmap and dirty verified.
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: directory stat
+PASS: open directory
+PASS: read actual directory entries
+PASS: open nested sentinel
+PASS: nested sentinel bytes
+PASS: directory stat
+PASS: open directory
+PASS: read actual directory entries
+PASS: directory stat
+PASS: open directory
+PASS: read actual directory entries
+PASS: clean recovered unmount
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount
+PASS: directory stat
+PASS: open directory
+PASS: read actual directory entries
+PASS: open nested sentinel
+PASS: nested sentinel bytes
+PASS: directory stat
+PASS: open directory
+PASS: read actual directory entries
+PASS: directory stat
+PASS: open directory
+PASS: read actual directory entries
+PASS: stock unmount
+PASS: stock unload
+DIREDIT_GUEST=PASS
+Independent header parse: volume.img (38, 0, 1)
+Exact whole-volume mkdir rollback/finalization after dirty-clear
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: directory stat
+PASS: open directory
+PASS: read actual directory entries
+PASS: open nested sentinel
+PASS: nested sentinel bytes
+PASS: directory stat
+PASS: open directory
+PASS: read actual directory entries
+PASS: directory absent
+PASS: injected mkdir EIO
+PASS: failed transaction latch
+JOURNAL_POWER_CUT_READY
+Independent header parse: volume.img (37, 2, 0)
+Independent mkdir MFT, empty resident I30 directory, sorted parent index, bitmap and dirty verified.
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: directory stat
+PASS: open directory
+PASS: read actual directory entries
+PASS: open nested sentinel
+PASS: nested sentinel bytes
+PASS: directory stat
+PASS: open directory
+PASS: read actual directory entries
+PASS: directory stat
+PASS: open directory
+PASS: read actual directory entries
+PASS: clean recovered unmount
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount
+PASS: directory stat
+PASS: open directory
+PASS: read actual directory entries
+PASS: open nested sentinel
+PASS: nested sentinel bytes
+PASS: directory stat
+PASS: open directory
+PASS: read actual directory entries
+PASS: directory stat
+PASS: open directory
+PASS: read actual directory entries
+PASS: stock unmount
+PASS: stock unload
+DIREDIT_GUEST=PASS
+Independent header parse: volume.img (38, 0, 1)
+Exact whole-volume mkdir rollback/finalization after clean
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: directory stat
+PASS: open directory
+PASS: read actual directory entries
+PASS: open nested sentinel
+PASS: nested sentinel bytes
+PASS: directory stat
+PASS: open directory
+PASS: read actual directory entries
+PASS: directory absent
+PASS: injected rmdir EIO
+PASS: failed transaction latch
+JOURNAL_POWER_CUT_READY
+Independent header parse: volume.img (36, 1, 1)
+Independent rmdir MFT, empty resident I30 directory, sorted parent index, bitmap and dirty verified.
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: directory stat
+PASS: open directory
+PASS: read actual directory entries
+PASS: open nested sentinel
+PASS: nested sentinel bytes
+PASS: directory stat
+PASS: open directory
+PASS: read actual directory entries
+PASS: directory absent
+PASS: clean recovered unmount
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount
+PASS: directory stat
+PASS: open directory
+PASS: read actual directory entries
+PASS: open nested sentinel
+PASS: nested sentinel bytes
+PASS: directory stat
+PASS: open directory
+PASS: read actual directory entries
+PASS: directory absent
+PASS: stock unmount
+PASS: stock unload
+DIREDIT_GUEST=PASS
+Independent header parse: volume.img (37, 0, 0)
+Exact whole-volume rmdir rollback/finalization after second-target
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: directory stat
+PASS: open directory
+PASS: read actual directory entries
+PASS: open nested sentinel
+PASS: nested sentinel bytes
+PASS: directory stat
+PASS: open directory
+PASS: read actual directory entries
+PASS: directory absent
+PASS: injected rmdir EIO
+PASS: failed transaction latch
+JOURNAL_POWER_CUT_READY
+Independent header parse: volume.img (36, 1, 1)
+Independent rmdir MFT, empty resident I30 directory, sorted parent index, bitmap and dirty verified.
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: directory stat
+PASS: open directory
+PASS: read actual directory entries
+PASS: open nested sentinel
+PASS: nested sentinel bytes
+PASS: directory stat
+PASS: open directory
+PASS: read actual directory entries
+PASS: directory absent
+PASS: clean recovered unmount
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount
+PASS: directory stat
+PASS: open directory
+PASS: read actual directory entries
+PASS: open nested sentinel
+PASS: nested sentinel bytes
+PASS: directory stat
+PASS: open directory
+PASS: read actual directory entries
+PASS: directory absent
+PASS: stock unmount
+PASS: stock unload
+DIREDIT_GUEST=PASS
+Independent header parse: volume.img (37, 0, 0)
+Exact whole-volume rmdir rollback/finalization after third-target
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: directory stat
+PASS: open directory
+PASS: read actual directory entries
+PASS: open nested sentinel
+PASS: nested sentinel bytes
+PASS: directory stat
+PASS: open directory
+PASS: read actual directory entries
+PASS: directory absent
+PASS: injected r[    1.824480][    C1] Buffer I/O error on dev vda, logical block 8378, lost sync page write
+PASS: failed transaction latch
+JOURNAL_POWER_CUT_READY
+Independent header parse: volume.img (36, 1, 1)
+Independent rmdir MFT, empty resident I30 directory, sorted parent index, bitmap and dirty verified.
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: interrupted directory recovery refuses mount
+JOURNAL_POWER_CUT_READY
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: directory stat
+PASS: open directory
+PASS: read actual directory entries
+PASS: open nested sentinel
+PASS: nested sentinel bytes
+PASS: directory stat
+PASS: open directory
+PASS: read actual directory entries
+PASS: directory absent
+PASS: clean recovered unmount
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount
+PASS: directory stat
+PASS: open directory
+PASS: read actual directory entries
+PASS: open nested sentinel
+PASS: nested sentinel bytes
+PASS: directory stat
+PASS: open directory
+PASS: read actual directory entries
+PASS: directory absent
+PASS: stock unmount
+PASS: stock unload
+DIREDIT_GUEST=PASS
+Independent header parse: volume.img (37, 0, 0)
+Exact whole-volume rmdir rollback/finalization after commit
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: directory stat
+PASS: open directory
+PASS: read actual directory entries
+PASS: open nested sentinel
+PASS: nested sentinel bytes
+PASS: directory stat
+PASS: open directory
+PASS: read actual directory entries
+PASS: directory absent
+PASS: injected rmdir EIO
+PASS: failed transaction latch
+JOURNAL_POWER_CUT_READY
+Independent header parse: volume.img (37, 2, 0)
+Independent rmdir MFT, empty resident I30 directory, sorted parent index, bitmap and dirty verified.
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: directory stat
+PASS: open directory
+PASS: read actual directory entries
+PASS: open nested sentinel
+PASS: nested sentinel bytes
+PASS: directory absent
+PASS: directory absent
+PASS: clean recovered unmount
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount
+PASS: directory stat
+PASS: open directory
+PASS: read actual directory entries
+PASS: open nested sentinel
+PASS: nested sentinel bytes
+PASS: directory absent
+PASS: directory absent
+PASS: stock unmount
+PASS: stock unload
+DIREDIT_GUEST=PASS
+Independent header parse: volume.img (38, 0, 1)
+Exact whole-volume rmdir rollback/finalization after dirty-clear
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: directory stat
+PASS: open directory
+PASS: read actual directory entries
+PASS: open nested sentinel
+PASS: nested sentinel bytes
+PASS: directory stat
+PASS: open directory
+PASS: read actual directory entries
+PASS: directory absent
+PASS: injected rmdir EIO
+PASS: failed transaction latch
+JOURNAL_POWER_CUT_READY
+Independent header parse: volume.img (37, 2, 0)
+Independent rmdir MFT, empty resident I30 directory, sorted parent index, bitmap and dirty verified.
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: directory stat
+PASS: open directory
+PASS: read actual directory entries
+PASS: open nested sentinel
+PASS: nested sentinel bytes
+PASS: directory absent
+PASS: directory absent
+PASS: clean recovered unmount
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount
+PASS: directory stat
+PASS: open directory
+PASS: read actual directory entries
+PASS: open nested sentinel
+PASS: nested sentinel bytes
+PASS: directory absent
+PASS: directory absent
+PASS: stock unmount
+PASS: stock unload
+DIREDIT_GUEST=PASS
+Independent header parse: volume.img (38, 0, 1)
+Exact whole-volume rmdir rollback/finalization after clean
+DIREDIT_SUITE=PASS: all original fixtures unchanged.

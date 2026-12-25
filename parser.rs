@@ -3731,7 +3731,7 @@ pub unsafe extern "C" fn rntfs_journal_attach(
             if j.header.kind == journal::KIND_RESIDENT {
                 let plan = resident_recovery_validate(v, &mut io, &j, d, f, a)?;
                 j.recover(&mut io, &plan, b)?;
-            } else if j.header.kind == journal::KIND_CREATE {
+            } else if matches!(j.header.kind, journal::KIND_CREATE | journal::KIND_MKDIR) {
                 let plan = namespace::recover_create(v, ctx, t, &j, &mut io, w, d, a)?;
                 j.recover(&mut io, &plan, b)?;
             } else if j.header.kind == journal::KIND_RESIZE {
@@ -3740,7 +3740,7 @@ pub unsafe extern "C" fn rntfs_journal_attach(
             } else if j.header.kind == journal::KIND_RENAME {
                 let plan = namespace::recover_rename(v, t, &j, &mut io, w, d, a)?;
                 j.recover(&mut io, &plan, b)?;
-            } else if j.header.kind == journal::KIND_UNLINK {
+            } else if matches!(j.header.kind, journal::KIND_UNLINK | journal::KIND_RMDIR) {
                 let plan = namespace::recover_unlink(v, ctx, t, &j, &mut io, w, d, a)?;
                 j.recover(&mut io, &plan, b)?;
             } else {

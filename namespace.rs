@@ -386,6 +386,84 @@ fn new_file_record(
     seal_usa(record)
 }
 
+// Native NTFS 3.1 empty directory: standard info, single FILE_NAME and
+// resident, named $I30 root with just the terminal leaf index entry.
+fn new_dir_record(
+    v: &Volume,
+    record: &mut [u8],
+    spec: Spec<'_>,
+    marker: u16,
+    security: u32,
+    key: &[u8],
+) -> Res<()> {
+    if v.geometry.cluster != 4096 {
+        return Err(EOPNOTSUPP);
+    }
+    new_file_record(
+        record,
+        spec.number,
+        spec.seq,
+        marker,
+        security,
+        spec.time,
+        key,
+    )?;
+    fixup(record)?;
+    p16(record, 22, 3)?;
+    let mut si = None;
+    visit(record, |a| {
+        if a.kind == 0x10 {
+            si = Some(value_offset(record, a)?.0);
+        }
+        Ok(())
+    })?;
+    p32(
+        record,
+        si.ok_or(EIO)?.checked_add(32).ok_or(OVERFLOW)?,
+        0x10000020,
+    )?;
+    let data = data_attr(record)?.ok_or(EIO)?;
+    let at = (data.raw.as_ptr() as usize)
+        .checked_sub(record.as_ptr() as usize)
+        .ok_or(EIO)?;
+    if u32_at(record, 24)? as usize
+        != at
+            .checked_add(data.raw.len())
+            .and_then(|x| x.checked_add(8))
+            .ok_or(OVERFLOW)?
+    {
+        return Err(EIO);
+    }
+    record.get_mut(at..).ok_or(EIO)?.fill(0);
+    let end = at.checked_add(80).ok_or(OVERFLOW)?;
+    let a = record.get_mut(at..end).ok_or(ENOSPC)?;
+    p32(a, 0, INDEX_ROOT)?;
+    p32(a, 4, 80)?;
+    *a.get_mut(9).ok_or(EIO)? = 4;
+    p16(a, 10, 24)?;
+    p16(a, 14, 2)?;
+    p32(a, 16, 48)?;
+    p16(a, 20, 32)?;
+    put(a, 24, b"$\x00I\x003\x000\x00")?;
+    let root = a.get_mut(32..).ok_or(EIO)?;
+    p32(root, 0, FILE_NAME)?;
+    p32(root, 4, 1)?;
+    p32(root, 8, 4096)?;
+    *root.get_mut(12).ok_or(EIO)? = 1;
+    p32(root, 16, 16)?;
+    p32(root, 20, 32)?;
+    p32(root, 24, 32)?;
+    p16(root, 40, 16)?;
+    p16(root, 44, 2)?;
+    p32(record, end, END_ATTR)?;
+    p32(
+        record,
+        24,
+        u32::try_from(end.checked_add(8).ok_or(OVERFLOW)?).map_err(|_| OVERFLOW)?,
+    )?;
+    seal_usa(record)
+}
+
 fn cmp_raw(table: &[u8], left: &[u8], right: &[u8]) -> Res<core::cmp::Ordering> {
     if left.len() % 2 != 0 || right.len() % 2 != 0 {
         return Err(EIO);
@@ -588,6 +666,7 @@ fn mutate_create(
     table: &[u8],
     p: Placement,
     spec: Spec<'_>,
+    directory: bool,
     blocks: &mut [u8],
     scratch: &mut [u8],
 ) -> Res<()> {
@@ -607,21 +686,28 @@ fn mutate_create(
     let security = parent_security(parent_record, spec.parent_seq)?;
     let mut key = [0u8; MAX_FN];
     let key_len = make_filename(&mut key, spec.parent, spec.parent_seq, spec.name, spec.time)?;
+    if directory {
+        p32(&mut key, 56, 0x10000020)?;
+    }
     let key = key.get(..key_len).ok_or(EIO)?;
     let target_record = block_record(v, p.target, target)?;
     let (seq, marker) = free_sequence(target_record)?;
     if seq != spec.seq {
         return Err(EUCLEAN);
     }
-    new_file_record(
-        target_record,
-        spec.number,
-        spec.seq,
-        marker,
-        security,
-        spec.time,
-        key,
-    )?;
+    if directory {
+        new_dir_record(v, target_record, spec, marker, security, key)?;
+    } else {
+        new_file_record(
+            target_record,
+            spec.number,
+            spec.seq,
+            marker,
+            security,
+            spec.time,
+            key,
+        )?;
+    }
     let b = bitmap.get_mut(p.bitmap.inner).ok_or(EIO)?;
     if *b & p.bitmap.mask != 0 {
         return Err(EUCLEAN);
@@ -652,6 +738,7 @@ pub(crate) fn prepare(
     name: &[u8],
     time: u64,
     retired: &[u8],
+    directory: bool,
     blocks: &mut [u8],
     scratch: &mut [u8],
 ) -> Res<(u64, u16, [u64; CREATE_BLOCKS])> {
@@ -684,6 +771,7 @@ pub(crate) fn prepare(
             name,
             time,
         },
+        directory,
         blocks,
         scratch,
     )?;
@@ -709,7 +797,7 @@ fn derive(
     let rec = block_record(v, p.target, scratch)?;
     fixup(rec)?;
     if info(rec)?.sequence != header.target_sequence
-        || info(rec)?.directory != 0
+        || info(rec)?.directory != (header.kind == journal::KIND_MKDIR) as u8
         || info(rec)?.size != 0
     {
         return Err(EUCLEAN);
@@ -803,6 +891,7 @@ pub(crate) fn recover_create(
             name: name.get(..len).ok_or(EIO)?,
             time,
         },
+        h.kind == journal::KIND_MKDIR,
         old,
         scratch,
     )?;
@@ -825,6 +914,7 @@ pub(crate) unsafe extern "C" fn rntfs_create_prepare(
     len: usize,
     time: u64,
     retired: *const u8,
+    directory: u8,
     blocks: *mut u8,
     scratch: *mut u8,
     number: *mut u64,
@@ -842,6 +932,7 @@ pub(crate) unsafe extern "C" fn rntfs_create_prepare(
         || plan.is_null()
         || len == 0
         || len > MAX_NAME
+        || directory > 1
     {
         return EINVAL;
     }
@@ -861,7 +952,18 @@ pub(crate) unsafe extern "C" fn rntfs_create_prepare(
     let p = unsafe { slice::from_raw_parts_mut(plan, CREATE_BLOCKS) };
     let retired = unsafe { slice::from_raw_parts(retired, RETIRED_BYTES) };
     match prepare(
-        v, ctx, &j.desc, t, parent, parent_seq, n, time, retired, b, s,
+        v,
+        ctx,
+        &j.desc,
+        t,
+        parent,
+        parent_seq,
+        n,
+        time,
+        retired,
+        directory != 0,
+        b,
+        s,
     ) {
         Ok((record, sequence, result)) => {
             unsafe {
@@ -884,11 +986,17 @@ pub(crate) unsafe extern "C" fn rntfs_create_commit(
     parent_seq: u16,
     number: u64,
     seq: u16,
+    directory: u8,
     new_blocks: *const u8,
     caller_plan: *const u64,
     scratch: *mut u8,
 ) -> i32 {
-    if ctx.is_null() || new_blocks.is_null() || caller_plan.is_null() || scratch.is_null() {
+    if ctx.is_null()
+        || new_blocks.is_null()
+        || caller_plan.is_null()
+        || scratch.is_null()
+        || directory > 1
+    {
         return EINVAL;
     }
     let Some(v) = (unsafe { state.cast::<Volume>().as_ref() }) else {
@@ -915,7 +1023,25 @@ pub(crate) unsafe extern "C" fn rntfs_create_commit(
         ctx,
         limit: v.geometry.volume_bytes,
     };
-    match j.transact_create(&mut io, number, seq, parent, parent_seq, &p, b, s) {
+    let result = if directory == 1 {
+        j.transact_namespace(
+            &mut io,
+            journal::KIND_MKDIR,
+            number,
+            seq,
+            parent,
+            parent_seq,
+            0,
+            0,
+            0,
+            &p,
+            b,
+            s,
+        )
+    } else {
+        j.transact_create(&mut io, number, seq, parent, parent_seq, &p, b, s)
+    };
+    match result {
         Ok(()) => 0,
         Err(e) => e,
     }
@@ -975,12 +1101,23 @@ struct Identity {
     si_at: usize,
 }
 fn identity(record: &[u8], seq: u16) -> Res<Identity> {
+    identity_common(record, seq, false)
+}
+fn identity_common(record: &[u8], seq: u16, directory: bool) -> Res<Identity> {
     if u16_at(record, 18)? != 1 {
         return Err(EOPNOTSUPP);
     }
-    resident_value(record, seq)?;
+    if directory {
+        parent_security(record, seq)?;
+        if u16_at(record, 22)? != 3 {
+            return Err(EOPNOTSUPP);
+        }
+    } else {
+        resident_value(record, seq)?;
+    }
     let mut key = None;
     let mut si = None;
+    let mut root = false;
     visit(record, |a| {
         if a.kind == FILE_NAME {
             if key.is_some() || a.named || !a.resident || a.flags != 0 {
@@ -1004,6 +1141,9 @@ fn identity(record: &[u8], seq: u16) -> Res<Identity> {
                 *dst = u as u8;
             }
             valid_name(name.get(..n).ok_or(EIO)?)?;
+            if (u32_at(b, 56)? & 0x10000000 != 0) != directory {
+                return Err(EUCLEAN);
+            }
             let ref_ = u64_at(b, 0)?;
             let (at, len) = value_offset(record, a)?;
             key = Some((ref_ & REF_MASK, (ref_ >> 48) as u16, at, len));
@@ -1015,13 +1155,18 @@ fn identity(record: &[u8], seq: u16) -> Res<Identity> {
                 return Err(EOPNOTSUPP);
             }
             si = Some(value_offset(record, a)?.0);
+        } else if directory {
+            if a.kind != INDEX_ROOT || !a.is_i30()? || !a.resident || a.flags != 0 || root {
+                return Err(EOPNOTSUPP);
+            }
+            root = true;
         } else if a.kind != DATA || a.named || !a.resident || a.flags != 0 {
             return Err(EOPNOTSUPP);
         }
         Ok(())
     })?;
     let (parent, parent_seq, key_at, key_len) = key.ok_or(EOPNOTSUPP)?;
-    if parent < 16 || parent_seq == 0 {
+    if parent < 16 || parent_seq == 0 || (directory && !root) {
         return Err(EOPNOTSUPP);
     }
     Ok(Identity {
@@ -1031,6 +1176,48 @@ fn identity(record: &[u8], seq: u16) -> Res<Identity> {
         key_len,
         si_at: si.ok_or(EOPNOTSUPP)?,
     })
+}
+
+fn empty_directory_identity(v: &Volume, record: &[u8], seq: u16) -> Res<Identity> {
+    let id = identity_common(record, seq, true)?;
+    if v.geometry.cluster != 4096 {
+        return Err(EOPNOTSUPP);
+    }
+    let mut empty = false;
+    visit(record, |a| {
+        if a.kind != INDEX_ROOT {
+            return Ok(());
+        }
+        let root = a.value()?;
+        if u32_at(root, 0)? != FILE_NAME
+            || u32_at(root, 4)? != 1
+            || u32_at(root, 8)? != 4096
+            || root.get(12) != Some(&1)
+            || root.get(28) != Some(&0)
+        {
+            return Err(EOPNOTSUPP);
+        }
+        if u32_at(root, 16)? != 16
+            || u32_at(root, 20)? as usize != root.len().checked_sub(16).ok_or(EIO)?
+            || u32_at(root, 20)? != u32_at(root, 24)?
+        {
+            return Err(EUCLEAN);
+        }
+        // Only a terminal leaf entry. Do not treat a malformed terminal or
+        // allocated multi-level index as empty. A larger valid leaf refuses.
+        if root.len() != 48 {
+            return Err(-39);
+        }
+        if u16_at(root, 40)? != 16 || u16_at(root, 42)? != 0 || u16_at(root, 44)? != 2 {
+            return Err(EUCLEAN);
+        }
+        empty = true;
+        Ok(())
+    })?;
+    if !empty {
+        return Err(EOPNOTSUPP);
+    }
+    Ok(id)
 }
 fn replace_leaf_key(
     v: &Volume,
@@ -1618,6 +1805,7 @@ fn mutate_unlink(
     table: &[u8],
     p: Placement,
     spec: Spec<'_>,
+    directory: bool,
     blocks: &mut [u8],
     scratch: &mut [u8],
 ) -> Res<()> {
@@ -1629,7 +1817,11 @@ fn mutate_unlink(
     let (target, bitmap) = rest.split_at_mut(4096);
     let rec = block_record(v, p.target, target)?;
     fixup(rec)?;
-    let id = identity(rec, spec.seq)?;
+    let id = if directory {
+        empty_directory_identity(v, rec, spec.seq)?
+    } else {
+        identity(rec, spec.seq)?
+    };
     if id.parent != spec.parent || id.parent_seq != spec.parent_seq {
         return Err(EUCLEAN);
     }
@@ -1647,7 +1839,7 @@ fn mutate_unlink(
     // Free only a plain resident record (identity refuses every other
     // attribute, including named/nonresident streams and attr lists).
     let flags = u16_at(rec, 22)?;
-    if flags != 1 {
+    if flags != if directory { 3 } else { 1 } {
         return Err(EOPNOTSUPP);
     }
     p16(rec, 22, 0)?;
@@ -1780,6 +1972,7 @@ pub(crate) fn recover_unlink(
             name: &[],
             time: 0,
         },
+        h.kind == journal::KIND_RMDIR,
         old,
         scratch,
     )?;
@@ -1815,9 +2008,9 @@ pub(crate) unsafe extern "C" fn rntfs_namespace_change(
         || blocks.is_null()
         || scratch.is_null()
         || attempted.is_null()
-        || unlink > 1
+        || unlink > 2
         || (unlink == 0 && (name.is_null() || len == 0 || len > MAX_NAME))
-        || (unlink == 1 && len != 0)
+        || (unlink != 0 && len != 0)
     {
         return EINVAL;
     }
@@ -1834,7 +2027,7 @@ pub(crate) unsafe extern "C" fn rntfs_namespace_change(
     let bytes = unsafe {
         slice::from_raw_parts_mut(
             blocks,
-            if unlink == 1 {
+            if unlink != 0 {
                 CREATE_BYTES
             } else {
                 RESIZE_BYTES
@@ -1842,7 +2035,7 @@ pub(crate) unsafe extern "C" fn rntfs_namespace_change(
         )
     };
     let scratch = unsafe { slice::from_raw_parts_mut(scratch, MAX_RECORD) };
-    let name = if unlink == 1 {
+    let name = if unlink != 0 {
         &[]
     } else {
         unsafe { slice::from_raw_parts(name, len) }
@@ -1860,20 +2053,24 @@ pub(crate) unsafe extern "C" fn rntfs_namespace_change(
         limit: v.geometry.volume_bytes,
     };
     let mut transaction = || -> Res<()> {
-        if unlink == 1 {
+        if unlink != 0 {
             let bm = mft_bitmap(v, ctx, scratch)?;
             let p = placement(v, &j.desc, &bm, parent, number)?;
             let plan = unlink_plan(p);
             for (disk, b) in plan.iter().zip(bytes.chunks_exact_mut(4096)) {
                 disk_read(ctx, v.geometry.volume_bytes, *disk, b)?;
             }
-            mutate_unlink(v, table, p, spec, bytes, scratch)?;
+            mutate_unlink(v, table, p, spec, unlink == 2, bytes, scratch)?;
             unsafe {
                 attempted.write(1);
             }
             j.transact_namespace(
                 &mut io,
-                journal::KIND_UNLINK,
+                if unlink == 2 {
+                    journal::KIND_RMDIR
+                } else {
+                    journal::KIND_UNLINK
+                },
                 number,
                 seq,
                 parent,
@@ -2119,6 +2316,51 @@ mod tests {
             Err(EUCLEAN)
         );
         assert_eq!(r, empty);
+    }
+    #[test]
+    fn directory_record_empty_only_and_named_leaf() {
+        let v = volume();
+        let t = table();
+        let mut rec = [0; 1024];
+        let mut key = [0; MAX_FN];
+        let mut scratch = [0; 4096];
+        let spec = Spec {
+            parent: 40,
+            parent_seq: 2,
+            number: 60,
+            seq: 7,
+            name: b"child",
+            time: 123,
+        };
+        let n = make_filename(&mut key, 40, 2, spec.name, 123).unwrap();
+        p32(&mut key, 56, 0x10000020).unwrap();
+        new_dir_record(&v, &mut rec, spec, 9, 258, &key[..n]).unwrap();
+        fixup(&mut rec).unwrap();
+        assert_eq!(info(&rec).unwrap().directory, 1);
+        assert!(empty_directory_identity(&v, &rec, 7).is_ok());
+        assert!(identity(&rec, 7).is_err());
+        let n = make_filename(&mut key, 60, 7, b"file.txt", 123).unwrap();
+        append_leaf_entry(&v, &mut rec, 60, 7, &t, 66, 2, &key[..n], &mut scratch).unwrap();
+        assert_eq!(empty_directory_identity(&v, &rec, 7).err(), Some(-39));
+        remove_leaf_entry(
+            &v,
+            &mut rec,
+            &t,
+            Spec {
+                parent: 60,
+                parent_seq: 7,
+                number: 66,
+                seq: 2,
+                name: b"file.txt",
+                time: 123,
+            },
+            &key[..n],
+            &mut scratch,
+        )
+        .unwrap();
+        assert!(empty_directory_identity(&v, &rec, 7).is_ok());
+        p16(&mut rec, 18, 2).unwrap();
+        assert!(empty_directory_identity(&v, &rec, 7).is_err());
     }
     #[test]
     fn identity_rejects_nonplain_or_multi_link_file() {

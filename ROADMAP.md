@@ -43,10 +43,14 @@
   advancement and mount-local retirement: 9 actual QEMU fault cuts, 2
   interrupted recovery cases, independent exact raw/native oracle PASS.
 
+- Bounded native empty mkdir and rmdir, including nested directory/file
+  creation, nonempty and open refusal, MFT retirement, 10 actual faults
+  + 2 interrupted recoveries, exact raw/stock verification PASS.
+
 Next work, in order:
 1. Broader RO compatibility, especially native LZNT1 compressed data and
    attribute lists, test independently with stock ntfs3 and real fixtures.
-2. Bounded mkdir/rmdir and larger allocation, with full independent
+2. Broader rename, index leaf edits and larger allocation, with full independent
    metadata and crash consistency verification.
 3. Expand nonresident allocation/truncation and index layouts without
    weakening writer ownership and replay proof.

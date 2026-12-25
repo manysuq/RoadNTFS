@@ -144,6 +144,9 @@ def initramfs(kind, guest):
     if kind.startswith("nameedit-"):
         source="nameedit"
         extra.append("-DEDIT_"+kind.removeprefix("nameedit-").replace("-","_").upper()+"=1")
+    if kind.startswith("diredit-"):
+        source="diredit"
+        extra.append("-DDIR_"+kind.removeprefix("diredit-").replace("-","_").upper()+"=1")
     if kind=="prepare-dirperf":source="prepare_dirperf"
     if kind in ("readstress","readfault","readfault-once","mftfault"):
         source="readstress"
@@ -171,7 +174,7 @@ def initramfs(kind, guest):
                     if lib.is_file():
                         shutil.copyfile(lib,out)
                         out.chmod(0o755)
-    if kind in ("prepare","bench","rw","journalbench","journalfrag","journal-init","journal-recover","resident-init","resident-recover-old","resident-recover-new","ns-prep","create-init","create-recover-old","create-recover-new","resize-init","resize-recover-old","resize-recover-new","nameedit-init","nameedit-recover-old","nameedit-rename-new","nameedit-unlink-new","compression","compression-small","attrlist","attrlist-prepare","i30bitmap","mftlist","sector","dirlist","link-prepare","link","prepare-dirperf","dirperf"):
+    if kind in ("prepare","bench","rw","journalbench","journalfrag","journal-init","journal-recover","resident-init","resident-recover-old","resident-recover-new","ns-prep","create-init","create-recover-old","create-recover-new","resize-init","resize-recover-old","resize-recover-new","nameedit-init","nameedit-recover-old","nameedit-rename-new","nameedit-unlink-new","diredit-init","diredit-recover-old","diredit-mkdir-new","diredit-rmdir-new","compression","compression-small","attrlist","attrlist-prepare","i30bitmap","mftlist","sector","dirlist","link-prepare","link","prepare-dirperf","dirperf"):
         get_native(root/"ntfs3.ko")
     # Python only orchestrates cpio; no host filesystem mounts or device nodes.
     listing=b"".join(os.fsencode(str(p.relative_to(root)))+b"\0"
@@ -205,12 +208,15 @@ def qemu(archive, paths, log, writable=False, fault_config=None, cut_marker=None
               "resize-recover-old.cpio.gz":1,"resize-recover-new.cpio.gz":1,
               "nameedit-init.cpio.gz":1,"nameedit-rename-fail.cpio.gz":1,"nameedit-unlink-fail.cpio.gz":1,
               "nameedit-recovery-fail.cpio.gz":1,"nameedit-recover-old.cpio.gz":1,
-              "nameedit-rename-new.cpio.gz":1,"nameedit-unlink-new.cpio.gz":1}
+              "nameedit-rename-new.cpio.gz":1,"nameedit-unlink-new.cpio.gz":1,
+              "diredit-init.cpio.gz":1,"diredit-mkdir-fail.cpio.gz":1,"diredit-rmdir-fail.cpio.gz":1,
+              "diredit-recovery-fail.cpio.gz":1,"diredit-recover-old.cpio.gz":1,
+              "diredit-mkdir-new.cpio.gz":1,"diredit-rmdir-new.cpio.gz":1}
     if writable and (expected.get(archive.name)!=len(paths) or
                      any(p.resolve().parent!=archive.resolve().parent for p in paths)):
         raise RuntimeError("Unsafe writable guest request")
     if fault_config is not None:
-        write_fault=writable and archive.name in ("fault.cpio.gz","faultpart.cpio.gz","journal-fail.cpio.gz","journal-read-fail.cpio.gz","journal-recovery-fail.cpio.gz","resident-fail.cpio.gz","resident-recovery-fail.cpio.gz","create-fail.cpio.gz","create-recovery-fail.cpio.gz","resize-fail.cpio.gz","resize-recovery-fail.cpio.gz","nameedit-rename-fail.cpio.gz","nameedit-unlink-fail.cpio.gz","nameedit-recovery-fail.cpio.gz")
+        write_fault=writable and archive.name in ("fault.cpio.gz","faultpart.cpio.gz","journal-fail.cpio.gz","journal-read-fail.cpio.gz","journal-recovery-fail.cpio.gz","resident-fail.cpio.gz","resident-recovery-fail.cpio.gz","create-fail.cpio.gz","create-recovery-fail.cpio.gz","resize-fail.cpio.gz","resize-recovery-fail.cpio.gz","nameedit-rename-fail.cpio.gz","nameedit-unlink-fail.cpio.gz","nameedit-recovery-fail.cpio.gz","diredit-mkdir-fail.cpio.gz","diredit-rmdir-fail.cpio.gz","diredit-recovery-fail.cpio.gz")
         read_fault=not writable and archive.name in ("readfault.cpio.gz","readfault-once.cpio.gz","mftfault.cpio.gz")
         if not (write_fault or read_fault) or fault_config.resolve().parent!=archive.resolve().parent:
             raise RuntimeError("Fault-injection guard")
@@ -230,7 +236,7 @@ def qemu(archive, paths, log, writable=False, fault_config=None, cut_marker=None
         source=f"blkdebug:{fault_config}:{p}" if fault_config is not None else str(p)
         args+=["-drive",f"if=none,id=d{i},file={source},format=raw,cache=none,readonly={'off' if writable else 'on'}",
                "-device",f"virtio-blk-pci,drive=d{i},logical_block_size={logical_sector},physical_block_size={logical_sector}"]
-    if cut_marker is not None and archive.name not in ("journal-fail.cpio.gz","journal-read-fail.cpio.gz","journal-recovery-fail.cpio.gz","resident-fail.cpio.gz","resident-recovery-fail.cpio.gz","create-fail.cpio.gz","create-recovery-fail.cpio.gz","resize-fail.cpio.gz","resize-recovery-fail.cpio.gz","nameedit-rename-fail.cpio.gz","nameedit-unlink-fail.cpio.gz","nameedit-recovery-fail.cpio.gz"):
+    if cut_marker is not None and archive.name not in ("journal-fail.cpio.gz","journal-read-fail.cpio.gz","journal-recovery-fail.cpio.gz","resident-fail.cpio.gz","resident-recovery-fail.cpio.gz","create-fail.cpio.gz","create-recovery-fail.cpio.gz","resize-fail.cpio.gz","resize-recovery-fail.cpio.gz","nameedit-rename-fail.cpio.gz","nameedit-unlink-fail.cpio.gz","nameedit-recovery-fail.cpio.gz","diredit-mkdir-fail.cpio.gz","diredit-rmdir-fail.cpio.gz","diredit-recovery-fail.cpio.gz"):
         raise RuntimeError("Power-cut guard")
     with log.open("xb") as f:
         if cut_marker is None:

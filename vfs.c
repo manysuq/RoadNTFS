@@ -51,6 +51,7 @@ struct rntfs_dir_data {
 	u8 *names;
 	size_t bytes, count, name_capacity;
 	bool disabled;
+	atomic_t opens;
 };
 struct rntfs_sb {
 	void *parser;
@@ -113,8 +114,8 @@ extern int rntfs_journal_attach(void *, const void *, const u8 *, u8 *, u8 *, u8
 extern int rntfs_journal_transact(void *, const void *, const void *, void *, u64, u16, u64, size_t, const u64 *, size_t, const u8 *, u8 *, u8 *);
 extern int rntfs_resident_prepare(void *, const void *, const void *, u64, u16, u64, size_t, const u8 *, u8 *, u64 *);
 extern int rntfs_resident_commit(void *, const void *, void *, u64, u16, u64, size_t, const u8 *, const u64 *, u8 *);
-extern int rntfs_create_prepare(void *, const void *, const void *, const u8 *, u64, u16, const u8 *, size_t, u64, const u8 *, u8 *, u8 *, u64 *, u16 *, u64 *);
-extern int rntfs_create_commit(void *, const void *, void *, u64, u16, u64, u16, const u8 *, const u64 *, u8 *);
+extern int rntfs_create_prepare(void *, const void *, const void *, const u8 *, u64, u16, const u8 *, size_t, u64, const u8 *, u8, u8 *, u8 *, u64 *, u16 *, u64 *);
+extern int rntfs_create_commit(void *, const void *, void *, u64, u16, u64, u16, u8, const u8 *, const u64 *, u8 *);
 extern int rntfs_resize_prepare(void *, const void *, const void *, u64, u16, u64, u64, size_t, const u8 *, u64, u8 *, u8 *, u64 *, u16 *, u64 *);
 extern int rntfs_resize_commit(void *, const void *, void *, u64, u16, u64, u16, u64, u64, size_t, const u8 *, const u64 *, u8 *);
 extern int rntfs_resident_resize_cache(void *, u64);
@@ -397,9 +398,14 @@ static struct inode *rntfs_iget(struct super_block *sb, u64 number,
 		inode->i_op = &rntfs_link_iops;
 	} else if (info->directory) {
 		struct rntfs_dir_data *data = NULL;
-		if (sb_rdonly(sb))
+		if (sb_rdonly(sb) || ((struct rntfs_sb *)sb->s_fs_info)->journal)
 			data = kzalloc(sizeof(*data), GFP_NOFS);
+		if (!data && ((struct rntfs_sb *)sb->s_fs_info)->journal) {
+			iget_failed(inode);
+			return ERR_PTR(-ENOMEM);
+		}
 		if (data) {
+			atomic_set(&data->opens, 0);
 			mutex_init(&data->lock);
 			inode->i_private = data;
 		}
@@ -534,6 +540,7 @@ static struct dentry *rntfs_lookup(struct inode *parent, struct dentry *dentry,
 		mutex_lock(&mount->write_lock);
 		locked = true;
 		if (mount->write_failed) { rc = -EIO; goto out; }
+		if (!parent->i_nlink) { rc = -ESTALE; goto out; }
 	}
 	cached = rntfs_get_dir_cache(parent);
 	if (cached) {
@@ -619,6 +626,8 @@ static int rntfs_iterate(struct file *file, struct dir_context *ctx)
 			mutex_lock(&mount->write_lock);
 		if (mount->journal && mount->write_failed)
 			rc = -EIO;
+		else if (mount->journal && !parent->i_nlink)
+			rc = -ESTALE;
 		else
 			rc = rntfs_index_iterate(sb, mount->parser, parent->i_ino, parent->i_generation,
 						 ctx->pos - 2, dir_record, workspace, &emit);
@@ -1289,8 +1298,8 @@ static const struct address_space_operations rntfs_aops = {
  * already initialized free MFT record. Synthetic 0644 mode only; never widen
  * a requested stricter mode. No index or MFT growth.
  */
-static int rntfs_create(struct mnt_idmap *idmap, struct inode *parent,
-			struct dentry *dentry, umode_t mode)
+static int rntfs_create_entry(struct inode *parent, struct dentry *dentry,
+                              umode_t mode, bool directory)
 {
 	struct super_block *sb = parent->i_sb;
 	struct rntfs_sb *mnt = sb->s_fs_info;
@@ -1303,7 +1312,7 @@ static int rntfs_create(struct mnt_idmap *idmap, struct inode *parent,
 
 	if (!mnt->journal || sb_rdonly(sb))
 		return -EOPNOTSUPP;
-	if ((mode & 0777) != 0644 || parent->i_ino < 16)
+	if ((mode & 0777) != (directory ? 0755 : 0644) || parent->i_ino < 16)
 		return -EOPNOTSUPP;
 	rc = rntfs_time100ns(&time100ns);
 	if (rc)
@@ -1314,6 +1323,7 @@ static int rntfs_create(struct mnt_idmap *idmap, struct inode *parent,
 	if (!blocks || !scratch)
 		goto out;
 	mutex_lock(&mnt->write_lock);
+	if (!parent->i_nlink) { rc = -ESTALE; goto unlock; }
 	if (mnt->write_failed) {
 		rc = -EIO;
 		goto unlock;
@@ -1321,11 +1331,11 @@ static int rntfs_create(struct mnt_idmap *idmap, struct inode *parent,
 	rc = rntfs_create_prepare(sb, mnt->parser, mnt->journal, mnt->upcase,
 				    parent->i_ino, parent->i_generation,
 				    dentry->d_name.name, dentry->d_name.len, time100ns,
-				    mnt->retired, blocks, scratch, &number, &sequence, plan);
+				    mnt->retired, directory, blocks, scratch, &number, &sequence, plan);
 	if (rc)
 		goto unlock;
 	rc = rntfs_create_commit(sb, mnt->parser, mnt->journal, parent->i_ino,
-				   parent->i_generation, number, sequence, blocks, plan, scratch);
+				   parent->i_generation, number, sequence, directory, blocks, plan, scratch);
 	if (rc) {
 		mnt->write_failed = true;
 		goto unlock;
@@ -1333,7 +1343,7 @@ static int rntfs_create(struct mnt_idmap *idmap, struct inode *parent,
 	/* Disk transaction is already committed. In the unlikely case of
 	 * inode allocation failure, the file remains available on re-lookup. */
 	rc = rntfs_info(sb, mnt->parser, number, scratch, RNTFS_SCRATCH, &info);
-	if (rc || info.sequence != sequence || info.directory || info.size) {
+	if (rc || info.sequence != sequence || info.directory != directory || info.size) {
 		mnt->write_failed = true;
 		rc = rc ? rc : -EIO;
 		goto unlock;
@@ -1344,6 +1354,8 @@ static int rntfs_create(struct mnt_idmap *idmap, struct inode *parent,
 		goto unlock;
 	}
 	d_instantiate(dentry, inode);
+	if (directory)
+		inc_nlink(parent);
 	rc = 0;
 unlock:
 	mutex_unlock(&mnt->write_lock);
@@ -1353,27 +1365,48 @@ out:
 	return rc;
 }
 
+static int rntfs_create(struct mnt_idmap *idmap, struct inode *parent,
+                        struct dentry *dentry, umode_t mode)
+{
+    return rntfs_create_entry(parent, dentry, mode, false);
+}
+static struct dentry *rntfs_mkdir(struct mnt_idmap *idmap, struct inode *parent,
+                                  struct dentry *dentry, umode_t mode)
+{
+    int rc = rntfs_create_entry(parent, dentry, mode, true);
+    return rc ? ERR_PTR(rc) : NULL;
+}
+
 /* Journal namespace edits only within a single resident-leaf directory.
  * No replacement, hardlinks, open-unlink, or reuse of retired inode numbers.
  * VFS holds parent/victim locks; mount mutex serializes open and journal I/O. */
 static int rntfs_namespace_edit(struct inode *parent, struct dentry *source,
-                                struct dentry *dest, bool unlink)
+                                struct dentry *dest, u8 operation)
 {
     struct super_block *sb = parent->i_sb;
     struct rntfs_sb *mnt = sb->s_fs_info;
     struct inode *inode = d_inode(source);
     struct rntfs_file_data *data;
+    struct rntfs_dir_data *dir;
+    bool unlink = operation != 0, directory = operation == 2;
+    atomic_t *opens;
     u8 *blocks = NULL, *scratch = NULL, attempted = 0;
     u64 time100ns = 0;
     int rc = -ENOMEM;
 
-    if (!mnt->journal || sb_rdonly(sb) || !inode || !S_ISREG(inode->i_mode) ||
+    if (!mnt->journal || sb_rdonly(sb) || !inode || (directory ? !S_ISDIR(inode->i_mode) : !S_ISREG(inode->i_mode)) ||
         inode->i_ino < 24 || inode->i_ino >= RNTFS_RETIRED_BYTES * 8 ||
         parent->i_ino < 16 || (!unlink && (!dest || d_inode(dest))))
         return -EOPNOTSUPP;
-    data = inode->i_private;
-    if (!data || !data->resident)
-        return -EOPNOTSUPP;
+    if (directory) {
+        dir = inode->i_private;
+        if (!dir) return -EOPNOTSUPP;
+        opens = &dir->opens;
+    } else {
+        data = inode->i_private;
+        if (!data) return -EOPNOTSUPP;
+        opens = &data->opens;
+    }
     if (!unlink) {
         rc = rntfs_time100ns(&time100ns);
         if (rc)
@@ -1389,14 +1422,18 @@ static int rntfs_namespace_edit(struct inode *parent, struct dentry *source,
         rc = -EIO;
         goto unlock;
     }
-    if (!inode->i_nlink || (unlink && atomic_read(&data->opens))) {
+    if (!directory && !((struct rntfs_file_data *)inode->i_private)->resident) {
+        rc = -EOPNOTSUPP;
+        goto unlock;
+    }
+    if (!parent->i_nlink || !inode->i_nlink || (unlink && atomic_read(opens))) {
         rc = -EBUSY;
         goto unlock;
     }
     rc = rntfs_namespace_change(sb, mnt->parser, mnt->journal, mnt->upcase,
              parent->i_ino, parent->i_generation, inode->i_ino, inode->i_generation,
              unlink ? NULL : dest->d_name.name, unlink ? 0 : dest->d_name.len,
-             time100ns, unlink, blocks, scratch, &attempted);
+             time100ns, operation, blocks, scratch, &attempted);
     if (rc) {
         if (attempted)
             mnt->write_failed = true;
@@ -1405,6 +1442,7 @@ static int rntfs_namespace_edit(struct inode *parent, struct dentry *source,
     if (unlink) {
         mnt->retired[inode->i_ino / 8] |= 1U << (inode->i_ino % 8);
         clear_nlink(inode);
+        if (directory && parent->i_nlink > 2) drop_nlink(parent);
     }
 unlock:
     mutex_unlock(&mnt->write_lock);
@@ -1416,7 +1454,11 @@ out:
 
 static int rntfs_unlink(struct inode *parent, struct dentry *source)
 {
-    return rntfs_namespace_edit(parent, source, NULL, true);
+    return rntfs_namespace_edit(parent, source, NULL, 1);
+}
+static int rntfs_rmdir(struct inode *parent, struct dentry *source)
+{
+    return rntfs_namespace_edit(parent, source, NULL, 2);
 }
 static int rntfs_rename(struct mnt_idmap *idmap, struct inode *old_parent,
                          struct dentry *source, struct inode *new_parent,
@@ -1424,7 +1466,7 @@ static int rntfs_rename(struct mnt_idmap *idmap, struct inode *old_parent,
 {
     if (old_parent != new_parent || flags & ~RENAME_NOREPLACE || d_inode(dest))
         return -EOPNOTSUPP;
-    return rntfs_namespace_edit(old_parent, source, dest, false);
+    return rntfs_namespace_edit(old_parent, source, dest, 0);
 }
 
 /* Read textual relative links, but never let untrusted on-disk targets
@@ -1463,6 +1505,8 @@ static const struct inode_operations rntfs_link_iops = {
 static const struct inode_operations rntfs_dir_iops = {
 	.lookup = rntfs_lookup,
 	.create = rntfs_create,
+	.mkdir = rntfs_mkdir,
+	.rmdir = rntfs_rmdir,
 	.unlink = rntfs_unlink,
 	.rename = rntfs_rename,
 	.setattr = rntfs_deny_setattr,
@@ -1471,8 +1515,31 @@ static const struct inode_operations rntfs_file_iops = {
 	.setattr = rntfs_file_setattr,
 };
 
+static int rntfs_open_dir(struct inode *inode, struct file *file)
+{
+    struct rntfs_sb *mnt = inode->i_sb->s_fs_info;
+    struct rntfs_dir_data *data = inode->i_private;
+    int rc = 0;
+    if (mnt->journal) {
+        mutex_lock(&mnt->write_lock);
+        if (mnt->write_failed || !inode->i_nlink) rc = mnt->write_failed ? -EIO : -ESTALE;
+        else atomic_inc(&data->opens);
+        mutex_unlock(&mnt->write_lock);
+    }
+    return rc;
+}
+static int rntfs_release_dir(struct inode *inode, struct file *file)
+{
+    const struct rntfs_sb *mnt = inode->i_sb->s_fs_info;
+    struct rntfs_dir_data *data = inode->i_private;
+    if (mnt->journal) atomic_dec(&data->opens);
+    return 0;
+}
+
 static const struct file_operations rntfs_dir_fops = {
 	.owner = THIS_MODULE,
+	.open = rntfs_open_dir,
+	.release = rntfs_release_dir,
 	.llseek = generic_file_llseek,
 	.read = generic_read_dir,
 	.iterate_shared = rntfs_iterate,
