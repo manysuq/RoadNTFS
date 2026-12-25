@@ -132,6 +132,7 @@ extern int rntfs_resident_commit(void *, const void *, void *, u64, u16, u64, si
 extern int rntfs_create_prepare(void *, const void *, const void *, const u8 *, u64, u16, const u8 *, size_t, u64, const u8 *, u8, u8 *, u8 *, u64 *, u16 *, u64 *);
 extern int rntfs_create_commit(void *, const void *, void *, u64, u16, u64, u16, u8, const u8 *, const u64 *, u8 *);
 extern size_t rntfs_index_create_workspace_size(void);
+extern int rntfs_index_name_edit(void *, const void *, void *, const u8 *, u64, u16, u64, u16, const u8 *, size_t, u64, u8, u8 *, u8 *, u8 *, u8 *);
 extern int rntfs_index_resize(void *, const void *, void *, const u8 *, u64, u16, u64, u64, size_t, const u8 *, u64, u8 *, u8 *, u8 *, u8 *);
 extern int rntfs_index_create(void *, const void *, void *, const u8 *, u64, u16, const u8 *, size_t, u64, const u8 *, u8 *, u8 *, u8 *, u64 *, u16 *, u8 *);
 extern int rntfs_resize_prepare(void *, const void *, const void *, u64, u16, u64, u64, size_t, const u8 *, u64, u8 *, u8 *, u64 *, u16 *, u64 *);
@@ -1718,7 +1719,7 @@ static int rntfs_namespace_edit(struct inode *parent, struct dentry *source,
     bool directory = inode && S_ISDIR(inode->i_mode);
     bool cross = !unlink && new_parent != parent;
     atomic_t *opens;
-    u8 *blocks = NULL, *scratch = NULL, attempted = 0;
+    u8 *blocks = NULL, *scratch = NULL, *index_work = NULL, attempted = 0;
     u64 time100ns = 0;
     int rc = -ENOMEM;
 
@@ -1769,6 +1770,16 @@ static int rntfs_namespace_edit(struct inode *parent, struct dentry *source,
              parent->i_ino, parent->i_generation, inode->i_ino, inode->i_generation,
              unlink ? NULL : dest->d_name.name, unlink ? 0 : dest->d_name.len,
              time100ns, operation, blocks, scratch, &attempted);
+    if (!directory && !cross && !attempted && (rc == -EOPNOTSUPP || rc == -ENOSPC)) {
+        size_t workspace = rntfs_index_create_workspace_size();
+        if (!workspace || workspace > 16384) { rc=-EIO; goto unlock; }
+        index_work=kvmalloc(workspace,GFP_NOFS);
+        if (!index_work) { rc=-ENOMEM; goto unlock; }
+        rc=rntfs_index_name_edit(sb,mnt->parser,mnt->journal,mnt->upcase,
+            parent->i_ino,parent->i_generation,inode->i_ino,inode->i_generation,
+            unlink?NULL:dest->d_name.name,unlink?0:dest->d_name.len,
+            time100ns,unlink,blocks,scratch,index_work,&attempted);
+    }
     if (rc) {
         if (attempted)
             mnt->write_failed = true;
@@ -1786,6 +1797,7 @@ unlock:
     mutex_unlock(&mnt->write_lock);
 out:
     kvfree(blocks);
+    kvfree(index_work);
     kvfree(scratch);
     return rc;
 }

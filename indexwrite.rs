@@ -724,6 +724,16 @@ fn insert_indx(
     if u64_at(node, 16)? != r.vcn {
         return Err(EUCLEAN);
     }
+    insert_indx_decoded(v, table, spec, node, key)?;
+    seal_indx(node)
+}
+fn insert_indx_decoded(
+    v: &Volume,
+    table: &[u8],
+    spec: Spec<'_>,
+    node: &mut [u8],
+    key: &[u8],
+) -> Res<()> {
     let (first, used, allocated, internal) = node_header(node, false)?;
     if internal {
         return Err(EUCLEAN);
@@ -761,7 +771,7 @@ fn insert_indx(
     p16(target, 10, u16::try_from(key.len()).map_err(|_| OVERFLOW)?)?;
     put(target, 16, key)?;
     p32(h, 4, u32::try_from(new_used).map_err(|_| OVERFLOW)?)?;
-    seal_indx(node)
+    Ok(())
 }
 
 fn validate_leaf_disk(v: &Volume, j: &journal::Desc, exclude: &[u64], disk: u64) -> Res<()> {
@@ -1586,6 +1596,538 @@ pub(crate) unsafe extern "C" fn rntfs_index_resize(
     }
 }
 
+// A leaf-local deletion never changes ancestor separators, allocated
+// bitmap or runlists. Refuse removing the last key from a nonroot leaf;
+// node removal/rebalancing is a separate, unsupported operation.
+fn remove_indx_decoded(
+    v: &Volume,
+    spec: Spec<'_>,
+    node: &mut [u8],
+    key: &[u8],
+    keep_nonempty: bool,
+) -> Res<()> {
+    let (mut at, used, _, internal) = node_header(node, false)?;
+    if internal {
+        return Err(EUCLEAN);
+    }
+    let h = node.get_mut(24..).ok_or(EIO)?;
+    let mut found = None;
+    let mut count = 0usize;
+    loop {
+        let e = entry(h, at, used, false, spec.parent, spec.parent_seq, v.records)?;
+        if e.terminal {
+            break;
+        }
+        count = count.checked_add(1).ok_or(OVERFLOW)?;
+        if e.reference == spec.number | ((spec.seq as u64) << 48) {
+            if found.is_some() || e.key != key {
+                return Err(EUCLEAN);
+            }
+            found = Some((at, e.len));
+        }
+        at = at.checked_add(e.len).ok_or(OVERFLOW)?;
+    }
+    let (pos, len) = found.ok_or(EUCLEAN)?;
+    if keep_nonempty && count <= 1 {
+        return Err(EOPNOTSUPP);
+    }
+    let end = pos.checked_add(len).ok_or(OVERFLOW)?;
+    let new_used = used.checked_sub(len).ok_or(EIO)?;
+    for i in end..used {
+        let b = *h.get(i).ok_or(EIO)?;
+        *h.get_mut(i.checked_sub(len).ok_or(EIO)?).ok_or(EIO)? = b;
+    }
+    h.get_mut(new_used..used).ok_or(EIO)?.fill(0);
+    p32(h, 4, u32::try_from(new_used).map_err(|_| OVERFLOW)?)
+}
+
+fn mutate_rename_leaf(
+    v: &Volume,
+    table: &[u8],
+    p: ResizePlacement,
+    spec: Spec<'_>,
+    r: Route,
+    blocks: &mut [u8],
+) -> Res<()> {
+    if blocks.len() != RESIZE_BYTES || spec.number < 24 {
+        return Err(EINVAL);
+    }
+    valid_name(spec.name)?;
+    let (dirty, rest) = blocks.split_at_mut(BLOCK);
+    let (target, leaf) = rest.split_at_mut(BLOCK);
+    let rec = block_record(v, p.target, target)?;
+    fixup(rec)?;
+    let id = identity(rec, spec.seq)?;
+    if id.parent != spec.parent || id.parent_seq != spec.parent_seq {
+        return Err(EUCLEAN);
+    }
+    let mut old_key = [0; MAX_FN];
+    let mut new_key = [0; MAX_FN];
+    put(&mut old_key, 0, bytes(rec, id.key_at, id.key_len)?)?;
+    put(&mut new_key, 0, bytes(rec, id.key_at, 66)?)?;
+    p64(&mut new_key, 24, spec.time)?;
+    *new_key.get_mut(64).ok_or(EIO)? = spec.name.len() as u8;
+    for (i, c) in spec.name.iter().enumerate() {
+        p16(
+            &mut new_key,
+            66usize
+                .checked_add(i.checked_mul(2).ok_or(OVERFLOW)?)
+                .ok_or(OVERFLOW)?,
+            *c as u16,
+        )?;
+    }
+    let key = bytes(
+        &new_key,
+        0,
+        66usize
+            .checked_add(spec.name.len().checked_mul(2).ok_or(OVERFLOW)?)
+            .ok_or(OVERFLOW)?,
+    )?;
+    let mut attr = None;
+    visit(rec, |a| {
+        if a.kind == FILE_NAME {
+            attr = Some((
+                (a.raw.as_ptr() as usize)
+                    .checked_sub(rec.as_ptr() as usize)
+                    .ok_or(EIO)?,
+                a.raw.len(),
+            ));
+        }
+        Ok(())
+    })?;
+    let (at, len) = attr.ok_or(EIO)?;
+    p64(rec, id.si_at.checked_add(16).ok_or(OVERFLOW)?, spec.time)?;
+    replace_resident(rec, at, len, key)?;
+    seal_usa(rec)?;
+    fixup_indx(leaf)?;
+    if u64_at(leaf, 16)? != r.vcn {
+        return Err(EUCLEAN);
+    }
+    remove_indx_decoded(v, spec, leaf, bytes(&old_key, 0, id.key_len)?, false)?;
+    insert_indx_decoded(v, table, spec, leaf, key)?;
+    seal_indx(leaf)?;
+    set_dirty_record(v, p.dirty, dirty)
+}
+
+fn index_unlink_plan(v: &Volume, j: &journal::Desc, p: Placement, disk: u64) -> Res<[u64; 4]> {
+    validate_leaf_disk(v, j, &p.plan(), disk)?;
+    // Remove index reference before clearing target MFT/bitmap; dirty marker
+    // is durable before all changes and cleared only after durable COMMITTED.
+    Ok([p.dirty.disk, disk, p.target.disk, p.bitmap.disk])
+}
+fn mutate_unlink_leaf(
+    v: &Volume,
+    p: Placement,
+    spec: Spec<'_>,
+    r: Route,
+    blocks: &mut [u8],
+) -> Res<()> {
+    if blocks.len() != CREATE_BYTES || spec.number < 24 {
+        return Err(EINVAL);
+    }
+    let (dirty, rest) = blocks.split_at_mut(BLOCK);
+    let (leaf, rest) = rest.split_at_mut(BLOCK);
+    let (target, bitmap) = rest.split_at_mut(BLOCK);
+    let rec = block_record(v, p.target, target)?;
+    fixup(rec)?;
+    let id = identity(rec, spec.seq)?;
+    if id.parent != spec.parent || id.parent_seq != spec.parent_seq {
+        return Err(EUCLEAN);
+    }
+    fixup_indx(leaf)?;
+    if u64_at(leaf, 16)? != r.vcn {
+        return Err(EUCLEAN);
+    }
+    remove_indx_decoded(v, spec, leaf, bytes(rec, id.key_at, id.key_len)?, true)?;
+    seal_indx(leaf)?;
+    if u16_at(rec, 22)? != 1 {
+        return Err(EOPNOTSUPP);
+    }
+    p16(rec, 22, 0)?;
+    p16(rec, 18, 0)?;
+    let next = spec.seq.wrapping_add(1);
+    p16(rec, 16, if next == 0 || next == 0xffff { 1 } else { next })?;
+    seal_usa(rec)?;
+    let b = bitmap.get_mut(p.bitmap.inner).ok_or(EIO)?;
+    if *b & p.bitmap.mask == 0 {
+        return Err(EUCLEAN);
+    }
+    *b &= !p.bitmap.mask;
+    set_dirty_record(v, p.dirty, dirty)
+}
+
+// Both source and destination must independently route to the same existing
+// leaf in the old snapshot. Do not edit an internal separator, cross-leaf
+// rename, split, or rebalance; check fit after removing old entry in scratch.
+fn rename_route(
+    v: &Volume,
+    ctx: *mut c_void,
+    table: &[u8],
+    e: &Existing,
+    number: u64,
+    seq: u16,
+    dest: &[u8],
+    old: Option<Overlay<'_>>,
+    scratch: &mut [u8],
+    work: &mut [u8],
+) -> Res<Route> {
+    let (slot, rest) = work.split_at_mut_checked(BLOCK).ok_or(EIO)?;
+    let (audit, mask) = rest.split_at_mut_checked(BLOCK).ok_or(EIO)?;
+    let source = route(
+        v,
+        ctx,
+        table,
+        e.parent,
+        e.pseq,
+        e.name()?,
+        Search::Existing {
+            reference: number | ((seq as u64) << 48),
+            key: e.key()?,
+        },
+        old,
+        scratch,
+        slot,
+        audit,
+        mask,
+    )?;
+    let target = route(
+        v,
+        ctx,
+        table,
+        e.parent,
+        e.pseq,
+        dest,
+        Search::Insert { fit: false },
+        old,
+        scratch,
+        slot,
+        audit,
+        mask,
+    )?;
+    if source.disk != target.disk || source.vcn != target.vcn {
+        return Err(EOPNOTSUPP);
+    }
+    Ok(source)
+}
+fn existing_route(
+    v: &Volume,
+    ctx: *mut c_void,
+    table: &[u8],
+    e: &Existing,
+    number: u64,
+    seq: u16,
+    old: Option<Overlay<'_>>,
+    scratch: &mut [u8],
+    work: &mut [u8],
+) -> Res<Route> {
+    let (slot, rest) = work.split_at_mut_checked(BLOCK).ok_or(EIO)?;
+    let (audit, mask) = rest.split_at_mut_checked(BLOCK).ok_or(EIO)?;
+    route(
+        v,
+        ctx,
+        table,
+        e.parent,
+        e.pseq,
+        e.name()?,
+        Search::Existing {
+            reference: number | ((seq as u64) << 48),
+            key: e.key()?,
+        },
+        old,
+        scratch,
+        slot,
+        audit,
+        mask,
+    )
+}
+
+#[cfg(not(test))]
+pub(crate) fn recover_rename(
+    v: &Volume,
+    ctx: *mut c_void,
+    table: &[u8],
+    j: &journal::Journal,
+    io: &mut KernelJournalIo,
+    work: &mut [u8],
+    scratch: &mut [u8],
+    current: &mut [u8],
+) -> Res<[u64; 3]> {
+    let h = &j.header;
+    let p = resize_placement(v, &j.desc, h.offset, h.target_number)?;
+    let disk = h.items.get(2).ok_or(EIO)?.target;
+    let plan = index_resize_plan(v, &j.desc, p, disk)?;
+    let area = work.get_mut(..2 * RESIZE_BYTES + WORK).ok_or(EINVAL)?;
+    let (payloads, extra) = area.split_at_mut(2 * RESIZE_BYTES);
+    load_namespace_recovery(j, io, &plan, payloads, current)?;
+    let (old, new) = payloads.split_at_mut(RESIZE_BYTES);
+    let overlay = Some(Overlay { plan: &plan, old });
+    let e = existing(v, ctx, h.target_number, h.target_sequence, scratch, overlay)?;
+    if e.parent != h.offset || e.pseq as u64 != h.length {
+        return Err(EUCLEAN);
+    }
+    let new_overlay = Some(Overlay {
+        plan: &plan,
+        old: new,
+    });
+    let dest = existing(
+        v,
+        ctx,
+        h.target_number,
+        h.target_sequence,
+        scratch,
+        new_overlay,
+    )?;
+    if dest.parent != e.parent || dest.pseq != e.pseq {
+        return Err(EUCLEAN);
+    }
+    let rec = old_record(v, ctx, h.target_number, scratch, new_overlay)?;
+    let id = identity(rec, h.target_sequence)?;
+    let time = u64_at(rec, id.si_at.checked_add(16).ok_or(OVERFLOW)?)?;
+    let r = rename_route(
+        v,
+        ctx,
+        table,
+        &e,
+        h.target_number,
+        h.target_sequence,
+        dest.name()?,
+        overlay,
+        scratch,
+        extra,
+    )?;
+    if r.disk != disk {
+        return Err(EUCLEAN);
+    }
+    let bm = mft_bitmap(v, ctx, scratch)?;
+    prove_ownership(v, ctx, &bm, e.parent, &plan, 2, None, scratch, overlay)?;
+    mutate_rename_leaf(
+        v,
+        table,
+        p,
+        Spec {
+            parent: e.parent,
+            parent_seq: e.pseq,
+            number: h.target_number,
+            seq: h.target_sequence,
+            name: dest.name()?,
+            time,
+        },
+        r,
+        old,
+    )?;
+    if old != new {
+        return Err(EUCLEAN);
+    }
+    Ok(plan)
+}
+
+#[cfg(not(test))]
+pub(crate) fn recover_unlink(
+    v: &Volume,
+    ctx: *mut c_void,
+    table: &[u8],
+    j: &journal::Journal,
+    io: &mut KernelJournalIo,
+    work: &mut [u8],
+    scratch: &mut [u8],
+    current: &mut [u8],
+) -> Res<[u64; 4]> {
+    let h = &j.header;
+    let bm = mft_bitmap(v, ctx, scratch)?;
+    let p = placement(v, &j.desc, &bm, h.offset, h.target_number)?;
+    let disk = h.items.get(1).ok_or(EIO)?.target;
+    let plan = index_unlink_plan(v, &j.desc, p, disk)?;
+    let area = work.get_mut(..2 * CREATE_BYTES + WORK).ok_or(EINVAL)?;
+    let (payloads, extra) = area.split_at_mut(2 * CREATE_BYTES);
+    load_namespace_recovery(j, io, &plan, payloads, current)?;
+    let (old, new) = payloads.split_at_mut(CREATE_BYTES);
+    let overlay = Some(Overlay { plan: &plan, old });
+    let e = existing(v, ctx, h.target_number, h.target_sequence, scratch, overlay)?;
+    if e.parent != h.offset || e.pseq as u64 != h.length {
+        return Err(EUCLEAN);
+    }
+    let r = existing_route(
+        v,
+        ctx,
+        table,
+        &e,
+        h.target_number,
+        h.target_sequence,
+        overlay,
+        scratch,
+        extra,
+    )?;
+    if r.disk != disk {
+        return Err(EUCLEAN);
+    }
+    prove_ownership(v, ctx, &bm, e.parent, &plan, 1, Some(3), scratch, overlay)?;
+    mutate_unlink_leaf(
+        v,
+        p,
+        Spec {
+            parent: e.parent,
+            parent_seq: e.pseq,
+            number: h.target_number,
+            seq: h.target_sequence,
+            name: &[],
+            time: 0,
+        },
+        r,
+        old,
+    )?;
+    if old != new {
+        return Err(EUCLEAN);
+    }
+    Ok(plan)
+}
+
+#[cfg(not(test))]
+#[no_mangle]
+pub(crate) unsafe extern "C" fn rntfs_index_name_edit(
+    ctx: *mut c_void,
+    state: *const c_void,
+    storage: *mut c_void,
+    table: *const u8,
+    parent: u64,
+    pseq: u16,
+    number: u64,
+    seq: u16,
+    name: *const u8,
+    len: usize,
+    time: u64,
+    unlink: u8,
+    blocks: *mut u8,
+    scratch: *mut u8,
+    work: *mut u8,
+    attempted: *mut u8,
+) -> i32 {
+    if ctx.is_null()
+        || table.is_null()
+        || blocks.is_null()
+        || scratch.is_null()
+        || work.is_null()
+        || attempted.is_null()
+        || unlink > 1
+        || (unlink == 0 && (name.is_null() || len == 0 || len > MAX_NAME))
+        || (unlink == 1 && len != 0)
+        || number < 24
+    {
+        return EINVAL;
+    }
+    let Some(v) = (unsafe { state.cast::<Volume>().as_ref() }) else {
+        return EINVAL;
+    };
+    let Some(j) = (unsafe { storage.cast::<journal::Journal>().as_mut() }) else {
+        return EINVAL;
+    };
+    if j.header.pending() {
+        return EUCLEAN;
+    }
+    let t = unsafe { slice::from_raw_parts(table, UPCASE_BYTES) };
+    let b = unsafe {
+        slice::from_raw_parts_mut(
+            blocks,
+            if unlink == 1 {
+                CREATE_BYTES
+            } else {
+                RESIZE_BYTES
+            },
+        )
+    };
+    let s = unsafe { slice::from_raw_parts_mut(scratch, BLOCK) };
+    let w = unsafe { slice::from_raw_parts_mut(work, WORK) };
+    let dest = if unlink == 1 {
+        &[]
+    } else {
+        unsafe { slice::from_raw_parts(name, len) }
+    };
+    let mut exec = || -> Res<()> {
+        let e = existing(v, ctx, number, seq, s, None)?;
+        if e.parent != parent || e.pseq != pseq {
+            return Err(EUCLEAN);
+        }
+        let spec = Spec {
+            parent,
+            parent_seq: pseq,
+            number,
+            seq,
+            name: dest,
+            time,
+        };
+        let mut io = KernelJournalIo {
+            ctx,
+            limit: v.geometry.volume_bytes,
+        };
+        if unlink == 1 {
+            let r = existing_route(v, ctx, t, &e, number, seq, None, s, w)?;
+            let bm = mft_bitmap(v, ctx, s)?;
+            let p = placement(v, &j.desc, &bm, parent, number)?;
+            let plan = index_unlink_plan(v, &j.desc, p, r.disk)?;
+            for (disk, dst) in plan.iter().zip(b.chunks_exact_mut(BLOCK)) {
+                disk_read(ctx, v.geometry.volume_bytes, *disk, dst)?;
+            }
+            let overlay = Some(Overlay {
+                plan: &plan,
+                old: b,
+            });
+            prove_ownership(v, ctx, &bm, parent, &plan, 1, Some(3), s, overlay)?;
+            mutate_unlink_leaf(v, p, spec, r, b)?;
+            unsafe {
+                attempted.write(1);
+            }
+            j.transact_namespace(
+                &mut io,
+                journal::KIND_INDEX_UNLINK,
+                number,
+                seq,
+                parent,
+                pseq,
+                0,
+                0,
+                0,
+                &plan,
+                b,
+                s,
+            )
+        } else {
+            let r = rename_route(v, ctx, t, &e, number, seq, dest, None, s, w)?;
+            let p = resize_placement(v, &j.desc, parent, number)?;
+            let plan = index_resize_plan(v, &j.desc, p, r.disk)?;
+            for (disk, dst) in plan.iter().zip(b.chunks_exact_mut(BLOCK)) {
+                disk_read(ctx, v.geometry.volume_bytes, *disk, dst)?;
+            }
+            let bm = mft_bitmap(v, ctx, s)?;
+            let overlay = Some(Overlay {
+                plan: &plan,
+                old: b,
+            });
+            prove_ownership(v, ctx, &bm, parent, &plan, 2, None, s, overlay)?;
+            mutate_rename_leaf(v, t, p, spec, r, b)?;
+            unsafe {
+                attempted.write(1);
+            }
+            j.transact_namespace(
+                &mut io,
+                journal::KIND_INDEX_RENAME,
+                number,
+                seq,
+                parent,
+                pseq,
+                0,
+                0,
+                0,
+                &plan,
+                b,
+                s,
+            )
+        }
+    };
+    match exec() {
+        Ok(()) => 0,
+        Err(e) => e,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1811,5 +2353,60 @@ mod tests {
             insert_indx(&v, &t, Spec { name, ..spec }, r, &mut node, &key[..n]),
             Err(EEXIST)
         );
+    }
+    #[test]
+    fn refuse_last_leaf_key_unlink_and_keep_same_leaf_sorted_rename() {
+        let v = v();
+        let t = table();
+        let mut node = leaf(&v, 1, false);
+        fixup_indx(&mut node).unwrap();
+        let mut key = [0; MAX_FN];
+        let n = make_filename(&mut key, 40, 3, b"item-000", 13).unwrap();
+        let spec = Spec {
+            parent: 40,
+            parent_seq: 3,
+            number: 50,
+            seq: 1,
+            name: b"item-000",
+            time: 13,
+        };
+        let before = node;
+        assert_eq!(
+            remove_indx_decoded(&v, spec, &mut node, &key[..n], true),
+            Err(EOPNOTSUPP)
+        );
+        assert_eq!(node, before);
+        let mut node = leaf(&v, 20, false);
+        fixup_indx(&mut node).unwrap();
+        let n = make_filename(&mut key, 40, 3, b"item-007", 13).unwrap();
+        let spec = Spec {
+            number: 57,
+            name: b"item-007-extra",
+            ..spec
+        };
+        remove_indx_decoded(&v, spec, &mut node, &key[..n], false).unwrap();
+        let n = make_filename(&mut key, 40, 3, spec.name, 55).unwrap();
+        insert_indx_decoded(&v, &t, spec, &mut node, &key[..n]).unwrap();
+        seal_indx(&mut node).unwrap();
+        fixup_indx(&mut node).unwrap();
+        let (mut at, used, _, internal) = node_header(&node, false).unwrap();
+        assert!(!internal);
+        let h = &node[24..];
+        let mut names = Vec::new();
+        loop {
+            let e = entry(h, at, used, false, 40, 3, v.records).unwrap();
+            if e.terminal {
+                break;
+            }
+            names.push(e.name.to_vec());
+            at += e.len;
+        }
+        assert_eq!(names.len(), 20);
+        assert!(
+            names
+                .windows(2)
+                .all(|p| cmp_raw(&t, &p[0], &p[1]) == Ok(core::cmp::Ordering::Less))
+        );
+        assert!(!names.contains(&b"item-007".iter().flat_map(|b| [*b, 0]).collect()));
     }
 }

@@ -39,6 +39,8 @@ pub(crate) const KIND_GROW_ONE: u32 = 12;
 pub(crate) const KIND_FREE_ONE: u32 = 13;
 pub(crate) const KIND_INDEX_CREATE: u32 = 10;
 pub(crate) const KIND_INDEX_RESIZE: u32 = 14;
+pub(crate) const KIND_INDEX_RENAME: u32 = 15;
+pub(crate) const KIND_INDEX_UNLINK: u32 = 16;
 const ENTRY_AT: usize = 128;
 const ENTRY_SIZE: usize = 16;
 const CRC_AT: usize = BLOCK - 4;
@@ -236,7 +238,7 @@ impl Header {
                 }
             } else if matches!(
                 self.kind,
-                KIND_CREATE | KIND_UNLINK | KIND_MKDIR | KIND_RMDIR | KIND_INDEX_CREATE
+                KIND_CREATE | KIND_UNLINK | KIND_MKDIR | KIND_RMDIR | KIND_INDEX_CREATE | KIND_INDEX_UNLINK
             ) {
                 // offset/length carry parent record number/sequence for
                 // namespace operations. Four blocks: dirty, new MFT,
@@ -261,7 +263,7 @@ impl Header {
                 {
                     return Err(EUCLEAN);
                 }
-            } else if matches!(self.kind, KIND_RESIZE | KIND_RENAME | KIND_ALLOCATE | KIND_GROW_ONE | KIND_INDEX_RESIZE) {
+            } else if matches!(self.kind, KIND_RESIZE | KIND_RENAME | KIND_ALLOCATE | KIND_GROW_ONE | KIND_INDEX_RESIZE | KIND_INDEX_RENAME) {
                 let allocation = self.kind == KIND_ALLOCATE;
                 let grow = self.kind == KIND_GROW_ONE;
                 if self.count
@@ -316,7 +318,7 @@ impl Header {
                     e.target,
                     if matches!(
                         self.kind,
-                        KIND_CREATE | KIND_UNLINK | KIND_MKDIR | KIND_RMDIR | KIND_INDEX_CREATE
+                        KIND_CREATE | KIND_UNLINK | KIND_MKDIR | KIND_RMDIR | KIND_INDEX_CREATE | KIND_INDEX_UNLINK
                     ) {
                         8192
                     } else {
@@ -602,6 +604,7 @@ impl Journal {
             KIND_CREATE
                 | KIND_RESIZE
                 | KIND_RENAME
+                | KIND_INDEX_RENAME
                 | KIND_UNLINK
                 | KIND_MKDIR
                 | KIND_RMDIR
@@ -611,6 +614,7 @@ impl Journal {
                 | KIND_FREE_ONE
                 | KIND_INDEX_RESIZE
                 | KIND_INDEX_CREATE
+                | KIND_INDEX_UNLINK
         ) || scratch.len() != BLOCK
             || index >= self.header.count
         {
@@ -645,6 +649,7 @@ impl Journal {
                 KIND_CREATE
                     | KIND_RESIZE
                     | KIND_RENAME
+                    | KIND_INDEX_RENAME
                     | KIND_UNLINK
                     | KIND_MKDIR
                     | KIND_RMDIR
@@ -654,6 +659,7 @@ impl Journal {
                     | KIND_FREE_ONE
                     | KIND_INDEX_RESIZE
                     | KIND_INDEX_CREATE
+                    | KIND_INDEX_UNLINK
             ) {
                 self.read_new(io, i, scratch)?;
             }
@@ -686,7 +692,9 @@ impl Journal {
                     | KIND_GROW_ONE
                     | KIND_FREE_ONE
                     | KIND_INDEX_CREATE
+                    | KIND_INDEX_UNLINK
                     | KIND_INDEX_RESIZE
+                    | KIND_INDEX_RENAME
             ) {
                 return Err(EUCLEAN);
             }
@@ -1073,8 +1081,8 @@ impl Journal {
         scratch: &mut [u8],
     ) -> Res<()> {
         let count = match kind {
-            KIND_CREATE | KIND_UNLINK | KIND_MKDIR | KIND_RMDIR | KIND_MOVE | KIND_INDEX_CREATE => 4,
-            KIND_RESIZE | KIND_RENAME | KIND_INDEX_RESIZE => 3,
+            KIND_CREATE | KIND_UNLINK | KIND_MKDIR | KIND_RMDIR | KIND_MOVE | KIND_INDEX_CREATE | KIND_INDEX_UNLINK => 4,
+            KIND_RESIZE | KIND_RENAME | KIND_INDEX_RESIZE | KIND_INDEX_RENAME => 3,
             KIND_ALLOCATE => 5,
             KIND_GROW_ONE => 4,
             KIND_FREE_ONE => 5,
@@ -1972,6 +1980,8 @@ mod tests {
             (KIND_RMDIR, 4usize),
             (KIND_MOVE, 4usize),
             (KIND_INDEX_CREATE, 4usize),
+            (KIND_INDEX_RENAME, 3usize),
+            (KIND_INDEX_UNLINK, 4usize),
         ] {
             let addresses = [64 * 1024u64, 128 * 1024, 192 * 1024, 256 * 1024];
             let plan = &addresses[..count];
