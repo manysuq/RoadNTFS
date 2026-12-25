@@ -19,7 +19,7 @@ fn plan(p: AllocationPlacement) -> [u64; FREE_BLOCKS] {
     ]
 }
 
-fn replace_data_empty(record: &mut [u8], attr_at: usize) -> Res<()> {
+pub(super) fn replace_data_empty(record: &mut [u8], attr_at: usize) -> Res<()> {
     let a = data_attr(record)?.ok_or(EUCLEAN)?;
     let checked_at = (a.raw.as_ptr() as usize)
         .checked_sub(record.as_ptr() as usize)

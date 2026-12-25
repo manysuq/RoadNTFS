@@ -4031,6 +4031,12 @@ pub unsafe extern "C" fn rntfs_journal_attach(
             } else if j.header.kind == journal::KIND_GROW_MANY {
                 let (plan,count) = namespace::allocation::grow_many::recover_many(v, ctx, &j, &mut io, w, d, a)?;
                 j.recover(&mut io, plan.get(..count).ok_or(EIO)?, b)?;
+            } else if j.header.kind == journal::KIND_FREE_MANY {
+                let (plan,count) = namespace::allocation::free_many::recover_free_many(v,ctx,&j,&mut io,w,d,a)?;
+                j.recover(&mut io,plan.get(..count).ok_or(EIO)?,b)?;
+            } else if j.header.kind == journal::KIND_TAIL_FREE {
+                let (plan,count) = namespace::allocation::tail_free::recover_tail(v,ctx,&j,&mut io,w,d,a)?;
+                j.recover(&mut io,plan.get(..count).ok_or(EIO)?,b)?;
             } else {
                 check_volume_info(v.record(ctx, 3, d)?)?;
                 verify_write_mapping(v, ctx, n, i.sequence, &map, d, a)?;

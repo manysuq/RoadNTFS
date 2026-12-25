@@ -77,7 +77,6 @@ int main(void){
 #endif
  verify_fd(fd);ck(!fstat(fd,&st)&&st.st_ino==ino,"same inode and cached map after growth");
  ck(ftruncate(fd,16385)<0,"beyond four-cluster ceiling refused");verify_fd(fd);
- ck(ftruncate(fd,0)<0,"multi-cluster zero deallocation unsupported");verify_fd(fd);
  ck(!fsync(fd),"durable fsync");close(fd);ck(!umount("/mnt"),"clean Rust unmount");
  mountjournal();verify();ck(!umount("/mnt"),"Rust reopen");ck(!syscall(SYS_delete_module,"rust_ntfs",0),"unload Rust");
  unsigned long long after=native();

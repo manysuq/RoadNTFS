@@ -91,3 +91,5 @@ still pass. Results:
 [results/mapped-suite-checks.txt](results/mapped-suite-checks.txt),
 [results/mapped-model-tests.txt](results/mapped-model-tests.txt),
 [results/mapped-regression-checks.txt](results/mapped-regression-checks.txt).
+
+Historical scope: cross-allocation-boundary shrink and truncate-to-zero were refused at this stage. They now use kinds 29/30; see [RELEASE_MANY.md](RELEASE_MANY.md). Kind20 remains same allocation count.

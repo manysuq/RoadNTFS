@@ -92,7 +92,7 @@ fn placement(
 
 // Canonical mapping pairs: combine physically increasing adjacent
 // clusters, relative signed LCN delta from previous *run start*, not end.
-fn encode_many(disks: &[u64], out: &mut [u8]) -> Res<usize> {
+pub(super) fn encode_many(disks: &[u64], out: &mut [u8]) -> Res<usize> {
     if disks.is_empty() || disks.len() > MAX_CLUSTERS_MAPPED {
         return Err(EOPNOTSUPP);
     }

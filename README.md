@@ -498,3 +498,5 @@ path; see [INDEXWRITE.md](INDEXWRITE.md) for strict validation, limitations,
 stack audit and full QEMU recovery results.
 
 Combined dynamic-cache/index branch integration (bounded allocation through four data clusters): [INTEGRATION_ALLOC.md](INTEGRATION_ALLOC.md).
+
+Physical multi-cluster truncate/release: [RELEASE_MANY.md](RELEASE_MANY.md).

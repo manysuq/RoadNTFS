@@ -33,7 +33,8 @@ static void __attribute__((unused)) baseline(void){memset(expected,0,sizeof(expe
  if(N==2){memcpy(expected,"basePOST",8);memcpy(expected+700,"NEWDATA!",8);memcpy(expected+4090,payload,sizeof(payload)-1);memcpy(expected+4093,"SPAN123",7);size=4090+sizeof(payload)-1;}
  else{size=N*B;for(size_t i=0;i<size;i++)expected[i]=(unsigned char)((i*17+9)%251+1);}
 }
-static void __attribute__((unused)) shrunk(void){baseline();size=300;memset(expected+300,0,sizeof(expected)-300);}
+static size_t shrink_size(void){return (N-1)*B+1;}
+static void __attribute__((unused)) shrunk(void){baseline();size=shrink_size();memset(expected+size,0,sizeof(expected)-size);}
 static void __attribute__((unused)) grown(void){baseline();memcpy(expected+7000,"MORE",4);size=7004;}
 static void verify_fd(int fd){struct stat st;ck(!fstat(fd,&st)&&st.st_size==(off_t)size,"size exact");
  ck(st.st_blocks==N*8,"all original allocated clusters retained");
@@ -60,23 +61,23 @@ int main(void){
 #elif defined(MAPPED_TWO) || defined(MAPPED_THREE) || defined(MAPPED_FOUR)
  baseline();unsigned long long before=native();module("/rust_ntfs.ko");mountjournal();
  int fd=open(PATH,O_RDWR);ck(fd>=0,"open existing mapped file");verify_fd(fd);struct stat st;ck(!fstat(fd,&st),"original inode");ino_t ino=st.st_ino;
- ck(!ftruncate(fd,300),"positive shrink below one cluster capacity");shrunk();verify_fd(fd);
+ ck(!ftruncate(fd,shrink_size()),"positive shrink within last allocated cluster");shrunk();verify_fd(fd);
  ck(!ftruncate(fd,N*B-8),"grow across retained clusters and zero prior truncated tail");size=N*B-8;verify_fd(fd);
  pthread_t a,b;ck(!pthread_barrier_init(&barrier,NULL,2),"append barrier init");ck(!pthread_create(&a,NULL,append,"AAAA")&&!pthread_create(&b,NULL,append,"BBBB"),"start independent O_APPEND writers");
  ck(!pthread_join(a,NULL)&&!pthread_join(b,NULL),"join appenders");pthread_barrier_destroy(&barrier);
  unsigned char suffix[8];ck(pread(fd,suffix,8,N*B-8)==8,"read both appended ranges");
  ck(!memcmp(suffix,"AAAABBBB",8)||!memcmp(suffix,"BBBBAAAA",8),"atomic unique EOF ranges");memcpy(expected+N*B-8,suffix,8);size=N*B;verify_fd(fd);
  ck(!fstat(fd,&st)&&st.st_ino==ino,"same inode and cached mapping");
- ck(!ftruncate(fd,700),"shrink to small positive retained size");size=700;memset(expected+700,0,sizeof(expected)-700);verify_fd(fd);
+ ck(!ftruncate(fd,shrink_size()),"shrink within retained allocation");size=shrink_size();memset(expected+size,0,sizeof(expected)-size);verify_fd(fd);
  ck(pwrite(fd,"PWRITE",6,N*B-6)==6,"extend pwrite with zero gap to last cluster");memcpy(expected+N*B-6,"PWRITE",6);size=N*B;verify_fd(fd);
- ck(!ftruncate(fd,N*B),"equal-size no-op");ck(ftruncate(fd,0)<0,"deallocation to zero beyond retained mode refused");verify_fd(fd);
+ ck(!ftruncate(fd,N*B),"equal-size no-op");verify_fd(fd);
  ck(ftruncate(fd,16385)<0,"beyond four-cluster ceiling refused");verify_fd(fd);
  ck(!fsync(fd),"durable fsync");close(fd);ck(!umount("/mnt"),"clean Rust unmount");mountjournal();verify();ck(!umount("/mnt"),"Rust reopen");
  ck(!syscall(SYS_delete_module,"rust_ntfs",0),"unload Rust");unsigned long long after=native();ck(after==before,"native statfs unchanged");stop(1);
 #elif defined(MAPPED_FAIL) || defined(MAPPED_SHRINK_FAIL) || defined(MAPPED_THREE_FAIL) || defined(MAPPED_FOUR_FAIL)
  module("/rust_ntfs.ko");baseline();mountjournal();verify();int fd=open(PATH,O_RDWR|O_DSYNC);ck(fd>=0,"open retained transaction");
 #if defined(MAPPED_SHRINK_FAIL) || defined(MAPPED_THREE_FAIL) || defined(MAPPED_FOUR_FAIL)
- ck(ftruncate(fd,300)<0&&errno==EIO,"injected retained shrink EIO");
+ ck(ftruncate(fd,shrink_size())<0&&errno==EIO,"injected retained shrink EIO");
 #else
  ck(pwrite(fd,"MORE",4,7000)<0&&errno==EIO,"injected retained growth EIO");
 #endif
@@ -95,7 +96,7 @@ int main(void){
  mountjournal();verify();ck(!umount("/mnt"),"recovery clean unmount");ck(!syscall(SYS_delete_module,"rust_ntfs",0),"unload Rust");native();stop(1);
 #elif defined(MAPPED_REFUSE)
  module("/rust_ntfs.ko");baseline();mountjournal();verify();int fd=open(PATH,O_RDWR);ck(fd>=0,"open corrupt ownership fixture");
- ck(ftruncate(fd,300)<0&&(errno==EUCLEAN||errno==EOPNOTSUPP),"unsafe retained cluster shrink refused");verify_fd(fd);ck(!fsync(fd),"preflight not poisoned");close(fd);ck(!umount("/mnt"),"refused clean unmount");stop(1);
+ ck(ftruncate(fd,shrink_size())<0&&(errno==EUCLEAN||errno==EOPNOTSUPP),"unsafe retained cluster shrink refused");verify_fd(fd);ck(!fsync(fd),"preflight not poisoned");close(fd);ck(!umount("/mnt"),"refused clean unmount");stop(1);
 #elif defined(MAPPED_RECOVERY_REFUSE)
  module("/rust_ntfs.ko");ck(mount("/dev/vda","/mnt","rustntfs",0,"experimental_journal")<0,"dishonest checksum-valid log or owner alias refused");stop(1);
 #else

@@ -45,7 +45,7 @@ def successful(seed,img,n):
     disks,old_size,runs=mapping_info(old,num,n);actual,size,newruns=mapping_info(new,num,n)
     assert disks==actual and runs==newruns and old_size==len(original(n)) and size==n*B
     assert grow.bitmap_bytes(new)==grow.bitmap_bytes(old)
-    expect=bytearray(n*B);expect[:300]=original(n)[:300];expect[-6:]=b'PWRITE'
+    expect=bytearray(n*B);floor=(n-1)*B+1;expect[:floor]=original(n)[:floor];expect[-6:]=b'PWRITE'
     for i,lcn in enumerate(disks):assert new.raw[lcn*B:(lcn+1)*B]==expect[i*B:(i+1)*B]
     assert vm.run('ntfscat',img,'/'+TARGET,capture_output=True).stdout==expect
     rec=new.record(num);at,l=rt.attr_value(rec,0x30);key=rec[at:at+l];assert struct.unpack_from('<QQ',key,40)==(n*B,n*B)
@@ -58,7 +58,7 @@ def oracle(seed,failed,base,hdr,n,shrink):
     state,kind,num,seq,par,pseq,entries,old,new=hdr
     assert kind==20 and len(entries)==n+3 and state in (1,2)
     raw=failed.read_bytes();slot=jt.latest(failed,base)[2]
-    size,off,length=((300,0,0) if shrink else (7004,7000,4))
+    size,off,length=(((n-1)*B+1,0,0) if shrink else (7004,7000,4))
     assert struct.unpack_from('<QQI',raw,base+slot*B+108)==(size,off,length)
     vol=a.RawVolume(seed);disks,oldsize,runs=mapping_info(vol,num,n)
     target=vol.location(num);parent=vol.location(par);dirty=vol.location(3);rs=vol.rs
@@ -199,7 +199,7 @@ def main():
             print('Independently native-prepared N=',n,'actual runs',runs)
             larger.append((n,src,vm.sha(src)))
             _,img=jt.new_guest_dir(root,'retained'+str(n),src);guest('three' if n==3 else 'four',img);successful(src,img,n)
-        print('MAPPED_SMOKE=PASS (actual retained 2/3/4 clusters, below first cluster shrink, zero gaps, concurrent appends, native unchanged bitmap/statfs).')
+        print('MAPPED_SMOKE=PASS (actual retained 2/3/4 clusters, within last allocated cluster shrink, zero gaps, concurrent appends, native unchanged bitmap/statfs).')
         if not opts.smoke_only:
             fault_suite(root,seed,jbase)
             for n,src,h in larger:larger_replay(root,src,n,jbase);assert vm.sha(src)==h
