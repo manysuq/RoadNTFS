@@ -48,14 +48,17 @@ def classify_image(actual,baseline,plan,old,new,committed):
     new, or their mixture during its final restoration.
     """
     exact=baseline.copy()
+    labels=[]
     for i,(disk,a,b) in enumerate(zip(plan,old,new)):
         got=actual[disk:disk+B]
         if committed and i:
             assert got==b, f"Committed metadata block {i} is not exact new"
         else:
             assert all(x==y or x==z for x,y,z in zip(got,a,b)), f"Invalid mixed block {i}"
+        labels.append("old" if got==a else "new" if got==b else "mixed")
         exact[disk:disk+B]=got
     assert actual==exact, "Unrelated raw bytes modified"
+    print("Independently classified target blocks (dirty first):",labels,flush=True)
 
 def final_image(baseline,plan,new):
     result=baseline.copy()
