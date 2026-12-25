@@ -69,6 +69,10 @@ struct rntfs_pending {
     u64 start, end, aligned;
     size_t blocks;
     u64 plan[RNTFS_BATCH / RNTFS_SCRATCH];
+    /* Raw-only scatter slots. Keep exact requested byte coverage for
+     * independent Rust revalidation, including partial initialized EOF. */
+    u64 logical[RNTFS_BATCH / RNTFS_SCRATCH];
+    u16 lo[RNTFS_BATCH / RNTFS_SCRATCH], hi[RNTFS_BATCH / RNTFS_SCRATCH];
     u8 *bytes, *work, *header;
 };
 
@@ -1076,6 +1080,81 @@ static bool rntfs_staging_enabled(const struct rntfs_sb *mnt)
     return mnt->deferred_data || mnt->buffered_data;
 }
 
+/* Marker-free raw mode has no contiguous logical journal record to
+ * maintain. Validate each independently covered logical block, invalidate
+ * only the affected cache runs, and submit one arbitrary physical batch.
+ * No hardware flush here, even if all submitted blocks complete. */
+static int rntfs_drain_raw_locked(struct rntfs_sb *mnt, struct inode *inode,
+                                   struct rntfs_file_data *data,
+                                   struct address_space *mapping)
+{
+    struct rntfs_pending *p = &mnt->pending;
+    struct super_block *sb = inode->i_sb;
+    u8 order[RNTFS_BATCH / RNTFS_SCRATCH];
+    size_t i, j;
+    u64 size = i_size_read(inode);
+    int rc;
+
+    if (!p->blocks || p->blocks > ARRAY_SIZE(order))
+        return -EINVAL;
+    for (i = 0; i < p->blocks; i++) {
+        u64 first, stop, checked;
+        if (!IS_ALIGNED(p->logical[i], RNTFS_SCRATCH) ||
+            p->lo[i] >= p->hi[i] || p->hi[i] > RNTFS_SCRATCH ||
+            check_add_overflow(p->logical[i], (u64)p->lo[i], &first) ||
+            check_add_overflow(p->logical[i], (u64)p->hi[i], &stop) ||
+            stop > size)
+            return -EUCLEAN;
+        rc = rntfs_plan_overwrite(mnt->parser, data->parser, inode->i_ino,
+                                  first, stop - first, &checked, 1);
+        if (rc)
+            return rc;
+        if (checked != p->plan[i])
+            return -EUCLEAN;
+        for (j = 0; j < i; j++)
+            if (p->plan[j] == checked || p->logical[j] == p->logical[i])
+                return -EUCLEAN;
+        j = i;
+        while (j && p->logical[order[j - 1]] > p->logical[i]) {
+            order[j] = order[j - 1];
+            j--;
+        }
+        order[j] = i;
+    }
+    filemap_invalidate_lock(mapping);
+    i = 0;
+    rc = 0;
+    while (i < p->blocks) {
+        u64 start = p->logical[order[i]], end;
+        if (check_add_overflow(start, (u64)RNTFS_SCRATCH, &end)) {
+            rc = -EOVERFLOW;
+            break;
+        }
+        i++;
+        while (i < p->blocks && p->logical[order[i]] == end) {
+            if (check_add_overflow(end, (u64)RNTFS_SCRATCH, &end)) {
+                rc = -EOVERFLOW;
+                break;
+            }
+            i++;
+        }
+        if (rc)
+            break;
+        rc = filemap_write_and_wait_range(mapping, start, end - 1);
+        if (!rc)
+            rc = invalidate_inode_pages2_range(mapping, start >> PAGE_SHIFT,
+                                               (end - 1) >> PAGE_SHIFT);
+        if (rc)
+            break;
+    }
+    if (!rc) {
+        mnt->buffered_dirty = true;
+        rc = rntfs_write_disk_blocks(sb, p->plan, p->blocks, p->bytes);
+    }
+    filemap_invalidate_unlock(mapping);
+    return rc;
+}
+
 static int rntfs_drain_locked(struct rntfs_sb *mnt, struct inode **released)
 {
     struct rntfs_pending *p = &mnt->pending;
@@ -1099,7 +1178,13 @@ static int rntfs_drain_locked(struct rntfs_sb *mnt, struct inode **released)
         (mnt->buffered_data && mnt->journal) ||
         sb_rdonly(sb) || bdev_read_only(sb->s_bdev) || !data ||
         data->resident || !p->blocks ||
-        p->blocks > ARRAY_SIZE(p->plan) || p->start >= p->end ||
+        p->blocks > ARRAY_SIZE(p->plan))
+        goto detach;
+    if (mnt->buffered_data) {
+        rc = rntfs_drain_raw_locked(mnt, inode, data, mapping);
+        goto detach;
+    }
+    if (p->start >= p->end ||
         p->end > i_size_read(inode) ||
         p->aligned != round_down(p->start, (u64)RNTFS_SCRATCH) ||
         check_add_overflow(p->aligned,
@@ -1117,27 +1202,11 @@ static int rntfs_drain_locked(struct rntfs_sb *mnt, struct inode **released)
     if (!rc)
         rc = invalidate_inode_pages2_range(mapping, p->aligned >> PAGE_SHIFT,
                                            (aligned_end - 1) >> PAGE_SHIFT);
-    if (!rc && mnt->deferred_data)
+    if (!rc)
         rc = rntfs_journal_transact(sb, mnt->parser, data->parser,
                   mnt->journal, inode->i_ino, inode->i_generation,
                   p->start, p->end - p->start, p->plan, p->blocks,
                   p->bytes, p->work, p->header);
-    else if (!rc) {
-        u64 checked[RNTFS_BATCH / RNTFS_SCRATCH];
-        /* Raw buffered mode is deliberately NOT a journal transaction:
-         * revalidate the exact allocated plan, then wait complete block
-         * writes. No durability flush at this drain; prior buffered writes
-         * may persist partially across errors or power loss. */
-        rc = rntfs_plan_overwrite(mnt->parser, data->parser, inode->i_ino,
-                                  p->start, p->end - p->start,
-                                  checked, p->blocks);
-        if (!rc && memcmp(checked, p->plan, p->blocks * sizeof(*checked)))
-            rc = -EUCLEAN;
-        if (!rc) {
-            mnt->buffered_dirty = true;
-            rc = rntfs_write_disk_blocks(sb, checked, p->blocks, p->bytes);
-        }
-    }
     filemap_invalidate_unlock(mapping);
 detach:
     if (rc) {
@@ -1165,6 +1234,119 @@ static void rntfs_release_pending_ref(struct inode *inode)
  * its inode lock and write_lock. Revalidate the union of this request and
  * the pending window. New bytes are not visible/accepted until every
  * required old block is read into the separate work buffer. */
+/* Raw-only scatter window: one inode and at most 32 distinct initialized
+ * logical block slots, irrespective of spacing. Existing slots are changed
+ * only after all new-slot RMW reads succeed. New unused tail slots can be
+ * filled directly, eliminating quadratic copying of a contiguous window. */
+static int rntfs_stage_raw_locked(struct inode *inode, u64 pos, size_t count,
+                const u8 *input, const u64 *request_plan, size_t request_blocks,
+                struct inode **released)
+{
+    struct super_block *sb = inode->i_sb;
+    struct rntfs_sb *mnt = sb->s_fs_info;
+    struct rntfs_pending *p = &mnt->pending;
+    u64 logical[RNTFS_BATCH / RNTFS_SCRATCH];
+    u64 plan[RNTFS_BATCH / RNTFS_SCRATCH];
+    u16 lo[RNTFS_BATCH / RNTFS_SCRATCH], hi[RNTFS_BATCH / RNTFS_SCRATCH];
+    u8 slots[RNTFS_BATCH / RNTFS_SCRATCH];
+    u64 end, aligned, rounded;
+    size_t old_count, n, i, j;
+    int rc;
+
+    if (!count || !request_blocks || request_blocks > ARRAY_SIZE(plan) ||
+        check_add_overflow(pos, (u64)count, &end) ||
+        check_add_overflow(end, (u64)RNTFS_SCRATCH - 1, &rounded))
+        return -EINVAL;
+    aligned = round_down(pos, (u64)RNTFS_SCRATCH);
+    rounded = round_down(rounded, (u64)RNTFS_SCRATCH);
+    if (rounded < aligned || (rounded - aligned) / RNTFS_SCRATCH != request_blocks)
+        return -EINVAL;
+retry:
+    if (p->inode && p->inode != inode) {
+        rc = rntfs_drain_locked(mnt, released);
+        if (rc)
+            return rc;
+    }
+    old_count = p->inode ? p->blocks : 0;
+    if (old_count > ARRAY_SIZE(plan) || (p->inode && !old_count))
+        return -EUCLEAN;
+    n = old_count;
+    memcpy(logical, p->logical, n * sizeof(*logical));
+    memcpy(plan, p->plan, n * sizeof(*plan));
+    memcpy(lo, p->lo, n * sizeof(*lo));
+    memcpy(hi, p->hi, n * sizeof(*hi));
+
+    /* Construct tentative plan before changing any initialized pending byte. */
+    for (i = 0; i < request_blocks; i++) {
+        u64 at = aligned + i * RNTFS_SCRATCH;
+        u64 first = max(pos, at), stop = min(end, at + RNTFS_SCRATCH);
+        u16 begin, finish;
+        if (first < at || stop < at || stop <= first ||
+            stop - at > RNTFS_SCRATCH)
+            return -EUCLEAN;
+        begin = first - at;
+        finish = stop - at;
+        j = 0;
+        while (j < n && logical[j] != at)
+            j++;
+        if (j < n) {
+            if (plan[j] != request_plan[i])
+                return -EUCLEAN;
+            lo[j] = min(lo[j], begin);
+            hi[j] = max(hi[j], finish);
+        } else {
+            if (n == ARRAY_SIZE(plan)) {
+                if (!p->inode)
+                    return -EINVAL;
+                rc = rntfs_drain_locked(mnt, released);
+                if (rc)
+                    return rc;
+                goto retry;
+            }
+            for (j = 0; j < n; j++)
+                if (plan[j] == request_plan[i])
+                    return -EUCLEAN;
+            j = n++;
+            logical[j] = at;
+            plan[j] = request_plan[i];
+            lo[j] = begin;
+            hi[j] = finish;
+        }
+        slots[i] = j;
+    }
+
+    /* Read only newly added partial slots. Writes to unused tail bytes
+     * don't alter the old pending window on read/validation failure. */
+    for (i = 0; i < request_blocks; i++) {
+        j = slots[i];
+        if (j >= old_count && (lo[j] != 0 || hi[j] != RNTFS_SCRATCH)) {
+            rc = rntfs_read_disk(sb, plan[j], p->bytes + j * RNTFS_SCRATCH,
+                                 RNTFS_SCRATCH);
+            if (rc)
+                return rc;
+        }
+    }
+    if (!p->inode) {
+        p->inode = igrab(inode);
+        if (!p->inode)
+            return -EIO;
+    }
+    /* Every needed disk read and slot validation succeeded. The remaining
+     * updates are bounded kernel-owned memcpy operations, then publication. */
+    for (i = 0; i < request_blocks; i++) {
+        u64 at = aligned + i * RNTFS_SCRATCH;
+        u64 first = max(pos, at), stop = min(end, at + RNTFS_SCRATCH);
+        memcpy(p->bytes + slots[i] * RNTFS_SCRATCH + first - at,
+               input + first - pos, stop - first);
+    }
+    memcpy(p->logical, logical, n * sizeof(*logical));
+    memcpy(p->plan, plan, n * sizeof(*plan));
+    memcpy(p->lo, lo, n * sizeof(*lo));
+    memcpy(p->hi, hi, n * sizeof(*hi));
+    p->blocks = n;
+    return 0;
+}
+
 static int rntfs_stage_locked(struct inode *inode, u64 pos, size_t count,
                 const u8 *input, const u64 *request_plan, size_t request_blocks,
                 struct inode **released)
@@ -1181,11 +1363,14 @@ static int rntfs_stage_locked(struct inode *inode, u64 pos, size_t count,
     lockdep_assert_held(&mnt->write_lock);
     if (!rntfs_staging_enabled(mnt) ||
         (mnt->deferred_data && !mnt->journal) ||
-        (mnt->buffered_data && mnt->journal) || !p->bytes || !p->work ||
-        !p->header || !count || !request_blocks ||
+        (mnt->buffered_data && mnt->journal) || !p->bytes ||
+        (mnt->deferred_data && (!p->work || !p->header)) || !count || !request_blocks ||
         request_blocks > ARRAY_SIZE(plan) ||
         check_add_overflow(pos, (u64)count, &end))
         return -EINVAL;
+    if (mnt->buffered_data)
+        return rntfs_stage_raw_locked(inode, pos, count, input,
+                                      request_plan, request_blocks, released);
 retry:
     if (p->inode && p->inode != inode) {
         rc = rntfs_drain_locked(mnt, released);
@@ -2255,9 +2440,12 @@ static int rntfs_fill_super(struct super_block *sb, struct fs_context *fc)
     mount->buffered_data = opt->buffered_data;
     if (rntfs_staging_enabled(mount)) {
         mount->pending.bytes = kvmalloc(RNTFS_BATCH, GFP_NOFS);
-        mount->pending.work = kvmalloc(RNTFS_BATCH, GFP_NOFS);
-        mount->pending.header = kmalloc(RNTFS_SCRATCH, GFP_NOFS);
-        if (!mount->pending.bytes || !mount->pending.work || !mount->pending.header) {
+        if (mount->deferred_data) {
+            mount->pending.work = kvmalloc(RNTFS_BATCH, GFP_NOFS);
+            mount->pending.header = kmalloc(RNTFS_SCRATCH, GFP_NOFS);
+        }
+        if (!mount->pending.bytes || (mount->deferred_data &&
+                (!mount->pending.work || !mount->pending.header))) {
             rc = -ENOMEM;
             goto fail;
         }
