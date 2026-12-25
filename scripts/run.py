@@ -391,7 +391,7 @@ def checks(log, mode):
         root,rel=name.split("/",1)
         assert root not in hashes[rel]
         hashes[rel][root]=digest
-    expected={"timesw-init.cpio.gz":1,"timesw-smoke.cpio.gz":1,"timesw-fail.cpio.gz":1,"timesw-recovery-fail.cpio.gz":1,"timesw-recover-old.cpio.gz":1,"timesw-recover-new.cpio.gz":1,"bench.bin","fragment.bin","docs/子目录/данные.txt","docs/Grüße.txt","sparse.bin"}
+    expected={"bench.bin","fragment.bin","docs/子目录/данные.txt","docs/Grüße.txt","sparse.bin"}
     assert set(hashes)==expected
     for rel,values in hashes.items():
         assert set(values)==({"sparse-rust","sparse-native"} if rel=="sparse.bin" else {"rust","native"})
