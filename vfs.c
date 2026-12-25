@@ -1197,6 +1197,10 @@ static void __exit rntfs_exit(void)
 	 * Drain a completion that unlocked its final folio but hasn't yet
 	 * returned from the end-io callback. */
 	synchronize_rcu();
+	/* Preemptible process-context completion could have been preempted
+	 * just after rcu_read_unlock() in its return epilogue. Tasks RCU also
+	 * drains that execution before module text is reclaimed. */
+	synchronize_rcu_tasks();
 }
 module_init(rntfs_init);
 module_exit(rntfs_exit);
