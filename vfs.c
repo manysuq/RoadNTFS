@@ -60,22 +60,44 @@ struct rntfs_dir_data {
 	bool disabled;
 	atomic_t opens;
 };
+/* Opt-in buffered journal data mode. One logical full-block window per
+ * mount, with two bounded heap buffers (active image and merge/undo work).
+ * The inode reference and every pending field are protected by write_lock.
+ * No pending data is represented by dirty VFS folios. */
+struct rntfs_pending {
+    struct inode *inode;
+    u64 start, end, aligned;
+    size_t blocks;
+    u64 plan[RNTFS_BATCH / RNTFS_SCRATCH];
+    /* Raw-only scatter slots. Keep exact requested byte coverage for
+     * independent Rust revalidation, including partial initialized EOF. */
+    u64 logical[RNTFS_BATCH / RNTFS_SCRATCH];
+    u16 lo[RNTFS_BATCH / RNTFS_SCRATCH], hi[RNTFS_BATCH / RNTFS_SCRATCH];
+    u8 *bytes, *work, *header;
+};
+
 struct rntfs_sb {
 	atomic_long_t large_maps;
 	void *parser;
 	u8 *upcase;
 	bool experimental_overwrite;
+    bool deferred_data;
+    bool buffered_data;
+    bool buffered_dirty; /* complete/partial submitted raw writes need flush */
 	bool write_failed;
 	void *journal;
 	u64 journal_number;
 	u8 *retired; /* freed MFT slots not reused until remount */
 	struct mutex write_lock;
+    struct rntfs_pending pending;
 	atomic_long_t dir_cache_bytes;
 };
 struct rntfs_context {
 	bool experimental_overwrite;
 	bool experimental_journal;
 	bool initialize_journal;
+    bool deferred_data;
+    bool buffered_data;
 };
 
 struct rntfs_info {
@@ -940,7 +962,7 @@ int rntfs_write_disk_raw(void *ctx, u64 off, const u8 *src, size_t len)
 	return rntfs_write_block(sb, off, 0, src, len);
 }
 
-/* Journal-only batch write. A complete block buffer remains coherent with
+/* Journal or explicitly non-atomic raw-buffered batch write. A complete block buffer remains coherent with
  * metadata reads through the buffer-head cache. All refs and dirty-state
  * checks precede mutation; submit all under a plug, then wait EVERY buffer
  * (including failures) before returning. PREPARED covers arbitrary partial
@@ -957,7 +979,8 @@ static int rntfs_write_disk_batch(void *ctx, u64 base, const u64 *plan,
     size_t i, j, refs = 0, locked = 0;
     u64 end;
     int rc = -EIO;
-    if (!mnt || !mnt->experimental_overwrite || sb_rdonly(sb) ||
+    if (!mnt || !mnt->experimental_overwrite ||
+        (!mnt->journal && !mnt->buffered_data) || sb_rdonly(sb) ||
         bdev_read_only(sb->s_bdev) || sb->s_blocksize != RNTFS_SCRATCH ||
         !src || !n || n > ARRAY_SIZE(bhs))
         return -EIO;
@@ -1068,12 +1091,404 @@ static int rntfs_time100ns(u64 *out)
 	return 0;
 }
 
+/* Caller holds the mount writer mutex, but NEVER reacquires the pending
+ * inode's i_rwsem. Every mapping/namespace mutation drains before changing
+ * state, and igrab keeps i_private/i_mapping alive. Return the detached
+ * reference for iput after releasing write_lock; no reference cycle with a
+ * file or mount. This is the single drain API for new mutation paths. */
+static bool rntfs_staging_enabled(const struct rntfs_sb *mnt)
+{
+    return mnt->deferred_data || mnt->buffered_data;
+}
+
+/* Marker-free raw mode has no contiguous logical journal record to
+ * maintain. Validate each independently covered logical block, invalidate
+ * only the affected cache runs, and submit one arbitrary physical batch.
+ * No hardware flush here, even if all submitted blocks complete. */
+static int rntfs_drain_raw_locked(struct rntfs_sb *mnt, struct inode *inode,
+                                   struct rntfs_file_data *data,
+                                   struct address_space *mapping)
+{
+    struct rntfs_pending *p = &mnt->pending;
+    struct super_block *sb = inode->i_sb;
+    u8 order[RNTFS_BATCH / RNTFS_SCRATCH];
+    size_t i, j;
+    u64 size = i_size_read(inode);
+    int rc;
+
+    if (!p->blocks || p->blocks > ARRAY_SIZE(order))
+        return -EINVAL;
+    for (i = 0; i < p->blocks; i++) {
+        u64 first, stop, checked;
+        if (!IS_ALIGNED(p->logical[i], RNTFS_SCRATCH) ||
+            p->lo[i] >= p->hi[i] || p->hi[i] > RNTFS_SCRATCH ||
+            check_add_overflow(p->logical[i], (u64)p->lo[i], &first) ||
+            check_add_overflow(p->logical[i], (u64)p->hi[i], &stop) ||
+            stop > size)
+            return -EUCLEAN;
+        rc = rntfs_plan_overwrite(mnt->parser, data->parser, inode->i_ino,
+                                  first, stop - first, &checked, 1);
+        if (rc)
+            return rc;
+        if (checked != p->plan[i])
+            return -EUCLEAN;
+        for (j = 0; j < i; j++)
+            if (p->plan[j] == checked || p->logical[j] == p->logical[i])
+                return -EUCLEAN;
+        j = i;
+        while (j && p->logical[order[j - 1]] > p->logical[i]) {
+            order[j] = order[j - 1];
+            j--;
+        }
+        order[j] = i;
+    }
+    filemap_invalidate_lock(mapping);
+    i = 0;
+    rc = 0;
+    while (i < p->blocks) {
+        u64 start = p->logical[order[i]], end;
+        if (check_add_overflow(start, (u64)RNTFS_SCRATCH, &end)) {
+            rc = -EOVERFLOW;
+            break;
+        }
+        i++;
+        while (i < p->blocks && p->logical[order[i]] == end) {
+            if (check_add_overflow(end, (u64)RNTFS_SCRATCH, &end)) {
+                rc = -EOVERFLOW;
+                break;
+            }
+            i++;
+        }
+        if (rc)
+            break;
+        rc = filemap_write_and_wait_range(mapping, start, end - 1);
+        if (!rc)
+            rc = invalidate_inode_pages2_range(mapping, start >> PAGE_SHIFT,
+                                               (end - 1) >> PAGE_SHIFT);
+        if (rc)
+            break;
+    }
+    if (!rc) {
+        mnt->buffered_dirty = true;
+        rc = rntfs_write_disk_blocks(sb, p->plan, p->blocks, p->bytes);
+    }
+    filemap_invalidate_unlock(mapping);
+    return rc;
+}
+
+static int rntfs_drain_locked(struct rntfs_sb *mnt, struct inode **released)
+{
+    struct rntfs_pending *p = &mnt->pending;
+    struct inode *inode = p->inode;
+    struct super_block *sb;
+    struct rntfs_file_data *data;
+    struct address_space *mapping;
+    u64 aligned_end;
+    int rc = -EIO;
+
+    lockdep_assert_held(&mnt->write_lock);
+    if (!inode)
+        return mnt->write_failed ? -EIO : 0;
+    if (*released)
+        return -EINVAL; /* caller must release at most one prior window */
+    sb = inode->i_sb;
+    data = inode->i_private;
+    mapping = inode->i_mapping;
+    if (mnt->write_failed || !rntfs_staging_enabled(mnt) ||
+        (mnt->deferred_data && !mnt->journal) ||
+        (mnt->buffered_data && mnt->journal) ||
+        sb_rdonly(sb) || bdev_read_only(sb->s_bdev) || !data ||
+        data->resident || !p->blocks ||
+        p->blocks > ARRAY_SIZE(p->plan))
+        goto detach;
+    if (mnt->buffered_data) {
+        rc = rntfs_drain_raw_locked(mnt, inode, data, mapping);
+        goto detach;
+    }
+    if (p->start >= p->end ||
+        p->end > i_size_read(inode) ||
+        p->aligned != round_down(p->start, (u64)RNTFS_SCRATCH) ||
+        check_add_overflow(p->aligned,
+                           (u64)p->blocks * RNTFS_SCRATCH, &aligned_end) ||
+        p->end > aligned_end ||
+        aligned_end - p->end >= RNTFS_SCRATCH)
+        goto detach;
+
+    /* Reads and all metadata writes serialize on write_lock. Mmap and
+     * splice are forbidden in journal mode. Invalidate any previous cached
+     * file contents immediately before submitting raw blocks or committing
+     * the journal transaction. */
+    filemap_invalidate_lock(mapping);
+    rc = filemap_write_and_wait_range(mapping, p->aligned, aligned_end - 1);
+    if (!rc)
+        rc = invalidate_inode_pages2_range(mapping, p->aligned >> PAGE_SHIFT,
+                                           (aligned_end - 1) >> PAGE_SHIFT);
+    if (!rc)
+        rc = rntfs_journal_transact(sb, mnt->parser, data->parser,
+                  mnt->journal, inode->i_ino, inode->i_generation,
+                  p->start, p->end - p->start, p->plan, p->blocks,
+                  p->bytes, p->work, p->header);
+    filemap_invalidate_unlock(mapping);
+detach:
+    if (rc) {
+        /* Earlier buffered writes succeeded, but durable commit did not.
+         * Surface the error through fsync/syncfs and latch all subsequent
+         * staged access. A journal PREPARED state is recovered on next
+         * mount. Raw buffered mode has no undo guarantee. */
+        WRITE_ONCE(mnt->write_failed, true);
+        mapping_set_error(mapping, rc);
+    }
+    p->inode = NULL;
+    p->blocks = 0;
+    p->start = p->end = p->aligned = 0;
+    *released = inode;
+    return rc;
+}
+
+static void rntfs_release_pending_ref(struct inode *inode)
+{
+    if (inode)
+        iput(inode);
+}
+
+/* Caller already verified the requested allocated range/ownership under
+ * its inode lock and write_lock. Revalidate the union of this request and
+ * the pending window. New bytes are not visible/accepted until every
+ * required old block is read into the separate work buffer. */
+/* Raw-only scatter window: one inode and at most 32 distinct initialized
+ * logical block slots, irrespective of spacing. Existing slots are changed
+ * only after all new-slot RMW reads succeed. New unused tail slots can be
+ * filled directly, eliminating quadratic copying of a contiguous window. */
+static int rntfs_stage_raw_locked(struct inode *inode, u64 pos, size_t count,
+                const u8 *input, const u64 *request_plan, size_t request_blocks,
+                struct inode **released)
+{
+    struct super_block *sb = inode->i_sb;
+    struct rntfs_sb *mnt = sb->s_fs_info;
+    struct rntfs_pending *p = &mnt->pending;
+    u64 logical[RNTFS_BATCH / RNTFS_SCRATCH];
+    u64 plan[RNTFS_BATCH / RNTFS_SCRATCH];
+    u16 lo[RNTFS_BATCH / RNTFS_SCRATCH], hi[RNTFS_BATCH / RNTFS_SCRATCH];
+    u8 slots[RNTFS_BATCH / RNTFS_SCRATCH];
+    u64 end, aligned, rounded;
+    size_t old_count, n, i, j;
+    int rc;
+
+    if (!count || !request_blocks || request_blocks > ARRAY_SIZE(plan) ||
+        check_add_overflow(pos, (u64)count, &end) ||
+        check_add_overflow(end, (u64)RNTFS_SCRATCH - 1, &rounded))
+        return -EINVAL;
+    aligned = round_down(pos, (u64)RNTFS_SCRATCH);
+    rounded = round_down(rounded, (u64)RNTFS_SCRATCH);
+    if (rounded < aligned || (rounded - aligned) / RNTFS_SCRATCH != request_blocks)
+        return -EINVAL;
+retry:
+    if (p->inode && p->inode != inode) {
+        rc = rntfs_drain_locked(mnt, released);
+        if (rc)
+            return rc;
+    }
+    old_count = p->inode ? p->blocks : 0;
+    if (old_count > ARRAY_SIZE(plan) || (p->inode && !old_count))
+        return -EUCLEAN;
+    n = old_count;
+    memcpy(logical, p->logical, n * sizeof(*logical));
+    memcpy(plan, p->plan, n * sizeof(*plan));
+    memcpy(lo, p->lo, n * sizeof(*lo));
+    memcpy(hi, p->hi, n * sizeof(*hi));
+
+    /* Construct tentative plan before changing any initialized pending byte. */
+    for (i = 0; i < request_blocks; i++) {
+        u64 at = aligned + i * RNTFS_SCRATCH;
+        u64 first = max(pos, at), stop = min(end, at + RNTFS_SCRATCH);
+        u16 begin, finish;
+        if (first < at || stop < at || stop <= first ||
+            stop - at > RNTFS_SCRATCH)
+            return -EUCLEAN;
+        begin = first - at;
+        finish = stop - at;
+        j = 0;
+        while (j < n && logical[j] != at)
+            j++;
+        if (j < n) {
+            if (plan[j] != request_plan[i])
+                return -EUCLEAN;
+            lo[j] = min(lo[j], begin);
+            hi[j] = max(hi[j], finish);
+        } else {
+            if (n == ARRAY_SIZE(plan)) {
+                if (!p->inode)
+                    return -EINVAL;
+                rc = rntfs_drain_locked(mnt, released);
+                if (rc)
+                    return rc;
+                goto retry;
+            }
+            for (j = 0; j < n; j++)
+                if (plan[j] == request_plan[i])
+                    return -EUCLEAN;
+            j = n++;
+            logical[j] = at;
+            plan[j] = request_plan[i];
+            lo[j] = begin;
+            hi[j] = finish;
+        }
+        slots[i] = j;
+    }
+
+    /* Read only newly added partial slots. Writes to unused tail bytes
+     * don't alter the old pending window on read/validation failure. */
+    for (i = 0; i < request_blocks; i++) {
+        j = slots[i];
+        if (j >= old_count && (lo[j] != 0 || hi[j] != RNTFS_SCRATCH)) {
+            rc = rntfs_read_disk(sb, plan[j], p->bytes + j * RNTFS_SCRATCH,
+                                 RNTFS_SCRATCH);
+            if (rc)
+                return rc;
+        }
+    }
+    if (!p->inode) {
+        p->inode = igrab(inode);
+        if (!p->inode)
+            return -EIO;
+    }
+    /* Every needed disk read and slot validation succeeded. The remaining
+     * updates are bounded kernel-owned memcpy operations, then publication. */
+    for (i = 0; i < request_blocks; i++) {
+        u64 at = aligned + i * RNTFS_SCRATCH;
+        u64 first = max(pos, at), stop = min(end, at + RNTFS_SCRATCH);
+        memcpy(p->bytes + slots[i] * RNTFS_SCRATCH + first - at,
+               input + first - pos, stop - first);
+    }
+    memcpy(p->logical, logical, n * sizeof(*logical));
+    memcpy(p->plan, plan, n * sizeof(*plan));
+    memcpy(p->lo, lo, n * sizeof(*lo));
+    memcpy(p->hi, hi, n * sizeof(*hi));
+    p->blocks = n;
+    return 0;
+}
+
+static int rntfs_stage_locked(struct inode *inode, u64 pos, size_t count,
+                const u8 *input, const u64 *request_plan, size_t request_blocks,
+                struct inode **released)
+{
+    struct super_block *sb = inode->i_sb;
+    struct rntfs_sb *mnt = sb->s_fs_info;
+    struct rntfs_file_data *data = inode->i_private;
+    struct rntfs_pending *p = &mnt->pending;
+    u64 plan[RNTFS_BATCH / RNTFS_SCRATCH];
+    u64 end, start, stop, aligned, aligned_end, old_end = 0;
+    size_t blocks, i;
+    int rc;
+
+    lockdep_assert_held(&mnt->write_lock);
+    if (!rntfs_staging_enabled(mnt) ||
+        (mnt->deferred_data && !mnt->journal) ||
+        (mnt->buffered_data && mnt->journal) || !p->bytes ||
+        (mnt->deferred_data && (!p->work || !p->header)) || !count || !request_blocks ||
+        request_blocks > ARRAY_SIZE(plan) ||
+        check_add_overflow(pos, (u64)count, &end))
+        return -EINVAL;
+    if (mnt->buffered_data)
+        return rntfs_stage_raw_locked(inode, pos, count, input,
+                                      request_plan, request_blocks, released);
+retry:
+    if (p->inode && p->inode != inode) {
+        rc = rntfs_drain_locked(mnt, released);
+        if (rc)
+            return rc;
+    }
+    start = p->inode ? min(pos, p->start) : pos;
+    stop = p->inode ? max(end, p->end) : end;
+    aligned = round_down(start, (u64)RNTFS_SCRATCH);
+    if (check_add_overflow(stop, (u64)RNTFS_SCRATCH - 1, &aligned_end))
+        return -EOVERFLOW;
+    aligned_end = round_down(aligned_end, (u64)RNTFS_SCRATCH);
+    if (aligned_end < aligned || aligned_end - aligned > RNTFS_BATCH) {
+        if (!p->inode)
+            return -EINVAL;
+        rc = rntfs_drain_locked(mnt, released);
+        if (rc)
+            return rc;
+        goto retry;
+    }
+    blocks = (aligned_end - aligned) / RNTFS_SCRATCH;
+    if (!blocks || blocks > ARRAY_SIZE(plan))
+        return -EINVAL;
+    if (p->inode) {
+        rc = rntfs_plan_overwrite(mnt->parser, data->parser, inode->i_ino,
+                                  start, stop - start, plan, blocks);
+        if (rc) {
+            /* The individual request is valid, but the union may cross an
+             * unsupported sparse hole. Commit the previous window first. */
+            rc = rntfs_drain_locked(mnt, released);
+            if (rc)
+                return rc;
+            goto retry;
+        }
+        if (!p->blocks || p->blocks > ARRAY_SIZE(p->plan) ||
+            p->aligned < aligned ||
+            check_add_overflow(p->aligned,
+                               (u64)p->blocks * RNTFS_SCRATCH, &old_end) ||
+            old_end > aligned_end)
+            return -EUCLEAN;
+        for (i = 0; i < p->blocks; i++) {
+            size_t at = (p->aligned - aligned) / RNTFS_SCRATCH + i;
+            if (at >= blocks || plan[at] != p->plan[i])
+                return -EUCLEAN;
+        }
+        for (i = 0; i < request_blocks; i++) {
+            size_t at = (round_down(pos, (u64)RNTFS_SCRATCH) - aligned) /
+                        RNTFS_SCRATCH + i;
+            if (at >= blocks || plan[at] != request_plan[i])
+                return -EUCLEAN;
+        }
+        /* Fast path: union only expands byte coverage inside the same
+         * fully initialized blocks. No new storage read or allocation. */
+        if (aligned == p->aligned && blocks == p->blocks) {
+            memcpy(p->bytes + pos - aligned, input, count);
+            p->start = start;
+            p->end = stop;
+            return 0;
+        }
+    } else {
+        if (blocks != request_blocks)
+            return -EINVAL;
+        memcpy(plan, request_plan, blocks * sizeof(*plan));
+    }
+    for (i = 0; i < blocks; i++) {
+        u64 logical = aligned + i * RNTFS_SCRATCH;
+        u8 *dst = p->work + i * RNTFS_SCRATCH;
+        if (p->inode && logical >= p->aligned && logical < old_end) {
+            memcpy(dst, p->bytes + logical - p->aligned, RNTFS_SCRATCH);
+        } else if (logical < pos || logical + RNTFS_SCRATCH > end) {
+            /* Preserve previously unstaged edge blocks and any gap. */
+            rc = rntfs_read_disk(sb, plan[i], dst, RNTFS_SCRATCH);
+            if (rc)
+                return rc; /* previous pending window remains unchanged */
+        }
+    }
+    memcpy(p->work + pos - aligned, input, count);
+    if (!p->inode) {
+        p->inode = igrab(inode);
+        if (!p->inode)
+            return -EIO;
+    }
+    swap(p->bytes, p->work);
+    memcpy(p->plan, plan, blocks * sizeof(*plan));
+    p->start = start;
+    p->end = stop;
+    p->aligned = aligned;
+    p->blocks = blocks;
+    return 0;
+}
+
 /* One bounded new cluster. Both locks are
  * held, mmap/splice refused in journal mode. All scratch is allocated
  * before the durable transaction; refresh checked mapping without OOM or
  * publish until commit. On any ambiguous failure latch reads/writes off. */
 static int rntfs_alloc_locked(struct inode *inode, u64 new_size, u64 off,
-			     const u8 *input, size_t count)
+			     const u8 *input, size_t count, struct inode **released)
 {
 	struct super_block *sb = inode->i_sb;
 	struct rntfs_sb *mnt = sb->s_fs_info;
@@ -1094,6 +1509,9 @@ static int rntfs_alloc_locked(struct inode *inode, u64 new_size, u64 off,
 	blocks = kvmalloc(RNTFS_ALLOCATION_BLOCKS * RNTFS_SCRATCH, GFP_NOFS);
 	scratch = kmalloc(RNTFS_SCRATCH, GFP_NOFS);
 	if (!blocks || !scratch) { rc = -ENOMEM; goto out; }
+	rc = rntfs_drain_locked(mnt, released);
+	if (rc)
+		goto out;
 	rc = rntfs_alloc_prepare(sb, mnt->parser, mnt->journal, inode->i_ino,
 				 inode->i_generation, new_size, off, count, input,
 				 time100ns, blocks, scratch, &parent, &parent_seq, plan);
@@ -1132,7 +1550,7 @@ out:
 /* Existing one-cluster resize, no new allocation/free; retain mapping
  * on positive-size shrink. Preallocate all buffers before commit. */
 static int rntfs_grow_one_locked(struct inode *inode, u64 new_size, u64 off,
-				const u8 *input, size_t count)
+				const u8 *input, size_t count, struct inode **released)
 {
 	struct super_block *sb = inode->i_sb;
 	struct rntfs_sb *mnt = sb->s_fs_info;
@@ -1156,6 +1574,9 @@ static int rntfs_grow_one_locked(struct inode *inode, u64 new_size, u64 off,
 	scratch = kmalloc(RNTFS_SCRATCH, GFP_NOFS);
 	inline_buf = kmalloc(RNTFS_SCRATCH, GFP_NOFS);
 	if (!blocks || !scratch || !inline_buf) { rc = -ENOMEM; goto out; }
+	rc = rntfs_drain_locked(mnt, released);
+	if (rc)
+		goto out;
 	rc = rntfs_grow_prepare(sb, mnt->parser, mnt->journal, inode->i_ino,
 				inode->i_generation, new_size, off, count, input,
 				time100ns, blocks, scratch, &parent, &parent_seq, plan);
@@ -1192,7 +1613,7 @@ out:
 
 /* Truncate-to-zero only for the proven existing one cluster. All buffers
  * including new empty resident cache are allocated before journal commit. */
-static int rntfs_free_one_locked(struct inode *inode)
+static int rntfs_free_one_locked(struct inode *inode, struct inode **released)
 {
 	struct super_block *sb = inode->i_sb;
 	struct rntfs_sb *mnt = sb->s_fs_info;
@@ -1212,6 +1633,9 @@ static int rntfs_free_one_locked(struct inode *inode)
 	scratch = kmalloc(RNTFS_SCRATCH, GFP_NOFS);
 	resident = kzalloc(RNTFS_SCRATCH, GFP_NOFS);
 	if (!blocks || !scratch || !resident) { rc = -ENOMEM; goto out; }
+	rc = rntfs_drain_locked(mnt, released);
+	if (rc)
+		goto out;
 	rc = rntfs_free_prepare(sb, mnt->parser, mnt->journal, inode->i_ino,
 				inode->i_generation, time100ns, blocks, scratch,
 				&parent, &parent_seq, plan);
@@ -1251,7 +1675,7 @@ out:
  * mode, reads use the same mount mutex. Invalidate all tiny resident
  * file folios before committing its data/FILENAME/parent-index size update. */
 static int rntfs_resize_locked(struct inode *inode, u64 new_size, u64 off,
-				const u8 *input, size_t count)
+				const u8 *input, size_t count, struct inode **released)
 {
 	struct super_block *sb = inode->i_sb;
 	struct rntfs_sb *mnt = sb->s_fs_info;
@@ -1264,11 +1688,11 @@ static int rntfs_resize_locked(struct inode *inode, u64 new_size, u64 off,
 	int rc;
 	if (data && !data->resident) {
 		if (!new_size && !off && !count)
-			return rntfs_free_one_locked(inode);
-		return rntfs_grow_one_locked(inode, new_size, off, input, count);
+			return rntfs_free_one_locked(inode, released);
+		return rntfs_grow_one_locked(inode, new_size, off, input, count, released);
 	}
 	if (new_size > RNTFS_MAX_RESIDENT_SIZE)
-		return rntfs_alloc_locked(inode, new_size, off, input, count);
+		return rntfs_alloc_locked(inode, new_size, off, input, count, released);
 	if (!mnt->journal || !data || !data->resident ||
 	    old_size > RNTFS_SCRATCH || off > new_size || count > new_size - off)
 		return -EOPNOTSUPP;
@@ -1280,6 +1704,9 @@ static int rntfs_resize_locked(struct inode *inode, u64 new_size, u64 off,
 	blocks = kvmalloc(3 * RNTFS_SCRATCH, GFP_NOFS);
 	scratch = kvmalloc(rntfs_metadata_workspace_size(3), GFP_NOFS);
 	if (!blocks || !scratch) { rc = -ENOMEM; goto out; }
+	rc = rntfs_drain_locked(mnt, released);
+	if (rc)
+		goto out;
 	rc = rntfs_resize_prepare(sb, mnt->parser, mnt->journal, inode->i_ino,
 				    inode->i_generation, new_size, off, count, input,
 				    time100ns, blocks, scratch, &parent, &parent_seq, plan);
@@ -1343,6 +1770,7 @@ static ssize_t rntfs_write_iter(struct kiocb *iocb, struct iov_iter *from)
 	struct rntfs_sb *mnt = sb->s_fs_info;
 	struct rntfs_file_data *data = inode->i_private;
 	struct address_space *mapping = inode->i_mapping;
+    struct inode *released = NULL;
 	size_t count = iov_iter_count(from), done = 0;
 	u64 plan[RNTFS_BATCH / RNTFS_SCRATCH];
 	u8 *input = NULL, *scratch = NULL, *bitmap = NULL, *new_blocks = NULL, *old_blocks = NULL;
@@ -1352,7 +1780,7 @@ static ssize_t rntfs_write_iter(struct kiocb *iocb, struct iov_iter *from)
 	pgoff_t first, last;
 	ssize_t rc;
 	bool consumed = false;
-	bool resident;
+	bool resident, stage;
 
 	if (!mnt->experimental_overwrite || sb_rdonly(sb) || inode->i_ino == mnt->journal_number)
 		return -EROFS;
@@ -1382,6 +1810,8 @@ static ssize_t rntfs_write_iter(struct kiocb *iocb, struct iov_iter *from)
 	/* A concurrent resident conversion may precede this writer. Observe
 	 * the current mapping only after both locks. */
 	resident = mnt->journal && data->resident;
+    stage = rntfs_staging_enabled(mnt) && !resident &&
+            !iocb_is_dsync(iocb) && !(iocb->ki_flags & IOCB_SYNC);
 	/* Append position and all range checks use the current size while
 	 * both locks are held. Concurrent appenders cannot choose the same EOF. */
 	if (iocb->ki_flags & IOCB_APPEND)
@@ -1406,7 +1836,7 @@ static ssize_t rntfs_write_iter(struct kiocb *iocb, struct iov_iter *from)
 	}
 	if ((u64)pos > i_size_read(inode) ||
 	    count > i_size_read(inode) - (u64)pos) {
-		rc = rntfs_resize_locked(inode, end, pos, input, count);
+		rc = rntfs_resize_locked(inode, end, pos, input, count, &released);
 		if (!rc) {
 			done = count;
 			iocb->ki_pos = end;
@@ -1423,6 +1853,9 @@ static ssize_t rntfs_write_iter(struct kiocb *iocb, struct iov_iter *from)
 			rc = -ENOMEM;
 			goto unlock;
 		}
+        rc = rntfs_drain_locked(mnt, &released);
+        if (rc)
+            goto unlock;
 		rc = rntfs_resident_prepare(sb, mnt->parser, mnt->journal, inode->i_ino,
 					     inode->i_generation, pos, count, input, new_blocks, plan);
 		if (rc)
@@ -1447,6 +1880,23 @@ static ssize_t rntfs_write_iter(struct kiocb *iocb, struct iov_iter *from)
 				goto unlock;
 			data->write_verified = true;
 		}
+        if (stage) {
+            rc = rntfs_stage_locked(inode, pos, count, input, plan,
+                                     plan_len / RNTFS_SCRATCH, &released);
+            if (!rc) {
+                done = count;
+                iocb->ki_pos = end;
+                rc = count;
+            }
+            goto unlock;
+        }
+        /* An explicit synchronous write must see all prior pending bytes
+         * before doing its own partial block RMW. */
+        if (rntfs_staging_enabled(mnt)) {
+            rc = rntfs_drain_locked(mnt, &released);
+            if (rc)
+                goto unlock;
+        }
 		if (mnt->journal) {
 			size_t i;
 			if (!scratch)
@@ -1529,16 +1979,21 @@ static ssize_t rntfs_write_iter(struct kiocb *iocb, struct iov_iter *from)
 			mapping_set_error(mapping, flush);
 			rc = flush;
 			done = 0;
-		} else if (done) {
-			iocb->ki_pos = pos + done;
-			rc = done;
-		}
+		} else {
+            if (mnt->buffered_data)
+                mnt->buffered_dirty = false;
+            if (done) {
+                iocb->ki_pos = pos + done;
+                rc = done;
+            }
+        }
 	}
 cache_unlock:
 	filemap_invalidate_unlock(mapping);
 unlock:
 	mutex_unlock(&mnt->write_lock);
 	inode_unlock(inode);
+    rntfs_release_pending_ref(released);
 free:
 	if (consumed && done < count)
 		iov_iter_revert(from, count - done);
@@ -1550,22 +2005,52 @@ free:
 	return rc;
 }
 
+/* Only explicit durability events call this in raw buffered mode.
+ * Window crossing and reads submit/wait writes, but intentionally do not
+ * flush the device's volatile cache. */
+static int rntfs_buffered_flush_locked(struct super_block *sb)
+{
+    struct rntfs_sb *mnt = sb->s_fs_info;
+    int rc;
+    lockdep_assert_held(&mnt->write_lock);
+    if (mnt->write_failed)
+        return -EIO;
+    if (!mnt->buffered_dirty)
+        return 0;
+    rc = blkdev_issue_flush(sb->s_bdev);
+    if (rc)
+        WRITE_ONCE(mnt->write_failed, true);
+    else
+        mnt->buffered_dirty = false;
+    return rc;
+}
+
 static int rntfs_fsync(struct file *file, loff_t start, loff_t end, int datasync)
 {
 	struct super_block *sb = file_inode(file)->i_sb;
 	struct rntfs_sb *mnt = sb->s_fs_info;
+	struct inode *released = NULL;
 	int rc = 0;
 	if (!mnt->experimental_overwrite || sb_rdonly(sb))
 		return 0;
 	mutex_lock(&mnt->write_lock);
-	if (mnt->write_failed)
-		rc = -EIO;
-	else {
+    if (mnt->buffered_data) {
+        rc = rntfs_drain_locked(mnt, &released);
+        if (!rc)
+            rc = rntfs_buffered_flush_locked(sb);
+        if (rc)
+            mapping_set_error(file->f_mapping, rc);
+    } else if (mnt->deferred_data && mnt->pending.inode)
+        rc = rntfs_drain_locked(mnt, &released);
+    else if (mnt->write_failed)
+        rc = -EIO;
+    else {
 		rc = blkdev_issue_flush(sb->s_bdev);
 		if (rc)
 			mnt->write_failed = true;
 	}
 	mutex_unlock(&mnt->write_lock);
+    rntfs_release_pending_ref(released);
 	return rc;
 }
 
@@ -1583,6 +2068,7 @@ static int rntfs_file_setattr(struct mnt_idmap *idmap, struct dentry *dentry,
 	struct rntfs_sb *mnt = sb->s_fs_info;
 	unsigned int permitted = ATTR_SIZE | ATTR_MTIME | ATTR_CTIME | ATTR_FILE |
 				 ATTR_OPEN | ATTR_KILL_SUID | ATTR_KILL_SGID | ATTR_KILL_PRIV;
+	struct inode *released = NULL;
 	int rc;
 	if (!mnt->journal || sb_rdonly(sb) || !(attr->ia_valid & ATTR_SIZE) ||
 	    (attr->ia_valid & ~permitted) || attr->ia_size < 0 ||
@@ -1592,8 +2078,9 @@ static int rntfs_file_setattr(struct mnt_idmap *idmap, struct dentry *dentry,
 	if (rc)
 		return rc;
 	mutex_lock(&mnt->write_lock);
-	rc = mnt->write_failed ? -EIO : rntfs_resize_locked(inode, attr->ia_size, 0, NULL, 0);
+	rc = mnt->write_failed ? -EIO : rntfs_resize_locked(inode, attr->ia_size, 0, NULL, 0, &released);
 	mutex_unlock(&mnt->write_lock);
+    rntfs_release_pending_ref(released);
 	return rc;
 }
 
@@ -1616,6 +2103,7 @@ static int rntfs_create_entry(struct inode *parent, struct dentry *dentry,
 	struct rntfs_sb *mnt = sb->s_fs_info;
 	struct rntfs_info info = {};
 	struct inode *inode;
+    struct inode *released = NULL;
 	u8 *blocks = NULL, *scratch = NULL, *index_work = NULL, attempted = 0;
 	u64 plan[4], number, time100ns;
 	u16 sequence;
@@ -1639,6 +2127,9 @@ static int rntfs_create_entry(struct inode *parent, struct dentry *dentry,
 		rc = -EIO;
 		goto unlock;
 	}
+	rc = rntfs_drain_locked(mnt, &released);
+	if (rc)
+		goto unlock;
 	rc = rntfs_create_prepare(sb, mnt->parser, mnt->journal, mnt->upcase,
 				    parent->i_ino, parent->i_generation,
 				    dentry->d_name.name, dentry->d_name.len, time100ns,
@@ -1685,6 +2176,7 @@ committed:
 	rc = 0;
 unlock:
 	mutex_unlock(&mnt->write_lock);
+    rntfs_release_pending_ref(released);
 out:
 	kvfree(blocks);
 	kvfree(index_work);
@@ -1713,6 +2205,7 @@ static int rntfs_namespace_edit(struct inode *parent, struct dentry *source,
     struct super_block *sb = parent->i_sb;
     struct rntfs_sb *mnt = sb->s_fs_info;
     struct inode *inode = d_inode(source);
+    struct inode *released = NULL;
     struct rntfs_file_data *data;
     struct rntfs_dir_data *dir;
     bool unlink = operation != 0;
@@ -1760,6 +2253,9 @@ static int rntfs_namespace_edit(struct inode *parent, struct dentry *source,
         rc = -EBUSY;
         goto unlock;
     }
+    rc = rntfs_drain_locked(mnt, &released);
+    if (rc)
+        goto unlock;
     if (cross)
         rc = rntfs_namespace_move(sb, mnt->parser, mnt->journal, mnt->upcase,
                 parent->i_ino, parent->i_generation, new_parent->i_ino, new_parent->i_generation,
@@ -1795,6 +2291,7 @@ static int rntfs_namespace_edit(struct inode *parent, struct dentry *source,
     }
 unlock:
     mutex_unlock(&mnt->write_lock);
+    rntfs_release_pending_ref(released);
 out:
     kvfree(blocks);
     kvfree(index_work);
@@ -1994,16 +2491,20 @@ static int rntfs_release_file(struct inode *inode, struct file *file)
 static ssize_t rntfs_read_iter(struct kiocb *iocb, struct iov_iter *to)
 {
 	struct rntfs_sb *mnt = file_inode(iocb->ki_filp)->i_sb->s_fs_info;
+	struct inode *released = NULL;
 	ssize_t rc;
-	if (!mnt->journal)
+	if (!mnt->journal && !mnt->buffered_data)
 		return generic_file_read_iter(iocb, to);
 	/* Initial journal mode has no mmap or splice. Serial read/write
 	 * visibility, including refusal after an unresolved journal failure. */
-	if (iocb->ki_flags & IOCB_NOWAIT)
+	if (iocb->ki_flags & (IOCB_NOWAIT | IOCB_DIRECT))
 		return -EOPNOTSUPP;
 	mutex_lock(&mnt->write_lock);
-	rc = mnt->write_failed ? -EIO : generic_file_read_iter(iocb, to);
+	rc = rntfs_drain_locked(mnt, &released);
+	if (!rc)
+		rc = generic_file_read_iter(iocb, to);
 	mutex_unlock(&mnt->write_lock);
+    rntfs_release_pending_ref(released);
 	return rc;
 }
 
@@ -2011,7 +2512,7 @@ static ssize_t rntfs_splice_read(struct file *file, loff_t *ppos,
 				struct pipe_inode_info *pipe, size_t len, unsigned int flags)
 {
 	const struct rntfs_sb *mnt = file_inode(file)->i_sb->s_fs_info;
-	if (mnt->journal)
+	if (mnt->journal || mnt->buffered_data)
 		return -EOPNOTSUPP;
 	return filemap_splice_read(file, ppos, pipe, len, flags);
 }
@@ -2019,7 +2520,7 @@ static ssize_t rntfs_splice_read(struct file *file, loff_t *ppos,
 static int rntfs_mmap_prepare(struct vm_area_desc *desc)
 {
 	const struct rntfs_sb *mnt = file_inode(desc->file)->i_sb->s_fs_info;
-	if (mnt->journal)
+	if (mnt->journal || mnt->buffered_data)
 		return -EOPNOTSUPP;
 	return generic_file_readonly_mmap_prepare(desc);
 }
@@ -2037,11 +2538,45 @@ static const struct file_operations rntfs_file_fops = {
 	/* No creation, truncation, or metadata mutation. */
 };
 
+static int rntfs_sync_fs(struct super_block *sb, int wait)
+{
+    struct rntfs_sb *mnt = sb->s_fs_info;
+    struct inode *released = NULL;
+    int rc;
+    if (!mnt || !rntfs_staging_enabled(mnt))
+        return 0;
+    /* Both wait phases may drain synchronously; the stronger custom journal
+     * durability guarantee holds at syncfs return. */
+    mutex_lock(&mnt->write_lock);
+    rc = rntfs_drain_locked(mnt, &released);
+    if (!rc && mnt->buffered_data)
+        rc = rntfs_buffered_flush_locked(sb);
+    mutex_unlock(&mnt->write_lock);
+    rntfs_release_pending_ref(released);
+    return rc;
+}
+
+static void rntfs_kill_sb(struct super_block *sb)
+{
+    struct rntfs_sb *mnt = sb->s_fs_info;
+    if (mnt && rntfs_staging_enabled(mnt)) {
+        int rc = rntfs_sync_fs(sb, 1);
+        /* VFS kill_sb is void. Explicit fsync/syncfs is the error-reporting
+         * interface; never keep an inode ref across generic eviction. */
+        if (rc)
+            pr_err("rustntfs: staged data durability failed during unmount (%d)\n", rc);
+    }
+    kill_block_super(sb);
+}
+
 static void rntfs_put_super(struct super_block *sb)
 {
 	struct rntfs_sb *mount = sb->s_fs_info;
 	if (mount) {
-		kvfree(mount->upcase);
+		kvfree(mount->pending.bytes);
+        kvfree(mount->pending.work);
+        kfree(mount->pending.header);
+        kvfree(mount->upcase);
 		kfree(mount->journal);
 		kfree(mount->retired);
 		kfree(mount->parser);
@@ -2070,6 +2605,7 @@ static void rntfs_evict_inode(struct inode *inode)
 static const struct super_operations rntfs_super_ops = {
 	.evict_inode = rntfs_evict_inode,
 	.put_super = rntfs_put_super,
+    .sync_fs = rntfs_sync_fs,
 	.statfs = simple_statfs,
 };
 
@@ -2128,6 +2664,10 @@ static int rntfs_fill_super(struct super_block *sb, struct fs_context *fc)
 	u8 *table = NULL;
 	int rc;
 	size_t off, state_size = rntfs_state_size();
+	const struct rntfs_context *opt = fc->fs_private;
+	if ((opt->deferred_data && (!opt->experimental_journal || sb_rdonly(sb))) ||
+        (opt->buffered_data && (opt->experimental_journal || opt->deferred_data || sb_rdonly(sb))))
+		return -EOPNOTSUPP;
 	if (!sb_rdonly(sb) && !((struct rntfs_context *)fc->fs_private)->experimental_overwrite)
 		return -EROFS;
 	if (!sb_min_blocksize(sb, 4096))
@@ -2182,6 +2722,20 @@ static int rntfs_fill_super(struct super_block *sb, struct fs_context *fc)
 	mount->parser = state;
 	mount->upcase = table;
 	mount->experimental_overwrite = !sb_rdonly(sb);
+	mount->deferred_data = opt->deferred_data;
+    mount->buffered_data = opt->buffered_data;
+    if (rntfs_staging_enabled(mount)) {
+        mount->pending.bytes = kvmalloc(RNTFS_BATCH, GFP_NOFS);
+        if (mount->deferred_data) {
+            mount->pending.work = kvmalloc(RNTFS_BATCH, GFP_NOFS);
+            mount->pending.header = kmalloc(RNTFS_SCRATCH, GFP_NOFS);
+        }
+        if (!mount->pending.bytes || (mount->deferred_data &&
+                (!mount->pending.work || !mount->pending.header))) {
+            rc = -ENOMEM;
+            goto fail;
+        }
+    }
 	mutex_init(&mount->write_lock);
 	atomic_long_set(&mount->dir_cache_bytes, 0);
 	atomic_long_set(&mount->large_maps, 0);
@@ -2207,7 +2761,9 @@ static int rntfs_fill_super(struct super_block *sb, struct fs_context *fc)
 	}
 	kfree(scratch);
 	pr_info("rustntfs: mounted %s, %llu MFT records\n",
-		mount->journal ? "EXPERIMENTAL undo-journal overwrite" :
+		mount->buffered_data ? "EXPERIMENTAL raw buffered data (NO undo)" :
+        mount->deferred_data ? "EXPERIMENTAL deferred undo-journal data" :
+        mount->journal ? "EXPERIMENTAL undo-journal overwrite" :
 		mount->experimental_overwrite ? "EXPERIMENTAL overwrite-only" : "read-only",
 		(unsigned long long)rntfs_record_count(state));
 	return 0;
@@ -2218,6 +2774,9 @@ fail:
 	kfree(state);
 	kvfree(table);
 	if (mount) {
+        kvfree(mount->pending.bytes);
+        kvfree(mount->pending.work);
+        kfree(mount->pending.header);
 		kfree(mount->journal);
 		kfree(mount->retired);
 	}
@@ -2227,18 +2786,50 @@ fail:
 
 static int rntfs_get_tree(struct fs_context *fc)
 {
-	if (!(fc->sb_flags & SB_RDONLY) && !((struct rntfs_context *)fc->fs_private)->experimental_overwrite)
-		return -EROFS;
-	return get_tree_bdev(fc, rntfs_fill_super);
+    const struct rntfs_context *opt = fc->fs_private;
+    struct super_block *sb;
+    const struct rntfs_sb *mnt;
+    int rc;
+    if ((opt->deferred_data && (!opt->experimental_journal ||
+                                (fc->sb_flags & SB_RDONLY))) ||
+        (opt->buffered_data && (opt->experimental_journal ||
+                                opt->deferred_data || (fc->sb_flags & SB_RDONLY))))
+        return -EOPNOTSUPP;
+    if (!(fc->sb_flags & SB_RDONLY) && !opt->experimental_overwrite)
+        return -EROFS;
+    rc = get_tree_bdev(fc, rntfs_fill_super);
+    if (rc)
+        return rc;
+    /* get_tree_bdev can share an existing active superblock. Never let a
+     * second mount requesting synchronous semantics silently inherit an
+     * already deferred mount (or vice versa). get_tree_bdev holds s_umount
+     * on success; drop our new root/active reference exactly as the normal
+     * VFS get_tree failure path does. */
+    sb = fc->root->d_sb;
+    mnt = sb->s_fs_info;
+    if (mnt->deferred_data != opt->deferred_data ||
+        mnt->buffered_data != opt->buffered_data ||
+        (rntfs_staging_enabled(mnt) && ((fc->sb_flags ^ sb->s_flags) & SB_SYNCHRONOUS))) {
+        dput(fc->root);
+        fc->root = NULL;
+        deactivate_locked_super(sb);
+        return -EBUSY;
+    }
+    return 0;
 }
 
 static int rntfs_reconfigure(struct fs_context *fc)
 {
+	const struct rntfs_sb *mnt = fc->root->d_sb->s_fs_info;
+	if (rntfs_staging_enabled(mnt) && (fc->sb_flags_mask & SB_SYNCHRONOUS) &&
+	    ((fc->sb_flags ^ fc->root->d_sb->s_flags) & SB_SYNCHRONOUS))
+		return -EOPNOTSUPP;
 	/* Never switch a live filesystem between RO and experimental RW. */
 	if ((fc->sb_flags_mask & SB_RDONLY) &&
 	    ((fc->sb_flags ^ fc->root->d_sb->s_flags) & SB_RDONLY))
 		return -EROFS;
-	if (((struct rntfs_context *)fc->fs_private)->experimental_overwrite)
+	if (((struct rntfs_context *)fc->fs_private)->experimental_overwrite ||
+        ((struct rntfs_context *)fc->fs_private)->deferred_data)
 		return -EOPNOTSUPP;
 	return 0;
 }
@@ -2246,6 +2837,19 @@ static int rntfs_reconfigure(struct fs_context *fc)
 static int rntfs_parse_param(struct fs_context *fc, struct fs_parameter *p)
 {
 	struct rntfs_context *opt = fc->fs_private;
+    if (!strcmp(p->key, "experimental_buffered_data")) {
+        if (p->type != fs_value_is_flag)
+            return -EINVAL;
+        opt->buffered_data = true;
+        opt->experimental_overwrite = true;
+        return 0;
+    }
+    if (!strcmp(p->key, "experimental_deferred_data")) {
+        if (p->type != fs_value_is_flag)
+            return -EINVAL;
+        opt->deferred_data = true;
+        return 0;
+    }
 	if (strcmp(p->key, "experimental_overwrite") &&
 	    strcmp(p->key, "experimental_journal") &&
 	    strcmp(p->key, "experimental_journal_init"))
@@ -2285,7 +2889,7 @@ static struct file_system_type rntfs_type = {
 	.owner = THIS_MODULE,
 	.name = RNTFS_NAME,
 	.init_fs_context = rntfs_init_context,
-	.kill_sb = kill_block_super,
+	.kill_sb = rntfs_kill_sb,
 	.fs_flags = FS_REQUIRES_DEV,
 };
 
