@@ -1045,8 +1045,14 @@ static int rntfs_write_disk_batch_work(void *ctx, u64 base, const u64 *plan,
     while (locked)
         unlock_buffer(bhs[order[--locked]]);
     blk_start_plug(&plug);
-    for (i = 0; i < n; i++)
-        write_dirty_buffer(bhs[i], REQ_SYNC);
+    for (i = 0; i < n; i++) {
+        /* Marker-free raw data has no write-order promise inside an
+         * undurable batch. Submit adjacent physical targets consecutively
+         * to let the block layer merge them; source bytes remain indexed
+         * by their original plan. Journal batches keep their old order. */
+        size_t at = mnt->buffered_data && !mnt->journal ? order[i] : i;
+        write_dirty_buffer(bhs[at], REQ_SYNC);
+    }
     blk_finish_plug(&plug);
     rc = 0;
     for (i = 0; i < n; i++) {
