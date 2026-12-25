@@ -7,6 +7,8 @@
 use super::*;
 #[path = "allocation.rs"]
 pub(crate) mod allocation;
+#[path = "metadata_audit.rs"]
+pub(crate) mod metadata_audit;
 #[path = "indexwrite.rs"] pub(crate) mod indexwrite;
 
 pub(crate) const CREATE_BLOCKS: usize = 4;

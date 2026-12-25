@@ -59,7 +59,11 @@ int main(void){
  #endif
  journal("experimental_journal");verify(created);ck(!umount("/mnt"),"recovered clean");native(created);stop(1);
 #elif defined(IC_REFUSE)
- journal("experimental_journal");
+
+ if(mount("/dev/vda","/mnt","rustntfs",0,"experimental_journal")<0){
+   ck(errno==EUCLEAN||errno==EIO||errno==EOPNOTSUPP,"corrupt metadata refused at stronger mount preflight");stop(1);
+ }
+ 
  ck(open(DIRPATH NEWNAME,O_CREAT|O_EXCL|O_WRONLY,0644)<0,"malformed or crosslinked index creation refused");
  printf("REFUSAL_ERRNO=%d\n",errno);
  ck(!umount("/mnt"),"clean refusal unmount");stop(1);

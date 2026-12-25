@@ -76,7 +76,11 @@ int main(void){
  mountjournal();verify();ck(!umount("/mnt"),"recovery clean unmount");
  ck(!syscall(SYS_delete_module,"rust_ntfs",0),"unload Rust");native();stop(1);
 #elif defined(FREE_REFUSE)
- module("/rust_ntfs.ko");baseline();mountjournal();verify();
+ module("/rust_ntfs.ko");
+ if(mount("/dev/vda","/mnt","rustntfs",0,"experimental_journal")<0){
+   ck(errno==EUCLEAN||errno==EIO||errno==EOPNOTSUPP,"corrupt metadata refused at stronger mount preflight");stop(1);
+ }
+baseline();verify();
  int fd=open(PATH,O_RDWR);ck(fd>=0,"open corrupt ownership fixture");
  ck(ftruncate(fd,0)<0&&(errno==EUCLEAN||errno==EOPNOTSUPP),"unsafe one-cluster deallocation refused");verify_fd(fd);ck(!fsync(fd),"preflight does not poison mount");
  close(fd);ck(!umount("/mnt"),"refused clean unmount");stop(1);
