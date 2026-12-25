@@ -10,11 +10,12 @@ def load(name):
 jt=load('journal-test');rt=load('resident-test');ct=load('create-test')
 B=4096;NAME='entry-015-new';DIR='wideindex'
 
-def guest(variant,disk,cfg=None,cut=False):
+def guest(variant,disk,cfg=None,cut=False,allow_complete=False):
     d=disk.parent;arc=vm.initramfs('index-create-'+variant,d);log=d/(variant+'.log')
-    vm.qemu(arc,[disk],log,writable=True,fault_config=cfg,cut_marker='JOURNAL_POWER_CUT_READY' if cut else None)
-    assert ('JOURNAL_POWER_CUT_READY' if cut else 'INDEX_CREATE_GUEST=PASS') in log.read_text()
-    vm.persist(log,'index-create-'+variant)
+    vm.qemu(arc,[disk],log,writable=True,fault_config=cfg,cut_marker='JOURNAL_POWER_CUT_READY' if cut else None,completed_marker='METADATA_FAULT_SWEEP_COMPLETE' if allow_complete else None)
+    out=log.read_text();actual_cut='JOURNAL_POWER_CUT_READY' in out
+    assert (actual_cut or allow_complete and 'METADATA_FAULT_SWEEP_COMPLETE' in out) if cut else 'INDEX_CREATE_GUEST=PASS' in out
+    vm.persist(log,'index-create-'+variant);return actual_cut
 
 def decode(raw,magic):
     r=bytearray(raw);assert r[:4]==magic
@@ -178,57 +179,84 @@ def main():
         for i in range(1,4):expected[plan[i]:plan[i]+B]=new[i]
         assert jt.normalized(success,jbase)==expected
         print('Actual success: every nonjournal byte exact, native reopen PASS.')
-        # Every write ordinal in serial namespace transaction: payloads1–8,
-        # PREPARED9, dirty10, target11, bitmap12, leaf13, COMMITTED14,
-        # dirty-clear15 and CLEAN16. Real blkdebug EIO and process kill.
-        for ordinal in range(1,17):
+        # Actual request ordinal cannot assume one request per log block:
+        # old/new contiguous payload runs may be merged/reordered by QEMU.
+        # No target writes are permitted until all payloads and PREPARED
+        # are durable; once published, live target order is still serial.
+        original_gen=jt.latest(clean,jbase)[0]
+        clean_raw=clean.read_bytes();observed=set();reverse_done=False;forged_done=False;finished=False
+        for ordinal in range(1,64):
             d,failed=jt.new_guest_dir(root,'write-'+str(ordinal),clean)
-            guest('fail',failed,ct.ordinal_conf(d/'fault.conf',ordinal),cut=True)
-            st=jt.latest(failed,jbase)[1];pending=baseline.copy()
-            if ordinal<=9:assert st==0
-            else:
-                assert st==(1 if ordinal<=14 else 2)
-                hdr=header(failed,jbase);plan=oracle(clean,hdr);old,new=hdr[-2:]
-                applied=min(ordinal-10,4)
-                for i in range(applied):pending[plan[i]:plan[i]+B]=new[i]
-                if ordinal==16:pending[plan[0]:plan[0]+B]=old[0]
-            assert jt.normalized(failed,jbase)==pending
+            cut=guest('fail',failed,ct.ordinal_conf(d/'fault.conf',ordinal),cut=True,allow_complete=True)
+            generation,st,slot=jt.latest(failed,jbase);pending=jt.normalized(failed,jbase);raw=failed.read_bytes()
             src=failed
-            if ordinal==14:
-                d,interrupted=jt.new_guest_dir(root,'interrupted-rollback',failed)
-                guest('recovery-fail',interrupted,rt.config(d/'fault.conf',plan[3]//512),cut=True)
-                pending[plan[1]:plan[1]+B]=old[1];pending[plan[2]:plan[2]+B]=old[2]
-                assert jt.normalized(interrupted,jbase)==pending;src=interrupted
-                d,torn=jt.new_guest_dir(root,'torn-sector-overlay',failed)
-                for i in (0,1,3):
-                    mixed=b''.join((old[i] if sec%2 else new[i])[sec*512:(sec+1)*512] for sec in range(8));patch_at(torn,plan[i],mixed)
-                guest('old',torn);assert jt.normalized(torn,jbase)==baseline
-                print('Independent mixed-sector torn FILE/INDX old-overlay recovery exact.')
-                d,bad=jt.new_guest_dir(root,'bad-byte-overlay',failed)
-                off=next(k for k in range(B) if old[3][k]==new[3][k]);patch_at(bad,plan[3]+off,bytes([old[3][off]^0xff]));before=vm.sha(bad)
-                guest('recovery-refuse',bad);assert vm.sha(bad)==before
-                print('Recovery refuses current bytes neither old nor new, no writes.')
-            if ordinal==11:
-                d,bad=jt.new_guest_dir(root,'forged-leaf-route',failed)
-                _,_,_,_,_,_,_,runs=route(clean);other=next(l+off for v,l,n in runs for off in range(0,n,B) if l+off!=plan[3])
-                raw=bad.read_bytes();block=raw[other:other+B];assert block[:4]==b'INDX'
-                # New/old leaf both exact current other leaf, so CRCs and
-                # current old/new proof pass. Only independently derived route
-                # can reject the wrong target physical address.
-                _,_,slot=jt.latest(bad,jbase);head=bytearray(raw[jbase+slot*B:jbase+(slot+1)*B]);c=jt.crc32c(block)
-                struct.pack_into('<QII',head,128+3*16,other,c,c);struct.pack_into('<I',head,B-4,jt.crc32c(head[:-4]))
-                patch_at(bad,jbase+(2+3)*B,block);patch_at(bad,jbase+(2+4+3)*B,block);patch_at(bad,jbase+slot*B,head)
-                before=vm.sha(bad);guest('recovery-refuse',bad);assert vm.sha(bad)==before
-                print('Forged CRC-valid wrong-leaf plan rejected by independent route; exact image untouched.')
-            d,recovered=jt.new_guest_dir(root,'recover-'+str(ordinal),src)
-            guest('new' if ordinal>=15 else 'old',recovered)
-            assert jt.latest(recovered,jbase)[1]==0
-            if ordinal>=15:
+            # Only the four old+four new payload blocks and two headers are
+            # used for kind10; the unused journal tail remains exact.
+            assert raw[jbase+10*B:jbase+jt.JLEN]==clean_raw[jbase+10*B:jbase+jt.JLEN]
+            if generation==original_gen:
+                observed.add('unpublished');assert cut and st==0 and pending==baseline
+                # Either payload run may have partially reached the disk.
+                # Arbitrary old-image subset is permitted, never an unrelated block.
+                for i in range(4):
+                    off=jbase+(2+i)*B;got=raw[off:off+B]
+                    assert all(x==a or x==b for x,a,b in zip(got,clean_raw[off:off+B],old[i]))
+                exp=baseline;recover='old'
+            elif st==1:
+                observed.add('prepared');assert cut and generation==original_gen+1
+                hdr=header(failed,jbase);plan=oracle(clean,hdr);old,new=hdr[-2:]
+                # Every live target is old/new in exact prefix order. The
+                # sole final target flush/commit ordering is unchanged.
+                prefixes=[];candidate=baseline.copy()
+                for i in range(5):
+                    if pending==candidate:prefixes.append(i)
+                    if i<4:candidate[plan[i]:plan[i]+B]=new[i]
+                assert prefixes,'Published targets violated serial prefix order'
+                applied=max(prefixes);exp=baseline;recover='old'
+                if applied==4 and not reverse_done:
+                    reverse_done=True
+                    d,interrupted=jt.new_guest_dir(root,'interrupted-rollback',failed)
+                    guest('recovery-fail',interrupted,rt.config(d/'fault.conf',plan[3]//512),cut=True)
+                    want=pending.copy();want[plan[1]:plan[1]+B]=old[1];want[plan[2]:plan[2]+B]=old[2]
+                    assert jt.normalized(interrupted,jbase)==want;src=interrupted
+                    d,torn=jt.new_guest_dir(root,'torn-sector-overlay',failed)
+                    for i in (0,1,3):
+                        mixed=b''.join((old[i] if sec%2 else new[i])[sec*512:(sec+1)*512] for sec in range(8));patch_at(torn,plan[i],mixed)
+                    guest('old',torn);assert jt.normalized(torn,jbase)==baseline
+                    print('Independent mixed-sector torn FILE/INDX old-overlay recovery exact.')
+                    d,bad=jt.new_guest_dir(root,'bad-byte-overlay',failed)
+                    off=next(k for k in range(B) if old[3][k]==new[3][k]);patch_at(bad,plan[3]+off,bytes([old[3][off]^0xff]));before=vm.sha(bad)
+                    guest('recovery-refuse',bad);assert vm.sha(bad)==before
+                    print('Recovery refuses current bytes neither old nor new, no writes.')
+                if not forged_done:
+                    forged_done=True
+                    d,bad=jt.new_guest_dir(root,'forged-leaf-route',failed)
+                    _,_,_,_,_,_,_,runs=route(clean);other=next(l+off for v,l,n in runs for off in range(0,n,B) if l+off!=plan[3])
+                    rawbad=bad.read_bytes();block=rawbad[other:other+B];assert block[:4]==b'INDX'
+                    _,_,header_slot=jt.latest(bad,jbase);head=bytearray(rawbad[jbase+header_slot*B:jbase+(header_slot+1)*B]);c=jt.crc32c(block)
+                    struct.pack_into('<QII',head,128+3*16,other,c,c);struct.pack_into('<I',head,B-4,jt.crc32c(head[:-4]))
+                    patch_at(bad,jbase+(2+3)*B,block);patch_at(bad,jbase+(2+4+3)*B,block);patch_at(bad,jbase+header_slot*B,head)
+                    before=vm.sha(bad);guest('recovery-refuse',bad);assert vm.sha(bad)==before
+                    print('Forged CRC-valid wrong-leaf plan rejected by independent route; exact image untouched.')
+            elif st==2 or (st==0 and generation==original_gen+3):
+                observed.add('committed' if st==2 else 'clean')
+                assert generation==original_gen+(2 if st==2 else 3)
+                hdr=header(failed,jbase,previous=(st==0));assert hdr[0]==2
+                plan=oracle(clean,hdr);old,new=hdr[-2:]
                 exp=baseline.copy()
                 for i in range(1,4):exp[plan[i]:plan[i]+B]=new[i]
-            else:exp=baseline
-            assert jt.normalized(recovered,jbase)==exp
+                dirty=exp.copy();dirty[plan[0]:plan[0]+B]=new[0]
+                assert pending==exp or (st==2 and pending==dirty)
+                if not cut:
+                    assert st==0 and pending==exp
+                    finished=True;print('All actual write ordinals 1..%d exercised, next ordinal completed.'%(ordinal-1))
+                recover='new'
+            else:raise AssertionError((generation,st,ordinal))
+            d,recovered=jt.new_guest_dir(root,'recover-'+str(ordinal),src)
+            guest(recover,recovered)
+            assert jt.latest(recovered,jbase)[1]==0 and jt.normalized(recovered,jbase)==exp
             print('Exact raw rollback/finalization after write ordinal',ordinal)
+            if finished:break
+        assert finished and observed=={'unpublished','prepared','committed','clean'} and reverse_done and forged_done
         corruption_tests(root,clean)
         assert vm.sha(seed)==source_hash
     print('INDEX_CREATE_SUITE=PASS: all original synthetic images unchanged.')

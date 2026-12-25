@@ -1760,9 +1760,12 @@ impl Journal {
                     io.flush()?;
                 }
             }
-        } else if batched {
+        } else if batched && h.kind != KIND_INDEX_CREATE {
             io.write_blocks(targets, data)?;
         } else {
+            // KIND_INDEX_CREATE batches only unpublished old/new payload runs.
+            // Preserve the established live write sequence: MFT before bitmap
+            // before INDX, with the original sole final target flush.
             for (off, block) in targets.iter().zip(data.chunks_exact(BLOCK)) {
                 io.write(*off, block)?;
             }
@@ -1998,6 +2001,105 @@ mod tests {
             }
             assert_eq!(crc32c(&data[..n]), !reference);
         }
+    }
+
+    #[test]
+    fn index_create_payload_batch_masks_never_publish_or_touch_live_targets() {
+        struct PayloadSim {
+            io: Sim,
+            plan: [u64; 4],
+            old: Vec<u8>,
+            new: Vec<u8>,
+            failure: Option<(usize, usize, bool)>,
+            payload_runs: usize,
+            targets: Vec<usize>,
+        }
+        impl Io for PayloadSim {
+            fn read(&mut self,off:u64,buf:&mut[u8])->Res<()> {self.io.read(off,buf)}
+            fn write(&mut self,off:u64,buf:&[u8])->Res<()> {
+                if let Some(i)=self.plan.iter().position(|p|*p==off) {
+                    let expected=[0,1,2,3,0];assert_eq!(i,expected[self.targets.len()]);
+                    if self.targets.is_empty() {
+                        // Both old and new runs must have completed their
+                        // common flush before the first live dirty write.
+                        let base=desc().base as usize;
+                        assert_eq!(&self.io.durable[base+2*BLOCK..base+6*BLOCK],&self.old[..]);
+                        assert_eq!(&self.io.durable[base+6*BLOCK..base+10*BLOCK],&self.new[..]);
+                        let h0=Header::parse(&desc(),&self.io.durable[base..base+BLOCK]).unwrap();
+                        let h1=Header::parse(&desc(),&self.io.durable[base+BLOCK..base+2*BLOCK]).unwrap();
+                        let h=if h0.generation>h1.generation {h0}else{h1};assert!(h.pending()&&!h.committed());
+                    }
+                    self.targets.push(i);
+                }
+                self.io.write(off,buf)
+            }
+            fn write_run(&mut self,off:u64,buf:&[u8])->Res<()> {
+                assert_eq!(buf.len(),4*BLOCK);
+                assert_eq!(off,desc().base+(2+self.payload_runs*4) as u64*BLOCK as u64);
+                self.payload_runs+=1;
+                if let Some((run,mask,torn))=self.failure {
+                    if run==self.payload_runs {
+                        // Completion can be any arbitrary subset, not a
+                        // prefix, and can persist mixed sectors.
+                        for (i,b) in buf.chunks_exact(BLOCK).enumerate() {
+                            if mask&(1<<i)!=0 {
+                                let at=off as usize+i*BLOCK;
+                                let n=if torn {BLOCK/2}else{BLOCK};
+                                self.io.live[at..at+n].copy_from_slice(&b[..n]);
+                                self.io.durable[at..at+n].copy_from_slice(&b[..n]);
+                            }
+                        }
+                        return Err(EIO);
+                    }
+                }
+                for (i,b) in buf.chunks_exact(BLOCK).enumerate() {self.io.write(off+i as u64*BLOCK as u64,b)?;}
+                Ok(())
+            }
+            fn write_blocks(&mut self,_:&[u64],_:&[u8])->Res<()> {panic!("index create may batch payloads, never live targets")}
+            fn flush(&mut self)->Res<()> {self.io.flush()}
+        }
+        let plan=[64*1024u64,128*1024,192*1024,256*1024];
+        let mut cases=vec![None];
+        for run in 1..=2 {for mask in 0..16 {for torn in [false,true] {cases.push(Some((run,mask,torn)));}}}
+        for failure in cases {
+            let mut io=PayloadSim{io:seed(),plan,old:vec![0;4*BLOCK],new:vec![0;4*BLOCK],failure,payload_runs:0,targets:Vec::new()};
+            for i in 0..4 {
+                let a=plan[i] as usize;io.old[i*BLOCK..(i+1)*BLOCK].copy_from_slice(&io.io.durable[a..a+BLOCK]);
+                io.new[i*BLOCK..(i+1)*BLOCK].fill(0xa0+i as u8);
+            }
+            let before=io.io.durable.clone();let mut scratch=[0;BLOCK];let mut workspace=vec![0;metadata_workspace_bytes(4).unwrap()];
+            let mut j=Journal::open(&mut io,desc(),false,&mut scratch).unwrap();let generation=j.header.generation;
+            let new=io.new.clone();let result=j.transact_namespace(&mut io,KIND_INDEX_CREATE,63,7,70,2,0,0,0,&plan,&new,&mut workspace);
+            io.io.crash();let j=Journal::open(&mut io,desc(),false,&mut scratch).unwrap();
+            assert!(!j.header.pending());
+            let base=desc().base as usize;
+            if let Some((run,_,_))=failure {
+                assert_eq!(result,Err(EIO));assert_eq!(j.header.generation,generation);assert!(io.targets.is_empty());assert_eq!(io.payload_runs,run);
+                assert_eq!(&io.io.durable[..base+2*BLOCK],&before[..base+2*BLOCK]);
+                assert_eq!(&io.io.durable[base+10*BLOCK..],&before[base+10*BLOCK..]);
+            } else {
+                assert_eq!(result,Ok(()));assert_eq!(j.header.generation,generation+3);assert_eq!(io.payload_runs,2);assert_eq!(io.targets,[0,1,2,3,0]);
+                for i in 0..4 {let a=plan[i] as usize;let expected=if i==0 {&io.old[..BLOCK]}else{&io.new[i*BLOCK..(i+1)*BLOCK]};assert_eq!(&io.io.durable[a..a+BLOCK],expected);}
+            }
+        }
+    }
+
+    #[test]
+    fn index_create_batched_payload_publication_and_live_cut_points() {
+        let plan=[64*1024u64,128*1024,192*1024,256*1024];
+        for cut in [Cut::Before,Cut::After,Cut::Torn] {for step in 1..=34 {
+            let mut io=seed();let mut old=vec![0;4*BLOCK];let mut new=old.clone();
+            for i in 0..4 {let a=plan[i] as usize;old[i*BLOCK..(i+1)*BLOCK].copy_from_slice(&io.durable[a..a+BLOCK]);new[i*BLOCK..(i+1)*BLOCK].fill(0xa0+i as u8);}
+            let mut scratch=[0;BLOCK];let mut workspace=vec![0;metadata_workspace_bytes(4).unwrap()];
+            let mut j=Journal::open(&mut io,desc(),false,&mut scratch).unwrap();io.step=0;io.fail=Some((step,cut));
+            let result=j.transact_namespace(&mut io,KIND_INDEX_CREATE,63,7,70,2,0,0,0,&plan,&new,&mut workspace);
+            io.crash();let mut j=Journal::open(&mut io,desc(),false,&mut scratch).unwrap();let committed=j.header.committed();
+            if j.header.pending(){j.recover(&mut io,&plan,&mut scratch).unwrap();}
+            let mut actual=vec![0;4*BLOCK];for i in 0..4{let a=plan[i] as usize;actual[i*BLOCK..(i+1)*BLOCK].copy_from_slice(&io.durable[a..a+BLOCK]);}
+            assert_eq!(&actual[..BLOCK],&old[..BLOCK]);assert!(actual[BLOCK..]==old[BLOCK..]||actual[BLOCK..]==new[BLOCK..]);
+            if committed||result.is_ok(){assert_eq!(actual[BLOCK..],new[BLOCK..]);}
+            assert!(!j.header.pending());
+        }}
     }
 
     #[test]

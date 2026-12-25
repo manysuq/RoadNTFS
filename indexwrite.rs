@@ -1273,11 +1273,23 @@ pub(crate) unsafe extern "C" fn rntfs_index_create(
     let n = unsafe { slice::from_raw_parts(name, len) };
     let retired = unsafe { slice::from_raw_parts(retired, RETIRED_BYTES) };
     let b = unsafe { slice::from_raw_parts_mut(blocks, CREATE_BYTES) };
-    let s = unsafe { slice::from_raw_parts_mut(scratch, BLOCK) };
+    // C create_entry allocates metadata_workspace_size(4) for all creates.
+    // Only regular allocated-leaf creation opts into the larger old-image
+    // payload workspace in this change; mkdir remains legacy serial.
+    let scratch_len = if directory == 0 {
+        match journal::metadata_workspace_bytes(4) {
+            Ok(n) => n,
+            Err(e) => return e,
+        }
+    } else {
+        BLOCK
+    };
+    let workspace = unsafe { slice::from_raw_parts_mut(scratch, scratch_len) };
     let w = unsafe { slice::from_raw_parts_mut(work, WORK) };
     let (slot, rest) = w.split_at_mut(BLOCK);
     let (audit, mask) = rest.split_at_mut(BLOCK);
     let mut exec = || -> Res<(u64, u16)> {
+        let s = workspace.get_mut(..BLOCK).ok_or(EINVAL)?;
         let r = route(
             v,
             ctx,
@@ -1338,7 +1350,7 @@ pub(crate) unsafe extern "C" fn rntfs_index_create(
             0,
             &plan,
             b,
-            s,
+            workspace,
         )?;
         Ok((num, seq))
     };

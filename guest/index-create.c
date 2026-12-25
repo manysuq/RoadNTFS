@@ -48,7 +48,9 @@ int main(void){
  ck(open(DIRPATH "NUL",O_CREAT|O_EXCL|O_WRONLY,0644)<0,"reserved name refused");
  ck(!umount("/mnt"),"clean unmount");journal("experimental_journal");verify(1);ck(!umount("/mnt"),"clean reopen");native(1);stop(1);
 #elif defined(IC_FAIL)
- journal("experimental_journal");verify(0);ck(open(DIRPATH NEWNAME,O_CREAT|O_EXCL|O_WRONLY,0644)<0&&errno==EIO,"injected create EIO");
+ journal("experimental_journal");verify(0);int fd=open(DIRPATH NEWNAME,O_CREAT|O_EXCL|O_WRONLY,0644);
+ if(fd>=0){close(fd);verify(1);ck(!umount("/mnt"),"operation completed beyond injected ordinal");puts("METADATA_FAULT_SWEEP_COMPLETE");stop(1);}
+ ck(errno==EIO,"injected create EIO");
  ck(open(DIRPATH "entry-000",O_RDONLY)<0&&errno==EIO,"transaction failure latch");cut();
 #elif defined(IC_RECOVERY_FAIL)
  ck(mount("/dev/vda","/mnt","rustntfs",0,"experimental_journal")<0,"interrupted recovery mount refused");cut();

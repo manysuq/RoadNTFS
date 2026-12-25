@@ -445,7 +445,7 @@ def qemu(archive, paths, log, writable=False, fault_config=None, cut_marker=None
         if archive.name not in unlink_faults and archive.name not in tuple("stagingplus-"+name+".cpio.gz" for name in stagingplus_ops if name not in ("times-prep","recover-unlink")):
             raise RuntimeError("Power-cut guard")
     if completed_marker is not None and (not cut_marker or completed_marker!="METADATA_FAULT_SWEEP_COMPLETE"
-            or archive.name not in ("mft-init-fail.cpio.gz","mft-init-recovery-fail.cpio.gz","dirmove-fail.cpio.gz","linkwc-add-fail.cpio.gz","linkwc-remove-fail.cpio.gz","linkw-add-fail.cpio.gz","linkw-remove-fail.cpio.gz","timesw-fail.cpio.gz","resident-fail.cpio.gz","create-fail.cpio.gz","resize-fail.cpio.gz",
+            or archive.name not in ("index-create-fail.cpio.gz","mft-init-fail.cpio.gz","mft-init-recovery-fail.cpio.gz","dirmove-fail.cpio.gz","linkwc-add-fail.cpio.gz","linkwc-remove-fail.cpio.gz","linkw-add-fail.cpio.gz","linkw-remove-fail.cpio.gz","timesw-fail.cpio.gz","resident-fail.cpio.gz","create-fail.cpio.gz","resize-fail.cpio.gz",
                                     "nameedit-rename-fail.cpio.gz","nameedit-unlink-fail.cpio.gz","diredit-mkdir-fail.cpio.gz","diredit-rmdir-fail.cpio.gz","moveedit-fail.cpio.gz")):
         raise RuntimeError("Unexpected fault sweep completion marker")
     with log.open("xb") as f:
