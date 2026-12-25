@@ -171,6 +171,7 @@ extern int rntfs_grow_commit(void *, const void *, void *, u64, u16, u64, u16, u
 extern int rntfs_free_prepare(void *, const void *, const void *, u64, u16, u64, u8 *, u8 *, u64 *, u16 *, u64 *);
 extern int rntfs_free_commit(void *, const void *, void *, u64, u16, u64, u16, const u8 *, const u64 *, u8 *);
 extern int rntfs_free_refresh(void *, const void *, void *, u64, u16, u8 *, u8 *);
+extern int rntfs_times_change(void *, const void *, void *, u64, u16, u64, u64, u64, u64, u8 *, u8 *, u8 *);
 
 
 extern int rntfs_namespace_move(void *, const void *, void *, const u8 *, u64, u16, u64, u16, u64, u16, const u8 *, size_t, u64, u8 *, u8 *, u8 *);
@@ -1163,17 +1164,23 @@ int rntfs_flush_disk(void *ctx)
 #define RNTFS_GROW_BLOCKS 4
 #define RNTFS_FREE_BLOCKS 5
 
+static int rntfs_ticks(struct timespec64 time, u64 *out)
+{
+    s64 seconds;
+    if (time.tv_sec < -RNTFS_NT_EPOCH || time.tv_nsec < 0 ||
+        time.tv_nsec >= NSEC_PER_SEC ||
+        check_add_overflow((s64)time.tv_sec, (s64)RNTFS_NT_EPOCH, &seconds) ||
+        check_mul_overflow((u64)seconds, (u64)RNTFS_TICK_HZ, out) ||
+        check_add_overflow(*out, (u64)time.tv_nsec / 100, out) ||
+        *out > S64_MAX)
+        return -EOVERFLOW;
+    return 0;
+}
 static int rntfs_time100ns(u64 *out)
 {
-	struct timespec64 now;
-	s64 seconds;
-	ktime_get_real_ts64(&now);
-	if (now.tv_sec < -11644473600LL ||
-	    check_add_overflow((s64)now.tv_sec, 11644473600LL, &seconds) ||
-	    check_mul_overflow((u64)seconds, 10000000ULL, out) ||
-	    check_add_overflow(*out, (u64)now.tv_nsec / 100, out))
-		return -EOVERFLOW;
-	return 0;
+    struct timespec64 now;
+    ktime_get_real_ts64(&now);
+    return rntfs_ticks(now, out);
 }
 
 /* One bounded new cluster. Both locks are
@@ -1685,32 +1692,73 @@ static int rntfs_fsync(struct file *file, loff_t start, loff_t end, int datasync
 	return rc;
 }
 
-static int rntfs_deny_setattr(struct mnt_idmap *idmap, struct dentry *dentry,
-			     struct iattr *attr)
+/* Explicit timestamp transactions update SI atime/mtime and ctime only;
+ * filename/index duplicate timestamps are intentionally unchanged. Caller
+ * holds i_rwsem and mount write_lock, no permission widening or ACL writes. */
+static int rntfs_set_times_locked(struct inode *inode, const struct iattr *attr)
 {
-	return -EOPNOTSUPP;
+    struct super_block *sb=inode->i_sb;
+    struct rntfs_sb *mnt=sb->s_fs_info;
+    struct timespec64 now;
+    u64 mask=0, atime=0, mtime=0, ctime;
+    u8 *blocks=NULL,*work=NULL,attempted=0;
+    int rc;
+    ktime_get_real_ts64(&now);
+    rc=rntfs_ticks(now,&ctime);
+    if(rc) return rc;
+    if(attr->ia_valid&ATTR_ATIME){
+        mask|=1;
+        rc=rntfs_ticks((attr->ia_valid&ATTR_ATIME_SET)?attr->ia_atime:now,&atime);
+        if(rc)return rc;
+    }
+    if(attr->ia_valid&ATTR_MTIME){
+        mask|=2;
+        rc=rntfs_ticks((attr->ia_valid&ATTR_MTIME_SET)?attr->ia_mtime:now,&mtime);
+        if(rc)return rc;
+    }
+    if(!mask)return -EOPNOTSUPP;
+    blocks=kvmalloc(2*RNTFS_SCRATCH,GFP_NOFS);
+    work=kvmalloc(rntfs_metadata_workspace_size(2),GFP_NOFS);
+    if(!blocks||!work){rc=-ENOMEM;goto out;}
+    rc=rntfs_times_change(sb,mnt->parser,mnt->journal,inode->i_ino,
+        inode->i_generation,mask,atime,mtime,ctime,blocks,work,&attempted);
+    if(rc){
+        if(attempted)WRITE_ONCE(mnt->write_failed,true);
+        goto out;
+    }
+    if(mask&1)inode_set_atime_to_ts(inode,rntfs_ntfs_timestamp(atime));
+    if(mask&2)inode_set_mtime_to_ts(inode,rntfs_ntfs_timestamp(mtime));
+    inode_set_ctime_to_ts(inode,rntfs_ntfs_timestamp(ctime));
+out:
+    kvfree(blocks);kvfree(work);return rc;
 }
-
 static int rntfs_file_setattr(struct mnt_idmap *idmap, struct dentry *dentry,
-			     struct iattr *attr)
+                             struct iattr *attr)
 {
-	struct inode *inode = d_inode(dentry);
-	struct super_block *sb = inode->i_sb;
-	struct rntfs_sb *mnt = sb->s_fs_info;
-	unsigned int permitted = ATTR_SIZE | ATTR_MTIME | ATTR_CTIME | ATTR_FILE |
-				 ATTR_OPEN | ATTR_KILL_SUID | ATTR_KILL_SGID | ATTR_KILL_PRIV;
-	int rc;
-	if (!mnt->journal || sb_rdonly(sb) || !(attr->ia_valid & ATTR_SIZE) ||
-	    (attr->ia_valid & ~permitted) || attr->ia_size < 0 ||
-	    attr->ia_size > RNTFS_MAX_ALLOCATION_SIZE)
-		return -EOPNOTSUPP;
-	rc = setattr_prepare(idmap, dentry, attr);
-	if (rc)
-		return rc;
-	mutex_lock(&mnt->write_lock);
-	rc = mnt->write_failed ? -EIO : rntfs_resize_locked(inode, attr->ia_size, 0, NULL, 0);
-	mutex_unlock(&mnt->write_lock);
-	return rc;
+    struct inode *inode = d_inode(dentry);
+    struct super_block *sb = inode->i_sb;
+    struct rntfs_sb *mnt = sb->s_fs_info;
+    unsigned int permitted_size = ATTR_SIZE | ATTR_MTIME | ATTR_CTIME | ATTR_FILE |
+                         ATTR_OPEN | ATTR_KILL_SUID | ATTR_KILL_SGID | ATTR_KILL_PRIV;
+    unsigned int permitted_times = ATTR_ATIME | ATTR_MTIME | ATTR_CTIME | ATTR_FILE |
+                         ATTR_ATIME_SET | ATTR_MTIME_SET | ATTR_TIMES_SET | ATTR_TOUCH;
+    bool resize = attr->ia_valid & ATTR_SIZE;
+    int rc;
+    if(!mnt->journal||sb_rdonly(sb))return -EOPNOTSUPP;
+    if(resize){
+        if(!S_ISREG(inode->i_mode)||(attr->ia_valid & ~permitted_size)||
+            attr->ia_size<0||attr->ia_size>RNTFS_MAX_ALLOCATION_SIZE)return -EOPNOTSUPP;
+    }else if((attr->ia_valid&~permitted_times)||
+             !(attr->ia_valid&(ATTR_ATIME|ATTR_MTIME))||
+             !(S_ISREG(inode->i_mode)||S_ISDIR(inode->i_mode)))return -EOPNOTSUPP;
+    rc=setattr_prepare(idmap,dentry,attr);
+    if(rc)return rc;
+    mutex_lock(&mnt->write_lock);
+    if(mnt->write_failed)rc=-EIO;
+    else if(resize)rc=rntfs_resize_locked(inode,attr->ia_size,0,NULL,0);
+    else rc=rntfs_set_times_locked(inode,attr);
+    mutex_unlock(&mnt->write_lock);
+    return rc;
 }
 
 static const struct address_space_operations rntfs_aops = {
@@ -2073,7 +2121,7 @@ static const struct inode_operations rntfs_dir_iops = {
 	.rmdir = rntfs_rmdir,
 	.unlink = rntfs_unlink,
 	.rename = rntfs_rename,
-	.setattr = rntfs_deny_setattr,
+	.setattr = rntfs_file_setattr,
 };
 static const struct inode_operations rntfs_file_iops = {
 	.getattr = rntfs_getattr,
@@ -2334,6 +2382,7 @@ static int rntfs_fill_super(struct super_block *sb, struct fs_context *fc)
 	u8 *table = NULL;
 	int rc;
 	size_t off, state_size = rntfs_state_size();
+	sb->s_flags |= SB_NOATIME;
 	if (!sb_rdonly(sb) && !((struct rntfs_context *)fc->fs_private)->experimental_overwrite)
 		return -EROFS;
 	if (!sb_min_blocksize(sb, 4096))
