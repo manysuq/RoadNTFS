@@ -2,6 +2,8 @@
 //! Experimental insertion into an already allocated, unsplit I30 leaf.
 //! No index growth, split, balance, allocation or parent-record mutation.
 use super::*;
+#[path = "promotion.rs"]
+pub(crate) mod promotion;
 
 const BLOCK: usize = 4096;
 const WORK: usize = 3 * BLOCK; // INDX, audit record, bitmap/visited/name buffers
@@ -850,6 +852,49 @@ fn prove_ownership(
     {
         return Err(EINVAL);
     }
+    let mut roles = [Owner::MftData; 4];
+    *roles.get_mut(leaf_idx).ok_or(EINVAL)? = Owner::Index(parent);
+    if let Some(i) = bitmap_idx {
+        *roles.get_mut(i).ok_or(EINVAL)? = Owner::MftBitmap;
+    }
+    audit_ownership(
+        v,
+        ctx,
+        bm,
+        None,
+        plan,
+        roles.get(..plan.len()).ok_or(EINVAL)?,
+        record,
+        old,
+    )
+}
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Owner {
+    MftData,
+    MftBitmap,
+    VolumeBitmap,
+    Index(u64),
+    Free,
+}
+fn audit_ownership(
+    v: &Volume,
+    ctx: *mut c_void,
+    bm: &BitmapMap,
+    volume: Option<&BitmapMap>,
+    plan: &[u64],
+    roles: &[Owner],
+    record: &mut [u8],
+    old: Option<Overlay<'_>>,
+) -> Res<()> {
+    if !(3..=4).contains(&plan.len())
+        || roles.len() != plan.len()
+        || (volume.is_none()
+            && roles
+                .iter()
+                .any(|r| matches!(r, Owner::VolumeBitmap | Owner::Free)))
+    {
+        return Err(EINVAL);
+    }
     let mut owners = [0u8; 4];
     let mut cached = u64::MAX;
     let mut bits = 0u8;
@@ -880,11 +925,21 @@ fn prove_ownership(
             let list = RunList::new(a, v.geometry, true)?;
             let mft = n == 0 && a.kind == DATA && !a.named;
             let bitmap = n == 0 && a.kind == BITMAP && !a.named;
-            let index = n == parent && a.kind == INDEX_ALLOCATION && a.is_i30()?;
+            let index = a.kind == INDEX_ALLOCATION && a.is_i30()?;
+            let vol_owner = n == 6 && a.kind == DATA && !a.named;
+            if vol_owner
+                && volume.is_some_and(|b| {
+                    u64_at(a.raw, 48) != Ok(b.size) || u64_at(a.raw, 56) != Ok(b.initialized)
+                })
+            {
+                return Err(EUCLEAN);
+            }
             let exact = if mft {
                 Some(&v.mft)
             } else if bitmap {
                 Some(&bm.runs)
+            } else if vol_owner {
+                volume.map(|b| &b.runs)
             } else {
                 None
             };
@@ -901,17 +956,18 @@ fn prove_ownership(
                     return Ok(());
                 }
                 let re = run.disk.checked_add(run.bytes).ok_or(OVERFLOW)?;
-                for (i, disk) in plan.iter().enumerate() {
+                for i in 0..plan.len() {
+                    let disk = plan.get(i).ok_or(EIO)?;
                     let de = disk.checked_add(BLOCK as u64).ok_or(OVERFLOW)?;
                     if run.disk >= de || *disk >= re {
                         continue;
                     }
-                    let expected = if i == leaf_idx {
-                        index
-                    } else if Some(i) == bitmap_idx {
-                        bitmap
-                    } else {
-                        mft
+                    let expected = match roles.get(i).ok_or(EIO)? {
+                        Owner::MftData => mft,
+                        Owner::MftBitmap => bitmap,
+                        Owner::VolumeBitmap => vol_owner,
+                        Owner::Index(parent) => index && n == *parent,
+                        Owner::Free => false,
                     };
                     if !expected || a.flags != 0 || *disk < run.disk || de > re {
                         return Err(EUCLEAN);
@@ -936,8 +992,20 @@ fn prove_ownership(
             Ok(())
         })?;
     }
-    if owners.get(..plan.len()).ok_or(EIO)?.iter().any(|b| *b != 1) {
-        return Err(EUCLEAN);
+    for (count, role) in owners.iter().zip(roles) {
+        if *count != (*role != Owner::Free) as u8 {
+            return Err(EUCLEAN);
+        }
+    }
+    if let Some(map) = volume {
+        for (disk, role) in plan.iter().zip(roles) {
+            let cluster = disk.checked_div(v.geometry.cluster).ok_or(EIO)?;
+            let bits = mft_bitmap_byte(v, ctx, map, cluster / 8, old)?;
+            if ((bits & (1u8 << (cluster % 8))) != 0) != (*role != Owner::Free) {
+                return Err(EUCLEAN);
+            }
+        }
+        return Ok(());
     }
     // $Bitmap record 6 is outside any mutable MFT block in this design.
     let rec = v.record(ctx, 6, record)?;
