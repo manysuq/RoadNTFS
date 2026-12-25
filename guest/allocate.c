@@ -53,8 +53,8 @@ int main(void){
  ck(!umount("/mnt"),"initial clean unmount");native(0,0,0);stop(1);
 #elif defined(ALLOCATE_SUCCESS)
  mountjournal("experimental_journal");baseline();int fd=open(PATH,O_RDWR);ck(fd>=0,"open existing resident file");verify_fd(fd);
- ck(ftruncate(fd,4097)<0,"oversize ftruncate refused before allocation");
- ck(pwrite(fd,"X",1,4096)<0,"oversize write refused before allocation");verify_fd(fd);
+ ck(ftruncate(fd,49153)<0,"oversize ftruncate refused before allocation");
+ ck(pwrite(fd,"X",1,49152)<0,"oversize write refused before allocation");verify_fd(fd);
  ck(pwrite(fd,"NEWDATA!",8,OFFSET)==8,"resident promotion extending write");converted(0);verify_fd(fd);verify_path(PATH);
  ck(pwrite(fd,"POST",4,4)==4,"existing FD uses refreshed nonresident mapping");converted(1);verify_fd(fd);
  ck(ftruncate(fd,8193)<0,"post-promotion extension past two clusters refused");

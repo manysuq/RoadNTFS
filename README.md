@@ -514,3 +514,5 @@ Atomic closed nonresident unlink from allocated I30: [UNLINK_INDEX_NONRESIDENT.m
 Bounded one-transaction allocation growth through twelve clusters: [BULK_GROWTH.md](BULK_GROWTH.md).
 
 Large mapped allocation lifecycle and real trailing release: [LARGE_LIFECYCLE.md](LARGE_LIFECYCLE.md).
+
+Direct resident-to-multi-cluster promotion and larger mapped allocation extension: [PROMOTE_BULK.md](PROMOTE_BULK.md).

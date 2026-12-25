@@ -71,3 +71,5 @@ before PREPARED, preserving all named data and full SHA. Evidence in
 `results/large-lifecycle-checks.txt` and `results/large-lifecycle-model-tests.txt`.
 Run `RNTFS_CPUSET=8-9 python3 scripts/large-life-test.py` with locally valid CPU
 affinity. Verified disposable fault phases cleaned individually to limit disk.
+
+Follow-up: kind56 now supports bounded extension beyond the original 5..11 clusters, and kind55 atomically promotes a resident source directly to 2..12 clusters. See [PROMOTE_BULK.md](PROMOTE_BULK.md).

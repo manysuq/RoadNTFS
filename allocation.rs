@@ -402,6 +402,9 @@ fn audit_claims_full(
 fn audit_claims_bulk(v:&Volume,ctx:*mut c_void,b:&BitmapMap,p:AllocationPlacement,claims:&[DataClaim],old:Option<AuditOverlay<'_>>,scratch:&mut [u8])->Res<()> {
     audit_claims_bound(v,ctx,b,p,claims,None,old,scratch,1)
 }
+fn audit_claims_promote(v:&Volume,ctx:*mut c_void,b:&BitmapMap,p:AllocationPlacement,claims:&[DataClaim],old:Option<AuditOverlay<'_>>,scratch:&mut [u8])->Res<()> {
+    audit_claims_bound(v,ctx,b,p,claims,None,old,scratch,3)
+}
 fn audit_claims_large(v:&Volume,ctx:*mut c_void,b:&BitmapMap,p:AllocationPlacement,claims:&[DataClaim],old:Option<AuditOverlay<'_>>,scratch:&mut [u8])->Res<()> {
     audit_claims_bound(v,ctx,b,p,claims,None,old,scratch,2)
 }
@@ -416,8 +419,9 @@ fn audit_claims_bound(v:&Volume,ctx:*mut c_void,b:&BitmapMap,p:AllocationPlaceme
     }
     let expected_owner = claims.iter().find_map(|c| c.owner);
     let old_count = claims.iter().filter(|c| c.owner.is_some()).count();
-    if mode>2
-        || (mode==1 && (!(1..=mapped::MAX_CLUSTERS_MAPPED).contains(&old_count)||claims.len()<5||old_count>=claims.len()))
+    if mode>3
+        || (mode==1 && (old_count==0||old_count>=claims.len()||claims.len()<5))
+        || (mode==3 && (old_count!=0||claims.len()<2))
         || (mode==2 && (old_count<5||old_count!=claims.len()))
         || (mode==0 && claims.iter().filter(|c| c.owner.is_none()).count() > 1)
         || claims
@@ -1222,3 +1226,6 @@ pub(crate) mod grow_bulk;
 
 #[path = "large_resize.rs"]
 pub(crate) mod large_resize;
+
+#[path = "promote_bulk.rs"]
+pub(crate) mod promote_bulk;

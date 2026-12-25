@@ -65,7 +65,7 @@ int main(void){
 #ifdef BULK_OVERWRITE
  ck(pwrite(fd,"OVERWRITE!",10,B-3)==10,"ordinary overwrite across cluster after bulk growth");memcpy(expected+B-3,"OVERWRITE!",10);verify_fd(fd);
 #endif
- ck(!ftruncate(fd,size),"equal size no-op");ck(ftruncate(fd,clusters*B+1)<0&&errno==EOPNOTSUPP,"extension beyond already allocated large map refused");verify_fd(fd);
+ ck(!ftruncate(fd,size),"equal size no-op");ck(ftruncate(fd,49153)<0&&errno==EOPNOTSUPP,"extension beyond twelve-cluster limit refused");verify_fd(fd);
  ck(!fsync(fd),"durable fsync");close(fd);ck(!umount("/mnt"),"clean Rust unmount");mountjournal();verify();ck(!umount("/mnt"),"Rust reopen");
  ck(!syscall(SYS_delete_module,"rust_ntfs",0),"unload Rust");unsigned long long after=native();
  ck(before==after+BULK_NEW-BULK_OLD,"native statfs confirms exact multiple allocated clusters");stop(1);

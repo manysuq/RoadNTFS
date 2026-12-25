@@ -234,6 +234,14 @@ def initramfs(kind, guest, old_module=None):
         source="many"
         mode=kind.removeprefix("many-").replace("-","_").upper()
         extra.append("-DMANY_"+mode+"=1")
+    if kind.startswith("promote-"):
+        source="promote"
+        mode,old,new,frag=kind.removeprefix("promote-").rsplit("-",3)
+        modes=("pwrite","truncate","append","newfile","fail","recovery-fail","recover-old","recover-new","refuse","recovery-refuse")
+        if old not in ("0",)+tuple(str(i) for i in range(5,12)) or new not in tuple(str(i) for i in range(2,13)) or int(new)<=int(old) or frag not in ("0","1") or (frag=="1" and old=="0") or mode not in modes:
+            raise RuntimeError("Unsupported resident/large extension guest")
+        extra.extend(["-DPROMOTE_"+mode.replace("-","_").upper()+"=1","-DPROMOTE_OLD="+old,"-DPROMOTE_NEW="+new])
+        if frag=="1":extra.append("-DPROMOTE_FRAGMENT=1")
     if kind.startswith("large-life-"):
         source="large"
         mode,prefix,n,keep=kind.removeprefix("large-life-").rsplit("-",3)
@@ -311,6 +319,8 @@ def initramfs(kind, guest, old_module=None):
         get_native(root/"ntfs3.ko")
     elif kind in tuple(f"large-life-{mode}-{prefix}-{n}-{keep}" for mode in ("same","append","tail","zero","zero-trunc","realloc","recover-old","recover-same","recover-tail","recover-zero") for prefix in range(1,5) for n in range(5,13) for keep in range(1,n+1)):
         get_native(root/"ntfs3.ko")
+    elif kind in tuple(f"promote-{mode}-{old}-{new}-{frag}" for mode in ("pwrite","truncate","append","newfile","recover-old","recover-new") for old in (0,*range(5,12)) for new in range(max(2,old+1),13) for frag in (0,1) if old or not frag):
+        get_native(root/"ntfs3.ko")
     # Python only orchestrates cpio; no host filesystem mounts or device nodes.
     listing=b"".join(os.fsencode(str(p.relative_to(root)))+b"\0"
                      for p in sorted(root.rglob("*")))
@@ -371,6 +381,9 @@ def qemu(archive, paths, log, writable=False, fault_config=None, cut_marker=None
     life_modes=("same","append","tail","zero","zero-trunc","realloc","fail-same","fail-tail","fail-zero","recovery-fail","recover-old","recover-same","recover-tail","recover-zero","refuse-same","refuse-tail","refuse-zero","refuse-wide-tail","refuse-wide-zero","recovery-refuse")
     expected.update({f"large-life-{mode}-{prefix}-{n}-{keep}.cpio.gz":1 for mode in life_modes for prefix in range(1,5) for n in range(5,13) for keep in range(1,n+1)})
     unlink_faults+=tuple(f"large-life-{mode}-{prefix}-{n}-{keep}.cpio.gz" for mode in ("fail-same","fail-tail","fail-zero","recovery-fail") for prefix in range(1,5) for n in range(5,13) for keep in range(1,n+1))
+    promo_modes=("pwrite","truncate","append","newfile","fail","recovery-fail","recover-old","recover-new","refuse","recovery-refuse")
+    expected.update({f"promote-{mode}-{old}-{new}-{frag}.cpio.gz":1 for mode in promo_modes for old in (0,*range(5,12)) for new in range(max(2,old+1),13) for frag in (0,1) if old or not frag})
+    unlink_faults+=tuple(f"promote-{mode}-{old}-{new}-{frag}.cpio.gz" for mode in ("fail","recovery-fail") for old in (0,*range(5,12)) for new in range(max(2,old+1),13) for frag in (0,1) if old or not frag)
     if writable and (expected.get(archive.name)!=len(paths) or
                      any(p.resolve().parent!=archive.resolve().parent for p in paths)):
         raise RuntimeError("Unsafe writable guest request")

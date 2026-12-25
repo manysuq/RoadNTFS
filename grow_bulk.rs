@@ -7,10 +7,9 @@
 //! committed growth steps. Maximum 16 blocks, two pictures <=128 KiB.
 #![cfg_attr(test, allow(dead_code))]
 use super::grow_two::emit_pair;
-use super::mapped::{
-    existing_mapped, existing_mapped_bulk, expand_runs_bounded, MAX_BULK_CLUSTERS,
-    MAX_CLUSTERS_MAPPED,
-};
+#[cfg(not(test))]
+use super::mapped::MAX_CLUSTERS_MAPPED;
+use super::mapped::{existing_mapped_bulk, expand_runs_bounded, MAX_BULK_CLUSTERS};
 use super::*;
 
 pub(crate) const MAX_BULK_BLOCKS: usize = MAX_BULK_CLUSTERS + 4;
@@ -28,18 +27,19 @@ fn count_for_size(size: u64) -> Res<usize> {
     Ok(n)
 }
 #[derive(Clone, Copy)]
-struct BulkPlacement {
-    p: AllocationPlacement,
-    disks: [u64; MAX_BULK_CLUSTERS],
-    bits: [BitmapBlock; MAX_BULK_CLUSTERS],
-    old_count: usize,
-    new_count: usize,
+pub(super) struct BulkPlacement {
+    pub(super) p: AllocationPlacement,
+    pub(super) disks: [u64; MAX_BULK_CLUSTERS],
+    pub(super) bits: [BitmapBlock; MAX_BULK_CLUSTERS],
+    pub(super) old_count: usize,
+    pub(super) new_count: usize,
 }
 impl BulkPlacement {
-    fn plan(self) -> Res<([u64; MAX_BULK_BLOCKS], usize)> {
+    pub(super) fn plan(self) -> Res<([u64; MAX_BULK_BLOCKS], usize)> {
         let n = self.new_count;
-        if !(1..=MAX_CLUSTERS_MAPPED).contains(&self.old_count)
-            || !(5..=MAX_BULK_CLUSTERS).contains(&n)
+        if self.old_count >= n
+            || n > MAX_BULK_CLUSTERS
+            || n < if self.old_count == 0 { 2 } else { 5 }
         {
             return Err(EOPNOTSUPP);
         }
@@ -59,7 +59,7 @@ impl BulkPlacement {
         }
         Ok((out, count))
     }
-    fn claims(self, number: u64) -> Res<([DataClaim; MAX_BULK_CLUSTERS], usize)> {
+    pub(super) fn claims(self, number: u64) -> Res<([DataClaim; MAX_BULK_CLUSTERS], usize)> {
         let mut out = [DataClaim {
             disk: 0,
             owner: None,
@@ -83,7 +83,7 @@ impl BulkPlacement {
         Ok((out, self.new_count))
     }
 }
-fn placement_bulk(
+pub(super) fn placement_bulk(
     v: &Volume,
     j: &journal::Desc,
     b: &BitmapMap,
@@ -93,8 +93,9 @@ fn placement_bulk(
     new: &[u64],
 ) -> Res<BulkPlacement> {
     let n = old.len().checked_add(new.len()).ok_or(OVERFLOW)?;
-    if !(1..=MAX_CLUSTERS_MAPPED).contains(&old.len())
-        || !(5..=MAX_BULK_CLUSTERS).contains(&n)
+    if old.len() >= n
+        || n > MAX_BULK_CLUSTERS
+        || n < if old.is_empty() { 2 } else { 5 }
         || new.is_empty()
     {
         return Err(EOPNOTSUPP);
@@ -147,30 +148,32 @@ fn select_bulk(
     v: &Volume,
     ctx: *mut c_void,
     b: &BitmapMap,
-    last: u64,
+    last: Option<u64>,
     k: usize,
     scratch: &mut [u8],
 ) -> Res<u64> {
-    if k == 0 || k >= MAX_BULK_CLUSTERS || scratch.is_empty() {
+    if k == 0 || k > MAX_BULK_CLUSTERS || scratch.is_empty() {
         return Err(EINVAL);
     }
     let end = alloc_geometry(v)?.checked_sub(1).ok_or(EIO)?;
-    let next = last
-        .checked_div(CLUSTER)
-        .ok_or(EIO)?
-        .checked_add(1)
-        .ok_or(OVERFLOW)?;
-    let after = next.checked_add(k as u64).ok_or(OVERFLOW)?;
-    if next >= FIRST_LCN && after <= end && next / (4096 * 8) == (after - 1) / (4096 * 8) {
-        let mut good = true;
-        for lcn in next..after {
-            if volume_bit(v, ctx, b, lcn, None)? {
-                good = false;
-                break;
+    if let Some(last) = last {
+        let next = last
+            .checked_div(CLUSTER)
+            .ok_or(EIO)?
+            .checked_add(1)
+            .ok_or(OVERFLOW)?;
+        let after = next.checked_add(k as u64).ok_or(OVERFLOW)?;
+        if next >= FIRST_LCN && after <= end && next / (4096 * 8) == (after - 1) / (4096 * 8) {
+            let mut good = true;
+            for lcn in next..after {
+                if volume_bit(v, ctx, b, lcn, None)? {
+                    good = false;
+                    break;
+                }
             }
-        }
-        if good {
-            return next.checked_mul(CLUSTER).ok_or(OVERFLOW);
+            if good {
+                return next.checked_mul(CLUSTER).ok_or(OVERFLOW);
+            }
         }
     }
     let bytes_end = end.checked_add(7).ok_or(OVERFLOW)? / 8;
@@ -207,7 +210,7 @@ fn select_bulk(
     }
     Err(ENOSPC)
 }
-fn candidate_disks(
+pub(super) fn candidate_disks(
     v: &Volume,
     ctx: *mut c_void,
     b: &BitmapMap,
@@ -216,13 +219,10 @@ fn candidate_disks(
     scratch: &mut [u8],
 ) -> Res<([u64; MAX_BULK_CLUSTERS], usize)> {
     let k = n.checked_sub(old.len()).ok_or(EUCLEAN)?;
-    if !(1..=MAX_CLUSTERS_MAPPED).contains(&old.len())
-        || !(5..=MAX_BULK_CLUSTERS).contains(&n)
-        || k == 0
-    {
+    if n > MAX_BULK_CLUSTERS || n < if old.is_empty() { 2 } else { 5 } || k == 0 {
         return Err(EOPNOTSUPP);
     }
-    let first = select_bulk(v, ctx, b, *old.last().ok_or(EIO)?, k, scratch)?;
+    let first = select_bulk(v, ctx, b, old.last().copied(), k, scratch)?;
     let mut out = [0u64; MAX_BULK_CLUSTERS];
     for (i, d) in out.get_mut(..k).ok_or(EIO)?.iter_mut().enumerate() {
         *d = first
@@ -276,7 +276,8 @@ fn replace_bulk(
     disks: &[u64],
     new_size: u64,
 ) -> Res<()> {
-    if !(1..=MAX_CLUSTERS_MAPPED).contains(&old_n)
+    if old_n == 0
+        || old_n >= disks.len()
         || !(5..=MAX_BULK_CLUSTERS).contains(&disks.len())
         || new_size <= old_n as u64 * CLUSTER
         || count_for_size(new_size)? != disks.len()
@@ -372,7 +373,7 @@ fn mutate_bulk(
     let (target, parent) = rest.split_at_mut(4096);
     let rec = block_record(v, p.target, target)?;
     fixup(rec)?;
-    let old = existing_mapped(v, rec, spec.seq)?;
+    let old = existing_mapped_bulk(v, rec, spec.seq)?;
     let id = old.id;
     if old.disks()? != place.disks.get(..place.old_count).ok_or(EIO)?
         || id.parent != spec.parent
@@ -458,7 +459,8 @@ pub(crate) fn prepare_bulk(
     scratch: &mut [u8],
 ) -> Res<(u64, u16, [u64; MAX_BULK_BLOCKS], usize)> {
     let n = count_for_size(new_size)?;
-    if !(1..=MAX_CLUSTERS_MAPPED).contains(&old_n)
+    if old_n == 0
+        || old_n >= n
         || blocks.len() != (n + 4) * 4096
         || scratch.len() != MAX_RECORD
         || input.len() > n * 4096
@@ -466,7 +468,7 @@ pub(crate) fn prepare_bulk(
     {
         return Err(EINVAL);
     }
-    let old = existing_mapped(v, v.record(ctx, number, scratch)?, seq)?;
+    let old = existing_mapped_bulk(v, v.record(ctx, number, scratch)?, seq)?;
     if old.count != old_n {
         return Err(EUCLEAN);
     }
@@ -544,10 +546,13 @@ pub(crate) fn recover_bulk(
     j.read_old(io, n + 2, scratch)?;
     let rec = block_record(v, target, scratch)?;
     fixup(rec)?;
-    let prior = existing_mapped(v, rec, h.target_sequence)?;
+    let prior = existing_mapped_bulk(v, rec, h.target_sequence)?;
     if prior.id.parent != h.offset
         || prior.id.parent_seq as u64 != h.length
-        || !(1..=MAX_CLUSTERS_MAPPED).contains(&prior.count)
+        || prior.count == 0
+        || prior.count >= n
+        || (h.kind == journal::KIND_GROW_BULK && prior.count > MAX_CLUSTERS_MAPPED)
+        || (h.kind == journal::KIND_EXTEND_BULK && prior.count <= MAX_CLUSTERS_MAPPED)
     {
         return Err(EUCLEAN);
     }
@@ -672,7 +677,8 @@ pub(crate) unsafe extern "C" fn rntfs_bulk_prepare(
         || parent.is_null()
         || parent_seq.is_null()
         || caller_plan.is_null()
-        || !(1..=MAX_CLUSTERS_MAPPED).contains(&old_n)
+        || old_n == 0
+        || old_n >= n
         || len > n * 4096
         || (len != 0 && input.is_null())
     {
@@ -696,7 +702,7 @@ pub(crate) unsafe extern "C" fn rntfs_bulk_prepare(
     let s = unsafe { slice::from_raw_parts_mut(scratch, MAX_RECORD) };
     let out = unsafe { slice::from_raw_parts_mut(caller_plan, n + 4) };
     let mut preflight = || -> Res<()> {
-        let old = existing_mapped(v, v.record(ctx, number, s)?, seq)?;
+        let old = existing_mapped_bulk(v, v.record(ctx, number, s)?, seq)?;
         let capacity = unsafe { file_state.cast::<CachedFile>().as_ref() }
             .ok_or(EINVAL)?
             .capacity;
@@ -770,7 +776,8 @@ pub(crate) unsafe extern "C" fn rntfs_bulk_commit(
         || new_blocks.is_null()
         || caller_plan.is_null()
         || scratch.is_null()
-        || !(1..=MAX_CLUSTERS_MAPPED).contains(&old_n)
+        || old_n == 0
+        || old_n >= n
         || len > n * 4096
     {
         return EINVAL;
@@ -788,7 +795,7 @@ pub(crate) unsafe extern "C" fn rntfs_bulk_commit(
     let caller = unsafe { slice::from_raw_parts(caller_plan, n + 4) };
     let s = unsafe { slice::from_raw_parts_mut(scratch, MAX_RECORD) };
     let mut commit = || -> Res<()> {
-        let old = existing_mapped(v, v.record(ctx, number, s)?, seq)?;
+        let old = existing_mapped_bulk(v, v.record(ctx, number, s)?, seq)?;
         if old.count != old_n || old.id.parent != parent || old.id.parent_seq != parent_seq {
             return Err(EUCLEAN);
         }
@@ -819,7 +826,11 @@ pub(crate) unsafe extern "C" fn rntfs_bulk_commit(
         }
         j.transact_namespace(
             &mut io,
-            journal::KIND_GROW_BULK,
+            if old_n <= MAX_CLUSTERS_MAPPED {
+                journal::KIND_GROW_BULK
+            } else {
+                journal::KIND_EXTEND_BULK
+            },
             number,
             seq,
             parent,
@@ -859,7 +870,8 @@ pub(crate) unsafe extern "C" fn rntfs_bulk_refresh(
         || resident.is_null()
         || disks.is_null()
         || !(5..=MAX_BULK_CLUSTERS).contains(&n)
-        || !(1..=MAX_CLUSTERS_MAPPED).contains(&old_n)
+        || old_n == 0
+        || old_n >= n
         || count_for_size(new_size) != Ok(n)
     {
         return EINVAL;

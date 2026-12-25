@@ -4338,7 +4338,10 @@ pub unsafe extern "C" fn rntfs_journal_attach(
             } else if matches!(j.header.kind,journal::KIND_BULK_RESIZE|journal::KIND_BULK_FREE) {
                 let (plan,count)=namespace::allocation::large_resize::recover_large(v,ctx,&j,&mut io,w,d,a)?;
                 recover_checked_metadata(v,ctx,&mut j,&mut io,plan.get(..count).ok_or(EIO)?,w,d,f,a,b)?;
-            } else if j.header.kind == journal::KIND_GROW_BULK {
+            } else if j.header.kind == journal::KIND_PROMOTE_BULK {
+                let (plan,count)=namespace::allocation::promote_bulk::recover_promote(v,ctx,&j,&mut io,w,d,a)?;
+                recover_checked_metadata(v,ctx,&mut j,&mut io,plan.get(..count).ok_or(EIO)?,w,d,f,a,b)?;
+            } else if matches!(j.header.kind,journal::KIND_GROW_BULK|journal::KIND_EXTEND_BULK) {
                 let (plan,count)=namespace::allocation::grow_bulk::recover_bulk(v,ctx,&j,&mut io,w,d,a)?;
                 recover_checked_metadata(v,ctx,&mut j,&mut io,plan.get(..count).ok_or(EIO)?,w,d,f,a,b)?;
             } else if j.header.kind == journal::KIND_GROW_MANY {

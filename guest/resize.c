@@ -47,7 +47,7 @@ int main(void){
  ck(pwrite(fd,"!!",2,3)==2,"same-length resident overwrite");memcpy(expected+3,"!!",2);verify_fd(fd);
  ck(!ftruncate(fd,3),"truncate shrinks");memset(expected+3,0,sizeof(expected)-3);size=3;verify_fd(fd);
  ck(!ftruncate(fd,20),"truncate grows with zeros");size=20;verify_fd(fd);
- ck(ftruncate(fd,4097)<0,"oversize resident truncate refused");verify_fd(fd);
+ ck(ftruncate(fd,49153)<0,"oversize resident truncate refused");verify_fd(fd);
  ck(pwrite(fd,"Z",1,4096)<0,"oversize extending write refused");verify_fd(fd);
  close(fd);fd=open(PATH,O_RDWR|O_TRUNC);ck(fd>=0,"O_TRUNC to zero");
  memset(expected,0,sizeof(expected));size=0;verify_fd(fd);

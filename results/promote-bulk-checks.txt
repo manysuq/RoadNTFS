@@ -1,0 +1,100 @@
+Fresh full QEMU suite exit 0; Arch kernel 7.3.8; private regular images ONLY.
+Seeded former free physical bytes [292, 293]
+Independent direct/extend success 0 to 2 truncate old physical prefix [] added contiguous suffix [292, 293] native bits/zero stale bytes and exact FN/I30.
+Seeded former free physical bytes [292, 293, 294, 295, 296]
+Independent direct/extend success 0 to 5 append old physical prefix [] added contiguous suffix [292, 293, 294, 295, 296] native bits/zero stale bytes and exact FN/I30.
+Seeded former free physical bytes [292, 293, 294, 295, 296]
+Independent direct/extend success 0 to 5 pwrite old physical prefix [] added contiguous suffix [292, 293, 294, 295, 296] native bits/zero stale bytes and exact FN/I30.
+Seeded former free physical bytes [292, 293, 294, 295, 296, 297, 298, 299]
+Independent direct/extend success 0 to 8 newfile old physical prefix [] added contiguous suffix [292, 293, 294, 295, 296, 297, 298, 299] native bits/zero stale bytes and exact FN/I30.
+Seeded former free physical bytes [292, 293, 294, 295, 296, 297, 298, 299, 300, 301, 302]
+Independent direct/extend success 0 to 11 pwrite old physical prefix [] added contiguous suffix [292, 293, 294, 295, 296, 297, 298, 299, 300, 301, 302] native bits/zero stale bytes and exact FN/I30.
+Seeded former free physical bytes [292, 293, 294, 295, 296, 297, 298, 299, 300, 301, 302, 303]
+Independent direct/extend success 0 to 12 pwrite old physical prefix [] added contiguous suffix [292, 293, 294, 295, 296, 297, 298, 299, 300, 301, 302, 303] native bits/zero stale bytes and exact FN/I30.
+Seeded former free physical bytes [297, 298, 299]
+Independent direct/extend success 5 to 8 pwrite old physical prefix [292, 293, 294, 295, 296] added contiguous suffix [297, 298, 299] native bits/zero stale bytes and exact FN/I30.
+Seeded former free physical bytes [301, 302, 303, 304]
+Independent direct/extend success 8 to 12 append old physical prefix [292, 294, 295, 296, 297, 298, 299, 300] added contiguous suffix [301, 302, 303, 304] native bits/zero stale bytes and exact FN/I30.
+Seeded former free physical bytes [303]
+Independent direct/extend success 11 to 12 truncate old physical prefix [292, 293, 294, 295, 296, 297, 298, 299, 300, 301, 302] added contiguous suffix [303] native bits/zero stale bytes and exact FN/I30.
+Seeded former free physical bytes [301, 302, 303, 304]
+Independent direct/extend success 8 to 12 pwrite old physical prefix [292, 294, 295, 296, 297, 298, 299, 300] added contiguous suffix [301, 302, 303, 304] native bits/zero stale bytes and exact FN/I30.
+PROMOTE_SMOKE=PASS direct resident/newfile 2..12 and existing large map extensions to cap.
+Exact promote0-2 whole-volume rollback after commit
+Exact promote0-2 whole-volume finalization after dirty-clear
+PROMOTE_FAULT_SUITE=PASS promote0-2
+PREPARED publication failure leaves original image intact.
+Exact promote0-12 whole-volume rollback after target-0
+Exact promote0-12 whole-volume rollback after target-1
+Exact promote0-12 whole-volume rollback after target-2
+Exact promote0-12 whole-volume rollback after target-3
+Exact promote0-12 whole-volume rollback after target-4
+Exact promote0-12 whole-volume rollback after target-5
+Exact promote0-12 whole-volume rollback after target-6
+Exact promote0-12 whole-volume rollback after target-7
+Exact promote0-12 whole-volume rollback after target-8
+Exact promote0-12 whole-volume rollback after target-9
+Exact promote0-12 whole-volume rollback after target-10
+Exact promote0-12 whole-volume rollback after target-11
+Exact promote0-12 whole-volume rollback after target-12
+Exact promote0-12 whole-volume rollback after target-13
+Exact promote0-12 whole-volume rollback after target-14
+Exact promote0-12 whole-volume rollback after target-15
+Exact mixed-sector promotion/extension old-overlay rollback.
+Exact promote0-12 whole-volume rollback after commit
+Exact promote0-12 whole-volume finalization after dirty-clear
+Exact promote0-12 whole-volume finalization after clean-header
+CRC-valid dishonest new block 12 refused SHA-identically.
+CRC-valid dishonest new block 13 refused SHA-identically.
+CRC-valid forged legacy growth kind refused SHA-identically.
+Pending owner alias 1 refused SHA-identically.
+Pending owner alias 12 refused SHA-identically.
+Pending owner alias 13 refused SHA-identically.
+Pending owner alias 14 refused SHA-identically.
+Preflight new-first owner alias refused SHA-identically.
+Preflight new-last owner alias refused SHA-identically.
+Preflight volume-bitmap owner alias refused SHA-identically.
+Touched MFT alias dirty refused SHA-identically.
+Touched MFT alias target refused SHA-identically.
+Touched MFT alias parent refused SHA-identically.
+PROMOTE_FAULT_SUITE=PASS promote0-12
+Exact promote5-8 whole-volume rollback after commit
+Exact promote5-8 whole-volume finalization after dirty-clear
+PROMOTE_FAULT_SUITE=PASS promote5-8
+PREPARED publication failure leaves original image intact.
+Exact promote8-12 whole-volume rollback after target-0
+Exact promote8-12 whole-volume rollback after target-1
+Exact promote8-12 whole-volume rollback after target-2
+Exact promote8-12 whole-volume rollback after target-3
+Exact promote8-12 whole-volume rollback after target-4
+Exact promote8-12 whole-volume rollback after target-5
+Exact promote8-12 whole-volume rollback after target-6
+Exact promote8-12 whole-volume rollback after target-7
+Exact promote8-12 whole-volume rollback after target-8
+Exact promote8-12 whole-volume rollback after target-9
+Exact promote8-12 whole-volume rollback after target-10
+Exact promote8-12 whole-volume rollback after target-11
+Exact promote8-12 whole-volume rollback after target-12
+Exact promote8-12 whole-volume rollback after target-13
+Exact promote8-12 whole-volume rollback after target-14
+Exact promote8-12 whole-volume rollback after target-15
+Exact mixed-sector promotion/extension old-overlay rollback.
+Exact promote8-12 whole-volume rollback after commit
+Exact promote8-12 whole-volume finalization after dirty-clear
+Exact promote8-12 whole-volume finalization after clean-header
+CRC-valid dishonest new block 12 refused SHA-identically.
+CRC-valid dishonest new block 13 refused SHA-identically.
+CRC-valid forged legacy growth kind refused SHA-identically.
+Pending owner alias 1 refused SHA-identically.
+Pending owner alias 12 refused SHA-identically.
+Pending owner alias 13 refused SHA-identically.
+Pending owner alias 14 refused SHA-identically.
+Preflight new-first owner alias refused SHA-identically.
+Preflight new-last owner alias refused SHA-identically.
+Preflight volume-bitmap owner alias refused SHA-identically.
+Preflight old-data owner alias refused SHA-identically.
+False old data bit refused SHA-identically.
+Touched MFT alias dirty refused SHA-identically.
+Touched MFT alias target refused SHA-identically.
+Touched MFT alias parent refused SHA-identically.
+PROMOTE_FAULT_SUITE=PASS promote8-12
