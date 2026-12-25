@@ -113,7 +113,7 @@ struct rntfs_info {
 static_assert(sizeof(struct rntfs_info) == 48);
 extern size_t rntfs_compression_unit(const void *);
 extern int rntfs_is_wof(const void *);
-extern size_t rntfs_lzx_workspace_size(const void *);
+extern size_t rntfs_wof_workspace_size(const void *);
 extern size_t rntfs_wof_offset_cache_size(const void *);
 extern int rntfs_read_compressed(void *, const void *, const void *, const u8 *, u64, u8 *, size_t, u8 *, u8 *, size_t, u64 *, void *, void *);
 extern int rntfs_read_wof_unit(void *, const void *, const void *, const u8 *, u64, u8 *, u8 *, size_t, u64 *, void *, void *);
@@ -559,7 +559,7 @@ static int rntfs_init_file(struct inode *inode, const struct rntfs_info *info,
 	if (!sb_rdonly(sb) && rntfs_is_wof(data->parser)) { rc=-EOPNOTSUPP; goto fail; }
 	data->compression_unit = rntfs_compression_unit(data->parser);
 	if (data->compression_unit) {
-		size_t workspace = rntfs_lzx_workspace_size(data->parser);
+		size_t workspace = rntfs_wof_workspace_size(data->parser);
 		size_t offsets = rntfs_wof_offset_cache_size(data->parser);
 		/* Offset caching is optional: OOM falls back to validated reads. */
 		if (offsets && offsets <= 8192)

@@ -3256,7 +3256,7 @@ impl<T: AsRef<[Run]>> FileMapping<T> {
         unit_buf: &mut [u8],
         cached: &mut u64,
         resident:Option<&[u8]>,
-        workspace:Option<&mut lzx::Workspace>,
+        workspace:Option<&mut wof::CodecWorkspace<'_>>,
         offsets:Option<&mut wof::TableCache>,
     ) -> Res<usize> {
         if self.wof.is_some(){return wof::read(v,ctx,self,off,out,scratch,unit_buf,cached,resident,workspace,offsets);}
@@ -4843,8 +4843,12 @@ pub unsafe extern "C" fn rntfs_compression_unit(file_state: *const c_void) -> us
     unsafe { cached_mapping(file_state) }.map_or(0, |f| f.compression_unit as usize)
 }
 #[no_mangle]
-pub unsafe extern "C" fn rntfs_lzx_workspace_size(file_state:*const c_void)->usize {
-    unsafe{cached_mapping(file_state)}.map_or(0, |f| if f.wof.is_some() && f.compression_unit==32768 {core::mem::size_of::<lzx::Workspace>()} else {0})
+pub unsafe extern "C" fn rntfs_wof_workspace_size(file_state:*const c_void)->usize {
+    unsafe{cached_mapping(file_state)}.map_or(0,|f|if f.wof.is_none(){0}else{match f.compression_unit{
+        4096|8192|16384=>size_of::<xpress::Workspace>(),
+        32768=>size_of::<lzx::Workspace>(),
+        _=>0,
+    }})
 }
 #[no_mangle]
 pub unsafe extern "C" fn rntfs_wof_offset_cache_size(file_state:*const c_void)->usize{
@@ -4857,13 +4861,18 @@ unsafe fn offset_workspace<'a,T:AsRef<[Run]>>(f:&FileMapping<T>,ptr:*mut c_void)
     // queried above, exclusively held by the inode compression mutex.
     Ok(Some(unsafe{&mut *ptr.cast::<wof::TableCache>()}))
 }
-unsafe fn lzx_workspace<'a,T:AsRef<[Run]>>(f:&FileMapping<T>,ptr:*mut c_void)->Res<Option<&'a mut lzx::Workspace>>{
-    if f.wof.is_some()&&f.compression_unit==32768{
-        if ptr.is_null()||!ptr.cast::<lzx::Workspace>().is_aligned(){return Err(EINVAL)}
-        // SAFETY: C supplies zeroed integer-only workspace while holding
-        // the inode compression mutex; storage is distinct from buffers.
-        Ok(Some(unsafe{&mut *ptr.cast::<lzx::Workspace>()}))
-    }else if ptr.is_null(){Ok(None)}else{Err(EINVAL)}
+unsafe fn codec_workspace<'a,T:AsRef<[Run]>>(f:&FileMapping<T>,ptr:*mut c_void)->Res<Option<wof::CodecWorkspace<'a>>>{
+    if f.wof.is_none(){return if ptr.is_null(){Ok(None)}else{Err(EINVAL)}}
+    if ptr.is_null(){return Err(EINVAL)}
+    // SAFETY: C allocates the exact codec-specific integer-only workspace
+    // size above, with valid alignment, zeroed and mutex-exclusively held.
+    match f.compression_unit{
+        4096|8192|16384 if ptr.cast::<xpress::Workspace>().is_aligned()=>
+            Ok(Some(wof::CodecWorkspace::Xpress(unsafe{&mut *ptr.cast::<xpress::Workspace>()}))),
+        32768 if ptr.cast::<lzx::Workspace>().is_aligned()=>
+            Ok(Some(wof::CodecWorkspace::Lzx(unsafe{&mut *ptr.cast::<lzx::Workspace>()}))),
+        _=>Err(EINVAL),
+    }
 }
 #[no_mangle]
 pub unsafe extern "C" fn rntfs_read_compressed(
@@ -4906,9 +4915,9 @@ pub unsafe extern "C" fn rntfs_read_compressed(
     let unit_buf = unsafe { slice::from_raw_parts_mut(unit_buf, unit) };
     let cache = unsafe { &mut *cached };
     let resident=if resident.is_null(){None}else{Some(unsafe{slice::from_raw_parts(resident,MAX_RECORD)})};
-    let workspace=match unsafe{lzx_workspace(&f,workspace)}{Ok(x)=>x,Err(e)=>return e};
+    let mut workspace=match unsafe{codec_workspace(&f,workspace)}{Ok(x)=>x,Err(e)=>return e};
     let offsets=match unsafe{offset_workspace(&f,offsets)}{Ok(x)=>x,Err(e)=>return e};
-    match f.compressed_read(v, ctx, off, out, scratch, unit_buf, cache,resident,workspace,offsets) {
+    match f.compressed_read(v, ctx, off, out, scratch, unit_buf, cache,resident,workspace.as_mut(),offsets) {
         Ok(n) => n as i32,
         Err(e) => e,
     }
@@ -4928,9 +4937,9 @@ pub unsafe extern "C" fn rntfs_read_wof_unit(
     let unit_buf=unsafe{slice::from_raw_parts_mut(unit_buf,unit)};
     let cache=unsafe{&mut *cached};
     let resident=if resident.is_null(){None}else{Some(unsafe{slice::from_raw_parts(resident,MAX_RECORD)})};
-    let workspace=match unsafe{lzx_workspace(&f,workspace)}{Ok(x)=>x,Err(e)=>return e};
+    let mut workspace=match unsafe{codec_workspace(&f,workspace)}{Ok(x)=>x,Err(e)=>return e};
     let offsets=match unsafe{offset_workspace(&f,offsets)}{Ok(x)=>x,Err(e)=>return e};
-    match wof::read_unit(v,ctx,&f,base,scratch,unit_buf,cache,resident,workspace,offsets){Ok(n)=>n as i32,Err(e)=>e}
+    match wof::read_unit(v,ctx,&f,base,scratch,unit_buf,cache,resident,workspace.as_mut(),offsets){Ok(n)=>n as i32,Err(e)=>e}
 }
 #[no_mangle]
 pub unsafe extern "C" fn rntfs_wof_prefetch(
