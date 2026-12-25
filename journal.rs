@@ -61,6 +61,7 @@ pub(crate) const KIND_INDEX_ROOT_PROMOTE: u32 = 31;
 pub(crate) const KIND_INDEX_DEEP_SPLIT: u32 = 32;
 pub(crate) const KIND_CROSS_LINK_ADD: u32 = 39;
 pub(crate) const KIND_CROSS_LINK_REMOVE: u32 = 40;
+pub(crate) const KIND_NR_UNLINK:u32=35;
 const ENTRY_AT: usize = 128;
 const ENTRY_SIZE: usize = 16;
 const CRC_AT: usize = BLOCK - 4;
@@ -306,6 +307,10 @@ impl Header {
                 {
                     return Err(EUCLEAN);
                 }
+            } else if self.kind==KIND_NR_UNLINK {
+                if !(6..=8).contains(&self.count)||self.target_number<24
+                    ||self.offset<16||self.offset==self.target_number||self.offset==d.number||self.length>u16::MAX as u64
+                {return Err(EUCLEAN);}
             } else if self.kind == KIND_FREE_MANY || self.kind == KIND_TAIL_FREE {
                 // N=2..4 and one native bitmap block. Full release has
                 // N immutable data witnesses; positive tail release has
@@ -440,7 +445,7 @@ impl Header {
                     e.target,
                     if matches!(
                         self.kind,
-                        KIND_CREATE | KIND_UNLINK | KIND_MKDIR | KIND_RMDIR | KIND_INDEX_CREATE | KIND_INDEX_UNLINK | KIND_INDEX_MKDIR | KIND_INDEX_RMDIR | KIND_INDEX_CROSSLEAF_RENAME
+                        KIND_CREATE | KIND_UNLINK | KIND_MKDIR | KIND_RMDIR | KIND_INDEX_CREATE | KIND_INDEX_UNLINK | KIND_INDEX_MKDIR | KIND_INDEX_RMDIR | KIND_INDEX_CROSSLEAF_RENAME | KIND_NR_UNLINK
                     ) {
                         8192
                     } else {
@@ -603,6 +608,7 @@ fn immutable_item(kind:u32, count:usize, argument:u64, i: usize) -> Res<bool> {
     match kind {
         KIND_FREE_ONE => Ok(i == 4),
         KIND_FREE_MANY => Ok(i >= 4),
+        KIND_NR_UNLINK => Ok(i>=5),
         KIND_TAIL_FREE => {
             let n = count.checked_sub(4).ok_or(EUCLEAN)?;
             if argument == 0 {
@@ -771,6 +777,7 @@ impl Journal {
                 | KIND_GROW_MANY
                 | KIND_FREE_MANY
                 | KIND_TAIL_FREE
+                | KIND_NR_UNLINK
         ) || scratch.len() != BLOCK
             || index >= self.header.count
         {
@@ -823,6 +830,7 @@ impl Journal {
                     | KIND_GROW_MANY
                     | KIND_FREE_MANY
                     | KIND_TAIL_FREE
+                    | KIND_NR_UNLINK
             ) {
                 self.read_new(io, i, scratch)?;
             }
@@ -863,6 +871,7 @@ impl Journal {
                     | KIND_GROW_MANY
                     | KIND_FREE_MANY
                     | KIND_TAIL_FREE
+                    | KIND_NR_UNLINK
             ) {
                 return Err(EUCLEAN);
             }
@@ -941,6 +950,14 @@ impl Journal {
                 if i != 4 && i != 1 {
                     io.flush()?;
                 }
+            }
+        } else if h.kind == KIND_NR_UNLINK {
+            // Reserve old volume allocation bits, then old MFT allocation
+            // bit, then restore active target mapping and finally parent
+            // index reference. Immutable data witnesses never written.
+            for i in [4usize,3,2,1] {
+                let item=items.get(i).ok_or(EIO)?;
+                self.read_old(io,i,scratch)?;io.write(item.target,scratch)?;io.flush()?;
             }
         } else if h.kind == KIND_TAIL_FREE {
             // Reserve all old trailing allocation bits, restore retained
@@ -1462,6 +1479,10 @@ impl Journal {
         )
     }
 
+    pub(crate) fn transact_unlink_many(&mut self,io:&mut impl Io,number:u64,seq:u16,parent:u64,parent_seq:u16,plan:&[u64],new_data:&[u8],scratch:&mut [u8])->Res<()>{
+        self.transact_namespace(io,KIND_NR_UNLINK,number,seq,parent,parent_seq,0,0,0,plan,new_data,scratch)
+    }
+
     pub(crate) fn transact_namespace(
         &mut self,
         io: &mut impl Io,
@@ -1489,7 +1510,7 @@ impl Journal {
             KIND_GROW_TWO => 6,
             KIND_MAPPED_RESIZE if (5..=7).contains(&plan.len()) => plan.len(),
             KIND_GROW_MANY if (7..=8).contains(&plan.len()) => plan.len(),
-            KIND_FREE_MANY | KIND_TAIL_FREE if (6..=8).contains(&plan.len()) => plan.len(),
+            KIND_FREE_MANY | KIND_TAIL_FREE | KIND_NR_UNLINK if (6..=8).contains(&plan.len()) => plan.len(),
             _ => return Err(EINVAL),
         };
         if self.header.pending() {
@@ -1662,7 +1683,7 @@ impl Journal {
                 | KIND_GROW_TWO
                 | KIND_MAPPED_RESIZE
                 | KIND_GROW_MANY
-                | KIND_FREE_MANY | KIND_INDEX_PROMOTE | KIND_INDEX_SPLIT | KIND_INDEX_ROOT_PROMOTE | KIND_INDEX_DEEP_SPLIT | KIND_INDEX_MKDIR | KIND_INDEX_RMDIR | KIND_INDEX_DIR_RENAME | KIND_INDEX_CROSSLEAF_RENAME | KIND_INDEX_SEPARATOR_RESIZE | KIND_INDEX_SEPARATOR_RENAME
+                | KIND_FREE_MANY | KIND_INDEX_PROMOTE | KIND_INDEX_SPLIT | KIND_INDEX_ROOT_PROMOTE | KIND_INDEX_DEEP_SPLIT | KIND_INDEX_MKDIR | KIND_INDEX_RMDIR | KIND_INDEX_DIR_RENAME | KIND_INDEX_CROSSLEAF_RENAME | KIND_INDEX_SEPARATOR_RESIZE | KIND_INDEX_SEPARATOR_RENAME | KIND_NR_UNLINK
         ) {
             // Allocation data and bitmap reservation must each be durable
             // before publishing any MFT/index mapping. Never batch across
@@ -1681,6 +1702,7 @@ impl Journal {
                 if matches!(h.kind,KIND_INDEX_PROMOTE | KIND_INDEX_SPLIT | KIND_INDEX_ROOT_PROMOTE | KIND_INDEX_DEEP_SPLIT | KIND_INDEX_MKDIR | KIND_INDEX_RMDIR | KIND_INDEX_DIR_RENAME | KIND_INDEX_CROSSLEAF_RENAME | KIND_INDEX_SEPARATOR_RESIZE | KIND_INDEX_SEPARATOR_RENAME) || (h.kind == KIND_ALLOCATE && (i == 1 || i == 2))
                     || (h.kind == KIND_GROW_ONE && i == 1)
                     || (matches!(h.kind, KIND_FREE_ONE | KIND_FREE_MANY) && i == 2)
+                    || (h.kind==KIND_NR_UNLINK && (1..=3).contains(&i))
                     || (h.kind == KIND_GROW_TWO && (i == 2 || i == 3))
                     || (h.kind == KIND_MAPPED_RESIZE && i == count - 3)
                     || (h.kind == KIND_GROW_MANY && (i == count - 4 || i == count - 3))
@@ -3957,4 +3979,90 @@ mod tests {
             }
         }
     }
+    fn unlink_many_model(n:usize)->(Sim,Vec<u64>,Vec<u8>,Vec<u8>){
+        let candidates=[64*1024u64,128*1024,176*1024,192*1024,224*1024,240*1024,272*1024,288*1024];
+        let count=n+5;let plan=candidates[..count].to_vec();
+        let mut io=seed();let mut old=vec![0u8;count*BLOCK];let mut new=vec![0u8;count*BLOCK];
+        for (i,p) in plan.iter().enumerate(){
+            let v=*p as usize;
+            if i>=5 {io.forbidden_many.push(*p);io.live[v..v+BLOCK].fill(0xc0+i as u8);}
+            old[i*BLOCK..(i+1)*BLOCK].copy_from_slice(&io.live[v..v+BLOCK]);
+            if i>=5 {new[i*BLOCK..(i+1)*BLOCK].copy_from_slice(&old[i*BLOCK..(i+1)*BLOCK]);}
+            else {new[i*BLOCK..(i+1)*BLOCK].fill(0xa0+i as u8);}
+        }
+        io.durable.clone_from(&io.live);(io,plan,old,new)
+    }
+
+    #[test]
+    fn nonresident_unlink_order_all_counts_serial_and_batched_cuts(){
+        for n in 1..=3 {
+            for batch in [false,true] {
+                for cut in [Cut::Before,Cut::After,Cut::Torn] {
+                    for step in 1..=44 {
+                        let (mut io,plan,old,new)=unlink_many_model(n);
+                        let count=plan.len();let mut work=vec![0;if batch{metadata_workspace_bytes(count).unwrap()}else{BLOCK}];
+                        let mut scratch=[0;BLOCK];let mut j=Journal::open(&mut io,desc(),false,&mut scratch).unwrap();
+                        io.step=0;io.fail=Some((step,cut));let result=j.transact_unlink_many(&mut io,63,7,70,2,&plan,&new,&mut work);
+                        io.crash();let read=|p:u64| &io.durable[p as usize..p as usize+BLOCK];
+                        // Even a torn later block is permitted only after
+                        // the complete earlier metadata barrier is durable.
+                        for i in 2..=4 {
+                            if read(plan[i])!=&old[i*BLOCK..(i+1)*BLOCK] {
+                                for prior in 1..i {assert_eq!(read(plan[prior]),&new[prior*BLOCK..(prior+1)*BLOCK],"prior metadata durable first {cut:?} {step}");}
+                            }
+                        }
+                        let mut j=Journal::open(&mut io,desc(),false,&mut scratch).unwrap();let committed=j.header.committed();
+                        if j.header.pending(){j.recover(&mut io,&plan,&mut scratch).unwrap();}
+                        let mut got=vec![0;count*BLOCK];for (i,p) in plan.iter().enumerate(){let v=*p as usize;got[i*BLOCK..(i+1)*BLOCK].copy_from_slice(&io.durable[v..v+BLOCK]);}
+                        assert_eq!(got[..BLOCK],old[..BLOCK]);assert!(got[BLOCK..]==old[BLOCK..]||got[BLOCK..]==new[BLOCK..]);
+                        if committed||result.is_ok(){assert_eq!(got[BLOCK..],new[BLOCK..]);}
+                        assert!(!j.header.pending());
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn nonresident_unlink_repeated_undo_reserves_mft_and_volume_before_mapping(){
+        for n in 1..=3 {
+            let (mut io,plan,old,new)=unlink_many_model(n);let mut scratch=[0;BLOCK];
+            let mut j=Journal::open(&mut io,desc(),false,&mut scratch).unwrap();
+            // Old/new payloads, flush, PREPARED and flush, dirty and
+            // flush, four target writes each followed by their barrier.
+            let commit=2*plan.len()+14;io.step=0;io.fail=Some((commit,Cut::Before));
+            assert!(j.transact_unlink_many(&mut io,63,7,70,2,&plan,&new,&mut scratch).is_err());io.crash();
+            let pending=io.durable.clone();let forbid=io.forbidden_many.clone();
+            for cut in [Cut::Before,Cut::After,Cut::Torn] {
+                for step in 1..=20 {
+                    let mut io=Sim::new();io.live.clone_from(&pending);io.durable.clone_from(&pending);io.forbidden_many.clone_from(&forbid);
+                    let mut j=Journal::open(&mut io,desc(),false,&mut scratch).unwrap();assert!(j.header.pending()&&!j.header.committed());
+                    io.step=0;io.fail=Some((step,cut));let _=j.recover(&mut io,&plan,&mut scratch);io.crash();
+                    let read=|p:u64| &io.durable[p as usize..p as usize+BLOCK];
+                    for i in 1..=3 {
+                        if read(plan[i])!=&new[i*BLOCK..(i+1)*BLOCK] {
+                            for prior in i+1..=4 {assert_eq!(read(plan[prior]),&old[prior*BLOCK..(prior+1)*BLOCK],"reserve old bits before old map {cut:?} {step}");}
+                        }
+                    }
+                    let mut j=Journal::open(&mut io,desc(),false,&mut scratch).unwrap();
+                    if j.header.pending(){j.recover(&mut io,&plan,&mut scratch).unwrap();}
+                    assert!(!j.header.pending());for (i,p) in plan.iter().enumerate(){let v=*p as usize;assert_eq!(&io.durable[v..v+BLOCK],&old[i*BLOCK..(i+1)*BLOCK]);}
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn nonresident_unlink_changed_witness_is_never_replayed(){
+        for n in 1..=3 {
+            let (mut io,plan,_old,new)=unlink_many_model(n);let mut scratch=[0;BLOCK];
+            let mut j=Journal::open(&mut io,desc(),false,&mut scratch).unwrap();
+            let commit=2*plan.len()+14;io.step=0;io.fail=Some((commit,Cut::Before));
+            assert!(j.transact_unlink_many(&mut io,63,7,70,2,&plan,&new,&mut scratch).is_err());io.crash();
+            let d=plan[5] as usize;io.live[d]^=0x40;io.durable.clone_from(&io.live);
+            let before=io.durable.clone();let mut j=Journal::open(&mut io,desc(),false,&mut scratch).unwrap();
+            assert_eq!(j.recover(&mut io,&plan,&mut scratch),Err(EUCLEAN));assert_eq!(before,io.durable);assert!(j.header.pending());
+        }
+    }
+
 }

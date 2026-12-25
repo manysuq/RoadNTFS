@@ -178,6 +178,7 @@ struct AuditOverlay<'a> {
     blocks: &'a [u8],
     mft: [(u64, usize); 3], // physical disk offset, index in old snapshot
     bitmap: Option<(u64, usize)>,
+    mft_bitmap: Option<(u64,usize)>,
 }
 impl<'a> AuditOverlay<'a> {
     fn allocation(p: AllocationPlacement, blocks: &'a [u8]) -> Self {
@@ -185,6 +186,7 @@ impl<'a> AuditOverlay<'a> {
             blocks,
             mft: [(p.dirty.disk, 0), (p.target.disk, 3), (p.parent.disk, 4)],
             bitmap: Some((p.bitmap.disk, 2)),
+            mft_bitmap: None,
         }
     }
     fn grow(p: AllocationPlacement, blocks: &'a [u8]) -> Self {
@@ -192,6 +194,7 @@ impl<'a> AuditOverlay<'a> {
             blocks,
             mft: [(p.dirty.disk, 0), (p.target.disk, 2), (p.parent.disk, 3)],
             bitmap: None,
+            mft_bitmap: None,
         }
     }
     fn free(p: AllocationPlacement, blocks: &'a [u8]) -> Self {
@@ -199,6 +202,7 @@ impl<'a> AuditOverlay<'a> {
             blocks,
             mft: [(p.dirty.disk, 0), (p.target.disk, 1), (p.parent.disk, 2)],
             bitmap: Some((p.bitmap.disk, 3)),
+            mft_bitmap: None,
         }
     }
     fn two(p: AllocationPlacement, blocks: &'a [u8]) -> Self {
@@ -206,6 +210,7 @@ impl<'a> AuditOverlay<'a> {
             blocks,
             mft: [(p.dirty.disk, 0), (p.target.disk, 4), (p.parent.disk, 5)],
             bitmap: Some((p.bitmap.disk, 3)),
+            mft_bitmap: None,
         }
     }
     fn mapped(p: AllocationPlacement, blocks: &'a [u8], n: usize) -> Self {
@@ -217,6 +222,7 @@ impl<'a> AuditOverlay<'a> {
                 (p.parent.disk, n + 2),
             ],
             bitmap: None,
+            mft_bitmap: None,
         }
     }
     fn many(p: AllocationPlacement, blocks: &'a [u8], old_n: usize) -> Self {
@@ -228,6 +234,7 @@ impl<'a> AuditOverlay<'a> {
                 (p.parent.disk, old_n + 4),
             ],
             bitmap: Some((p.bitmap.disk, old_n + 2)),
+            mft_bitmap: None,
         }
     }
     fn tail(p: AllocationPlacement, blocks: &'a [u8], n: usize) -> Self {
@@ -239,6 +246,13 @@ impl<'a> AuditOverlay<'a> {
                 (p.parent.disk, n + 3),
             ],
             bitmap: Some((p.bitmap.disk, n + 1)),
+            mft_bitmap: None,
+        }
+    }
+    fn unlink(p:AllocationPlacement,mft_bitmap:BitmapBlock,blocks:&'a [u8])->Self{
+        Self {
+            blocks,mft:[(p.dirty.disk,0),(p.parent.disk,1),(p.target.disk,2)],
+            bitmap:Some((p.bitmap.disk,4)),mft_bitmap:Some((mft_bitmap.disk,3)),
         }
     }
 }
@@ -368,6 +382,16 @@ fn audit_claims(
     old: Option<AuditOverlay<'_>>,
     scratch: &mut [u8],
 ) -> Res<()> {
+    audit_claims_full(v,ctx,b,p,claims,None,old,scratch)
+}
+
+#[inline(never)]
+fn audit_claims_full(
+    v:&Volume,ctx:*mut c_void,b:&BitmapMap,p:AllocationPlacement,
+    claims:&[DataClaim],mft_target:Option<BitmapBlock>,old:Option<AuditOverlay<'_>>,
+    scratch:&mut [u8],
+)->Res<()> {
+
     if claims.is_empty()
         || claims.len() > mapped::MAX_CLUSTERS_MAPPED
         || !claims.iter().any(|c| c.disk == p.data)
@@ -396,6 +420,16 @@ fn audit_claims(
             return Err(EUCLEAN);
         }
     }
+    if let Some(target)=mft_target {
+        if target.disk%CLUSTER!=0||!volume_bit(v,ctx,b,target.disk/CLUSTER,old)?{
+            return Err(EUCLEAN);
+        }
+    }
+    if let Some(o)=old {
+        if let Some((disk,_))=o.mft_bitmap {
+            if mft_target.map(|b|b.disk)!=Some(disk){return Err(EUCLEAN);}
+        }
+    }
     let mft_bits = mft_bitmap(v, ctx, scratch)?;
     let required = v.records.checked_add(7).ok_or(OVERFLOW)? / 8;
     if mft_bits.initialized < required || mft_bits.size < required {
@@ -421,10 +455,24 @@ fn audit_claims(
     let mut bit_at = u64::MAX;
     let mut found_bitmap = false;
     let mut found_data_owner = false;
+    let mut found_mft_bitmap_owner=false;
+    let mut found_mft_bitmap_block=false;
     for n in 0..v.records {
         if n / 8 != bit_at {
             bit_at = n / 8;
-            mft_bits.runs.read(ctx, v.geometry, bit_at, &mut bits)?;
+            let mut overlaid=false;
+            if let Some(o)=old {
+                if let Some((disk,index))=o.mft_bitmap {
+                    let where_=bitmap_block(v,&mft_bits,n)?;
+                    if where_.disk==disk {
+                        let block=bytes(o.blocks,index.checked_mul(4096).ok_or(OVERFLOW)?,4096)?;
+                        bits[0]=*block.get(where_.inner).ok_or(EIO)?;
+                        overlaid=true;
+                    }
+                }
+            }
+            if !overlaid {mft_bits.runs.read(ctx,v.geometry,bit_at,&mut bits)?;}
+
         }
         let used = bits[0] & (1u8 << (n % 8)) != 0;
         let rec = match audit_record(v, ctx, n, old, scratch) {
@@ -482,6 +530,13 @@ fn audit_claims(
                 }
                 found_mft_data = true;
             }
+            let mb_owner=mft_target.is_some()&&n==0&&a.kind==BITMAP&&!a.named;
+            if mb_owner {
+                if found_mft_bitmap_owner||a.flags!=0||runs!=mft_bits.runs
+                    ||u64_at(a.raw,48)?!=mft_bits.size||u64_at(a.raw,56)?!=mft_bits.initialized
+                {return Err(EUCLEAN);}
+                found_mft_bitmap_owner=true;
+            }
             let data_owner = expected_owner == Some(n) && a.kind == DATA && !a.named;
             if data_owner {
                 if found_data_owner || a.flags != 0 || count != old_count as u64 {
@@ -519,6 +574,15 @@ fn audit_claims(
                 if !owner && overlap(*r, bitmap)? {
                     return Err(EUCLEAN);
                 }
+                if let Some(b)=mft_target {
+                    let target=Run{logical:0,bytes:CLUSTER,disk:b.disk};
+                    if overlap(*r,target)? {
+                        if !mb_owner||found_mft_bitmap_block||r.disk>target.disk
+                            ||r.disk.checked_add(r.bytes).ok_or(OVERFLOW)?<target.disk.checked_add(target.bytes).ok_or(OVERFLOW)?
+                        {return Err(EUCLEAN);}
+                        found_mft_bitmap_block=true;
+                    }
+                }
                 for (mft, found) in mft_targets.iter().zip(found_mft_blocks.iter_mut()) {
                     if overlap(*r, *mft)? {
                         if !mft_owner
@@ -540,6 +604,8 @@ fn audit_claims(
         || !found_mft_data
         || !found_mft_blocks.iter().all(|x| *x)
         || found_data_owner != expected_owner.is_some()
+        || found_mft_bitmap_owner != mft_target.is_some()
+        || found_mft_bitmap_block != mft_target.is_some()
     {
         return Err(EUCLEAN);
     }
@@ -1128,3 +1194,6 @@ pub(crate) mod mapped;
 pub(crate) mod free_many;
 #[path = "tail_free.rs"]
 pub(crate) mod tail_free;
+
+#[path = "unlink_many.rs"]
+pub(crate) mod unlink_many;

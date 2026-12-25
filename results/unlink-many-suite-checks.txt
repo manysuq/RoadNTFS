@@ -1,0 +1,37 @@
+Independent success 1 old [292] exact MFT retirement, name removal, bitmap and immutable data, reused None
+Independent success 2 old [292, 294] exact MFT retirement, name removal, bitmap and immutable data, reused None
+Independent success 3 old [292, 294, 296] exact MFT retirement, name removal, bitmap and immutable data, reused None
+Independent success 3 old [292, 294, 296] exact MFT retirement, name removal, bitmap and immutable data, reused 292
+UNLINK_SMOKE=PASS actual closed unlink1/2/3, open EBUSY, same-mount data reuse, native remount.
+Exact unlink1 whole-volume rollback after commit
+Exact unlink1 whole-volume finalization after dirty-clear
+UNLINK_FAULT_SUITE=PASS unlink1
+Exact unlink2 whole-volume rollback after commit
+Exact unlink2 whole-volume finalization after dirty-clear
+UNLINK_FAULT_SUITE=PASS unlink2
+Prepared publication failure leaves original name and data intact.
+Exact unlink3 whole-volume rollback after target-0
+Exact unlink3 whole-volume rollback after target-1
+Exact unlink3 whole-volume rollback after target-2
+Exact unlink3 whole-volume rollback after target-3
+Exact unlink3 whole-volume rollback after target-4
+Exact unlink3 whole-volume rollback after commit
+Exact unlink3 whole-volume finalization after dirty-clear
+Exact unlink3 whole-volume finalization after clean-header
+CRC-valid dishonest new block 3 refused byte-identically.
+CRC-valid dishonest new block 4 refused byte-identically.
+CRC-valid dishonest new block 5 refused byte-identically.
+Changed live witness refused byte-identically.
+Pending owner alias 3 refused byte-identically.
+Pending owner alias 4 refused byte-identically.
+Pending owner alias 5 refused byte-identically.
+Preflight old-data physical owner alias refused byte-identically.
+Preflight mft-bitmap physical owner alias refused byte-identically.
+Preflight volume-bitmap physical owner alias refused byte-identically.
+Preflight false used mft-bit refused byte-identically.
+Preflight false used volume-bit refused byte-identically.
+Preflight touched MFT alias dirty refused byte-identically.
+Preflight touched MFT alias target refused byte-identically.
+Preflight touched MFT alias parent refused byte-identically.
+UNLINK_FAULT_SUITE=PASS unlink3
+Valid multibitmap deletion refused EOPNOTSUPP, complete image and named data unchanged.
