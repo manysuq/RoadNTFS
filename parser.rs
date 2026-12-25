@@ -70,6 +70,7 @@ fn u64_at(b: &[u8], at: usize) -> Res<u64> {
 #[derive(Clone, Copy)]
 struct Geometry {
     volume_bytes: u64,
+    sector: u64,
     cluster: u64,
     record_size: usize,
     mft_offset: u64,
@@ -81,8 +82,9 @@ impl Geometry {
             return Err(EINVAL);
         }
         let sector = u16_at(boot, 11)? as u64;
-        // First PoC intentionally supports 512-byte logical NTFS sectors only.
-        if sector != 512 {
+        // Native NTFS uses a fixed 512-byte update-sequence stride even
+        // with 1K/2K/4K BPB logical sectors. Larger geometries are RO-only.
+        if !(512..=4096).contains(&sector) || !sector.is_power_of_two() {
             return Err(EOPNOTSUPP);
         }
         let spc = *boot.get(13).ok_or(EIO)? as u64;
@@ -90,6 +92,9 @@ impl Geometry {
             return Err(EINVAL);
         }
         let cluster = sector.checked_mul(spc).ok_or(OVERFLOW)?;
+        if cluster > 65536 {
+            return Err(EOPNOTSUPP);
+        }
         let volume_bytes = u64_at(boot, 40)?.checked_mul(sector).ok_or(OVERFLOW)?;
         if volume_bytes > disk_size || volume_bytes < cluster {
             return Err(EINVAL);
@@ -102,7 +107,7 @@ impl Geometry {
         } else {
             cluster.checked_mul(descriptor as u64).ok_or(OVERFLOW)?
         };
-        if size < 512 || size > MAX_RECORD as u64 || !size.is_power_of_two() {
+        if size < sector || size > MAX_RECORD as u64 || !size.is_power_of_two() {
             return Err(EOPNOTSUPP);
         }
         if mft_offset.checked_add(size).ok_or(OVERFLOW)? > volume_bytes {
@@ -110,6 +115,7 @@ impl Geometry {
         }
         Ok(Self {
             volume_bytes,
+            sector,
             cluster,
             record_size: size as usize,
             mft_offset,
@@ -1984,6 +1990,7 @@ fn overlap(a: Run, b: Run) -> Res<bool> {
 fn check_plain_map(v: &Volume, number: u64, f: &FileMapping) -> Res<()> {
     if number < 16
         || v.mft_listed
+        || v.geometry.sector != 512
         || f.listed
         || f.compression_unit != 0
         || f.resident_len.is_some()
@@ -2847,8 +2854,9 @@ pub unsafe extern "C" fn rntfs_open(
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn rntfs_mft_listed(state: *const c_void) -> i32 {
-    unsafe { state.cast::<Volume>().as_ref() }.map_or(1, |v| v.mft_listed as i32)
+pub unsafe extern "C" fn rntfs_requires_ro(state: *const c_void) -> i32 {
+    unsafe { state.cast::<Volume>().as_ref() }
+        .map_or(1, |v| (v.mft_listed || v.geometry.sector != 512) as i32)
 }
 
 #[no_mangle]
@@ -2968,6 +2976,7 @@ mod tests {
     fn geometry() -> Geometry {
         Geometry {
             volume_bytes: 4096 * 1000,
+            sector: 512,
             cluster: 4096,
             record_size: 1024,
             mft_offset: 4096,

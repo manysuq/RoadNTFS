@@ -124,8 +124,9 @@ def get_native(dst):
 def initramfs(kind, guest):
     root=guest/"root"
     root.mkdir()
-    source="mftlist" if kind=="mftlist-rw-refuse" else ("fault" if kind=="faultpart" else ("journal" if kind.startswith("journal-") else kind))
+    source="sector" if kind=="sector-rw-refuse" else ("mftlist" if kind=="mftlist-rw-refuse" else ("fault" if kind=="faultpart" else ("journal" if kind.startswith("journal-") else kind)))
     extra=["-DRNTFS_FAULT_PARTIAL=1"] if kind=="faultpart" else (["-DMFTLIST_RW_REFUSE=1"] if kind=="mftlist-rw-refuse" else [])
+    if kind=="sector-rw-refuse":extra.append("-DSECTOR_RW_REFUSE=1")
     if kind.startswith("journal-"):
         mode=kind.removeprefix("journal-").replace("-","_").upper()
         extra.append("-DJOURNAL_"+mode+"=1")
@@ -149,7 +150,7 @@ def initramfs(kind, guest):
                     if lib.is_file():
                         shutil.copyfile(lib,out)
                         out.chmod(0o755)
-    if kind in ("prepare","bench","rw","journal-init","journal-recover","compression","attrlist","attrlist-prepare","i30bitmap","mftlist"):
+    if kind in ("prepare","bench","rw","journal-init","journal-recover","compression","attrlist","attrlist-prepare","i30bitmap","mftlist","sector"):
         get_native(root/"ntfs3.ko")
     # Python only orchestrates cpio; no host filesystem mounts or device nodes.
     listing=b"".join(os.fsencode(str(p.relative_to(root)))+b"\0"
@@ -164,14 +165,14 @@ def initramfs(kind, guest):
             raise RuntimeError("initramfs packing failed")
     return archive
 
-def qemu(archive, paths, log, writable=False, fault_config=None, cut_marker=None):
+def qemu(archive, paths, log, writable=False, fault_config=None, cut_marker=None, logical_sector=512):
     for p in paths:
         regular(p)
         if not p.resolve().is_relative_to(ROOT):
             raise RuntimeError("Image must be inside this experimental checkout")
     # RW is confined to fresh regular clones in the same private temporary
     # directory as the purpose-built guest archive. Never take a device path.
-    expected={"prepare.cpio.gz":1,"attrlist-prepare.cpio.gz":1,"mftlist-rw-refuse.cpio.gz":1,"rw.cpio.gz":4,"fault.cpio.gz":1,"faultpart.cpio.gz":1,
+    expected={"prepare.cpio.gz":1,"attrlist-prepare.cpio.gz":1,"mftlist-rw-refuse.cpio.gz":1,"sector-rw-refuse.cpio.gz":1,"rw.cpio.gz":4,"fault.cpio.gz":1,"faultpart.cpio.gz":1,
               "journal-init.cpio.gz":1,"journal-fail.cpio.gz":1,
               "journal-recovery-fail.cpio.gz":1,"journal-recover.cpio.gz":1}
     if writable and (expected.get(archive.name)!=len(paths) or
@@ -189,11 +190,13 @@ def qemu(archive, paths, log, writable=False, fault_config=None, cut_marker=None
     cpus=os.environ.get("RNTFS_CPUSET")
     if cpus:
         args=["taskset","-c",cpus]+args
+    if logical_sector not in (512,1024,2048,4096):raise RuntimeError("Bad logical sector")
+    if logical_sector!=512 and archive.name not in ("sector.cpio.gz","sector-rw-refuse.cpio.gz"):raise RuntimeError("Nonstandard sector only in explicit sector suite")
     for i,p in enumerate(paths):
         assert "," not in str(p)
         source=f"blkdebug:{fault_config}:{p}" if fault_config is not None else str(p)
         args+=["-drive",f"if=none,id=d{i},file={source},format=raw,cache=none,readonly={'off' if writable else 'on'}",
-               "-device",f"virtio-blk-pci,drive=d{i}"]
+               "-device",f"virtio-blk-pci,drive=d{i},logical_block_size={logical_sector},physical_block_size={logical_sector}"]
     if cut_marker is not None and archive.name not in ("journal-fail.cpio.gz","journal-recovery-fail.cpio.gz"):
         raise RuntimeError("Power-cut guard")
     with log.open("xb") as f:
