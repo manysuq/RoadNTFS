@@ -1,5 +1,7 @@
 # Experimental bounded allocation, branch alloc-prototype
 
+Historical stage document: follow [GROW_ONE.md](GROW_ONE.md) and [FREE_ONE.md](FREE_ONE.md) for later supported operations.
+
 Separate local prototype based on `8f487e2`, not the upstream project or a
 production filesystem. RO remains the default. Actual mutator requires
 explicit `experimental_journal` on a specially prepared disposable image.

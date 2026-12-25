@@ -1,5 +1,7 @@
 # Experimental resize of an already allocated one-cluster NTFS file
 
+Historical stage document: follow [FREE_ONE.md](FREE_ONE.md) for later supported operations.
+
 Local branch following the verified class-7 allocation prototype
 ([ALLOCATION.md](ALLOCATION.md)); NOT production or native $LogFile support.
 RO default; requires explicit experimental_journal and the dedicated

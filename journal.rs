@@ -21,6 +21,7 @@ pub(crate) const KIND_RESIZE: u32 = 4;
 pub(crate) const KIND_ALLOCATE: u32 = 7;
 // 8..11 belong to independent namespace/index work.
 pub(crate) const KIND_GROW_ONE: u32 = 12;
+pub(crate) const KIND_FREE_ONE: u32 = 13;
 const ENTRY_AT: usize = 128;
 const ENTRY_SIZE: usize = 16;
 const CRC_AT: usize = BLOCK - 4;
@@ -208,6 +209,17 @@ impl Header {
                 // MFT bitmap, resident I30 parent. Old+new images in log.
                 if self.count != 4
                     || self.target_number < 24
+                    || self.offset < 16
+                    || self.offset == self.target_number
+                    || self.offset == d.number
+                    || self.length > u16::MAX as u64
+                {
+                    return Err(EUCLEAN);
+                }
+            } else if self.kind == KIND_FREE_ONE {
+                // Parent reference and five blocks including an immutable
+                // physical data witness; no user input or new size.
+                if self.count != 5
                     || self.offset < 16
                     || self.offset == self.target_number
                     || self.offset == d.number
@@ -506,7 +518,7 @@ impl Journal {
     pub(crate) fn read_new(&self, io: &mut impl Io, index: usize, scratch: &mut [u8]) -> Res<()> {
         if !matches!(
             self.header.kind,
-            KIND_CREATE | KIND_RESIZE | KIND_ALLOCATE | KIND_GROW_ONE
+            KIND_CREATE | KIND_RESIZE | KIND_ALLOCATE | KIND_GROW_ONE | KIND_FREE_ONE
         ) || scratch.len() != BLOCK
             || index >= self.header.count
         {
@@ -538,15 +550,33 @@ impl Journal {
             self.read_old(io, i, scratch)?;
             if matches!(
                 h.kind,
-                KIND_CREATE | KIND_RESIZE | KIND_ALLOCATE | KIND_GROW_ONE
+                KIND_CREATE | KIND_RESIZE | KIND_ALLOCATE | KIND_GROW_ONE | KIND_FREE_ONE
             ) {
                 self.read_new(io, i, scratch)?;
+            }
+        }
+        if h.kind == KIND_FREE_ONE {
+            // The fifth item is a read-only witness, not a write target.
+            // Parser recovery additionally checks exact full bytes before
+            // any replay. Retain the CRC check at this lower layer too.
+            let witness = items.get(4).ok_or(EIO)?;
+            if witness.checksum != witness.new_checksum {
+                return Err(EUCLEAN);
+            }
+            io.read(witness.target, scratch)?;
+            if crc32c(scratch) != witness.checksum {
+                return Err(EUCLEAN);
             }
         }
         if h.committed() {
             if !matches!(
                 h.kind,
-                KIND_RESIDENT | KIND_CREATE | KIND_RESIZE | KIND_ALLOCATE | KIND_GROW_ONE
+                KIND_RESIDENT
+                    | KIND_CREATE
+                    | KIND_RESIZE
+                    | KIND_ALLOCATE
+                    | KIND_GROW_ONE
+                    | KIND_FREE_ONE
             ) {
                 return Err(EUCLEAN);
             }
@@ -573,6 +603,17 @@ impl Journal {
                 self.read_old(io, i, scratch)?;
                 io.write(item.target, scratch)?;
                 if i != 3 {
+                    io.flush()?;
+                }
+            }
+        } else if h.kind == KIND_FREE_ONE {
+            // Re-reserve the old allocation durably BEFORE restoring any
+            // MFT DATA run or its parent key. Data witness never overwritten.
+            for i in [3usize, 1, 2] {
+                let item = items.get(i).ok_or(EIO)?;
+                self.read_old(io, i, scratch)?;
+                io.write(item.target, scratch)?;
+                if i != 1 {
                     io.flush()?;
                 }
             }
@@ -878,6 +919,33 @@ impl Journal {
             scratch,
         )
     }
+    pub(crate) fn transact_free_one(
+        &mut self,
+        io: &mut impl Io,
+        number: u64,
+        seq: u16,
+        parent: u64,
+        parent_seq: u16,
+        plan: &[u64],
+        new_data: &[u8],
+        scratch: &mut [u8],
+    ) -> Res<()> {
+        self.transact_namespace(
+            io,
+            KIND_FREE_ONE,
+            number,
+            seq,
+            parent,
+            parent_seq,
+            0,
+            0,
+            0,
+            plan,
+            new_data,
+            scratch,
+        )
+    }
+
     fn transact_namespace(
         &mut self,
         io: &mut impl Io,
@@ -898,6 +966,7 @@ impl Journal {
             KIND_RESIZE => 3,
             KIND_ALLOCATE => 5,
             KIND_GROW_ONE => 4,
+            KIND_FREE_ONE => 5,
             _ => return Err(EINVAL),
         };
         if self.header.pending() {
@@ -941,6 +1010,9 @@ impl Journal {
             .enumerate()
         {
             io.read(item.target, scratch)?;
+            if kind == KIND_FREE_ONE && i == 4 && scratch != new {
+                return Err(EUCLEAN);
+            }
             item.checksum = crc32c(scratch);
             io.write(self.desc.block(i.checked_add(2).ok_or(OVERFLOW)?)?, scratch)?;
             io.write(
@@ -961,6 +1033,10 @@ impl Journal {
         )?;
         io.flush()?;
         for i in 1..count {
+            if kind == KIND_FREE_ONE && i == 4 {
+                // Immutable witness: logged and verified, NEVER written.
+                continue;
+            }
             let at = i.checked_mul(BLOCK).ok_or(OVERFLOW)?;
             io.write(
                 items.get(i).ok_or(EIO)?.target,
@@ -971,7 +1047,10 @@ impl Journal {
             // Allocation ordering is stronger than the namespace-only
             // group: initialize all new data before publishing its bitmap
             // reservation, and reserve it durably before any MFT mapping.
-            if (kind == KIND_ALLOCATE && (i == 1 || i == 2)) || (kind == KIND_GROW_ONE && i == 1) {
+            if (kind == KIND_ALLOCATE && (i == 1 || i == 2))
+                || (kind == KIND_GROW_ONE && i == 1)
+                || (kind == KIND_FREE_ONE && i == 2)
+            {
                 io.flush()?;
             }
         }
@@ -1002,6 +1081,7 @@ mod tests {
         durable: Vec<u8>,
         step: usize,
         fail: Option<(usize, Cut)>,
+        forbidden_write: Option<u64>,
     }
     impl Sim {
         fn new() -> Self {
@@ -1011,6 +1091,7 @@ mod tests {
                 durable: mem,
                 step: 0,
                 fail: None,
+                forbidden_write: None,
             }
         }
         fn cut(&mut self) -> Option<Cut> {
@@ -1033,6 +1114,11 @@ mod tests {
             Ok(())
         }
         fn write(&mut self, off: u64, buf: &[u8]) -> Res<()> {
+            assert_ne!(
+                self.forbidden_write,
+                Some(off),
+                "immutable witness was written"
+            );
             let i = off as usize;
             match self.cut() {
                 Some(Cut::Before) => Err(EIO),
@@ -1669,6 +1755,166 @@ mod tests {
                     assert_eq!(&io.durable[v..v + BLOCK], &old[i * BLOCK..(i + 1) * BLOCK]);
                 }
             }
+        }
+    }
+
+    fn free_model() -> (Sim, [u64; 5], Vec<u8>, Vec<u8>) {
+        let plan = [64 * 1024u64, 128 * 1024, 192 * 1024, 224 * 1024, 240 * 1024];
+        let mut io = seed();
+        let mut old = vec![0u8; 5 * BLOCK];
+        let mut new = vec![0u8; 5 * BLOCK];
+        // Nonzero immutable physical data, real old/new witness exact.
+        io.live[plan[4] as usize..plan[4] as usize + BLOCK].fill(0xc3);
+        io.durable.clone_from(&io.live);
+        for (i, p) in plan.iter().enumerate() {
+            let v = *p as usize;
+            old[i * BLOCK..(i + 1) * BLOCK].copy_from_slice(&io.durable[v..v + BLOCK]);
+            if i == 4 {
+                new[i * BLOCK..(i + 1) * BLOCK].copy_from_slice(&old[i * BLOCK..(i + 1) * BLOCK]);
+            } else {
+                new[i * BLOCK..(i + 1) * BLOCK].fill(0xa0 + i as u8);
+            }
+        }
+        io.forbidden_write = Some(plan[4]);
+        (io, plan, old, new)
+    }
+
+    #[test]
+    fn five_block_free_one_ordering_all_cuts_and_immutable_witness() {
+        for cut in [Cut::Before, Cut::After, Cut::Torn] {
+            for step in 1..=34 {
+                let (mut io, plan, old, new) = free_model();
+                let mut scratch = [0; BLOCK];
+                let mut j = Journal::open(&mut io, desc(), false, &mut scratch).unwrap();
+                io.step = 0;
+                io.fail = Some((step, cut));
+                let result = j.transact_free_one(&mut io, 63, 7, 70, 2, &plan, &new, &mut scratch);
+                io.crash();
+                let read = |p: u64| &io.durable[p as usize..p as usize + BLOCK];
+                if read(plan[3]) != &old[3 * BLOCK..4 * BLOCK] {
+                    assert_eq!(
+                        read(plan[1]),
+                        &new[BLOCK..2 * BLOCK],
+                        "no free bit before target mapping removed {cut:?} {step}"
+                    );
+                    assert_eq!(
+                        read(plan[2]),
+                        &new[2 * BLOCK..3 * BLOCK],
+                        "no free bit before parent metadata {cut:?} {step}"
+                    );
+                }
+                assert_eq!(read(plan[4]), &old[4 * BLOCK..]);
+                let mut j = Journal::open(&mut io, desc(), false, &mut scratch).unwrap();
+                let committed = j.header.committed();
+                if j.header.pending() {
+                    j.recover(&mut io, &plan, &mut scratch).unwrap();
+                }
+                let mut got = vec![0u8; 5 * BLOCK];
+                for (i, p) in plan.iter().enumerate() {
+                    let v = *p as usize;
+                    got[i * BLOCK..(i + 1) * BLOCK].copy_from_slice(&io.durable[v..v + BLOCK]);
+                }
+                assert_eq!(&got[..BLOCK], &old[..BLOCK]);
+                assert!(
+                    got[BLOCK..] == old[BLOCK..] || got[BLOCK..] == new[BLOCK..],
+                    "{cut:?} {step}"
+                );
+                if committed || result.is_ok() {
+                    assert_eq!(got[BLOCK..], new[BLOCK..]);
+                }
+                assert!(!j.header.pending());
+            }
+        }
+    }
+
+    #[test]
+    fn free_one_repeated_rollback_cuts_reserve_bitmap_before_mapping() {
+        let (mut io, plan, old, new) = free_model();
+        let mut scratch = [0; BLOCK];
+        let mut j = Journal::open(&mut io, desc(), false, &mut scratch).unwrap();
+        // 10 payload writes, log flush, PREPARED and flush, dirty+flush,
+        // target+parent+flush, clear bitmap+flush, COMMITTED write.
+        io.step = 0;
+        io.fail = Some((21, Cut::Before));
+        assert!(j
+            .transact_free_one(&mut io, 63, 7, 70, 2, &plan, &new, &mut scratch)
+            .is_err());
+        io.crash();
+        let pending = io.durable.clone();
+        for cut in [Cut::Before, Cut::After, Cut::Torn] {
+            for step in 1..=14 {
+                let mut io = Sim::new();
+                io.live.clone_from(&pending);
+                io.durable.clone_from(&pending);
+                io.forbidden_write = Some(plan[4]);
+                let mut j = Journal::open(&mut io, desc(), false, &mut scratch).unwrap();
+                assert!(j.header.pending() && !j.header.committed());
+                io.step = 0;
+                io.fail = Some((step, cut));
+                let _ = j.recover(&mut io, &plan, &mut scratch);
+                io.crash();
+                let read = |p: u64| &io.durable[p as usize..p as usize + BLOCK];
+                if read(plan[1]) != &new[BLOCK..2 * BLOCK]
+                    || read(plan[2]) != &new[2 * BLOCK..3 * BLOCK]
+                {
+                    assert_eq!(
+                        read(plan[3]),
+                        &old[3 * BLOCK..4 * BLOCK],
+                        "bitmap must be reserved before restoring mapping {cut:?} {step}"
+                    );
+                }
+                assert_eq!(read(plan[4]), &old[4 * BLOCK..]);
+                let mut j = Journal::open(&mut io, desc(), false, &mut scratch).unwrap();
+                if j.header.pending() {
+                    j.recover(&mut io, &plan, &mut scratch).unwrap();
+                }
+                assert!(!j.header.pending());
+                for (i, p) in plan.iter().enumerate() {
+                    let v = *p as usize;
+                    assert_eq!(&io.durable[v..v + BLOCK], &old[i * BLOCK..(i + 1) * BLOCK]);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn free_one_refuses_changed_witness_before_replay() {
+        let (mut io, plan, _old, new) = free_model();
+        let mut scratch = [0; BLOCK];
+        let mut j = Journal::open(&mut io, desc(), false, &mut scratch).unwrap();
+        io.step = 0;
+        io.fail = Some((21, Cut::Before));
+        assert!(j
+            .transact_free_one(&mut io, 63, 7, 70, 2, &plan, &new, &mut scratch)
+            .is_err());
+        io.crash();
+        io.live[plan[4] as usize] ^= 0x40;
+        io.durable.clone_from(&io.live);
+        let before = io.durable.clone();
+        let mut j = Journal::open(&mut io, desc(), false, &mut scratch).unwrap();
+        assert_eq!(j.recover(&mut io, &plan, &mut scratch), Err(EUCLEAN));
+        assert_eq!(before, io.durable);
+        assert!(j.header.pending());
+    }
+
+    #[test]
+    fn free_one_refuses_dishonest_new_witness_before_prepared() {
+        let (mut io, plan, old, mut new) = free_model();
+        let mut scratch = [0; BLOCK];
+        let mut j = Journal::open(&mut io, desc(), false, &mut scratch).unwrap();
+        new[4 * BLOCK + 12] ^= 0x80;
+        assert_eq!(
+            j.transact_free_one(&mut io, 63, 7, 70, 2, &plan, &new, &mut scratch),
+            Err(EUCLEAN)
+        );
+        io.crash();
+        assert!(!Journal::open(&mut io, desc(), false, &mut scratch)
+            .unwrap()
+            .header
+            .pending());
+        for (i, p) in plan.iter().enumerate() {
+            let v = *p as usize;
+            assert_eq!(&io.durable[v..v + BLOCK], &old[i * BLOCK..(i + 1) * BLOCK]);
         }
     }
 }

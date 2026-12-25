@@ -53,7 +53,6 @@ int main(void){
  ck(pwrite(fd,"MORE",4,1000)==4,"extending pwrite into retained cluster");memcpy(expected+1000,"MORE",4);size=1004;verify_fd(fd);
  ck(!ftruncate(fd,4096),"positive growth to cluster limit");size=4096;verify_fd(fd);
  ck(pwrite(fd,"END!",4,4092)==4,"overwriting end of full cluster");memcpy(expected+4092,"END!",4);verify_fd(fd);
- ck(ftruncate(fd,0)<0,"deallocation to zero refused in bounded-grow mode");
  ck(ftruncate(fd,4097)<0,"more than one cluster refused");
  int ap=open(PATH,O_WRONLY|O_APPEND);ck(ap>=0,"open full append");ck(write(ap,"x",1)<0,"append beyond cluster refused");close(ap);
  verify_fd(fd);ck(!fsync(fd),"final fsync");close(fd);ck(!umount("/mnt"),"resize clean unmount");

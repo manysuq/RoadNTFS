@@ -146,6 +146,10 @@ def initramfs(kind, guest):
         source="grow"
         mode=kind.removeprefix("grow-").replace("-","_").upper()
         extra.append("-DGROW_"+mode+"=1")
+    if kind.startswith("free-"):
+        source="free_one"
+        mode=kind.removeprefix("free-").replace("-","_").upper()
+        extra.append("-DFREE_"+mode+"=1")
     if kind in ("readstress","readfault","readfault-once","mftfault"):
         source="readstress"
         if kind in ("readfault","readfault-once"):extra=["-DRNTFS_READ_FAULT=1"]
@@ -172,7 +176,7 @@ def initramfs(kind, guest):
                     if lib.is_file():
                         shutil.copyfile(lib,out)
                         out.chmod(0o755)
-    if kind in ("prepare","bench","rw","journal-init","journal-recover","resident-init","resident-recover-old","resident-recover-new","ns-prep","alloc-prep","create-init","create-recover-old","create-recover-new","resize-init","resize-recover-old","resize-recover-new","allocate-init","allocate-success","allocate-recover-old","allocate-recover-new","grow-success","grow-recover-old","grow-recover-new","grow-recover-shrunk","compression","attrlist","attrlist-prepare","i30bitmap","mftlist"):
+    if kind in ("prepare","bench","rw","journal-init","journal-recover","resident-init","resident-recover-old","resident-recover-new","ns-prep","alloc-prep","create-init","create-recover-old","create-recover-new","resize-init","resize-recover-old","resize-recover-new","allocate-init","allocate-success","allocate-recover-old","allocate-recover-new","grow-success","grow-recover-old","grow-recover-new","grow-recover-shrunk","free-single","free-reallocate","free-success","free-witness","free-recover-old","free-recover-empty","compression","attrlist","attrlist-prepare","i30bitmap","mftlist"):
         get_native(root/"ntfs3.ko")
     # Python only orchestrates cpio; no host filesystem mounts or device nodes.
     listing=b"".join(os.fsencode(str(p.relative_to(root)))+b"\0"
@@ -209,12 +213,15 @@ def qemu(archive, paths, log, writable=False, fault_config=None, cut_marker=None
               "allocate-refuse.cpio.gz":1,"allocate-recovery-refuse.cpio.gz":1,
               "grow-success.cpio.gz":1,"grow-fail.cpio.gz":1,"grow-shrink-fail.cpio.gz":1,
               "grow-recovery-fail.cpio.gz":1,"grow-recover-old.cpio.gz":1,"grow-recover-new.cpio.gz":1,
-              "grow-recover-shrunk.cpio.gz":1,"grow-refuse.cpio.gz":1,"grow-recovery-refuse.cpio.gz":1}
+              "grow-recover-shrunk.cpio.gz":1,"grow-refuse.cpio.gz":1,"grow-recovery-refuse.cpio.gz":1,
+              "free-single.cpio.gz":1,"free-reallocate.cpio.gz":1,"free-success.cpio.gz":1,"free-witness.cpio.gz":1,
+              "free-fail.cpio.gz":1,"free-recovery-fail.cpio.gz":1,"free-recover-old.cpio.gz":1,
+              "free-recover-empty.cpio.gz":1,"free-refuse.cpio.gz":1,"free-recovery-refuse.cpio.gz":1}
     if writable and (expected.get(archive.name)!=len(paths) or
                      any(p.resolve().parent!=archive.resolve().parent for p in paths)):
         raise RuntimeError("Unsafe writable guest request")
     if fault_config is not None:
-        write_fault=writable and archive.name in ("fault.cpio.gz","faultpart.cpio.gz","journal-fail.cpio.gz","journal-recovery-fail.cpio.gz","resident-fail.cpio.gz","resident-recovery-fail.cpio.gz","create-fail.cpio.gz","create-recovery-fail.cpio.gz","resize-fail.cpio.gz","resize-recovery-fail.cpio.gz","allocate-fail.cpio.gz","allocate-recovery-fail.cpio.gz","grow-fail.cpio.gz","grow-shrink-fail.cpio.gz","grow-recovery-fail.cpio.gz")
+        write_fault=writable and archive.name in ("free-witness.cpio.gz","fault.cpio.gz","faultpart.cpio.gz","journal-fail.cpio.gz","journal-recovery-fail.cpio.gz","resident-fail.cpio.gz","resident-recovery-fail.cpio.gz","create-fail.cpio.gz","create-recovery-fail.cpio.gz","resize-fail.cpio.gz","resize-recovery-fail.cpio.gz","allocate-fail.cpio.gz","allocate-recovery-fail.cpio.gz","grow-fail.cpio.gz","grow-shrink-fail.cpio.gz","grow-recovery-fail.cpio.gz","free-fail.cpio.gz","free-recovery-fail.cpio.gz")
         read_fault=not writable and archive.name in ("readfault.cpio.gz","readfault-once.cpio.gz","mftfault.cpio.gz")
         if not (write_fault or read_fault) or fault_config.resolve().parent!=archive.resolve().parent:
             raise RuntimeError("Fault-injection guard")
@@ -232,7 +239,7 @@ def qemu(archive, paths, log, writable=False, fault_config=None, cut_marker=None
         source=f"blkdebug:{fault_config}:{p}" if fault_config is not None else str(p)
         args+=["-drive",f"if=none,id=d{i},file={source},format=raw,cache=none,readonly={'off' if writable else 'on'}",
                "-device",f"virtio-blk-pci,drive=d{i}"]
-    if cut_marker is not None and archive.name not in ("journal-fail.cpio.gz","journal-recovery-fail.cpio.gz","resident-fail.cpio.gz","resident-recovery-fail.cpio.gz","create-fail.cpio.gz","create-recovery-fail.cpio.gz","resize-fail.cpio.gz","resize-recovery-fail.cpio.gz","allocate-fail.cpio.gz","allocate-recovery-fail.cpio.gz","grow-fail.cpio.gz","grow-shrink-fail.cpio.gz","grow-recovery-fail.cpio.gz"):
+    if cut_marker is not None and archive.name not in ("journal-fail.cpio.gz","journal-recovery-fail.cpio.gz","resident-fail.cpio.gz","resident-recovery-fail.cpio.gz","create-fail.cpio.gz","create-recovery-fail.cpio.gz","resize-fail.cpio.gz","resize-recovery-fail.cpio.gz","allocate-fail.cpio.gz","allocate-recovery-fail.cpio.gz","grow-fail.cpio.gz","grow-shrink-fail.cpio.gz","grow-recovery-fail.cpio.gz","free-fail.cpio.gz","free-recovery-fail.cpio.gz"):
         raise RuntimeError("Power-cut guard")
     with log.open("xb") as f:
         if cut_marker is None:
