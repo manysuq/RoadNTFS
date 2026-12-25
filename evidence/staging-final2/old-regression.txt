@@ -1,0 +1,7 @@
+STAGINGPLUS multi-cluster no-op truncate/times and early size/open-unlink refusals: whole image byte-identical
+STAGINGPLUS_GROUP=PASS allocation: all original fixtures unchanged.
+PASS: ordinary overwrite shared by both links
+PASS: restore original bytes through alias
+NRLINK_SUITE=PASS: all original synthetic images unchanged.
+PASS: ordinary same-size update shared by both links
+HARDLINK_WRITE_SUITE=PASS: all original synthetic images unchanged
