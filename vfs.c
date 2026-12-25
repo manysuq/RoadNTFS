@@ -250,6 +250,7 @@ extern int rntfs_index_nr_unlink(void *, const void *, void *, const u8 *, void 
 
 
 extern int rntfs_hardlink_change(void *, const void *, void *, const u8 *, u64, u16, u64, u16, const u8 *, size_t, u64, u8, u8 *, u8 *, u8 *);
+extern int rntfs_namespace_replace(void *, const void *, void *, const u8 *, u64, u16, u64, u16, u64, u16, const u8 *, size_t, u64, u8 *, u8 *, u8 *);
 extern int rntfs_namespace_move(void *, const void *, void *, const u8 *, u64, u16, u64, u16, u64, u16, const u8 *, size_t, u64, u8 *, u8 *, u8 *, u8);
 int rntfs_write_disk_raw(void *, u64, const u8 *, size_t);
 int rntfs_write_disk_run(void *, u64, const u8 *, size_t);
@@ -3229,12 +3230,60 @@ static int rntfs_rmdir(struct inode *parent, struct dentry *source)
 {
     return rntfs_namespace_edit(parent, source, NULL, NULL, 2);
 }
+/* Atomic replace of a closed, last-link, plain resident victim. VFS
+ * holds both inode/parent locks; mount mutex serializes staged data,
+ * journal recovery state and final bitmap retirement. */
+static int rntfs_replace_entry(struct inode *parent,struct dentry *source,struct dentry *dest)
+{
+    struct inode *src=d_inode(source),*victim=d_inode(dest),*released=NULL;
+    struct super_block *sb=parent->i_sb;
+    struct rntfs_sb *mnt=sb->s_fs_info;
+    struct rntfs_file_data *sdata,*vdata;
+    u8 *blocks=NULL,*work=NULL,attempted=0;
+    u64 time;
+    int rc;
+    if(!mnt->journal||sb_rdonly(sb)||!src||!victim||src==victim||
+       !S_ISREG(src->i_mode)||!S_ISREG(victim->i_mode)||src->i_ino<24||
+       victim->i_ino<24||victim->i_ino>=RNTFS_RETIRED_BYTES*8||parent->i_ino<16)
+        return -EOPNOTSUPP;
+    rc=rntfs_time100ns(&time);if(rc)return rc;
+    blocks=kvmalloc(5*RNTFS_SCRATCH,GFP_NOFS);
+    work=kvmalloc(rntfs_metadata_workspace_size(5),GFP_NOFS);
+    if(!blocks||!work){rc=-ENOMEM;goto out;}
+    mutex_lock(&mnt->write_lock);
+    if(mnt->write_failed){rc=-EIO;goto unlock;}
+    sdata=src->i_private;vdata=victim->i_private;
+    if(!sdata||!vdata||!sdata->resident||!vdata->resident||
+       src->i_nlink!=1||victim->i_nlink!=1||!parent->i_nlink){
+        rc=-EOPNOTSUPP;goto unlock;
+    }
+    if(atomic_read(&vdata->opens)){rc=-EBUSY;goto unlock;}
+    rc=rntfs_drain_locked(mnt,&released);if(rc)goto unlock;
+    rc=rntfs_namespace_replace(sb,mnt->parser,mnt->journal,mnt->upcase,
+        parent->i_ino,parent->i_generation,src->i_ino,src->i_generation,
+        victim->i_ino,victim->i_generation,dest->d_name.name,dest->d_name.len,
+        time,blocks,work,&attempted);
+    if(rc){if(attempted)WRITE_ONCE(mnt->write_failed,true);goto unlock;}
+    inode_set_ctime_to_ts(src,rntfs_ntfs_timestamp(time));
+    mnt->retired[victim->i_ino/8]|=1U<<(victim->i_ino%8);
+    clear_nlink(victim);
+unlock:
+    mutex_unlock(&mnt->write_lock);
+    rntfs_release_pending_ref(released);
+out:
+    kvfree(blocks);kvfree(work);return rc;
+}
 static int rntfs_rename(struct mnt_idmap *idmap, struct inode *old_parent,
                          struct dentry *source, struct inode *new_parent,
                          struct dentry *dest, unsigned int flags)
 {
-    if (flags & ~RENAME_NOREPLACE || d_inode(dest))
+    if (flags & ~RENAME_NOREPLACE)
         return -EOPNOTSUPP;
+    if(d_inode(dest)){
+        if(flags&RENAME_NOREPLACE)return -EEXIST;
+        if(old_parent!=new_parent)return -EOPNOTSUPP;
+        return rntfs_replace_entry(old_parent,source,dest);
+    }
     return rntfs_namespace_edit(old_parent, source, new_parent, dest, 0);
 }
 

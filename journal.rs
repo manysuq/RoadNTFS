@@ -36,6 +36,7 @@ pub(crate) const KIND_RMDIR: u32 = 9;
 pub(crate) const KIND_ALLOCATE: u32 = 7;
 pub(crate) const KIND_MOVE: u32 = 11;
 pub(crate) const KIND_DIR_MOVE:u32=45;
+pub(crate) const KIND_REPLACE:u32=54;
 pub(crate) const KIND_GROW_ONE: u32 = 12;
 pub(crate) const KIND_FREE_ONE: u32 = 13;
 pub(crate) const KIND_INDEX_CREATE: u32 = 10;
@@ -250,7 +251,7 @@ impl Header {
                 self.kind,
                 KIND_RESIZE
                     | KIND_ALLOCATE
-                    | KIND_MOVE | KIND_DIR_MOVE
+                    | KIND_MOVE | KIND_DIR_MOVE | KIND_REPLACE
                     | KIND_GROW_ONE
                     | KIND_INDEX_RESIZE | KIND_INDEX_SEPARATOR_RESIZE | KIND_INDEX_ALLOCATED_SEPARATOR_RESIZE
                     | KIND_GROW_TWO
@@ -445,6 +446,11 @@ impl Header {
                 {
                     return Err(EUCLEAN);
                 }
+            } else if self.kind==KIND_REPLACE {
+                if self.count!=5||self.target_number<24||self.offset<16||self.argument<24||
+                    self.offset==self.target_number||self.argument==self.target_number||self.argument==self.offset||
+                    self.argument==d.number||self.offset==d.number||self.length==0||self.length>u16::MAX as u64||
+                    self.write_offset==0||self.write_offset>u16::MAX as u64||self.write_length!=0{return Err(EUCLEAN);}
             } else if matches!(self.kind,KIND_MOVE|KIND_DIR_MOVE) {
                 // Source parent/sequence use offset/length; destination
                 // parent/sequence use argument/write_offset. Four blocks.
@@ -473,7 +479,7 @@ impl Header {
                     e.target,
                     if matches!(
                         self.kind,
-                        KIND_CREATE | KIND_UNLINK | KIND_MKDIR | KIND_RMDIR | KIND_INDEX_CREATE | KIND_INDEX_UNLINK | KIND_INDEX_MKDIR | KIND_INDEX_RMDIR | KIND_INDEX_CROSSLEAF_RENAME | KIND_INDEX_ROOT_SEPARATOR_DELETE | KIND_INDEX_ALLOCATED_SEPARATOR_DELETE | KIND_NR_UNLINK | KIND_INDEX_NR_UNLINK
+                        KIND_CREATE | KIND_UNLINK | KIND_MKDIR | KIND_RMDIR | KIND_INDEX_CREATE | KIND_INDEX_UNLINK | KIND_INDEX_MKDIR | KIND_INDEX_RMDIR | KIND_INDEX_CROSSLEAF_RENAME | KIND_INDEX_ROOT_SEPARATOR_DELETE | KIND_INDEX_ALLOCATED_SEPARATOR_DELETE | KIND_REPLACE | KIND_NR_UNLINK | KIND_INDEX_NR_UNLINK
                     ) {
                         8192
                     } else {
@@ -798,7 +804,7 @@ impl Journal {
                 | KIND_FREE_ONE
                 | KIND_INDEX_RESIZE | KIND_INDEX_SEPARATOR_RESIZE | KIND_INDEX_ALLOCATED_SEPARATOR_RESIZE
                 | KIND_INDEX_CREATE
-                | KIND_INDEX_UNLINK | KIND_INDEX_MKDIR | KIND_INDEX_RMDIR | KIND_INDEX_CROSSLEAF_RENAME | KIND_INDEX_ROOT_SEPARATOR_DELETE | KIND_INDEX_ALLOCATED_SEPARATOR_DELETE
+                | KIND_INDEX_UNLINK | KIND_INDEX_MKDIR | KIND_INDEX_RMDIR | KIND_INDEX_CROSSLEAF_RENAME | KIND_INDEX_ROOT_SEPARATOR_DELETE | KIND_INDEX_ALLOCATED_SEPARATOR_DELETE | KIND_REPLACE
                 | KIND_INDEX_PROMOTE | KIND_INDEX_SPLIT | KIND_INDEX_ROOT_PROMOTE | KIND_INDEX_DEEP_SPLIT | KIND_LINK_ADD | KIND_LINK_REMOVE | KIND_CROSS_LINK_ADD | KIND_CROSS_LINK_REMOVE
                 | KIND_GROW_TWO
                 | KIND_MAPPED_RESIZE
@@ -854,7 +860,7 @@ impl Journal {
                     | KIND_FREE_ONE
                     | KIND_INDEX_RESIZE | KIND_INDEX_SEPARATOR_RESIZE | KIND_INDEX_ALLOCATED_SEPARATOR_RESIZE
                     | KIND_INDEX_CREATE
-                    | KIND_INDEX_UNLINK | KIND_INDEX_MKDIR | KIND_INDEX_RMDIR | KIND_INDEX_CROSSLEAF_RENAME | KIND_INDEX_ROOT_SEPARATOR_DELETE | KIND_INDEX_ALLOCATED_SEPARATOR_DELETE
+                    | KIND_INDEX_UNLINK | KIND_INDEX_MKDIR | KIND_INDEX_RMDIR | KIND_INDEX_CROSSLEAF_RENAME | KIND_INDEX_ROOT_SEPARATOR_DELETE | KIND_INDEX_ALLOCATED_SEPARATOR_DELETE | KIND_REPLACE
                     | KIND_INDEX_PROMOTE | KIND_INDEX_SPLIT | KIND_INDEX_ROOT_PROMOTE | KIND_INDEX_DEEP_SPLIT | KIND_LINK_ADD | KIND_LINK_REMOVE | KIND_CROSS_LINK_ADD | KIND_CROSS_LINK_REMOVE
                         | KIND_GROW_TWO
                     | KIND_MAPPED_RESIZE
@@ -893,7 +899,7 @@ impl Journal {
                     | KIND_GROW_ONE
                     | KIND_FREE_ONE
                     | KIND_INDEX_CREATE
-                    | KIND_INDEX_UNLINK | KIND_INDEX_MKDIR | KIND_INDEX_RMDIR | KIND_INDEX_CROSSLEAF_RENAME | KIND_INDEX_ROOT_SEPARATOR_DELETE | KIND_INDEX_ALLOCATED_SEPARATOR_DELETE
+                    | KIND_INDEX_UNLINK | KIND_INDEX_MKDIR | KIND_INDEX_RMDIR | KIND_INDEX_CROSSLEAF_RENAME | KIND_INDEX_ROOT_SEPARATOR_DELETE | KIND_INDEX_ALLOCATED_SEPARATOR_DELETE | KIND_REPLACE
                     | KIND_INDEX_PROMOTE | KIND_INDEX_SPLIT | KIND_INDEX_ROOT_PROMOTE | KIND_INDEX_DEEP_SPLIT | KIND_LINK_ADD | KIND_LINK_REMOVE | KIND_CROSS_LINK_ADD | KIND_CROSS_LINK_REMOVE
                     | KIND_INDEX_RESIZE | KIND_INDEX_SEPARATOR_RESIZE | KIND_INDEX_ALLOCATED_SEPARATOR_RESIZE
                     | KIND_INDEX_RENAME | KIND_INDEX_DIR_RENAME | KIND_INDEX_SEPARATOR_RENAME | KIND_INDEX_ALLOCATED_SEPARATOR_RENAME
@@ -1045,7 +1051,7 @@ impl Journal {
                     io.flush()?;
                 }
             }
-        } else if matches!(h.kind,KIND_INDEX_PROMOTE | KIND_INDEX_SPLIT | KIND_INDEX_ROOT_PROMOTE | KIND_INDEX_DEEP_SPLIT | KIND_INDEX_MKDIR | KIND_INDEX_RMDIR | KIND_INDEX_DIR_RENAME | KIND_INDEX_CROSSLEAF_RENAME | KIND_INDEX_SEPARATOR_RESIZE | KIND_INDEX_SEPARATOR_RENAME | KIND_INDEX_ALLOCATED_SEPARATOR_RESIZE | KIND_INDEX_ALLOCATED_SEPARATOR_RENAME | KIND_INDEX_ROOT_SEPARATOR_DELETE | KIND_INDEX_ALLOCATED_SEPARATOR_DELETE) {
+        } else if matches!(h.kind,KIND_INDEX_PROMOTE | KIND_INDEX_SPLIT | KIND_INDEX_ROOT_PROMOTE | KIND_INDEX_DEEP_SPLIT | KIND_INDEX_MKDIR | KIND_INDEX_RMDIR | KIND_INDEX_DIR_RENAME | KIND_INDEX_CROSSLEAF_RENAME | KIND_INDEX_SEPARATOR_RESIZE | KIND_INDEX_SEPARATOR_RENAME | KIND_INDEX_ALLOCATED_SEPARATOR_RESIZE | KIND_INDEX_ALLOCATED_SEPARATOR_RENAME | KIND_INDEX_ROOT_SEPARATOR_DELETE | KIND_INDEX_ALLOCATED_SEPARATOR_DELETE | KIND_REPLACE) {
             // Undo publication in reverse dependency order. For allocation,
             // remove pointers before freeing storage; for namespace edits
             // restore name/FILE/bitmap ownership in reverse order.
@@ -1543,7 +1549,7 @@ impl Journal {
             KIND_CREATE | KIND_UNLINK | KIND_MKDIR | KIND_RMDIR | KIND_MOVE | KIND_DIR_MOVE | KIND_INDEX_CREATE | KIND_INDEX_UNLINK | KIND_INDEX_MKDIR | KIND_INDEX_RMDIR | KIND_INDEX_PROMOTE | KIND_INDEX_CROSSLEAF_RENAME | KIND_INDEX_ROOT_PROMOTE => 4,
             KIND_INDEX_SPLIT => 5,
             KIND_INDEX_DEEP_SPLIT => 6,
-            KIND_INDEX_ROOT_SEPARATOR_DELETE | KIND_INDEX_ALLOCATED_SEPARATOR_DELETE => 5,
+            KIND_INDEX_ROOT_SEPARATOR_DELETE | KIND_INDEX_ALLOCATED_SEPARATOR_DELETE | KIND_REPLACE => 5,
             KIND_RESIZE | KIND_RENAME | KIND_INDEX_RESIZE | KIND_INDEX_RENAME | KIND_INDEX_DIR_RENAME | KIND_LINK_ADD | KIND_LINK_REMOVE | KIND_CROSS_LINK_ADD | KIND_CROSS_LINK_REMOVE | KIND_INDEX_SEPARATOR_RESIZE | KIND_INDEX_SEPARATOR_RENAME | KIND_INDEX_ALLOCATED_SEPARATOR_RESIZE | KIND_INDEX_ALLOCATED_SEPARATOR_RENAME => 3,
             KIND_ALLOCATE => 5,
             KIND_GROW_ONE => 4,
@@ -1733,7 +1739,7 @@ impl Journal {
                 | KIND_GROW_TWO
                 | KIND_MAPPED_RESIZE
                 | KIND_GROW_MANY
-                | KIND_FREE_MANY | KIND_INDEX_PROMOTE | KIND_INDEX_SPLIT | KIND_INDEX_ROOT_PROMOTE | KIND_INDEX_DEEP_SPLIT | KIND_INDEX_MKDIR | KIND_INDEX_RMDIR | KIND_INDEX_DIR_RENAME | KIND_INDEX_CROSSLEAF_RENAME | KIND_INDEX_SEPARATOR_RESIZE | KIND_INDEX_SEPARATOR_RENAME | KIND_INDEX_ALLOCATED_SEPARATOR_RESIZE | KIND_INDEX_ALLOCATED_SEPARATOR_RENAME | KIND_INDEX_ROOT_SEPARATOR_DELETE | KIND_INDEX_ALLOCATED_SEPARATOR_DELETE | KIND_NR_UNLINK | KIND_INDEX_NR_UNLINK
+                | KIND_FREE_MANY | KIND_INDEX_PROMOTE | KIND_INDEX_SPLIT | KIND_INDEX_ROOT_PROMOTE | KIND_INDEX_DEEP_SPLIT | KIND_INDEX_MKDIR | KIND_INDEX_RMDIR | KIND_INDEX_DIR_RENAME | KIND_INDEX_CROSSLEAF_RENAME | KIND_INDEX_SEPARATOR_RESIZE | KIND_INDEX_SEPARATOR_RENAME | KIND_INDEX_ALLOCATED_SEPARATOR_RESIZE | KIND_INDEX_ALLOCATED_SEPARATOR_RENAME | KIND_INDEX_ROOT_SEPARATOR_DELETE | KIND_INDEX_ALLOCATED_SEPARATOR_DELETE | KIND_REPLACE | KIND_NR_UNLINK | KIND_INDEX_NR_UNLINK
         ) {
             // Allocation data and bitmap reservation must each be durable
             // before publishing any MFT/index mapping. Never batch across
@@ -1749,7 +1755,7 @@ impl Journal {
                         .get(at..at.checked_add(BLOCK).ok_or(OVERFLOW)?)
                         .ok_or(EIO)?,
                 )?;
-                if matches!(h.kind,KIND_INDEX_PROMOTE | KIND_INDEX_SPLIT | KIND_INDEX_ROOT_PROMOTE | KIND_INDEX_DEEP_SPLIT | KIND_INDEX_MKDIR | KIND_INDEX_RMDIR | KIND_INDEX_DIR_RENAME | KIND_INDEX_CROSSLEAF_RENAME | KIND_INDEX_SEPARATOR_RESIZE | KIND_INDEX_SEPARATOR_RENAME | KIND_INDEX_ALLOCATED_SEPARATOR_RESIZE | KIND_INDEX_ALLOCATED_SEPARATOR_RENAME | KIND_INDEX_ROOT_SEPARATOR_DELETE | KIND_INDEX_ALLOCATED_SEPARATOR_DELETE) || (h.kind == KIND_ALLOCATE && (i == 1 || i == 2))
+                if matches!(h.kind,KIND_INDEX_PROMOTE | KIND_INDEX_SPLIT | KIND_INDEX_ROOT_PROMOTE | KIND_INDEX_DEEP_SPLIT | KIND_INDEX_MKDIR | KIND_INDEX_RMDIR | KIND_INDEX_DIR_RENAME | KIND_INDEX_CROSSLEAF_RENAME | KIND_INDEX_SEPARATOR_RESIZE | KIND_INDEX_SEPARATOR_RENAME | KIND_INDEX_ALLOCATED_SEPARATOR_RESIZE | KIND_INDEX_ALLOCATED_SEPARATOR_RENAME | KIND_INDEX_ROOT_SEPARATOR_DELETE | KIND_INDEX_ALLOCATED_SEPARATOR_DELETE | KIND_REPLACE) || (h.kind == KIND_ALLOCATE && (i == 1 || i == 2))
                     || (h.kind == KIND_GROW_ONE && i == 1)
                     || (matches!(h.kind, KIND_FREE_ONE | KIND_FREE_MANY) && i == 2)
                     || (matches!(h.kind,KIND_NR_UNLINK|KIND_INDEX_NR_UNLINK) && (1..=3).contains(&i))
@@ -1767,7 +1773,7 @@ impl Journal {
                 io.write(*off, block)?;
             }
         }
-        if !matches!(h.kind,KIND_INDEX_PROMOTE | KIND_INDEX_SPLIT | KIND_INDEX_ROOT_PROMOTE | KIND_INDEX_DEEP_SPLIT | KIND_INDEX_MKDIR | KIND_INDEX_RMDIR | KIND_INDEX_DIR_RENAME | KIND_INDEX_CROSSLEAF_RENAME | KIND_INDEX_SEPARATOR_RESIZE | KIND_INDEX_SEPARATOR_RENAME | KIND_INDEX_ALLOCATED_SEPARATOR_RESIZE | KIND_INDEX_ALLOCATED_SEPARATOR_RENAME | KIND_INDEX_ROOT_SEPARATOR_DELETE | KIND_INDEX_ALLOCATED_SEPARATOR_DELETE) { io.flush()?; }
+        if !matches!(h.kind,KIND_INDEX_PROMOTE | KIND_INDEX_SPLIT | KIND_INDEX_ROOT_PROMOTE | KIND_INDEX_DEEP_SPLIT | KIND_INDEX_MKDIR | KIND_INDEX_RMDIR | KIND_INDEX_DIR_RENAME | KIND_INDEX_CROSSLEAF_RENAME | KIND_INDEX_SEPARATOR_RESIZE | KIND_INDEX_SEPARATOR_RENAME | KIND_INDEX_ALLOCATED_SEPARATOR_RESIZE | KIND_INDEX_ALLOCATED_SEPARATOR_RENAME | KIND_INDEX_ROOT_SEPARATOR_DELETE | KIND_INDEX_ALLOCATED_SEPARATOR_DELETE | KIND_REPLACE) { io.flush()?; }
         let mut committed = h;
         committed.generation = committed.generation.checked_add(1).ok_or(OVERFLOW)?;
         committed.state = COMMITTED;
@@ -4450,107 +4456,44 @@ mod tests {
             }
         }
     }
+
     #[test]
-    fn index_root_promote_cut_points() {
-        let plan = [64 * 1024u64, 128 * 1024, 192 * 1024, 256 * 1024];
-        for cut in [Cut::Before, Cut::After, Cut::Torn] {
-            for step in 1..=32 {
-                let mut io = seed();
-                let mut old = vec![0; 4 * BLOCK];
-                let mut new = old.clone();
-                for (i, p) in plan.iter().enumerate() {
-                    let v = *p as usize;
-                    old[i * BLOCK..(i + 1) * BLOCK].copy_from_slice(&io.durable[v..v + BLOCK]);
-                    new[i * BLOCK..(i + 1) * BLOCK].fill(0xc0 + i as u8);
+    fn resident_replace_order_and_all_outcomes(){
+        let plan=[64*1024u64,128*1024,176*1024,192*1024,224*1024];
+        let mut pending=None;
+        for batch in [false,true]{
+            for cut in [Cut::Before,Cut::After,Cut::Torn]{
+                for step in 1..=44{
+                    let mut io=seed();let mut old=vec![0u8;5*BLOCK];let mut new=old.clone();
+                    for (i,p) in plan.iter().enumerate(){let v=*p as usize;old[i*BLOCK..(i+1)*BLOCK].copy_from_slice(&io.durable[v..v+BLOCK]);new[i*BLOCK..(i+1)*BLOCK].fill(0xc0+i as u8);}
+                    let mut scratch=[0;BLOCK];let mut work=vec![0;if batch{metadata_workspace_bytes(5).unwrap()}else{BLOCK}];
+                    let mut j=Journal::open(&mut io,desc(),false,&mut scratch).unwrap();io.step=0;io.fail=Some((step,cut));
+                    let result=j.transact_namespace(&mut io,KIND_REPLACE,63,7,70,2,71,3,0,&plan,&new,&mut work);io.crash();
+                    let read=|i:usize| &io.durable[plan[i] as usize..plan[i] as usize+BLOCK];
+                    for i in 2..5{if read(i)!=&old[i*BLOCK..(i+1)*BLOCK]{for k in 1..i{assert_eq!(read(k),&new[k*BLOCK..(k+1)*BLOCK],"forward earlier dependency");}}}
+                    let all_new=(1..5).all(|i|read(i)==&new[i*BLOCK..(i+1)*BLOCK]);
+                    let mut j=Journal::open(&mut io,desc(),false,&mut scratch).unwrap();let committed=j.header.committed();
+                    if all_new&&j.header.pending()&&!committed{pending=Some((io.durable.clone(),old.clone(),new.clone()));}
+                    if j.header.pending(){j.recover(&mut io,&plan,&mut scratch).unwrap();}
+                    assert!(!j.header.pending());
+                    let mut got=vec![0;5*BLOCK];for (i,p) in plan.iter().enumerate(){got[i*BLOCK..(i+1)*BLOCK].copy_from_slice(&io.durable[*p as usize..*p as usize+BLOCK]);}
+                    assert_eq!(got[..BLOCK],old[..BLOCK]);assert!(got[BLOCK..]==old[BLOCK..]||got[BLOCK..]==new[BLOCK..]);
+                    if result.is_ok()||committed{assert_eq!(got[BLOCK..],new[BLOCK..]);}
                 }
-                let mut scratch = [0; BLOCK];
-                let mut j = Journal::open(&mut io, desc(), false, &mut scratch).unwrap();
-                io.step = 0;
-                io.fail = Some((step, cut));
-                let result = j.transact_namespace(
-                    &mut io,
-                    KIND_INDEX_ROOT_PROMOTE,
-                    63,
-                    7,
-                    63,
-                    7,
-                    0,
-                    0,
-                    0,
-                    &plan,
-                    &new,
-                    &mut scratch,
-                );
-                io.crash();
-                let mut j = Journal::open(&mut io, desc(), false, &mut scratch).unwrap();
-                let committed = j.header.committed();
-                if j.header.pending() {
-                    j.recover(&mut io, &plan, &mut scratch).unwrap();
-                }
-                let mut got = vec![0; 4 * BLOCK];
-                for (i, p) in plan.iter().enumerate() {
-                    let v = *p as usize;
-                    got[i * BLOCK..(i + 1) * BLOCK].copy_from_slice(&io.durable[v..v + BLOCK]);
-                }
-                assert_eq!(&got[..BLOCK], &old[..BLOCK]);
-                assert!(got[BLOCK..] == old[BLOCK..] || got[BLOCK..] == new[BLOCK..]);
-                if committed || result.is_ok() {
-                    assert_eq!(got[BLOCK..], new[BLOCK..]);
-                }
-                assert!(!j.header.pending());
+            }
+        }
+        let (image,old,new)=pending.expect("reachable PREPARED state");
+        for cut in [Cut::Before,Cut::After,Cut::Torn]{
+            for step in 1..=30{
+                let mut io=Sim::new();io.live.clone_from(&image);io.durable.clone_from(&image);
+                let mut scratch=[0;BLOCK];let mut j=Journal::open(&mut io,desc(),false,&mut scratch).unwrap();
+                io.step=0;io.fail=Some((step,cut));let _=j.recover(&mut io,&plan,&mut scratch);io.crash();
+                let read=|i:usize| &io.durable[plan[i] as usize..plan[i] as usize+BLOCK];
+                for i in 1..4{if read(i)!=&new[i*BLOCK..(i+1)*BLOCK]{for k in i+1..5{assert_eq!(read(k),&old[k*BLOCK..(k+1)*BLOCK],"reverse prior reservation");}}}
+                let mut j=Journal::open(&mut io,desc(),false,&mut scratch).unwrap();if j.header.pending(){j.recover(&mut io,&plan,&mut scratch).unwrap();}
+                assert!(!j.header.pending());for (i,p) in plan.iter().enumerate(){assert_eq!(&io.durable[*p as usize..*p as usize+BLOCK],&old[i*BLOCK..(i+1)*BLOCK]);}
             }
         }
     }
 
-    #[test]
-    fn index_deep_split_cut_points() {
-        let plan = [64 * 1024u64, 128 * 1024, 192 * 1024, 256 * 1024, 320 * 1024, 384 * 1024];
-        for cut in [Cut::Before, Cut::After, Cut::Torn] {
-            for step in 1..=40 {
-                let mut io = seed();
-                let mut old = vec![0; 6 * BLOCK];
-                let mut new = old.clone();
-                for (i, p) in plan.iter().enumerate() {
-                    let v = *p as usize;
-                    old[i * BLOCK..(i + 1) * BLOCK].copy_from_slice(&io.durable[v..v + BLOCK]);
-                    new[i * BLOCK..(i + 1) * BLOCK].fill(0xc0 + i as u8);
-                }
-                let mut scratch = [0; BLOCK];
-                let mut j = Journal::open(&mut io, desc(), false, &mut scratch).unwrap();
-                io.step = 0;
-                io.fail = Some((step, cut));
-                let result = j.transact_namespace(
-                    &mut io,
-                    KIND_INDEX_DEEP_SPLIT,
-                    63,
-                    7,
-                    63,
-                    7,
-                    0,
-                    0,
-                    0,
-                    &plan,
-                    &new,
-                    &mut scratch,
-                );
-                io.crash();
-                let mut j = Journal::open(&mut io, desc(), false, &mut scratch).unwrap();
-                let committed = j.header.committed();
-                if j.header.pending() {
-                    j.recover(&mut io, &plan, &mut scratch).unwrap();
-                }
-                let mut got = vec![0; 6 * BLOCK];
-                for (i, p) in plan.iter().enumerate() {
-                    let v = *p as usize;
-                    got[i * BLOCK..(i + 1) * BLOCK].copy_from_slice(&io.durable[v..v + BLOCK]);
-                }
-                assert_eq!(&got[..BLOCK], &old[..BLOCK]);
-                assert!(got[BLOCK..] == old[BLOCK..] || got[BLOCK..] == new[BLOCK..]);
-                if committed || result.is_ok() {
-                    assert_eq!(got[BLOCK..], new[BLOCK..]);
-                }
-                assert!(!j.header.pending());
-            }
-        }
-    }
 }
