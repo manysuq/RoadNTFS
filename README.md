@@ -16,17 +16,23 @@ The test workflow never loads this module into the host kernel.
 - Real `$I30` directory root/index-allocation/bitmap traversal. Indexed
   lookup follows matching ranges, including adjacent equal folded
   separators, then checks the target MFT sequence and live FILE_NAME.
-  Read-only VFS directory iteration uses resumable offsets.
+  Read-only VFS directory iteration uses resumable offsets and bounded
+  immutable per-mount I30 snapshots; journal/RW namespaces do not cache
+  mutable directory snapshots. Exact live MFT target/sequence checks
+  remain. Bounded contiguous MFT prefetch and exact volume-UpCase ASCII
+  fast paths improve cold lookups.
 - `vfs.c`: external module glue for superblocks, dentries, inodes,
   folios, mmap, and block I/O. Data mapping parsed once per open inode;
-  Linux page cache and directly mapped BIOs into locked
+  Linux page cache and directly mapped asynchronous BIOs into locked
   folios, batch up to 512 KiB with a per-file sequential readahead window.
+  Immutable nonresident uncompressed RO mappings permit 64 KiB folios.
+  Completion/unload drains and real read fault tests cover the lifetime.
   Sparse, cross-extent, resident and EOF cases retain the checked fallback. The parser/VFS boundary uses narrow
   synchronous FFI. Requires the matching Linux headers with Rust enabled.
 - RW requires the explicit experimental_overwrite mount flag. The normal
   path is read-only. Reconfigure cannot toggle mode; dirty volumes are refused.
-  No truncation, renaming or deletion. Bounded empty resident file creation exists
-  only in custom journal mode.
+  Bounded resident file creation, extending write, grow/shrink and truncate
+  exist only in custom journal mode. Rename/delete still unsupported.
 - On the experimental path, the Rust verifier proves a plain fully
   initialized nonresident file's physical mapping, checks every active
   MFT record for crosslinks and verifies NTFS allocation bitmap bits.
@@ -46,6 +52,8 @@ RNTFS_CPUSET=0-3 make rw-test
 RNTFS_CPUSET=0-3 make journal-test
 RNTFS_CPUSET=0-3 make resident-test
 RNTFS_CPUSET=0-3 make create-test
+RNTFS_CPUSET=0-3 make resize-test
+RNTFS_CPUSET=0-3 make readstress
 ```
 
 Omit `RNTFS_CPUSET` if pinning is not wanted. Prerequisites: matching
@@ -71,6 +79,13 @@ are saved to ignored `tmp/`. Run in a fresh checkout if partial fixture
 creation failed; never substitute a real partition. **Do not insmod or
 mount this experimental module on the host.**
 
+Native NTFS LZNT1 compressed ordinary data, bounded attribute-list split
+DATA (including compressed), nonresident I30 bitmap and split MFT bootstrap
+are supported on RO paths; real independent stock QEMU fixtures PASS.
+Listed MFT volumes explicitly refuse experimental RW. See COMPRESSION.md,
+ATTRLIST.md, I30BITMAP.md, MFTLIST.md and scripts/*-test.py. Directory
+snapshot cache falls back to full list resolution when needed.
+
 The compressed synthetic true-sparse fixture in `tests/fixtures/` is
 independent of user data and prior checkouts. Its 32 MiB NTFS volume
 contains a 4 MiB sparse.bin with four allocated 4 KiB clusters separated
@@ -83,7 +98,7 @@ Fresh source-only reproduction, 2026-12-25:
 
 - Real external rust_ntfs.ko linked via Kbuild and loaded in an isolated
   Linux VM. No kernel panic/warning during successful guest runs.
-- Twenty-two Rust parser, namespace and journal/metadata tests passed with overflow checks enabled, including
+- Twenty-eight Rust parser, namespace and journal/metadata tests passed with overflow checks enabled, including
   thousands of deterministic malformed metadata/index inputs, true
   sparse holes, fragments, checked USA fixup, all 180 indexed names
   and their uppercase spellings, nested Unicode, corrupted INDX,
@@ -110,23 +125,24 @@ All sample checksums agree. Median elapsed time, lower is better:
 
 | Workload | rustntfs cold (ms) | ntfs3 cold (ms) | rustntfs warm (ms) | ntfs3 warm (ms) |
 |---|---:|---:|---:|---:|
-| Sequential read 64 MiB | 147.73 | 79.96 | 20.65 | 20.61 |
-| Random aligned 4 KiB × 2,048 | 335.43 | 271.31 | 4.70 | 4.42 |
-| List 180-entry directory × 10 | 6.55 | 12.38 | 4.17 | 2.73 |
-| stat 180 files | 19.31 | 6.94 | 1.12 | 0.75 |
-| Open/read/close 180 small files | 25.11 | 15.26 | 1.97 | 1.45 |
+| Sequential read 64 MiB | 40.68 | 80.42 | 17.58 | 20.27 |
+| Random aligned 4 KiB × 2,048 | 336.78 | 329.96 | 4.32 | 4.59 |
+| List 180-entry directory × 10 | 3.75 | 12.36 | 0.63 | 2.99 |
+| stat 180 files | 7.15 | 7.53 | 0.90 | 0.89 |
+| Open/read/close 180 small files | 10.98 | 15.89 | 1.77 | 1.73 |
 
-Cold sequential throughput is ~433 MiB/s versus ~800 MiB/s in this VM;
-warm sequential is ~3.1 GiB/s on both. Direct folio BIO and per-file
-512 KiB readahead improved the prototype from ~285 MiB/s in the original
-source-only reproduction (that baseline remains in bench-fresh.csv).
-Cold metadata and random reads remain slower except listing this
-particular directory, where the prototype avoids reading each file record.
-Earlier heavily contended measurements varied substantially; don't
-generalize the directory or random-read ratios beyond these workloads.
-
-All 60 measured samples and guest check details are in
-`results/bench-direct512.csv`, preserving the baseline in bench-fresh.csv.
+Latest integrated cold sequential ~1573 MiB/s versus ~796 MiB/s
+(stock ntfs3), almost 2x in this VM; four of five cold workloads ahead,
+random ~2% slower. Warm stat/small nearly equal. Cold listing benefits
+from an immutable snapshot, enabled only for RO; data integrity checks
+are unchanged. Genuine queue/folio/read-ahead optimization, not a
+mock or chosen subset of operations. Multiple independently measured
+baseline/optimization trials are retained in results/readperf and
+results/largefolio (READPERF.md and LARGEFOLIO.md); actual integrated
+60 samples are `results/bench-main-largefolio.csv`.
+Original RO benchmark ~285 MiB/s retained in bench-fresh.csv, 512 KiB
+synchronous stage ~433 MiB/s in bench-direct512.csv. No physical disk
+throughput or universal superiority claim.
 
 ## Scope and known limitations
 
@@ -134,8 +150,10 @@ This is a proof of concept for supported **clean, plain NTFS 3.1**
 volumes. It supports 512-byte logical sectors, power-of-two 512–65536-byte
 clusters, up to 4096-byte file/index records, 32 extents per mapping,
 up to 65,536 MFT records, up to eight index levels and 8192 index blocks
-with resident bitmap. It does not support full attribute-list/extension
-records, compressed/encrypted data, directory reparse points, arbitrary
+with resident bitmap. It supports bounded ordinary/compressed DATA attribute-list extensions,
+nonresident I30 bitmap and split MFT read bootstrap; does not support
+all attribute-list/extension layouts or encrypted data, compressed writes,
+reparse points, arbitrary
 case-sensitive NTFS namespaces, journal replay, complete Windows
 security descriptors/ACL, alternate data streams, accurate physical
 allocation counts, real file timestamps/ownership, or all legal volume
@@ -325,12 +343,38 @@ matched after each recovery/finalization. 75 pure protocol cut/tear
 scenarios also passed. No source volumes modified. See
 `results/create-suite-checks.txt`.
 
-Creation currently produces an empty resident file. Growing it or
-changing its size, rename/unlink, directory creation, MFT/index growth
-and general extent allocation are not yet supported; incorrect or
-unsupported layouts fail closed rather than pretending success.
+Creation produces an empty resident file. Its bounded growth/resize is
+supported by the journal path below. Rename/unlink, directory creation,
+MFT/index growth and general extent allocation are still unsupported;
+incorrect layouts fail closed.
 
-The next stage is supporting resize/rename/unlink, directory and general allocation only after proving
+### Bounded resident write extension / truncate
+
+A singly-linked ordinary resident file in an existing resident leaf I30
+parent may grow/shrink or be written beyond EOF up to a 512-byte final
+resident size **subject to available MFT record slack**. Extension writes
+zero-initialize gaps; ftruncate growth zero-initializes tail, shrink and
+O_TRUNC remove old data. No nonresident conversion or cluster allocation.
+Custom journal v3 records new size and write range in the header and
+logs three old/new metadata blocks (dirty marker, target MFT resident
+DATA and FILE_NAME size/time, parent duplicate I30 FILE_NAME key).
+Recovery reconstructs the operation using checked old data and only
+declared write bytes/zero gap, validates exact new blocks and current
+old/new mixtures, then rolls back PREPARED or finalizes COMMITTED.
+Inode resident mapping, size and cache are updated only after commit.
+
+`make resize-test` used actual VFS create/write/pwrite, extending zero
+gap, ftruncate shrink/grow, O_TRUNC, same-size overwrite, oversize refusal,
+reopen and independent native ntfs3 remount. Parent/COMMITTED/
+dirty-clear/CLEAN write failures and interruption during rollback were
+injected by blkdebug and abrupt own-QEMU process kills. Every recovery
+produced exact expected raw image outside reserved journal. Independent
+Python oracle confirmed DATA, FILE_NAME allocated/real sizes, parent I30
+duplicate key and dirty marker. All original fixtures unchanged.
+66 additional pure journal cut cases and full previous regressions pass.
+See `results/resize-suite-checks.txt`.
+
+The next stage is supporting rename/unlink, directory creation/removal and general allocation only after proving
 allocation/bitmap and MFT/index updates, NTFS durability ordering,
 journaling/recovery semantics, crash injection and independent cross-driver
 verification. The current restriction protects data; exposing these

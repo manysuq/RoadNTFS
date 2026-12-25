@@ -1,0 +1,33 @@
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: ro mount
+PASS: open compressed data
+PASS: full compressed read
+PASS: cross-unit unaligned
+PASS: sparse to uncompressed unit
+PASS: EOF tail
+PASS: mmap compressed
+PASS: open partial compressed
+PASS: partial initialized CU EOF
+PASS: open resident compressed-flag data
+PASS: resident compressed flag stores plain bytes
+PASS: unmount
+PASS: malformed fixture mount
+PASS: open malformed data
+PASS: bad chunk header read fails closed
+PASS: malformed fixture unmount
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: ro mount
+PASS: open compressed data
+PASS: full compressed read
+PASS: cross-unit unaligned
+PASS: sparse to uncompressed unit
+PASS: EOF tail
+PASS: mmap compressed
+PASS: open partial compressed
+PASS: partial initialized CU EOF
+PASS: open resident compressed-flag data
+PASS: resident compressed flag stores plain bytes
+PASS: unmount
+COMPRESSION_GUEST=PASS

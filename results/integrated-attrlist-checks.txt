@@ -1,0 +1,62 @@
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: ro mount
+PASS: open split data
+PASS: full split extent read
+PASS: cross-extent unaligned
+PASS: mmap split data
+PASS: unmount
+PASS: ro mount
+PASS: open split data
+PASS: full split extent read
+PASS: cross-extent unaligned
+PASS: mmap split data
+PASS: unmount
+PASS: ro mount
+PASS: open split data
+PASS: full split extent read
+PASS: cross-extent unaligned
+PASS: mmap split data
+PASS: unmount
+PASS: ro mount
+PASS: open split data
+PASS: full split extent read
+PASS: cross-extent unaligned
+PASS: mmap split data
+PASS: unmount
+PASS: bad-list mount
+PASS: invalid extent rejected
+PASS: bad-list unmount
+PASS: bad-list mount
+PASS: invalid extent rejected
+PASS: bad-list unmount
+PASS: bad-list mount
+PASS: invalid extent rejected
+PASS: bad-list unmount
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: ro mount
+PASS: open split data
+PASS: full split extent read
+PASS: cross-extent unaligned
+PASS: mmap split data
+PASS: unmount
+PASS: ro mount
+PASS: open split data
+PASS: full split extent read
+PASS: cross-extent unaligned
+PASS: mmap split data
+PASS: unmount
+PASS: ro mount
+PASS: open split data
+PASS: full split extent read
+PASS: cross-extent unaligned
+PASS: mmap split data
+PASS: unmount
+PASS: ro mount
+PASS: open split data
+PASS: full split extent read
+PASS: cross-extent unaligned
+PASS: mmap split data
+PASS: unmount
+ATTRLIST_GUEST=PASS

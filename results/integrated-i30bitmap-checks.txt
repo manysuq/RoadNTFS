@@ -1,0 +1,18 @@
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: ro mount
+PASS: open indexed directory
+PASS: enumerate nonresident bitmap children
+PASS: all 180 indexed filename lookups verified
+PASS: unmount
+PASS: bad bitmap mount
+PASS: missing bitmap allocation rejects lookup
+PASS: bad unmount
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: ro mount
+PASS: open indexed directory
+PASS: enumerate nonresident bitmap children
+PASS: all 180 indexed filename lookups verified
+PASS: unmount
+I30BITMAP_GUEST=PASS

@@ -1,0 +1,295 @@
+PASS: guest proc
+PASS: devtmpfs
+PASS: load module
+PASS: mount read-only
+PASS: open small-getdents directory
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: small getdents batch
+PASS: all 180 cached names and cookies exact
+PASS: seek to saved readdir cookie
+PASS: resume at exact next entry
+PASS: large folio file
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: sequential large folio content
+PASS: map sequentially populated data
+PASS: guest pagemap and kpageflags available
+PASS: actual file page-cache compound folios observed
+PASS: spawn reader
+PASS: spawn reader
+PASS: spawn reader
+PASS: spawn reader
+PASS: reader complete exact data and metadata
+PASS: reader complete exact data and metadata
+PASS: reader complete exact data and metadata
+PASS: reader complete exact data and metadata
+PASS: mmap fd
+PASS: mmap fault data exact
+PASS: unmount and drain read-ahead
+PASS: module unload
+PASS: load module
+PASS: mount read-only
+PASS: spawn reader
+PASS: spawn reader
+PASS: spawn reader
+PASS: spawn reader
+PASS: reader complete exact data and metadata
+PASS: reader complete exact data and metadata
+PASS: reader complete exact data and metadata
+PASS: reader complete exact data and metadata
+PASS: mmap fd
+PASS: mmap fault data exact
+PASS: unmount and drain read-ahead
+PASS: module unload
+PASS: load module
+PASS: mount read-only
+PASS: spawn reader
+PASS: spawn reader
+PASS: spawn reader
+PASS: spawn reader
+PASS: reader complete exact data and metadata
+PASS: reader complete exact data and metadata
+PASS: reader complete exact data and metadata
+PASS: reader complete exact data and metadata
+PASS: mmap fd
+PASS: mmap fault data exact
+PASS: unmount and drain read-ahead
+PASS: module unload
+PASS: load module
+PASS: mount read-only
+PASS: spawn reader
+PASS: spawn reader
+PASS: spawn reader
+PASS: spawn reader
+PASS: reader complete exact data and metadata
+PASS: reader complete exact data and metadata
+PASS: reader complete exact data and metadata
+PASS: reader complete exact data and metadata
+PASS: mmap fd
+PASS: mmap fault data exact
+PASS: unmount and drain read-ahead
+PASS: module unload
+PASS: load module
+PASS: mount read-only
+PASS: spawn reader
+PASS: spawn reader
+PASS: spawn reader
+PASS: spawn reader
+PASS: reader complete exact data and metadata
+PASS: reader complete exact data and metadata
+PASS: reader complete exact data and metadata
+PASS: reader complete exact data and metadata
+PASS: mmap fd
+PASS: mmap fault data exact
+PASS: unmount and drain read-ahead
+PASS: module unload
+PASS: load module
+PASS: mount read-only
+PASS: spawn reader
+PASS: spawn reader
+PASS: spawn reader
+PASS: spawn reader
+PASS: reader complete exact data and metadata
+PASS: reader complete exact data and metadata
+PASS: reader complete exact data and metadata
+PASS: reader complete exact data and metadata
+PASS: mmap fd
+PASS: mmap fault data exact
+PASS: unmount and drain read-ahead
+PASS: module unload
+READSTRESS_GUEST=PASS
+PASS: devtmpfs
+PASS: load module
+PASS: mount read-only
+PASS: open file with read fault
+[    1.726328][    C0] I/O error, dev vda, sector 264856 op 0x0:(READ) flags 0x80700 phys_seg 4 prio class 2
+[    1.726899][    C0] I/O error, dev vda, sector 264856 op 0x0:(READ) flags 0x800800 phys_seg 1 prio class 2
+PASS: persistent read fault reaches syscall
+PASS: failed folio never uptodate
+[    1.727570][    C0] I/O error, dev vda, sector 264856 op 0x0:(READ) flags 0x800800 phys_seg 1 prio class 2
+PASS: fork mmap fault
+PASS: fork mmap fault
+[    1.734151][    C1] I/O error, dev vda, sector 264856 op 0x0:(READ) flags 0x800800 phys_seg 1 prio class 2
+[    1.734589][    C1] I/O error, dev vda, sector 264856 op 0x0:(READ) flags 0x800800 phys_seg 1 prio class 2
+[    1.734747][    C1] I/O error, dev vda, sector 264856 op 0x0:(READ) flags 0x800800 phys_seg 1 prio class 2
+PASS: failed mmap page signals SIGBUS
+PASS: unaffected data readable exactly
+PASS: unmount and drain read-ahead
+PASS: module unload
+READSTRESS_GUEST=PASS
+PASS: devtmpfs
+PASS: load module
+PASS: mount read-only
+PASS: open file with read fault
+[    1.687059][    C1] I/O error, dev vda, sector 264856 op 0x0:(READ) flags 0x80700 phys_seg 4 prio class 2
+PASS: one-shot readahead error or verified demand retry
+PASS: failed speculative folio retried exactly
+PASS: unaffected data readable exactly
+PASS: unmount and drain read-ahead
+PASS: module unload
+READSTRESS_GUEST=PASS
+PASS: devtmpfs
+PASS: load module
+PASS: mount read-only
+[    1.725796][    C1] I/O error, dev vda, sector 456 op 0x0:(READ) flags 0x880700 phys_seg 9 prio class 2
+[    1.726159][    C1] I/O error, dev vda, sector 456 op 0x0:(READ) flags 0x800000 phys_seg 1 prio class 2
+PASS: persistent MFT buffer fault rejects lookup
+[    1.726767][    C1] I/O error, dev vda, sector 456 op 0x0:(READ) flags 0x880700 phys_seg 9 prio class 2
+[    1.727128][    C1] I/O error, dev vda, sector 456 op 0x0:(READ) flags 0x800000 phys_seg 1 prio class 2
+PASS: repeated MFT fault not cached as valid inode
+PASS: unaffected directory lookup after MFT fault
+PASS: unmount and drain read-ahead
+PASS: module unload
+READSTRESS_GUEST=PASS
+READSTRESS_SUITE=PASS: all original/read-only clones unchanged.

@@ -1,0 +1,27 @@
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: ro mount split MFT
+PASS: lookup in second MFT segment
+PASS: second MFT extent file payload
+PASS: unmount
+PASS: ro mount split MFT
+PASS: lookup in second MFT segment
+PASS: second MFT extent file payload
+PASS: unmount
+PASS: unreachable MFT extension refused
+PASS: wrong MFT extension generation refused
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: ro mount split MFT
+PASS: lookup in second MFT segment
+PASS: second MFT extent file payload
+PASS: unmount
+PASS: ro mount split MFT
+PASS: lookup in second MFT segment
+PASS: second MFT extent file payload
+PASS: unmount
+MFTLIST_GUEST=PASS
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: listed MFT explicitly forbids RW
+MFTLIST_GUEST=PASS

@@ -109,6 +109,9 @@ extern int rntfs_resident_prepare(void *, const void *, const void *, u64, u16, 
 extern int rntfs_resident_commit(void *, const void *, void *, u64, u16, u64, size_t, const u8 *, const u64 *, u8 *);
 extern int rntfs_create_prepare(void *, const void *, const void *, const u8 *, u64, u16, const u8 *, size_t, u64, u8 *, u8 *, u64 *, u16 *, u64 *);
 extern int rntfs_create_commit(void *, const void *, void *, u64, u16, u64, u16, const u8 *, const u64 *, u8 *);
+extern int rntfs_resize_prepare(void *, const void *, const void *, u64, u16, u64, u64, size_t, const u8 *, u64, u8 *, u8 *, u64 *, u16 *, u64 *);
+extern int rntfs_resize_commit(void *, const void *, void *, u64, u16, u64, u16, u64, u64, size_t, const u8 *, const u64 *, u8 *);
+extern int rntfs_resident_resize_cache(void *, u64);
 int rntfs_write_disk_raw(void *, u64, const u8 *, size_t);
 int rntfs_flush_disk(void *);
 extern int rntfs_cached_read(void *, const void *, const void *, const u8 *, u64, u8 *, size_t);
@@ -855,6 +858,88 @@ int rntfs_flush_disk(void *ctx)
 	return blkdev_issue_flush(sb->s_bdev);
 }
 
+#define RNTFS_MAX_RESIDENT_SIZE 512
+
+static int rntfs_time100ns(u64 *out)
+{
+	struct timespec64 now;
+	s64 seconds;
+	ktime_get_real_ts64(&now);
+	if (now.tv_sec < -11644473600LL ||
+	    check_add_overflow((s64)now.tv_sec, 11644473600LL, &seconds) ||
+	    check_mul_overflow((u64)seconds, 10000000ULL, out) ||
+	    check_add_overflow(*out, (u64)now.tv_nsec / 100, out))
+		return -EOVERFLOW;
+	return 0;
+}
+
+/* Caller holds inode_lock and mount write_lock. No mmap/splice in journal
+ * mode, reads use the same mount mutex. Invalidate all tiny resident
+ * file folios before committing its data/FILENAME/parent-index size update. */
+static int rntfs_resize_locked(struct inode *inode, u64 new_size, u64 off,
+				const u8 *input, size_t count)
+{
+	struct super_block *sb = inode->i_sb;
+	struct rntfs_sb *mnt = sb->s_fs_info;
+	struct rntfs_file_data *data = inode->i_private;
+	struct address_space *mapping = inode->i_mapping;
+	u64 old_size = i_size_read(inode), parent, plan[3], time100ns;
+	u16 parent_seq;
+	u8 *blocks = NULL, *scratch = NULL;
+	int rc;
+	if (!mnt->journal || !data || !data->resident || new_size > RNTFS_MAX_RESIDENT_SIZE ||
+	    old_size > RNTFS_SCRATCH || off > new_size || count > new_size - off)
+		return -EOPNOTSUPP;
+	if (new_size == old_size && !count)
+		return 0;
+	rc = rntfs_time100ns(&time100ns);
+	if (rc)
+		return rc;
+	blocks = kvmalloc(3 * RNTFS_SCRATCH, GFP_NOFS);
+	scratch = kmalloc(RNTFS_SCRATCH, GFP_NOFS);
+	if (!blocks || !scratch) { rc = -ENOMEM; goto out; }
+	rc = rntfs_resize_prepare(sb, mnt->parser, mnt->journal, inode->i_ino,
+				    inode->i_generation, new_size, off, count, input,
+				    time100ns, blocks, scratch, &parent, &parent_seq, plan);
+	if (rc)
+		goto out;
+	filemap_invalidate_lock(mapping);
+	rc = filemap_write_and_wait(mapping);
+	if (!rc)
+		rc = invalidate_inode_pages2(mapping);
+	if (rc)
+		goto cache_unlock;
+	rc = rntfs_resize_commit(sb, mnt->parser, mnt->journal, inode->i_ino,
+				   inode->i_generation, parent, parent_seq, new_size, off,
+				   count, blocks, plan, scratch);
+	if (rc) {
+		mnt->write_failed = true;
+		mapping_set_error(mapping, rc);
+		goto cache_unlock;
+	}
+	/* Publish cache only after the disk transaction has committed. */
+	rc = rntfs_resident_resize_cache(data->parser, new_size);
+	if (rc) {
+		mnt->write_failed = true;
+		mapping_set_error(mapping, rc);
+		goto cache_unlock;
+	}
+	if (new_size > old_size)
+		memset(data->resident + old_size, 0, new_size - old_size);
+	else
+		memset(data->resident + new_size, 0, old_size - new_size);
+	if (count)
+		memcpy(data->resident + off, input, count);
+	i_size_write(inode, new_size);
+	inode->i_blocks = DIV_ROUND_UP_ULL(new_size, 512);
+cache_unlock:
+	filemap_invalidate_unlock(mapping);
+out:
+	kvfree(blocks);
+	kfree(scratch);
+	return rc;
+}
+
 static ssize_t rntfs_write_iter(struct kiocb *iocb, struct iov_iter *from)
 {
 	struct file *file = iocb->ki_filp;
@@ -905,15 +990,21 @@ static ssize_t rntfs_write_iter(struct kiocb *iocb, struct iov_iter *from)
 		rc = -EIO;
 		goto unlock;
 	}
-	/* Validate the full request, not just the first extent. Never grow the
-	 * file or silently shorten an unsupported request. */
-	if ((u64)pos > i_size_read(inode) ||
-	    count > i_size_read(inode) - (u64)pos) {
-		rc = -EOPNOTSUPP;
-		goto unlock;
-	}
+	/* Validate full range and RLIMIT. Only the bounded resident journal
+	 * resize path can extend; nonresident allocation remains unsupported. */
 	if ((u64)pos + count > rlimit(RLIMIT_FSIZE)) {
 		rc = -EFBIG;
+		goto unlock;
+	}
+	if ((u64)pos > i_size_read(inode) ||
+	    count > i_size_read(inode) - (u64)pos) {
+		if (!resident) { rc = -EOPNOTSUPP; goto unlock; }
+		rc = rntfs_resize_locked(inode, end, pos, input, count);
+		if (!rc) {
+			done = count;
+			iocb->ki_pos = end;
+			rc = count;
+		}
 		goto unlock;
 	}
 	if (resident) {
@@ -1070,6 +1161,28 @@ static int rntfs_deny_setattr(struct mnt_idmap *idmap, struct dentry *dentry,
 	return -EOPNOTSUPP;
 }
 
+static int rntfs_file_setattr(struct mnt_idmap *idmap, struct dentry *dentry,
+			     struct iattr *attr)
+{
+	struct inode *inode = d_inode(dentry);
+	struct super_block *sb = inode->i_sb;
+	struct rntfs_sb *mnt = sb->s_fs_info;
+	unsigned int permitted = ATTR_SIZE | ATTR_MTIME | ATTR_CTIME | ATTR_FILE |
+				 ATTR_OPEN | ATTR_KILL_SUID | ATTR_KILL_SGID | ATTR_KILL_PRIV;
+	int rc;
+	if (!mnt->journal || sb_rdonly(sb) || !(attr->ia_valid & ATTR_SIZE) ||
+	    (attr->ia_valid & ~permitted) || attr->ia_size < 0 ||
+	    attr->ia_size > RNTFS_MAX_RESIDENT_SIZE)
+		return -EOPNOTSUPP;
+	rc = setattr_prepare(idmap, dentry, attr);
+	if (rc)
+		return rc;
+	mutex_lock(&mnt->write_lock);
+	rc = mnt->write_failed ? -EIO : rntfs_resize_locked(inode, attr->ia_size, 0, NULL, 0);
+	mutex_unlock(&mnt->write_lock);
+	return rc;
+}
+
 static const struct address_space_operations rntfs_aops = {
 	.read_folio = rntfs_read_folio,
 	.readahead = rntfs_readahead,
@@ -1091,21 +1204,17 @@ static int rntfs_create(struct mnt_idmap *idmap, struct inode *parent,
 	struct inode *inode;
 	u8 *blocks = NULL, *scratch = NULL;
 	u64 plan[4], number, time100ns;
-	s64 signed_seconds;
 	u16 sequence;
-	struct timespec64 now;
 	int rc = -ENOMEM;
 
 	if (!mnt->journal || sb_rdonly(sb))
 		return -EOPNOTSUPP;
 	if ((mode & 0777) != 0644 || parent->i_ino < 16)
 		return -EOPNOTSUPP;
-	ktime_get_real_ts64(&now);
-	if (now.tv_sec < -11644473600LL ||
-	    check_add_overflow((s64)now.tv_sec, 11644473600LL, &signed_seconds) ||
-	    check_mul_overflow((u64)signed_seconds, 10000000ULL, &time100ns) ||
-	    check_add_overflow(time100ns, (u64)now.tv_nsec / 100, &time100ns))
-		return -EOVERFLOW;
+	rc = rntfs_time100ns(&time100ns);
+	if (rc)
+		return rc;
+	rc = -ENOMEM;
 	blocks = kvmalloc(4 * RNTFS_SCRATCH, GFP_NOFS);
 	scratch = kmalloc(RNTFS_SCRATCH, GFP_NOFS);
 	if (!blocks || !scratch)
@@ -1156,7 +1265,7 @@ static const struct inode_operations rntfs_dir_iops = {
 	.setattr = rntfs_deny_setattr,
 };
 static const struct inode_operations rntfs_file_iops = {
-	.setattr = rntfs_deny_setattr,
+	.setattr = rntfs_file_setattr,
 };
 
 static const struct file_operations rntfs_dir_fops = {

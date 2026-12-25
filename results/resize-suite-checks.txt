@@ -1,0 +1,237 @@
+PASS: devtmpfs
+PASS: stock module
+PASS: stock RW seed
+PASS: empty resident I30 directory
+PASS: native temporary reserve directory
+PASS: native journal allocation
+PASS: preallocated clean journal zeros
+PASS: native highest-record sentinel
+PASS: stock allocated and freed initialized MFT entries
+PASS: stock clean unmount
+PASS: native unload
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: create empty file
+PASS: resident size exact
+PASS: resident contents exact incl zero fill
+PASS: EOF exact
+PASS: ordinary write extends empty resident file
+PASS: resident size exact
+PASS: resident contents exact incl zero fill
+PASS: EOF exact
+PASS: past EOF write creates initialized zero gap
+PASS: resident size exact
+PASS: resident contents exact incl zero fill
+PASS: EOF exact
+PASS: same-length resident overwrite
+PASS: resident size exact
+PASS: resident contents exact incl zero fill
+PASS: EOF exact
+PASS: truncate shrinks
+PASS: resident size exact
+PASS: resident contents exact incl zero fill
+PASS: EOF exact
+PASS: truncate grows with zeros
+PASS: resident size exact
+PASS: resident contents exact incl zero fill
+PASS: EOF exact
+PASS: oversize resident truncate refused
+PASS: resident size exact
+PASS: resident contents exact incl zero fill
+PASS: EOF exact
+PASS: oversize extending write refused
+PASS: resident size exact
+PASS: resident contents exact incl zero fill
+PASS: EOF exact
+PASS: O_TRUNC to zero
+PASS: resident size exact
+PASS: resident contents exact incl zero fill
+PASS: EOF exact
+PASS: ordinary write after O_TRUNC
+PASS: resident size exact
+PASS: resident contents exact incl zero fill
+PASS: EOF exact
+PASS: resident resize fsync
+PASS: open verification file
+PASS: resident size exact
+PASS: resident contents exact incl zero fill
+PASS: EOF exact
+PASS: resize clean unmount
+PASS: explicit journal mount
+PASS: open verification file
+PASS: resident size exact
+PASS: resident contents exact incl zero fill
+PASS: EOF exact
+PASS: resize clean reopen
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount
+PASS: open verification file
+PASS: resident size exact
+PASS: resident contents exact incl zero fill
+PASS: EOF exact
+PASS: native unmount
+PASS: native unload
+RESIZE_GUEST=PASS
+Independent header parse: volume.img (26, 0, 1)
+Abrupt QEMU power-cut after marker: JOURNAL_POWER_CUT_READY
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open verification file
+PASS: resident size exact
+PASS: resident contents exact incl zero fill
+PASS: EOF exact
+PASS: open resize transaction
+[    1.466553][    C1] I/O error, dev vda, sector 464 op 0x1:(WRITE) flags 0x800800 phys_seg 1 prio class 2
+[    1.466649][    C1] Buffer I/O error on dev vda, logical block 58, lost sync page write
+PASS: injected extending-write transaction EIO
+PASS: resize failure latch
+PASS: further writes refused
+PASS: reads refused until recovery
+Independent header parse: volume.img (27, 1, 0)
+Independent header parse: volume.img (27, 1, 0)
+Independent resident DATA, zero gap, FILE_NAME sizes, parent I30 duplicate key and dirty oracle all correct.
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open verification file
+PASS: resident size exact
+PASS: resident contents exact incl zero fill
+PASS: EOF exact
+PASS: resize recovery clean unmount
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount
+PASS: open verification file
+PASS: resident size exact
+PASS: resident contents exact incl zero fill
+PASS: EOF exact
+PASS: native unmount
+PASS: native unload
+RESIZE_GUEST=PASS
+Independent header parse: volume.img (28, 0, 1)
+Exact whole-volume resident resize rollback/finalization after parent interruption.
+Abrupt QEMU power-cut after marker: JOURNAL_POWER_CUT_READY
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open verification file
+PASS: resident size exact
+PASS: resident contents exact incl zero fill
+PASS: EOF exact
+PASS: open resize transaction
+[    1.736972][    C0] I/O error, dev vda, sector 67032 op 0x1:(WRITE) flags 0x800800 phys_seg 1 prio class 2
+[    1.737082][    C0] Buffer I/O error on dev vda, logical block 8379, lost sync page write
+PASS: injected extending-write transaction EIO
+PASS: resize failure latch
+PASS: further writes refused
+PASS: reads refused until recovery
+Independent header parse: volume.img (27, 1, 0)
+Independent header parse: volume.img (27, 1, 0)
+Independent resident DATA, zero gap, FILE_NAME sizes, parent I30 duplicate key and dirty oracle all correct.
+Abrupt QEMU power-cut after marker: JOURNAL_POWER_CUT_READY
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+[    1.674032][    C1] I/O error, dev vda, sector 464 op 0x1:(WRITE) flags 0x800800 phys_seg 1 prio class 2
+[    1.674140][    C1] Buffer I/O error on dev vda, logical block 58, lost sync page write
+PASS: injected resize rollback failure refuses mount
+Independent header parse: volume.img (27, 1, 0)
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open verification file
+PASS: resident size exact
+PASS: resident contents exact incl zero fill
+PASS: EOF exact
+PASS: resize recovery clean unmount
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount
+PASS: open verification file
+PASS: resident size exact
+PASS: resident contents exact incl zero fill
+PASS: EOF exact
+PASS: native unmount
+PASS: native unload
+RESIZE_GUEST=PASS
+Independent header parse: volume.img (28, 0, 1)
+Exact whole-volume resident resize rollback/finalization after commit interruption.
+Abrupt QEMU power-cut after marker: JOURNAL_POWER_CUT_READY
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open verification file
+PASS: resident size exact
+PASS: resident contents exact incl zero fill
+PASS: EOF exact
+PASS: open resize transaction
+[    1.849500][    C0] I/O error, dev vda, sector 32 op 0x1:(WRITE) flags 0x800800 phys_seg 1 prio class 2
+[    1.849639][    C0] Buffer I/O error on dev vda, logical block 4, lost sync page write
+PASS: injected extending-write transaction EIO
+PASS: resize failure latch
+PASS: further writes refused
+PASS: reads refused until recovery
+Independent header parse: volume.img (28, 2, 1)
+Independent header parse: volume.img (28, 2, 1)
+Independent resident DATA, zero gap, FILE_NAME sizes, parent I30 duplicate key and dirty oracle all correct.
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open verification file
+PASS: resident size exact
+PASS: resident contents exact incl zero fill
+PASS: EOF exact
+PASS: resize recovery clean unmount
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount
+PASS: open verification file
+PASS: resident size exact
+PASS: resident contents exact incl zero fill
+PASS: EOF exact
+PASS: native unmount
+PASS: native unload
+RESIZE_GUEST=PASS
+Independent header parse: volume.img (29, 0, 0)
+Exact whole-volume resident resize rollback/finalization after dirty-clear interruption.
+Abrupt QEMU power-cut after marker: JOURNAL_POWER_CUT_READY
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open verification file
+PASS: resident size exact
+PASS: resident contents exact incl zero fill
+PASS: EOF exact
+PASS: open resize transaction
+[    2.434382][    C1] I/O error, dev vda, sector 67024 op 0x1:(WRITE) flags 0x800800 phys_seg 1 prio class 2
+[    2.434950][    C1] Buffer I/O error on dev vda, logical block 8378, lost sync page write
+PASS: injected extending-write transaction EIO
+PASS: resize failure latch
+PASS: further writes refused
+PASS: reads refused until recovery
+Independent header parse: volume.img (28, 2, 1)
+Independent header parse: volume.img (28, 2, 1)
+Independent resident DATA, zero gap, FILE_NAME sizes, parent I30 duplicate key and dirty oracle all correct.
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: explicit journal mount
+PASS: open verification file
+PASS: resident size exact
+PASS: resident contents exact incl zero fill
+PASS: EOF exact
+PASS: resize recovery clean unmount
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock ntfs3 remount
+PASS: open verification file
+PASS: resident size exact
+PASS: resident contents exact incl zero fill
+PASS: EOF exact
+PASS: native unmount
+PASS: native unload
+RESIZE_GUEST=PASS
+Independent header parse: volume.img (29, 0, 0)
+Exact whole-volume resident resize rollback/finalization after clean-header interruption.
+RESIZE_SUITE=PASS: original synthetic seed unchanged.

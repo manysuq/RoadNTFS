@@ -9,13 +9,14 @@ pub(crate) const BLOCK: usize = 4096;
 pub(crate) const MAX_BLOCKS: usize = 32;
 pub(crate) const JOURNAL_BYTES: u64 = 256 * 1024;
 const MAGIC: &[u8; 8] = b"RNTFSU01";
-const VERSION: u32 = 2;
+const VERSION: u32 = 3;
 const CLEAN: u32 = 0;
 const PREPARED: u32 = 1;
 const COMMITTED: u32 = 2;
 pub(crate) const KIND_DATA: u32 = 1;
 pub(crate) const KIND_RESIDENT: u32 = 2;
 pub(crate) const KIND_CREATE: u32 = 3;
+pub(crate) const KIND_RESIZE: u32 = 4;
 const ENTRY_AT: usize = 128;
 const ENTRY_SIZE: usize = 16;
 const CRC_AT: usize = BLOCK - 4;
@@ -89,6 +90,9 @@ pub(crate) struct Header {
     pub target_sequence: u16,
     pub offset: u64,
     pub length: u64,
+    pub argument: u64,
+    pub write_offset: u64,
+    pub write_length: u32,
     pub count: usize,
     pub items: [Item; MAX_BLOCKS],
 }
@@ -131,6 +135,9 @@ impl Header {
             target_sequence: 0,
             offset: 0,
             length: 0,
+            argument: 0,
+            write_offset: 0,
+            write_length: 0,
             count: 0,
             items: [EMPTY_ITEM; MAX_BLOCKS],
         }
@@ -152,6 +159,9 @@ impl Header {
                 || self.target_sequence != 0
                 || self.offset != 0
                 || self.length != 0
+                || self.argument != 0
+                || self.write_offset != 0
+                || self.write_length != 0
                 || self.count != 0
             {
                 return Err(EUCLEAN);
@@ -167,6 +177,11 @@ impl Header {
                 return Err(EUCLEAN);
             }
             let end = self.offset.checked_add(self.length).ok_or(OVERFLOW)?;
+            if self.kind != KIND_RESIZE
+                && (self.argument != 0 || self.write_offset != 0 || self.write_length != 0)
+            {
+                return Err(EUCLEAN);
+            }
             if self.kind == KIND_DATA {
                 if self.state != PREPARED {
                     return Err(EUCLEAN);
@@ -193,6 +208,22 @@ impl Header {
                     || self.offset == self.target_number
                     || self.offset == d.number
                     || self.length > u16::MAX as u64
+                {
+                    return Err(EUCLEAN);
+                }
+            } else if self.kind == KIND_RESIZE {
+                if self.count != 3
+                    || self.offset < 16
+                    || self.offset == self.target_number
+                    || self.offset == d.number
+                    || self.length > u16::MAX as u64
+                    || self.argument > BLOCK as u64
+                    || self
+                        .write_offset
+                        .checked_add(self.write_length as u64)
+                        .ok_or(OVERFLOW)?
+                        > self.argument
+                    || (self.write_length == 0 && self.write_offset != 0)
                 {
                     return Err(EUCLEAN);
                 }
@@ -254,6 +285,9 @@ impl Header {
         p64(out, 88, self.offset)?;
         p64(out, 96, self.length)?;
         p32(out, 104, self.kind)?;
+        p64(out, 108, self.argument)?;
+        p64(out, 116, self.write_offset)?;
+        p32(out, 124, self.write_length)?;
         for (i, e) in self.items.iter().enumerate() {
             let at = ENTRY_AT
                 .checked_add(i.checked_mul(ENTRY_SIZE).ok_or(OVERFLOW)?)
@@ -269,7 +303,7 @@ impl Header {
         let version = u32_at(b, 8)?;
         if b.len() != BLOCK
             || bytes(b, 0, 8)? != MAGIC
-            || (version != 1 && version != VERSION)
+            || (version != 1 && version != 2 && version != VERSION)
             || u32_at(b, CRC_AT)? != crc32c(b.get(..CRC_AT).ok_or(EIO)?)
             || u64_at(b, 24)? != d.serial
             || u64_at(b, 32)? != d.volume_bytes
@@ -280,7 +314,9 @@ impl Header {
         {
             return Err(EUCLEAN);
         }
-        if bytes(b, 66, 2)? != [0; 2] || bytes(b, 82, 6)? != [0; 6] || bytes(b, 108, 20)? != [0; 20]
+        if bytes(b, 66, 2)? != [0; 2]
+            || bytes(b, 82, 6)? != [0; 6]
+            || (version < 3 && bytes(b, 108, 20)? != [0; 20])
         {
             return Err(EUCLEAN);
         }
@@ -299,6 +335,9 @@ impl Header {
         };
         let mut h = Self {
             kind,
+            argument: u64_at(b, 108)?,
+            write_offset: u64_at(b, 116)?,
+            write_length: u32_at(b, 124)?,
             generation: u64_at(b, 16)?,
             state: u32_at(b, 12)?,
             target_number: u64_at(b, 72)?,
@@ -432,7 +471,10 @@ impl Journal {
         Ok(())
     }
     pub(crate) fn read_new(&self, io: &mut impl Io, index: usize, scratch: &mut [u8]) -> Res<()> {
-        if self.header.kind != KIND_CREATE || scratch.len() != BLOCK || index >= self.header.count {
+        if !matches!(self.header.kind, KIND_CREATE | KIND_RESIZE)
+            || scratch.len() != BLOCK
+            || index >= self.header.count
+        {
             return Err(EINVAL);
         }
         let item = self.header.items.get(index).ok_or(EIO)?;
@@ -459,12 +501,12 @@ impl Journal {
         let items = h.items.get(..h.count).ok_or(EIO)?;
         for i in 0..h.count {
             self.read_old(io, i, scratch)?;
-            if h.kind == KIND_CREATE {
+            if matches!(h.kind, KIND_CREATE | KIND_RESIZE) {
                 self.read_new(io, i, scratch)?;
             }
         }
         if h.committed() {
-            if h.kind != KIND_RESIDENT && h.kind != KIND_CREATE {
+            if !matches!(h.kind, KIND_RESIDENT | KIND_CREATE | KIND_RESIZE) {
                 return Err(EUCLEAN);
             }
             // COMMITTED proves new target blocks durable. Verify their exact
@@ -535,6 +577,9 @@ impl Journal {
             target_sequence: seq,
             offset,
             length,
+            argument: 0,
+            write_offset: 0,
+            write_length: 0,
             count: plan.len(),
             items: [EMPTY_ITEM; MAX_BLOCKS],
         };
@@ -606,6 +651,9 @@ impl Journal {
             target_sequence: seq,
             offset,
             length,
+            argument: 0,
+            write_offset: 0,
+            write_length: 0,
             count: 2,
             items: [EMPTY_ITEM; MAX_BLOCKS],
         };
@@ -661,10 +709,74 @@ impl Journal {
         new_data: &[u8],
         scratch: &mut [u8],
     ) -> Res<()> {
+        self.transact_namespace(
+            io,
+            KIND_CREATE,
+            number,
+            seq,
+            parent,
+            parent_seq,
+            0,
+            0,
+            0,
+            plan,
+            new_data,
+            scratch,
+        )
+    }
+    pub(crate) fn transact_resize(
+        &mut self,
+        io: &mut impl Io,
+        number: u64,
+        seq: u16,
+        parent: u64,
+        parent_seq: u16,
+        new_size: u64,
+        write_offset: u64,
+        write_length: u32,
+        plan: &[u64],
+        new_data: &[u8],
+        scratch: &mut [u8],
+    ) -> Res<()> {
+        self.transact_namespace(
+            io,
+            KIND_RESIZE,
+            number,
+            seq,
+            parent,
+            parent_seq,
+            new_size,
+            write_offset,
+            write_length,
+            plan,
+            new_data,
+            scratch,
+        )
+    }
+    fn transact_namespace(
+        &mut self,
+        io: &mut impl Io,
+        kind: u32,
+        number: u64,
+        seq: u16,
+        parent: u64,
+        parent_seq: u16,
+        argument: u64,
+        write_offset: u64,
+        write_length: u32,
+        plan: &[u64],
+        new_data: &[u8],
+        scratch: &mut [u8],
+    ) -> Res<()> {
+        let count = match kind {
+            KIND_CREATE => 4,
+            KIND_RESIZE => 3,
+            _ => return Err(EINVAL),
+        };
         if self.header.pending() {
             return Err(EUCLEAN);
         }
-        if plan.len() != 4 || new_data.len() != 4 * BLOCK || scratch.len() != BLOCK {
+        if plan.len() != count || new_data.len() != count * BLOCK || scratch.len() != BLOCK {
             return Err(EINVAL);
         }
         let generation = self.header.generation.checked_add(1).ok_or(OVERFLOW)?;
@@ -672,12 +784,15 @@ impl Journal {
         let mut h = Header {
             generation,
             state: PREPARED,
-            kind: KIND_CREATE,
+            kind,
             target_number: number,
             target_sequence: seq,
             offset: parent,
             length: parent_seq as u64,
-            count: 4,
+            argument,
+            write_offset,
+            write_length,
+            count,
             items: [EMPTY_ITEM; MAX_BLOCKS],
         };
         for ((item, target), new) in h
@@ -692,7 +807,7 @@ impl Journal {
         h.validate(&self.desc)?;
         for (i, (item, new)) in h
             .items
-            .get_mut(..4)
+            .get_mut(..count)
             .ok_or(EIO)?
             .iter_mut()
             .zip(new_data.chunks_exact(BLOCK))
@@ -701,17 +816,24 @@ impl Journal {
             io.read(item.target, scratch)?;
             item.checksum = crc32c(scratch);
             io.write(self.desc.block(i.checked_add(2).ok_or(OVERFLOW)?)?, scratch)?;
-            io.write(self.desc.block(i.checked_add(6).ok_or(OVERFLOW)?)?, new)?;
+            io.write(
+                self.desc.block(
+                    i.checked_add(count)
+                        .and_then(|n| n.checked_add(2))
+                        .ok_or(OVERFLOW)?,
+                )?,
+                new,
+            )?;
         }
         io.flush()?;
         self.publish(io, h, scratch)?;
-        let items = h.items.get(..4).ok_or(EIO)?;
+        let items = h.items.get(..count).ok_or(EIO)?;
         io.write(
             items.first().ok_or(EIO)?.target,
             new_data.get(..BLOCK).ok_or(EIO)?,
         )?;
         io.flush()?;
-        for i in 1..4usize {
+        for i in 1..count {
             let at = i.checked_mul(BLOCK).ok_or(OVERFLOW)?;
             io.write(
                 items.get(i).ok_or(EIO)?.target,
@@ -1070,6 +1192,56 @@ mod tests {
                     got[i * BLOCK..(i + 1) * BLOCK].copy_from_slice(&io.durable[v..v + BLOCK]);
                 }
                 assert_eq!(&got[..BLOCK], &old[..BLOCK], "dirty restore {cut:?} {step}");
+                assert!(got[BLOCK..] == old[BLOCK..] || got[BLOCK..] == new[BLOCK..]);
+                if committed || result.is_ok() {
+                    assert_eq!(got[BLOCK..], new[BLOCK..]);
+                }
+                assert!(!j.header.pending());
+            }
+        }
+    }
+    #[test]
+    fn three_block_resize_journal_all_cut_points() {
+        let plan = [64 * 1024u64, 128 * 1024, 192 * 1024];
+        for cut in [Cut::Before, Cut::After, Cut::Torn] {
+            for step in 1..=22 {
+                let mut io = seed();
+                let mut old = vec![0; 3 * BLOCK];
+                let mut new = vec![0; 3 * BLOCK];
+                for (i, p) in plan.iter().enumerate() {
+                    let v = *p as usize;
+                    old[i * BLOCK..(i + 1) * BLOCK].copy_from_slice(&io.durable[v..v + BLOCK]);
+                    new[i * BLOCK..(i + 1) * BLOCK].fill(0xc0 + i as u8);
+                }
+                let mut scratch = [0; BLOCK];
+                let mut j = Journal::open(&mut io, desc(), false, &mut scratch).unwrap();
+                io.step = 0;
+                io.fail = Some((step, cut));
+                let result = j.transact_resize(
+                    &mut io,
+                    63,
+                    7,
+                    70,
+                    2,
+                    128,
+                    64,
+                    64,
+                    &plan,
+                    &new,
+                    &mut scratch,
+                );
+                io.crash();
+                let mut j = Journal::open(&mut io, desc(), false, &mut scratch).unwrap();
+                let committed = j.header.committed();
+                if j.header.pending() {
+                    j.recover(&mut io, &plan, &mut scratch).unwrap();
+                }
+                let mut got = vec![0; 3 * BLOCK];
+                for (i, p) in plan.iter().enumerate() {
+                    let v = *p as usize;
+                    got[i * BLOCK..(i + 1) * BLOCK].copy_from_slice(&io.durable[v..v + BLOCK]);
+                }
+                assert_eq!(&got[..BLOCK], &old[..BLOCK]);
                 assert!(got[BLOCK..] == old[BLOCK..] || got[BLOCK..] == new[BLOCK..]);
                 if committed || result.is_ok() {
                     assert_eq!(got[BLOCK..], new[BLOCK..]);

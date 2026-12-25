@@ -910,6 +910,509 @@ pub(crate) unsafe extern "C" fn rntfs_create_commit(
     }
 }
 
+// Bounded resident resize/extend. Only existing singly-linked plain
+// resident data in a resident leaf parent; duplicated FILE_NAME size/time
+// fields in the record and exact I30 key are changed together.
+pub(crate) const RESIZE_BLOCKS: usize = 3;
+pub(crate) const RESIZE_BYTES: usize = 3 * 4096;
+pub(crate) const MAX_RESIDENT_SIZE: u64 = 512;
+
+#[derive(Clone, Copy)]
+struct ResizePlacement {
+    dirty: MftBlock,
+    target: MftBlock,
+    parent: MftBlock,
+}
+impl ResizePlacement {
+    fn plan(&self) -> [u64; RESIZE_BLOCKS] {
+        [self.dirty.disk, self.target.disk, self.parent.disk]
+    }
+}
+fn resize_placement(
+    v: &Volume,
+    j: &journal::Desc,
+    parent: u64,
+    number: u64,
+) -> Res<ResizePlacement> {
+    let [dirty, target] = resident_blocks(v, j, number)?;
+    let p = mft_block(v, parent)?;
+    let anchor = mft_block(v, j.number)?;
+    let root = mft_block(v, 5)?;
+    if parent < 16
+        || parent == number
+        || parent == j.number
+        || p.disk == dirty.disk
+        || p.disk == target.disk
+        || p.disk == anchor.disk
+        || p.disk == root.disk
+    {
+        return Err(EOPNOTSUPP);
+    }
+    Ok(ResizePlacement {
+        dirty,
+        target,
+        parent: p,
+    })
+}
+
+#[derive(Clone, Copy)]
+struct Identity {
+    parent: u64,
+    parent_seq: u16,
+    key_at: usize,
+    key_len: usize,
+    si_at: usize,
+}
+fn identity(record: &[u8], seq: u16) -> Res<Identity> {
+    if u16_at(record, 18)? != 1 {
+        return Err(EOPNOTSUPP);
+    }
+    resident_value(record, seq)?;
+    let mut key = None;
+    let mut si = None;
+    visit(record, |a| {
+        if a.kind == FILE_NAME {
+            if key.is_some() || a.named || !a.resident || a.flags != 0 {
+                return Err(EOPNOTSUPP);
+            }
+            let b = a.value()?;
+            let n = *b.get(64).ok_or(EIO)? as usize;
+            if n == 0
+                || n > MAX_NAME
+                || b.len() != 66usize.checked_add(n * 2).ok_or(OVERFLOW)?
+                || !matches!(*b.get(65).ok_or(EIO)?, 0 | 1)
+            {
+                return Err(EOPNOTSUPP);
+            }
+            let mut name = [0u8; MAX_NAME];
+            for (dst, word) in name.iter_mut().zip(bytes(b, 66, n * 2)?.chunks_exact(2)) {
+                let u = u16_at(word, 0)?;
+                if u > 127 {
+                    return Err(EOPNOTSUPP);
+                }
+                *dst = u as u8;
+            }
+            valid_name(name.get(..n).ok_or(EIO)?)?;
+            let ref_ = u64_at(b, 0)?;
+            let (at, len) = value_offset(record, a)?;
+            key = Some((ref_ & REF_MASK, (ref_ >> 48) as u16, at, len));
+        } else if a.kind == 0x10 {
+            if si.is_some() || a.value()?.len() != 72 {
+                return Err(EOPNOTSUPP);
+            }
+            si = Some(value_offset(record, a)?.0);
+        }
+        Ok(())
+    })?;
+    let (parent, parent_seq, key_at, key_len) = key.ok_or(EOPNOTSUPP)?;
+    if parent < 16 || parent_seq == 0 {
+        return Err(EOPNOTSUPP);
+    }
+    Ok(Identity {
+        parent,
+        parent_seq,
+        key_at,
+        key_len,
+        si_at: si.ok_or(EOPNOTSUPP)?,
+    })
+}
+fn replace_leaf_key(
+    v: &Volume,
+    record: &mut [u8],
+    parent: u64,
+    pseq: u16,
+    number: u64,
+    seq: u16,
+    old: &[u8],
+    new: &[u8],
+) -> Res<()> {
+    if old.len() != new.len() {
+        return Err(EINVAL);
+    }
+    parent_security(record, pseq)?;
+    let mut root_at = None;
+    visit(record, |a| {
+        if matches!(a.kind, INDEX_ROOT | INDEX_ALLOCATION | BITMAP) && a.is_i30()? {
+            if a.kind != INDEX_ROOT || root_at.is_some() || !a.resident || a.flags != 0 {
+                return Err(EOPNOTSUPP);
+            }
+            root_at = Some(value_offset(record, a)?);
+        }
+        Ok(())
+    })?;
+    let (at, len) = root_at.ok_or(EOPNOTSUPP)?;
+    let root = bytes(record, at, len)?;
+    if u32_at(root, 0)? != FILE_NAME
+        || u32_at(root, 4)? != 1
+        || u32_at(root, 8)? as u64 != v.geometry.cluster
+        || root.get(28) != Some(&0)
+    {
+        return Err(EOPNOTSUPP);
+    }
+    let h = root.get(16..).ok_or(EIO)?;
+    let mut pos = u32_at(h, 0)? as usize;
+    let used = u32_at(h, 4)? as usize;
+    if pos != 16 || used != u32_at(h, 8)? as usize || used != h.len() {
+        return Err(EUCLEAN);
+    }
+    let mut found = None;
+    loop {
+        let r = u64_at(h, pos)?;
+        let len = u16_at(h, pos.checked_add(8).ok_or(OVERFLOW)?)? as usize;
+        let kl = u16_at(h, pos.checked_add(10).ok_or(OVERFLOW)?)? as usize;
+        let flags = u16_at(h, pos.checked_add(12).ok_or(OVERFLOW)?)?;
+        if len < 16 || len % 8 != 0 {
+            return Err(EIO);
+        }
+        let e = bytes(h, pos, len)?;
+        if flags == 2 {
+            if kl != 0 || pos.checked_add(len).ok_or(OVERFLOW)? != used {
+                return Err(EIO);
+            }
+            break;
+        }
+        if flags != 0 {
+            return Err(EOPNOTSUPP);
+        }
+        let k = bytes(e, 16, kl)?;
+        if u64_at(k, 0)? != parent | ((pseq as u64) << 48) {
+            return Err(EUCLEAN);
+        }
+        if r == number | ((seq as u64) << 48) {
+            if found.is_some() || k != old {
+                return Err(EOPNOTSUPP);
+            }
+            found = Some(
+                at.checked_add(16)
+                    .and_then(|x| x.checked_add(pos))
+                    .and_then(|x| x.checked_add(16))
+                    .ok_or(OVERFLOW)?,
+            );
+        }
+        pos = pos.checked_add(len).ok_or(OVERFLOW)?;
+    }
+    put(record, found.ok_or(EUCLEAN)?, new)
+}
+#[derive(Clone, Copy)]
+struct ResizeSpec<'a> {
+    number: u64,
+    seq: u16,
+    parent: u64,
+    parent_seq: u16,
+    new_size: u64,
+    off: u64,
+    input: &'a [u8],
+    time: u64,
+}
+fn mutate_resize(
+    v: &Volume,
+    p: ResizePlacement,
+    spec: ResizeSpec<'_>,
+    blocks: &mut [u8],
+    scratch: &mut [u8],
+) -> Res<()> {
+    if blocks.len() != RESIZE_BYTES
+        || scratch.len() != MAX_RECORD
+        || spec.new_size > MAX_RESIDENT_SIZE
+    {
+        return Err(EOPNOTSUPP);
+    }
+    let (dirty, rest) = blocks.split_at_mut(4096);
+    let (target, parent) = rest.split_at_mut(4096);
+    let record = block_record(v, p.target, target)?;
+    fixup(record)?;
+    let id = identity(record, spec.seq)?;
+    if id.parent != spec.parent || id.parent_seq != spec.parent_seq {
+        return Err(EUCLEAN);
+    }
+    let (old_at, old_size) = resident_value(record, spec.seq)?;
+    let end = spec
+        .off
+        .checked_add(spec.input.len() as u64)
+        .ok_or(OVERFLOW)?;
+    if spec.input.is_empty() {
+        if spec.off != 0 {
+            return Err(EINVAL);
+        }
+    } else if end > spec.new_size || spec.new_size != (old_size as u64).max(end) {
+        return Err(EOPNOTSUPP);
+    }
+    let new_size = usize::try_from(spec.new_size).map_err(|_| OVERFLOW)?;
+    let payload = scratch.get_mut(..new_size).ok_or(EIO)?;
+    payload.fill(0);
+    let preserve = old_size.min(new_size);
+    put(payload, 0, bytes(record, old_at, preserve)?)?;
+    put(
+        payload,
+        usize::try_from(spec.off).map_err(|_| OVERFLOW)?,
+        spec.input,
+    )?;
+    let mut old_key = [0u8; MAX_FN];
+    let mut new_key = [0u8; MAX_FN];
+    let key = bytes(record, id.key_at, id.key_len)?;
+    put(&mut old_key, 0, key)?;
+    put(&mut new_key, 0, key)?;
+    p64(&mut new_key, 16, spec.time)?;
+    p64(&mut new_key, 24, spec.time)?;
+    p64(&mut new_key, 40, spec.new_size)?;
+    p64(&mut new_key, 48, spec.new_size)?;
+    let new_key = new_key.get(..id.key_len).ok_or(EIO)?;
+    put(record, id.key_at, new_key)?;
+    p64(record, id.si_at.checked_add(8).ok_or(OVERFLOW)?, spec.time)?;
+    p64(record, id.si_at.checked_add(16).ok_or(OVERFLOW)?, spec.time)?;
+    let a = data_attr(record)?.ok_or(EIO)?;
+    let attr = (a.raw.as_ptr() as usize)
+        .checked_sub(record.as_ptr() as usize)
+        .ok_or(EIO)?;
+    let attr_len = a.raw.len();
+    replace_resident(record, attr, attr_len, payload)?;
+    seal_usa(record)?;
+    let parent_record = block_record(v, p.parent, parent)?;
+    fixup(parent_record)?;
+    replace_leaf_key(
+        v,
+        parent_record,
+        spec.parent,
+        spec.parent_seq,
+        spec.number,
+        spec.seq,
+        old_key.get(..id.key_len).ok_or(EIO)?,
+        new_key,
+    )?;
+    seal_usa(parent_record)?;
+    set_dirty_record(v, p.dirty, dirty)
+}
+pub(crate) fn prepare_resize(
+    v: &Volume,
+    ctx: *mut c_void,
+    j: &journal::Desc,
+    number: u64,
+    seq: u16,
+    new_size: u64,
+    off: u64,
+    input: &[u8],
+    time: u64,
+    blocks: &mut [u8],
+    scratch: &mut [u8],
+) -> Res<(u64, u16, [u64; RESIZE_BLOCKS])> {
+    if blocks.len() != RESIZE_BYTES || scratch.len() != MAX_RECORD {
+        return Err(EINVAL);
+    }
+    let rec = v.record(ctx, number, scratch)?;
+    let id = identity(rec, seq)?;
+    let p = resize_placement(v, j, id.parent, number)?;
+    let plan = p.plan();
+    for (disk, b) in plan.iter().zip(blocks.chunks_exact_mut(4096)) {
+        disk_read(ctx, v.geometry.volume_bytes, *disk, b)?;
+    }
+    mutate_resize(
+        v,
+        p,
+        ResizeSpec {
+            number,
+            seq,
+            parent: id.parent,
+            parent_seq: id.parent_seq,
+            new_size,
+            off,
+            input,
+            time,
+        },
+        blocks,
+        scratch,
+    )?;
+    Ok((id.parent, id.parent_seq, plan))
+}
+
+#[cfg(not(test))]
+pub(crate) fn recover_resize(
+    v: &Volume,
+    j: &journal::Journal,
+    io: &mut KernelJournalIo,
+    work: &mut [u8],
+    scratch: &mut [u8],
+    current: &mut [u8],
+) -> Res<[u64; RESIZE_BLOCKS]> {
+    use journal::Io;
+    let h = j.header;
+    let p = resize_placement(v, &j.desc, h.offset, h.target_number)?;
+    let plan = p.plan();
+    j.compare_plan(&plan)?;
+    let area = work.get_mut(..2 * RESIZE_BYTES).ok_or(EINVAL)?;
+    let (old, new) = area.split_at_mut(RESIZE_BYTES);
+    for i in 0..RESIZE_BLOCKS {
+        let at = i.checked_mul(4096).ok_or(OVERFLOW)?;
+        let end = at.checked_add(4096).ok_or(OVERFLOW)?;
+        let a = old.get_mut(at..end).ok_or(EIO)?;
+        let b = new.get_mut(at..end).ok_or(EIO)?;
+        j.read_old(io, i, a)?;
+        j.read_new(io, i, b)?;
+        io.read(*plan.get(i).ok_or(EIO)?, current)?;
+        for k in 0..4096 {
+            let c = current.get(k).ok_or(EIO)?;
+            if c != a.get(k).ok_or(EIO)? && c != b.get(k).ok_or(EIO)? {
+                return Err(EUCLEAN);
+            }
+        }
+    }
+    if scratch.len() != 4096 || current.len() != 4096 {
+        return Err(EINVAL);
+    }
+    scratch.copy_from_slice(bytes(new, 4096, 4096)?);
+    let rec = block_record(v, p.target, scratch)?;
+    fixup(rec)?;
+    let id = identity(rec, h.target_sequence)?;
+    if id.parent != h.offset || id.parent_seq as u64 != h.length {
+        return Err(EUCLEAN);
+    }
+    let time = u64_at(rec, id.si_at.checked_add(8).ok_or(OVERFLOW)?)?;
+    let (at, size) = resident_value(rec, h.target_sequence)?;
+    if size as u64 != h.argument {
+        return Err(EUCLEAN);
+    }
+    let off = usize::try_from(h.write_offset).map_err(|_| OVERFLOW)?;
+    let n = h.write_length as usize;
+    if off.checked_add(n).ok_or(OVERFLOW)? > size {
+        return Err(EUCLEAN);
+    }
+    let input = current.get_mut(..n).ok_or(EIO)?;
+    input.copy_from_slice(bytes(rec, at.checked_add(off).ok_or(OVERFLOW)?, n)?);
+    mutate_resize(
+        v,
+        p,
+        ResizeSpec {
+            number: h.target_number,
+            seq: h.target_sequence,
+            parent: h.offset,
+            parent_seq: h.length as u16,
+            new_size: h.argument,
+            off: h.write_offset,
+            input,
+            time,
+        },
+        old,
+        scratch,
+    )?;
+    if old != new {
+        return Err(EUCLEAN);
+    }
+    Ok(plan)
+}
+
+#[cfg(not(test))]
+#[no_mangle]
+pub(crate) unsafe extern "C" fn rntfs_resize_prepare(
+    ctx: *mut c_void,
+    state: *const c_void,
+    storage: *const c_void,
+    number: u64,
+    seq: u16,
+    new_size: u64,
+    off: u64,
+    len: usize,
+    input: *const u8,
+    time: u64,
+    blocks: *mut u8,
+    scratch: *mut u8,
+    parent: *mut u64,
+    parent_seq: *mut u16,
+    caller_plan: *mut u64,
+) -> i32 {
+    if ctx.is_null()
+        || blocks.is_null()
+        || scratch.is_null()
+        || parent.is_null()
+        || parent_seq.is_null()
+        || caller_plan.is_null()
+        || len > MAX_RESIDENT_SIZE as usize
+        || (len != 0 && input.is_null())
+    {
+        return EINVAL;
+    }
+    let Some(v) = (unsafe { state.cast::<Volume>().as_ref() }) else {
+        return EINVAL;
+    };
+    let Some(j) = (unsafe { storage.cast::<journal::Journal>().as_ref() }) else {
+        return EINVAL;
+    };
+    if j.header.pending() {
+        return EUCLEAN;
+    }
+    let data = if len == 0 {
+        &[]
+    } else {
+        unsafe { slice::from_raw_parts(input, len) }
+    };
+    let b = unsafe { slice::from_raw_parts_mut(blocks, RESIZE_BYTES) };
+    let s = unsafe { slice::from_raw_parts_mut(scratch, MAX_RECORD) };
+    let p = unsafe { slice::from_raw_parts_mut(caller_plan, RESIZE_BLOCKS) };
+    match prepare_resize(
+        v, ctx, &j.desc, number, seq, new_size, off, data, time, b, s,
+    ) {
+        Ok((n, ps, plan)) => {
+            unsafe {
+                parent.write(n);
+                parent_seq.write(ps);
+            }
+            p.copy_from_slice(&plan);
+            0
+        }
+        Err(e) => e,
+    }
+}
+#[cfg(not(test))]
+#[no_mangle]
+pub(crate) unsafe extern "C" fn rntfs_resize_commit(
+    ctx: *mut c_void,
+    state: *const c_void,
+    storage: *mut c_void,
+    number: u64,
+    seq: u16,
+    parent: u64,
+    parent_seq: u16,
+    new_size: u64,
+    off: u64,
+    len: usize,
+    new_blocks: *const u8,
+    caller_plan: *const u64,
+    scratch: *mut u8,
+) -> i32 {
+    if ctx.is_null()
+        || new_blocks.is_null()
+        || caller_plan.is_null()
+        || scratch.is_null()
+        || len > MAX_RESIDENT_SIZE as usize
+    {
+        return EINVAL;
+    }
+    let Some(v) = (unsafe { state.cast::<Volume>().as_ref() }) else {
+        return EINVAL;
+    };
+    let Some(j) = (unsafe { storage.cast::<journal::Journal>().as_mut() }) else {
+        return EINVAL;
+    };
+    let p = match resize_placement(v, &j.desc, parent, number) {
+        Ok(x) => x.plan(),
+        Err(e) => return e,
+    };
+    let caller = unsafe { slice::from_raw_parts(caller_plan, RESIZE_BLOCKS) };
+    if p != caller {
+        return EUCLEAN;
+    }
+    let b = unsafe { slice::from_raw_parts(new_blocks, RESIZE_BYTES) };
+    let s = unsafe { slice::from_raw_parts_mut(scratch, MAX_RECORD) };
+    let mut io = KernelJournalIo {
+        ctx,
+        limit: v.geometry.volume_bytes,
+    };
+    match j.transact_resize(
+        &mut io, number, seq, parent, parent_seq, new_size, off, len as u32, &p, b, s,
+    ) {
+        Ok(()) => 0,
+        Err(e) => e,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

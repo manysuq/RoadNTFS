@@ -3237,6 +3237,9 @@ pub unsafe extern "C" fn rntfs_journal_attach(
             } else if j.header.kind == journal::KIND_CREATE {
                 let plan = namespace::recover_create(v, ctx, t, &j, &mut io, w, d, a)?;
                 j.recover(&mut io, &plan, b)?;
+            } else if j.header.kind == journal::KIND_RESIZE {
+                let plan = namespace::recover_resize(v, &j, &mut io, w, d, a)?;
+                j.recover(&mut io, &plan, b)?;
             } else {
                 check_volume_info(v.record(ctx, 3, d)?)?;
                 verify_write_mapping(v, ctx, n, i.sequence, &map, d, a)?;
@@ -3427,6 +3430,26 @@ pub unsafe extern "C" fn rntfs_resident_commit(
         Ok(()) => 0,
         Err(e) => e,
     }
+}
+
+// Journal mode serializes readers/writers and invalidates affected pagecache
+// before publication. Caller updates the separate 4 KiB resident bytes.
+#[no_mangle]
+pub unsafe extern "C" fn rntfs_resident_resize_cache(file_state: *mut c_void, size: u64) -> i32 {
+    let Some(f) = (unsafe { file_state.cast::<FileMapping>().as_mut() }) else {
+        return EINVAL;
+    };
+    if f.resident_len.is_none()
+        || f.listed
+        || f.compression_unit != 0
+        || size > namespace::MAX_RESIDENT_SIZE
+    {
+        return EOPNOTSUPP;
+    }
+    f.size = size;
+    f.initialized = size;
+    f.resident_len = Some(size as usize);
+    0
 }
 
 #[no_mangle]

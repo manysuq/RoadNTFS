@@ -28,13 +28,23 @@
   operation. Real native NTFS3 remount, five metadata cuts + interrupted
   rollback, exact raw proof, 22 unit tests + previous VM suites green.
 
+- Integrated async BIO, immutable RO directory cache, MFT prefetch, ASCII
+  fast path, actual 64KiB folios: same-guest cold seq 40.68/80.42ms
+  (~2x stock ntfs3), all real readstress/fault/unload suite passed.
+- Integrated LZNT1, bounded split DATA attribute lists, nonresident I30
+  bitmap and split MFT RO native fixture tests all pass. RW fenced for
+  listed MFT; compressed/listed writers refuse.
+- Bounded resident extending pwrite, truncate grow/shrink/O_TRUNC, file size
+  and duplicated parent index update: 3-block old/new journal v3, actual
+  CREATE→write→size changes and four QEMU metadata cuts + recovery
+  interruption, exact raw proof and stock remount PASS.
+
 Next work, in order:
 1. Broader RO compatibility, especially native LZNT1 compressed data and
    attribute lists, test independently with stock ntfs3 and real fixtures.
-2. Bounded resident resize/grow/shrink and extending write, updating
-   resident DATA and FILE_NAME size/time + exact parent resident I30 key,
-   journal old/new proof and cache coherency. Then rename/unlink with
-   correct namespace record/bitmap ordering and open-handle restrictions.
+2. Bounded same-directory rename/unlink with correct namespace record/bitmap
+   ordering, no replacement, open-handle restrictions for unlink, retired
+   MFT slots avoided until remount. Then mkdir/rmdir and larger allocation.
 3. After the transaction engine is proven, add resident overwrite, then
    bounded resident create/unlink/rename/truncate via exact NTFS MFT and
    resident I30 mutations. Verify with stock ntfs3, ntfscat and independent

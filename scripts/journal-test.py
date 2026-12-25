@@ -31,7 +31,7 @@ def latest(img,base):
         if block[:8]!=b"RNTFSU01" or struct.unpack_from("<I",block,B-4)[0]!=crc32c(block[:-4]):
             continue
         version,state,generation=struct.unpack_from("<IIQ",block,8)
-        assert version in (1,2)
+        assert version in (1,2,3)
         heads.append((generation,state,slot))
     assert heads
     result=max(heads)
