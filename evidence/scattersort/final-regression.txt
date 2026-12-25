@@ -1,0 +1,30 @@
+SW independently verified slots=64 case=mode: byte-identical whole image
+SW independently verified slots=64 case=before: byte-identical whole image
+SW independently verified slots=64 case=overflow: bounded target mixture + native RO
+SW independently verified slots=64 case=overflow-multi: bounded target mixture + native RO
+SW independently verified slots=64 case=fsync: exact whole image + native RO
+SW independently verified slots=64 case=rmw-fail: exact whole image + native RO
+SW independently verified slots=64 case=write-fail: bounded target mixture + native RO
+SW independently verified slots=64 case=flush-fail: bounded target mixture + native RO
+SW independently verified slots=64 case=other: exact whole image + native RO
+SW independently verified slots=128 case=mode: byte-identical whole image
+SW independently verified slots=128 case=before: byte-identical whole image
+SW independently verified slots=128 case=overflow: bounded target mixture + native RO
+SW independently verified slots=128 case=overflow-multi: bounded target mixture + native RO
+SW independently verified slots=128 case=fsync: exact whole image + native RO
+SW independently verified slots=128 case=rmw-fail: exact whole image + native RO
+SW independently verified slots=128 case=write-fail: bounded target mixture + native RO
+SW independently verified slots=128 case=flush-fail: bounded target mixture + native RO
+SW independently verified slots=128 case=other: exact whole image + native RO
+SW independently verified slots=64 case=sparse-before: exact raw + ntfscat, holes untouched
+SW independently verified slots=64 case=sparse-fsync: exact raw + ntfscat, holes untouched
+SW independently verified slots=128 case=sparse-before: exact raw + ntfscat, holes untouched
+SW independently verified slots=128 case=sparse-fsync: exact raw + ntfscat, holes untouched
+SW independently verified slots=64 case=fragment: 2 native-created physical runs, exact raw + ntfscat
+SW independently verified slots=128 case=fragment: 2 native-created physical runs, exact raw + ntfscat
+SW_SUITE=PASS: all original synthetic fixtures unchanged.
+BUFFERED_SUITE=PASS: all original fixtures unchanged.
+DEFERRED_SUITE=PASS: all original fixtures unchanged.
+tmp/scattersort-bench-1.log:SORTBENCH_SUITE=PASS: all exact data, raw custom volumes byte-exact and untouched original seed.
+tmp/scattersort-bench-2.log:SORTBENCH_SUITE=PASS: all exact data, raw custom volumes byte-exact and untouched original seed.
+tmp/scattersort-bench-3.log:SORTBENCH_SUITE=PASS: all exact data, raw custom volumes byte-exact and untouched original seed.
