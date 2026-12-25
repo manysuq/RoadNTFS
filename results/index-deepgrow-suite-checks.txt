@@ -1,0 +1,58 @@
+Actual root growth: 170 files, 9 allocated nodes, verified depth2/bitmap and native membership.
+Exact raw root growth rollback/finalization after write ordinal 1
+Exact raw root growth rollback/finalization after write ordinal 2
+Exact raw root growth rollback/finalization after write ordinal 3
+Exact raw root growth rollback/finalization after write ordinal 4
+Exact raw root growth rollback/finalization after write ordinal 5
+Exact raw root growth rollback/finalization after write ordinal 6
+Exact raw root growth rollback/finalization after write ordinal 7
+Exact raw root growth rollback/finalization after write ordinal 8
+Exact raw root growth rollback/finalization after write ordinal 9
+Exact raw root growth rollback/finalization after write ordinal 10
+Exact raw root growth rollback/finalization after write ordinal 11
+Exact raw root growth rollback/finalization after write ordinal 12
+Exact raw root growth rollback/finalization after write ordinal 13
+Exact root mixed-sector reverse rollback.
+CRC-valid forged root target refused unchanged.
+Exact raw root growth rollback/finalization after write ordinal 14
+Exact raw root growth rollback/finalization after write ordinal 15
+Exact raw root growth rollback/finalization after write ordinal 16
+root candidate crosslink refused unchanged.
+Actual deep growth: 170 files, 9 allocated nodes, verified depth2/bitmap and native membership.
+Exact raw deep growth rollback/finalization after write ordinal 1
+Exact raw deep growth rollback/finalization after write ordinal 2
+Exact raw deep growth rollback/finalization after write ordinal 3
+Exact raw deep growth rollback/finalization after write ordinal 4
+Exact raw deep growth rollback/finalization after write ordinal 5
+Exact raw deep growth rollback/finalization after write ordinal 6
+Exact raw deep growth rollback/finalization after write ordinal 7
+Exact raw deep growth rollback/finalization after write ordinal 8
+Exact raw deep growth rollback/finalization after write ordinal 9
+Exact raw deep growth rollback/finalization after write ordinal 10
+Exact raw deep growth rollback/finalization after write ordinal 11
+Exact raw deep growth rollback/finalization after write ordinal 12
+Exact raw deep growth rollback/finalization after write ordinal 13
+Exact raw deep growth rollback/finalization after write ordinal 14
+Exact raw deep growth rollback/finalization after write ordinal 15
+Exact raw deep growth rollback/finalization after write ordinal 16
+Exact raw deep growth rollback/finalization after write ordinal 17
+Exact raw deep growth rollback/finalization after write ordinal 18
+Exact raw deep growth rollback/finalization after write ordinal 19
+Exact deep mixed-sector reverse rollback.
+CRC-valid forged deep target refused unchanged.
+Exact raw deep growth rollback/finalization after write ordinal 20
+Exact raw deep growth rollback/finalization after write ordinal 21
+Exact raw deep growth rollback/finalization after write ordinal 22
+deep candidate crosslink refused unchanged.
+deep old-leaf crosslink refused unchanged.
+deep internal-parent crosslink refused unchanged.
+INDEX_DEEPGROW_SUITE=PASS
+INDEX_DEEPGROW_MASS=PASS: 500 files, allocated nodes 28 all bitmap/reachability, native reopen and raw source hash exact.
+INDEX_DEEPGROW_LIMIT=PASS: 575 files, 32 nodes, next create refused unchanged and native remount exact.
+test result: ok. 61 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.76s
+RNTFS_GUEST_RESULT=PASS
+All attached read-only images unchanged.
+INDEX_DEEP_SUITE=PASS: native multi-level tree, all original images unchanged.
+INDEX_SPLIT_SUITE=PASS
+
+Undefined panic symbols: none

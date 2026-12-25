@@ -1389,7 +1389,8 @@ const INDEX_BLOCK_MAX: usize = 4096;
 const INDEX_VISITED: usize = 1024; // up to 8192 allocated index blocks
 const INDEX_TREE_WORK: usize = INDEX_DEPTH * INDEX_BLOCK_MAX + 2 * INDEX_VISITED + 3 * MAX_RECORD;
 const INDEX_WORK: usize = INDEX_TREE_WORK + MAX_RECORD;
-const JOURNAL_WORK: usize = if INDEX_WORK > 2 * namespace::allocation::ALLOC_BYTES { INDEX_WORK } else { 2 * namespace::allocation::ALLOC_BYTES };
+const BASE_JOURNAL_WORK:usize=if INDEX_WORK>2*namespace::allocation::ALLOC_BYTES{INDEX_WORK}else{2*namespace::allocation::ALLOC_BYTES};
+const JOURNAL_WORK:usize=if BASE_JOURNAL_WORK<14*4096{14*4096}else{BASE_JOURNAL_WORK};
 const _: () = assert!(JOURNAL_WORK >= INDEX_WORK && JOURNAL_WORK <= 65536);
 
 // Reader-only projection of named I30 streams described by attribute
@@ -3995,6 +3996,12 @@ pub unsafe extern "C" fn rntfs_journal_attach(
             } else if j.header.kind == journal::KIND_RENAME {
                 let plan = namespace::recover_rename(v, t, &j, &mut io, w, d, a)?;
                 j.recover(&mut io, &plan, b)?;
+            } else if j.header.kind==journal::KIND_INDEX_ROOT_PROMOTE {
+                let plan=namespace::indexwrite::promotion::split::rootgrow::recover(v,ctx,t,&j,&mut io,w,d,a)?;
+                j.recover(&mut io,&plan,b)?;
+            } else if j.header.kind==journal::KIND_INDEX_DEEP_SPLIT {
+                let plan=namespace::indexwrite::promotion::split::deepgrow::recover(v,ctx,t,&j,&mut io,w,d,a)?;
+                j.recover(&mut io,&plan,b)?;
             } else if j.header.kind == journal::KIND_INDEX_SPLIT {
                 let plan=namespace::indexwrite::promotion::split::recover(v,ctx,t,&j,&mut io,w,d,a)?;
                 j.recover(&mut io,&plan,b)?;
