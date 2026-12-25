@@ -125,6 +125,12 @@ def initramfs(kind, guest):
     root.mkdir()
     source="fault" if kind=="faultpart" else kind
     extra=["-DRNTFS_FAULT_PARTIAL=1"] if kind=="faultpart" else []
+    if kind in ("readstress","readfault","readfault-once","mftfault"):
+        source="readstress"
+        if kind in ("readfault","readfault-once"):extra=["-DRNTFS_READ_FAULT=1"]
+        if kind=="readfault-once":extra.append("-DRNTFS_FAULT_ONCE=1")
+        if kind=="mftfault":extra=["-DRNTFS_MFT_FAULT=1"]
+
     run("cc","-Wall","-Wextra","-O2","-static","-pthread",*extra,ROOT/"guest"/(source+".c"),"-o",root/"init")
     if kind!="prepare":
         shutil.copyfile(ROOT/"rust_ntfs.ko",root/"rust_ntfs.ko")
@@ -171,9 +177,11 @@ def qemu(archive, paths, log, writable=False, fault_config=None):
     if writable and (expected.get(archive.name)!=len(paths) or
                      any(p.resolve().parent!=archive.resolve().parent for p in paths)):
         raise RuntimeError("Unsafe writable guest request")
-    if fault_config is not None and (archive.name not in ("fault.cpio.gz","faultpart.cpio.gz") or not writable
-                                    or fault_config.resolve().parent!=archive.resolve().parent):
-        raise RuntimeError("Fault-injection guard")
+    if fault_config is not None:
+        write_fault = writable and archive.name in ("fault.cpio.gz","faultpart.cpio.gz")
+        read_fault = not writable and archive.name in ("readfault.cpio.gz","readfault-once.cpio.gz","mftfault.cpio.gz")
+        if not (write_fault or read_fault) or fault_config.resolve().parent!=archive.resolve().parent:
+            raise RuntimeError("Fault-injection guard")
     if fault_config is not None:
         regular(fault_config)
     args=["qemu-system-x86_64","-smp","2","-m","768","-nodefaults",

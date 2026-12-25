@@ -2745,6 +2745,43 @@ mod tests {
     }
 
     #[test]
+    fn ascii_fast_paths_keep_exact_volume_upcase_and_mixed_name_equivalence() {
+        let mut table = vec![0u8; UPCASE_BYTES];
+        for word in 0..=u16::MAX {
+            let at = word as usize * 2;
+            let mapped = if (b'a' as u16..=b'z' as u16).contains(&word) {
+                word - 32
+            } else if word == 0x017f {
+                b'S' as u16
+            }
+            // different UTF-8 byte length
+            else if word == b'!' as u16 {
+                b'?' as u16
+            }
+            // nonstandard, valid collation
+            else {
+                word
+            };
+            table[at..at + 2].copy_from_slice(&mapped.to_le_bytes());
+        }
+        assert_eq!(
+            unsafe { rntfs_validate_upcase(table.as_ptr(), table.len()) },
+            0
+        );
+        let mut ascii = [0u16; 255];
+        let mut mixed = [0u16; 255];
+        assert_eq!(folded_name(&table, b"s!", &mut ascii).unwrap(), 2);
+        assert_eq!(folded_name(&table, "ſ?".as_bytes(), &mut mixed).unwrap(), 2);
+        assert_eq!(&ascii[..2], &mixed[..2]);
+        assert!(names_equal(&table, b"s!", "ſ?".as_bytes()).unwrap());
+        assert!(names_equal(&table, b"s!", b"S?").unwrap());
+        assert!(!names_equal(&table, b"s!", b"T?").unwrap());
+        assert!(!names_equal(&table, b"s!", b"S").unwrap());
+        assert!(names_equal(&table[..2], b"x", b"x").is_err());
+        assert!(names_equal(&table, &[0xff], &[0xff]).is_err());
+    }
+
+    #[test]
     fn bounded_directory_snapshot_matches_tree_and_revalidates_live_record() {
         let mut image = fs::read("images/complex.img").unwrap();
         let ctx = (&mut image as *mut Vec<u8>).cast();
