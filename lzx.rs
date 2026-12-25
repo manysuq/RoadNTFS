@@ -5,6 +5,7 @@
 //! The WIM variant has no sliding dictionary across chunks.
 use super::{u16_at, u32_at, Res, EIO, OVERFLOW};
 
+#[derive(Clone, Copy)]
 struct Bits<'a> {
     input: &'a [u8],
     at: usize,
@@ -24,17 +25,31 @@ impl<'a> Bits<'a> {
         if n > 16 {
             return Err(EIO);
         }
-        let mut v = 0u32;
-        for _ in 0..n {
-            if self.left == 0 {
-                self.word = u16_at(self.input, self.at)?;
-                self.at = self.at.checked_add(2).ok_or(OVERFLOW)?;
-                self.left = 16;
-            }
-            self.left = self.left.checked_sub(1).ok_or(EIO)?;
-            v = (v << 1) | u32::from(self.word.checked_shr(self.left).ok_or(EIO)? & 1);
+        if n == 0 {
+            return Ok(0);
         }
-        Ok(v)
+        let mut prefix = 0u32;
+        let need = if self.left < n {
+            let available = self.left;
+            let mask = 1u32
+                .checked_shl(available)
+                .and_then(|v| v.checked_sub(1))
+                .ok_or(EIO)?;
+            prefix = u32::from(self.word) & mask;
+            self.word = u16_at(self.input, self.at)?;
+            self.at = self.at.checked_add(2).ok_or(OVERFLOW)?;
+            self.left = 16;
+            n.checked_sub(available).ok_or(EIO)?
+        } else {
+            n
+        };
+        self.left = self.left.checked_sub(need).ok_or(EIO)?;
+        let mask = 1u32
+            .checked_shl(need)
+            .and_then(|v| v.checked_sub(1))
+            .ok_or(EIO)?;
+        let tail = u32::from(self.word).checked_shr(self.left).ok_or(EIO)? & mask;
+        Ok(prefix.checked_shl(need).ok_or(EIO)? | tail)
     }
     fn raw_align(&mut self) -> Res<()> {
         // Uncompressed block advances to the NEXT word even if aligned.
@@ -62,6 +77,8 @@ struct Book<const N: usize> {
     first: [u32; 17],
     starts: [u16; 17],
     symbols: [u16; N],
+    min_bits: u8,
+    max_bits: u8,
 }
 impl<const N: usize> Book<N> {
     fn empty() -> Self {
@@ -70,6 +87,8 @@ impl<const N: usize> Book<N> {
             first: [0; 17],
             starts: [0; 17],
             symbols: [0; N],
+            min_bits: 0,
+            max_bits: 0,
         }
     }
     #[inline(never)]
@@ -117,6 +136,20 @@ impl<const N: usize> Book<N> {
         {
             return Err(EIO);
         }
+        self.min_bits = self
+            .counts
+            .iter()
+            .enumerate()
+            .find(|&(_, c)| *c != 0)
+            .map(|(i, _)| i as u8)
+            .unwrap_or(0);
+        self.max_bits = self
+            .counts
+            .iter()
+            .enumerate()
+            .rfind(|&(_, c)| *c != 0)
+            .map(|(i, _)| i as u8)
+            .unwrap_or(0);
         let mut next = self.starts;
         for (i, &l) in lens.iter().enumerate() {
             if l == 0 {
@@ -130,19 +163,48 @@ impl<const N: usize> Book<N> {
         Ok(())
     }
     fn symbol(&self, bits: &mut Bits<'_>) -> Res<usize> {
-        let mut c = 0u32;
-        for n in 1..=16usize {
-            c = (c << 1) | bits.get(1)?;
-            if let Some(rel) = c.checked_sub(*self.first.get(n).ok_or(EIO)?) {
-                if rel < u32::from(*self.counts.get(n).ok_or(EIO)?) {
-                    let at = u32::from(*self.starts.get(n).ok_or(EIO)?)
-                        .checked_add(rel)
-                        .ok_or(OVERFLOW)?;
-                    return Ok(usize::from(*self.symbols.get(at as usize).ok_or(EIO)?));
+        if self.min_bits == 0 || self.max_bits < self.min_bits {
+            return Err(EIO);
+        }
+        let mut probe = *bits;
+        if let Ok(all) = probe.get(u32::from(self.max_bits)) {
+            for n in self.min_bits..=self.max_bits {
+                let c = all
+                    .checked_shr(u32::from(self.max_bits.checked_sub(n).ok_or(EIO)?))
+                    .ok_or(EIO)?;
+                if let Some(s) = self.lookup(c, n as usize)? {
+                    bits.get(u32::from(n))?;
+                    return Ok(s);
                 }
             }
+            return Err(EIO);
+        }
+        // No speculative read beyond a finite final word. Consume only
+        // enough actual bits to reach the symbol, preserving strict EOF.
+        let mut c = bits.get(u32::from(self.min_bits))?;
+        for n in self.min_bits..=self.max_bits {
+            if let Some(s) = self.lookup(c, n as usize)? {
+                return Ok(s);
+            }
+            if n == self.max_bits {
+                break;
+            }
+            c = (c << 1) | bits.get(1)?;
         }
         Err(EIO)
+    }
+    fn lookup(&self, c: u32, n: usize) -> Res<Option<usize>> {
+        if let Some(rel) = c.checked_sub(*self.first.get(n).ok_or(EIO)?) {
+            if rel < u32::from(*self.counts.get(n).ok_or(EIO)?) {
+                let at = u32::from(*self.starts.get(n).ok_or(EIO)?)
+                    .checked_add(rel)
+                    .ok_or(OVERFLOW)?;
+                return Ok(Some(usize::from(
+                    *self.symbols.get(at as usize).ok_or(EIO)?,
+                )));
+            }
+        }
+        Ok(None)
     }
 }
 #[inline(never)]
@@ -330,15 +392,7 @@ pub(crate) fn decode(input: &[u8], output: &mut [u8], work: &mut Workspace) -> R
                 r
             };
             *recent.first_mut().ok_or(EIO)? = offset;
-            let finish = p.checked_add(len).ok_or(OVERFLOW)?;
-            if offset == 0 || offset > p || finish > end {
-                return Err(EIO);
-            }
-            while p < finish {
-                let b = *output.get(p.checked_sub(offset).ok_or(EIO)?).ok_or(EIO)?;
-                *output.get_mut(p).ok_or(EIO)? = b;
-                p += 1;
-            }
+            p = super::lzcopy::copy_match(output, p, len, offset, end)?;
         }
     }
     postprocess(output)

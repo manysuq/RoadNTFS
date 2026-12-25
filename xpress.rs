@@ -12,6 +12,8 @@ struct Codebook {
     first: [u32; 16],
     starts: [u16; 16],
     symbols: [u16; SYMBOLS],
+    min_bits: usize,
+    max_bits: usize,
 }
 impl Codebook {
     fn new(raw: &[u8]) -> Res<Self> {
@@ -63,7 +65,21 @@ impl Codebook {
             *symbols.get_mut(*at as usize).ok_or(EIO)? = sym as u16;
             *at = at.checked_add(1).ok_or(OVERFLOW)?;
         }
+        let min_bits = counts
+            .iter()
+            .enumerate()
+            .find(|&(_, c)| *c != 0)
+            .map(|(i, _)| i)
+            .ok_or(EIO)?;
+        let max_bits = counts
+            .iter()
+            .enumerate()
+            .rfind(|&(_, c)| *c != 0)
+            .map(|(i, _)| i)
+            .ok_or(EIO)?;
         Ok(Self {
+            min_bits,
+            max_bits,
             counts,
             first,
             starts,
@@ -73,8 +89,10 @@ impl Codebook {
     fn symbol(&self, bits: &mut Bits<'_>) -> Res<u16> {
         bits.ensure(MAX_BITS as u32)?;
         let all = bits.peek(MAX_BITS as u32)?;
-        for n in 1..=MAX_BITS {
-            let code = all.checked_shr((MAX_BITS - n) as u32).ok_or(EIO)?;
+        for n in self.min_bits..=self.max_bits {
+            let code = all
+                .checked_shr(MAX_BITS.checked_sub(n).ok_or(EIO)? as u32)
+                .ok_or(EIO)?;
             let first = *self.first.get(n).ok_or(EIO)?;
             let count = u32::from(*self.counts.get(n).ok_or(EIO)?);
             if let Some(rel) = code.checked_sub(first) {
@@ -184,25 +202,8 @@ pub(crate) fn decode(raw: &[u8], output: &mut [u8]) -> Res<()> {
             };
         }
         length = length.checked_add(3).ok_or(OVERFLOW)?;
-        let end = pos.checked_add(length).ok_or(OVERFLOW)?;
-        let from = pos.checked_sub(offset).ok_or(EIO)?;
-        if offset == 0 || end > output.len() {
-            return Err(EIO);
-        }
-        if offset == 1 {
-            let b = *output.get(from).ok_or(EIO)?;
-            output.get_mut(pos..end).ok_or(EIO)?.fill(b);
-        } else if offset >= length {
-            output.copy_within(from..from.checked_add(length).ok_or(OVERFLOW)?, pos);
-        } else {
-            while pos < end {
-                let from = pos.checked_sub(offset).ok_or(EIO)?;
-                let b = *output.get(from).ok_or(EIO)?;
-                *output.get_mut(pos).ok_or(EIO)? = b;
-                pos = pos.checked_add(1).ok_or(OVERFLOW)?;
-            }
-        }
-        pos = end;
+        let limit = output.len();
+        pos = super::lzcopy::copy_match(output, pos, length, offset, limit)?;
     }
     Ok(())
 }

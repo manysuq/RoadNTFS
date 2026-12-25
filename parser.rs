@@ -12,6 +12,7 @@ mod mft_init;
 mod ea;
 mod xpress;
 mod lzx;
+mod lzcopy;
 mod wof;
 
 const EIO: i32 = -5;

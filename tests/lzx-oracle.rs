@@ -1,4 +1,6 @@
 #![allow(dead_code)]
+#[path = "../lzcopy.rs"]
+mod lzcopy;
 #[path = "../lzx.rs"]
 mod lzx;
 use std::io::{self, Read, Write};
