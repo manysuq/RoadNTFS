@@ -1182,7 +1182,7 @@ const _: () = assert!(size_of::<FileInfo>() == 48);
 #[cfg(test)]
 const _: () = assert!(size_of::<DirectoryEntry>() == 312);
 
-/// Native Microsoft relative symlink tag, deliberately readlink-only.
+/// Native Microsoft relative symlink tag, bounded lexical relative target.
 /// Both names must describe the same relative path; no drives, namespaces,
 /// controls, parent traversal, device objects or arbitrary reparse tags.
 fn relative_link(value: &[u8], out: &mut [u8]) -> Res<usize> {

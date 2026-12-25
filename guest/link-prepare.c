@@ -10,6 +10,7 @@
 #include <sys/stat.h>
 #include <fcntl.h>
 #include <errno.h>
+#include <string.h>
 static void stop(int ok) { printf("LINK_PREP=%s\n",ok?"PASS":"FAIL"); fflush(stdout); sync(); reboot(LINUX_REBOOT_CMD_POWER_OFF); for(;;)pause(); }
 static void check(int ok,const char*what){if(!ok){fprintf(stderr,"FAIL: %s (%m)\n",what);stop(0);}}
 int main(void){
@@ -21,6 +22,14 @@ int main(void){
  check(!symlink("hello.txt","/mnt/link"),"symlink");
  check(!symlink("../escape","/mnt/escape"),"unsafe symlink");
  check(!symlink("/etc/passwd","/mnt/absolute"),"absolute symlink");
+ check(!mkdir("/mnt/foo",0755),"unicode target dir");
+ const char data[]="Native Unicode target\n";
+ fd=open("/mnt/foo/Привет.txt",O_WRONLY|O_CREAT|O_EXCL,0644);
+ check(fd>=0&&write(fd,data,sizeof(data)-1)==sizeof(data)-1&&!fsync(fd)&&!close(fd),"unicode target");
  check(!symlink("foo/Привет.txt","/mnt/unicode-link"),"unicode symlink");
+ check(!symlink("link","/mnt/chain"),"chain");
+ check(!symlink("cycle-b","/mnt/cycle-a")&&!symlink("cycle-a","/mnt/cycle-b"),"cycle");
+ check(!symlink("missing.txt","/mnt/dangling"),"dangling");
+ check(!symlink("escape","/mnt/unsafe-chain"),"unsafe chain");
  sync();check(!umount("/mnt"),"unmount");stop(1);
 }

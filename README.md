@@ -88,7 +88,7 @@ DATA (including compressed), nonresident I30 bitmap and split MFT bootstrap
 are supported on RO paths; real independent stock QEMU fixtures PASS.
 Listed MFT/root volumes and non-512-byte BPB sectors explicitly refuse
 experimental RW. Read-only 1024/2048/4096-byte logical sectors, listed
-directories and readlink-only validated relative Microsoft symlinks are
+directories and validated relative Microsoft symlinks are
 verified with native fixtures. See COMPRESSION.md, ATTRLIST.md, I30BITMAP.md,
 MFTLIST.md, SECTORS.md, DIRLIST.md, REPARSE.md and scripts/*-test.py. Directory
 snapshot cache falls back to full list resolution when needed.
