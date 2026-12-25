@@ -21,7 +21,7 @@ def main():
         for _ in range(65536):
             x=(x^(x<<13))&0xffffffff;x^=x>>17;x=(x^(x<<5))&0xffffffff
             random.append(x&255)
-        data=(b"A"*32768+bytes(32768) if cluster==512 else b"A"*65536)+bytes(range(256))*256+bytes(65536)+random
+        data=b"A"*65536+bytes(range(256))*256+bytes(65536)+random
         vm.exclusive(payload,data=data)
         vm.run("ntfscp","-f",p,payload,"/compressed.bin")
         assert vm.run("ntfscat",p,"/compressed.bin",capture_output=True).stdout==data
@@ -52,11 +52,8 @@ def main():
         tail=d/"init-tail.img";edit_data(p,tail,cluster,lambda a:at.p64(a,56,204000))
         assert vm.run("ntfscat",tail,"/compressed.bin",capture_output=True).stdout==data[:204000]+bytes(len(data)-204000)
         paths=[p,bad,token,exponent,alloc,overlap,tail]
-        if cluster==512:
-            limit=d/"over-limit.img";shutil.copyfile(p,limit);long=d/"long";vm.exclusive(long,data=b"A"*65536+data[65536:])
-            vm.run("ntfscp","-f",limit,long,"/compressed.bin");assert vm.run("ntfscat",limit,"/compressed.bin",capture_output=True).stdout==b"A"*65536+data[65536:];paths.append(limit)
         before=[vm.sha(x) for x in paths]
-        archive=vm.initramfs("compression-small" if cluster==512 else "compression",d)
+        archive=vm.initramfs("compression",d)
         log=d/"guest.log";vm.qemu(archive,paths,log)
         assert "COMPRESSION_GUEST=PASS" in log.read_text()
         assert [vm.sha(x) for x in paths]==before

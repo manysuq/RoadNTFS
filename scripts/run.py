@@ -124,10 +124,10 @@ def get_native(dst):
 def initramfs(kind, guest):
     root=guest/"root"
     root.mkdir()
-    source="compression" if kind=="compression-small" else "dirlist" if kind=="dirlist-rw-refuse" else ("sector" if kind=="sector-rw-refuse" else ("mftlist" if kind=="mftlist-rw-refuse" else ("fault" if kind=="faultpart" else ("journal" if kind.startswith("journal-") else kind))))
+    source="large-runs" if kind=="large-runs-rw" else "dirlist" if kind=="dirlist-rw-refuse" else ("sector" if kind=="sector-rw-refuse" else ("mftlist" if kind=="mftlist-rw-refuse" else ("fault" if kind=="faultpart" else ("journal" if kind.startswith("journal-") else kind))))
     extra=["-DRNTFS_FAULT_PARTIAL=1"] if kind=="faultpart" else (["-DMFTLIST_RW_REFUSE=1"] if kind=="mftlist-rw-refuse" else [])
     if kind=="sector-rw-refuse":extra.append("-DSECTOR_RW_REFUSE=1")
-    if kind=="compression-small":extra.append("-DCOMPRESSION_SMALL=1")
+    if kind=="large-runs-rw":extra.append("-DLARGE_RUNS_RW=1")
     if kind=="dirlist-rw-refuse":extra.append("-DDIRLIST_RW_REFUSE=1")
     if kind.startswith("journal-"):
         mode=kind.removeprefix("journal-").replace("-","_").upper()
@@ -152,7 +152,7 @@ def initramfs(kind, guest):
                     if lib.is_file():
                         shutil.copyfile(lib,out)
                         out.chmod(0o755)
-    if kind in ("prepare","bench","rw","journal-init","journal-recover","compression","compression-small","attrlist","attrlist-prepare","i30bitmap","mftlist","sector","dirlist","link-prepare","link"):
+    if kind in ("prepare","bench","rw","journal-init","journal-recover","compression","attrlist","attrlist-prepare","i30bitmap","mftlist","sector","dirlist","link-prepare","link","large-runs-prepare","large-runs"):
         get_native(root/"ntfs3.ko")
     # Python only orchestrates cpio; no host filesystem mounts or device nodes.
     listing=b"".join(os.fsencode(str(p.relative_to(root)))+b"\0"
@@ -174,7 +174,7 @@ def qemu(archive, paths, log, writable=False, fault_config=None, cut_marker=None
             raise RuntimeError("Image must be inside this experimental checkout")
     # RW is confined to fresh regular clones in the same private temporary
     # directory as the purpose-built guest archive. Never take a device path.
-    expected={"link-prepare.cpio.gz":1,"prepare.cpio.gz":1,"attrlist-prepare.cpio.gz":1,"mftlist-rw-refuse.cpio.gz":1,"sector-rw-refuse.cpio.gz":1,"dirlist-rw-refuse.cpio.gz":1,"rw.cpio.gz":4,"fault.cpio.gz":1,"faultpart.cpio.gz":1,
+    expected={"large-runs-prepare.cpio.gz":1,"large-runs-rw.cpio.gz":1,"link-prepare.cpio.gz":1,"prepare.cpio.gz":1,"attrlist-prepare.cpio.gz":1,"mftlist-rw-refuse.cpio.gz":1,"sector-rw-refuse.cpio.gz":1,"dirlist-rw-refuse.cpio.gz":1,"rw.cpio.gz":4,"fault.cpio.gz":1,"faultpart.cpio.gz":1,
               "journal-init.cpio.gz":1,"journal-fail.cpio.gz":1,
               "journal-recovery-fail.cpio.gz":1,"journal-recover.cpio.gz":1}
     if writable and (expected.get(archive.name)!=len(paths) or

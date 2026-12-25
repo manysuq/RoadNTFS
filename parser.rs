@@ -8,6 +8,7 @@ mod journal;
 mod lznt1;
 
 const EIO: i32 = -5;
+const E2BIG: i32 = -7;
 const ENOENT: i32 = -2;
 const EINVAL: i32 = -22;
 const EOPNOTSUPP: i32 = -95;
@@ -160,11 +161,13 @@ const EMPTY_RUN: Run = Run {
     disk: SPARSE,
 };
 #[derive(Clone, Copy, PartialEq, Eq)]
-struct Runs {
-    values: [Run; MAX_RUNS],
+struct RunStorage<T> {
+    values: T,
     count: usize,
     covered: u64,
 }
+
+type Runs = RunStorage<[Run; MAX_RUNS]>;
 
 fn little_var(buf: &[u8]) -> Res<u64> {
     if buf.is_empty() || buf.len() > 8 {
@@ -190,17 +193,37 @@ fn signed_var(buf: &[u8]) -> Res<i64> {
 
 impl Runs {
     fn decode(encoded: &[u8], g: Geometry, allow_sparse: bool) -> Res<Self> {
-        let mut result = Self {
-            values: [EMPTY_RUN; MAX_RUNS],
+        let mut result = Self::empty([EMPTY_RUN; MAX_RUNS]);
+        result.append_encoded(encoded, g, allow_sparse, false, EOPNOTSUPP)?;
+        Ok(result)
+    }
+}
+impl<T> RunStorage<T> {
+    fn empty(values: T) -> Self {
+        Self {
+            values,
             count: 0,
             covered: 0,
-        };
+        }
+    }
+}
+impl<T: AsRef<[Run]> + AsMut<[Run]>> RunStorage<T> {
+    // Mapping pairs restart the physical delta accumulator for each extent.
+    // Directly append into supplied storage, never form a large stack array.
+    fn append_encoded(
+        &mut self,
+        encoded: &[u8],
+        g: Geometry,
+        allow_sparse: bool,
+        reject_overlap: bool,
+        capacity_error: i32,
+    ) -> Res<()> {
         let mut at = 0usize;
         let mut lcn = 0i64;
         loop {
             let header = *encoded.get(at).ok_or(EIO)?;
             if header == 0 {
-                return Ok(result);
+                return Ok(());
             }
             at = at.checked_add(1).ok_or(OVERFLOW)?;
             let nb = (header & 0xf) as usize;
@@ -230,16 +253,37 @@ impl Runs {
                 physical
             };
             at = at.checked_add(ob).ok_or(OVERFLOW)?;
-            *result.values.get_mut(result.count).ok_or(EOPNOTSUPP)? = Run {
-                logical: result.covered,
+            let run = Run {
+                logical: self.covered,
                 bytes: nbytes,
                 disk,
             };
-            result.count = result.count.checked_add(1).ok_or(OVERFLOW)?;
-            result.covered = result.covered.checked_add(nbytes).ok_or(OVERFLOW)?;
+            if reject_overlap && disk != SPARSE {
+                for previous in self.values.as_ref().get(..self.count).ok_or(EIO)? {
+                    if overlap(*previous, run)? {
+                        return Err(EIO);
+                    }
+                }
+            }
+            *self
+                .values
+                .as_mut()
+                .get_mut(self.count)
+                .ok_or(capacity_error)? = run;
+            self.count = self.count.checked_add(1).ok_or(OVERFLOW)?;
+            self.covered = self.covered.checked_add(nbytes).ok_or(OVERFLOW)?;
         }
     }
-
+}
+impl<T: AsRef<[Run]>> RunStorage<T> {
+    fn all(&self) -> Res<&[Run]> {
+        self.values.as_ref().get(..self.count).ok_or(EIO)
+    }
+    fn from_offset(&self, off: u64) -> Res<&[Run]> {
+        let all = self.all()?;
+        let i = all.partition_point(|r| r.logical.saturating_add(r.bytes) <= off);
+        all.get(i..).ok_or(EIO)
+    }
     fn read(&self, ctx: *mut c_void, g: Geometry, off: u64, out: &mut [u8]) -> Res<()> {
         self.read_mode(ctx, g, off, out, false)
     }
@@ -254,7 +298,7 @@ impl Runs {
         if off.checked_add(out.len() as u64).ok_or(OVERFLOW)? > self.covered {
             return Err(EIO);
         }
-        for r in self.values.get(..self.count).ok_or(EIO)? {
+        for r in self.from_offset(off)? {
             if out.is_empty() {
                 break;
             }
@@ -404,7 +448,12 @@ impl<'a> Attr<'a> {
         }
         Ok((runs, size, initialized))
     }
-    fn compressed(self, g: Geometry) -> Res<(Runs, u64, u64, u64)> {
+    fn compressed_into<T: AsRef<[Run]> + AsMut<[Run]>>(
+        self,
+        g: Geometry,
+        runs: &mut RunStorage<T>,
+        capacity_error: i32,
+    ) -> Res<(u64, u64, u64)> {
         if self.kind != DATA
             || self.named
             || self.resident
@@ -419,7 +468,13 @@ impl<'a> Attr<'a> {
         if start < 72 {
             return Err(EIO);
         }
-        let runs = Runs::decode(self.raw.get(start..).ok_or(EIO)?, g, true)?;
+        runs.append_encoded(
+            self.raw.get(start..).ok_or(EIO)?,
+            g,
+            true,
+            true,
+            capacity_error,
+        )?;
         let unit = g.cluster.checked_mul(16).ok_or(OVERFLOW)?;
         let size = u64_at(self.raw, 48)?;
         let initialized = u64_at(self.raw, 56)?;
@@ -435,8 +490,7 @@ impl<'a> Attr<'a> {
         }
         let mut allocated = 0u64;
         let mut sparse = false;
-        let parsed = runs.values.get(..runs.count).ok_or(EIO)?;
-        for (i, r) in parsed.iter().enumerate() {
+        for r in runs.all()? {
             if r.disk == SPARSE {
                 sparse = true;
             } else {
@@ -444,18 +498,13 @@ impl<'a> Attr<'a> {
                     return Err(EIO);
                 }
                 sparse = false;
-                for previous in parsed.get(..i).ok_or(EIO)? {
-                    if overlap(*r, *previous)? {
-                        return Err(EIO);
-                    }
-                }
                 allocated = allocated.checked_add(r.bytes).ok_or(OVERFLOW)?;
             }
         }
         if allocated != u64_at(self.raw, 64)? {
             return Err(EIO);
         }
-        Ok((runs, size, initialized, unit))
+        Ok((size, initialized, unit))
     }
 }
 
@@ -1068,7 +1117,7 @@ fn relative_link(value: &[u8], out: &mut [u8]) -> Res<usize> {
     for ch in char::decode_utf16(
         substitute
             .chunks_exact(2)
-            .map(|p| u16::from_le_bytes([p[0], p[1]])),
+            .map(|p| u16_at(p, 0).unwrap_or(0)),
     ) {
         let ch = ch.map_err(|_| EIO)?;
         if ch.is_control() || matches!(ch, ':' | '?' | '*' | '<' | '>' | '|' | '"') {
@@ -1157,9 +1206,7 @@ fn utf16_name(raw: &[u8], out: &mut [u8; 255]) -> Res<usize> {
     if raw.is_empty() || raw.len() % 2 != 0 {
         return Err(EIO);
     }
-    let words = raw
-        .chunks_exact(2)
-        .map(|p| u16::from_le_bytes([p[0], p[1]]));
+    let words = raw.chunks_exact(2).map(|p| u16_at(p, 0).unwrap_or(0));
     let mut len = 0usize;
     for ch in char::decode_utf16(words) {
         let ch = ch.map_err(|_| EIO)?;
@@ -1797,6 +1844,53 @@ fn listed_record_has_name(
     }
     Ok(found)
 }
+// Directory lookup only needs the listed stream's VCN-zero logical size.
+// iget instantiates and validates the *entire* mapping before publishing a
+// regular inode/dentry, including every later extent and run. This avoids
+// reserving a maximum-size file map for each directory lookup.
+fn listed_file_size(
+    v: &Volume,
+    ctx: *mut c_void,
+    number: u64,
+    seq: u16,
+    scratch: &mut [u8],
+    list_buf: &mut [u8],
+) -> Res<u64> {
+    let record = v.record(ctx, number, scratch)?;
+    let list = attr_list(record)?.ok_or(EIO)?;
+    let n = load_attr_list(v, ctx, list, list_buf)?;
+    let list = list_buf.get(..n).ok_or(EIO)?;
+    let mut at = 0usize;
+    let mut count = 0usize;
+    let mut size = None;
+    while let Some(e) = next_list_entry(list, &mut at)? {
+        count += 1;
+        if count > 128 {
+            return Err(EOPNOTSUPP);
+        }
+        if e.kind != DATA || e.named || e.vcn != 0 {
+            continue;
+        }
+        if size.is_some() {
+            return Err(EIO);
+        }
+        listed_extent(v, ctx, number, seq, e, scratch)?;
+        let a = listed_attr(scratch.get(..v.geometry.record_size).ok_or(EIO)?, e)?;
+        if a.flags & !0x8001 != 0 {
+            return Err(EOPNOTSUPP);
+        }
+        let n = if a.resident {
+            a.value()?.len() as u64
+        } else {
+            u64_at(a.raw, 48)?
+        };
+        if n > i64::MAX as u64 {
+            return Err(EIO);
+        }
+        size = Some(n);
+    }
+    size.ok_or(EOPNOTSUPP)
+}
 fn index_lookup(
     v: &Volume,
     ctx: *mut c_void,
@@ -1867,7 +1961,7 @@ fn index_lookup(
                 let size = if dir {
                     0
                 } else {
-                    FileMapping::new(v, ctx, number, file_seq, file_record, list_scratch)?.size
+                    listed_file_size(v, ctx, number, file_seq, file_record, list_scratch)?
                 };
                 FileInfo {
                     size,
@@ -2009,11 +2103,11 @@ pub unsafe extern "C" fn rntfs_index_lookup(
 }
 
 /// Immutable data mapping parsed once when the VFS instantiates an inode.
-struct FileMapping {
+struct FileMapping<T = [Run; MAX_RUNS]> {
     size: u64,
     initialized: u64,
     resident_len: Option<usize>,
-    runs: Runs,
+    runs: RunStorage<T>,
     compression_unit: u64,
     listed: bool,
 }
@@ -2026,23 +2120,52 @@ impl FileMapping {
         scratch: &mut [u8],
         resident: &mut [u8],
     ) -> Res<Self> {
+        Self::new_with_storage(
+            v,
+            ctx,
+            number,
+            seq,
+            scratch,
+            resident,
+            [EMPTY_RUN; MAX_RUNS],
+            EOPNOTSUPP,
+        )
+    }
+}
+impl<T: AsRef<[Run]> + AsMut<[Run]>> FileMapping<T> {
+    fn new_with_storage(
+        v: &Volume,
+        ctx: *mut c_void,
+        number: u64,
+        seq: u16,
+        scratch: &mut [u8],
+        resident: &mut [u8],
+        storage: T,
+        capacity_error: i32,
+    ) -> Res<Self> {
         let record = v.record(ctx, number, scratch)?;
         if u16_at(record, 16)? != seq || u16_at(record, 22)? & 2 != 0 {
             return Err(EIO);
         }
         if let Some(list) = attr_list(record)? {
             let n = load_attr_list(v, ctx, list, resident)?;
-            return Self::from_list(v, ctx, number, seq, scratch, resident, n);
+            return Self::from_list(
+                v,
+                ctx,
+                number,
+                seq,
+                scratch,
+                resident,
+                n,
+                storage,
+                capacity_error,
+            );
         }
         let metadata = info(record)?;
         if metadata.sequence != seq || metadata.directory != 0 {
             return Err(EIO);
         }
-        let empty = Runs {
-            values: [EMPTY_RUN; MAX_RUNS],
-            count: 0,
-            covered: 0,
-        };
+        let mut runs = RunStorage::empty(storage);
         match data_attr(record)? {
             Some(a) if a.resident => {
                 let bytes = a.value()?;
@@ -2054,17 +2177,41 @@ impl FileMapping {
                     size: bytes.len() as u64,
                     initialized: bytes.len() as u64,
                     resident_len: Some(bytes.len()),
-                    runs: empty,
+                    runs,
                     compression_unit: 0,
                     listed: false,
                 })
             }
             Some(a) => {
-                let (runs, size, initialized, compression_unit) = if a.flags & 1 != 0 {
-                    a.compressed(v.geometry)?
+                let (size, initialized, compression_unit) = if a.flags & 1 != 0 {
+                    a.compressed_into(v.geometry, &mut runs, capacity_error)?
                 } else {
-                    let (r, s, i) = a.nonresident(v.geometry, true)?;
-                    (r, s, i, 0)
+                    if a.flags & 0x4001 != 0 || u64_at(a.raw, 16)? != 0 {
+                        return Err(EOPNOTSUPP);
+                    }
+                    let run_offset = u16_at(a.raw, 32)? as usize;
+                    if run_offset < 64 {
+                        return Err(EIO);
+                    }
+                    runs.append_encoded(
+                        a.raw.get(run_offset..).ok_or(EIO)?,
+                        v.geometry,
+                        true,
+                        true,
+                        capacity_error,
+                    )?;
+                    let size = u64_at(a.raw, 48)?;
+                    let initialized = u64_at(a.raw, 56)?;
+                    if initialized > size || size > i64::MAX as u64 || size > runs.covered {
+                        return Err(EIO);
+                    }
+                    let clusters = runs.covered.checked_div(v.geometry.cluster).ok_or(EIO)?;
+                    if clusters > 0
+                        && u64_at(a.raw, 24)?.checked_add(1).ok_or(OVERFLOW)? != clusters
+                    {
+                        return Err(EIO);
+                    }
+                    (size, initialized, 0)
                 };
                 Ok(Self {
                     size,
@@ -2079,7 +2226,7 @@ impl FileMapping {
                 size: 0,
                 initialized: 0,
                 resident_len: Some(0),
-                runs: empty,
+                runs,
                 compression_unit: 0,
                 listed: false,
             }),
@@ -2094,16 +2241,14 @@ impl FileMapping {
         scratch: &mut [u8],
         list_buf: &mut [u8],
         n: usize,
+        storage: T,
+        capacity_error: i32,
     ) -> Res<Self> {
         let list = list_buf.get(..n).ok_or(EIO)?;
         let base = v.record(ctx, number, scratch)?;
         verify_listed_record_data(base, list, number | ((seq as u64) << 48))?;
         let mut at = 0usize;
-        let mut all = Runs {
-            values: [EMPTY_RUN; MAX_RUNS],
-            count: 0,
-            covered: 0,
-        };
+        let mut all = RunStorage::empty(storage);
         let mut meta = None;
         let mut resident_entry = None;
         let mut entries = 0usize;
@@ -2119,7 +2264,7 @@ impl FileMapping {
                 continue;
             }
             data_entries = data_entries.checked_add(1).ok_or(OVERFLOW)?;
-            if data_entries > MAX_RUNS || resident_entry.is_some() {
+            if data_entries > 128 || resident_entry.is_some() {
                 return Err(EOPNOTSUPP);
             }
             if e.vcn != all.covered.checked_div(v.geometry.cluster).ok_or(EIO)? {
@@ -2144,8 +2289,20 @@ impl FileMapping {
             if start < 64 {
                 return Err(EIO);
             }
-            let piece = Runs::decode(a.raw.get(start..).ok_or(EIO)?, v.geometry, true)?;
-            let clusters = piece.covered.checked_div(v.geometry.cluster).ok_or(EIO)?;
+            let previous_covered = all.covered;
+            all.append_encoded(
+                a.raw.get(start..).ok_or(EIO)?,
+                v.geometry,
+                true,
+                true,
+                capacity_error,
+            )?;
+            let clusters = all
+                .covered
+                .checked_sub(previous_covered)
+                .ok_or(EIO)?
+                .checked_div(v.geometry.cluster)
+                .ok_or(EIO)?;
             if clusters == 0
                 || e.vcn.checked_add(clusters).ok_or(OVERFLOW)?
                     != u64_at(a.raw, 24)?.checked_add(1).ok_or(OVERFLOW)?
@@ -2186,7 +2343,6 @@ impl FileMapping {
                     return Err(EIO);
                 }
             }
-            append_listed_runs(&mut all, piece)?;
         }
         if data_entries == 0 {
             return Err(EOPNOTSUPP);
@@ -2218,7 +2374,7 @@ impl FileMapping {
             }
             let mut used = 0u64;
             let mut sparse = false;
-            for r in all.values.get(..all.count).ok_or(EIO)? {
+            for r in all.all()? {
                 if r.disk == SPARSE {
                     sparse = true;
                 } else {
@@ -2232,14 +2388,7 @@ impl FileMapping {
             if used != compressed {
                 return Err(EIO);
             }
-        } else if flags == 0
-            && all
-                .values
-                .get(..all.count)
-                .ok_or(EIO)?
-                .iter()
-                .any(|r| r.disk == SPARSE)
-        {
+        } else if flags == 0 && all.all()?.iter().any(|r| r.disk == SPARSE) {
             return Err(EIO);
         }
         Ok(Self {
@@ -2251,7 +2400,8 @@ impl FileMapping {
             listed: true,
         })
     }
-
+}
+impl<T: AsRef<[Run]>> FileMapping<T> {
     #[cfg(test)]
     fn read(
         &self,
@@ -2326,7 +2476,10 @@ impl FileMapping {
                 *cached = u64::MAX;
                 let end = base.checked_add(unit).ok_or(OVERFLOW)?;
                 let mut allocated = 0u64;
-                for r in self.runs.values.get(..self.runs.count).ok_or(EIO)? {
+                for r in self.runs.from_offset(base)? {
+                    if r.logical >= end {
+                        break;
+                    }
                     let start = base.max(r.logical);
                     let stop = end.min(r.logical.checked_add(r.bytes).ok_or(OVERFLOW)?);
                     if start < stop && r.disk != SPARSE {
@@ -2367,7 +2520,10 @@ impl FileMapping {
             .checked_add(len.min(2 * 1024 * 1024) as u64)
             .ok_or(OVERFLOW)?
             .min(self.initialized);
-        for r in self.runs.values.get(..self.runs.count).ok_or(EIO)? {
+        for r in self.runs.from_offset(off)? {
+            if r.logical >= end {
+                break;
+            }
             if r.disk == SPARSE {
                 continue;
             }
@@ -2402,8 +2558,9 @@ fn overlap(a: Run, b: Run) -> Res<bool> {
     Ok(a.disk < be && b.disk < ae)
 }
 
-fn check_plain_map(v: &Volume, number: u64, f: &FileMapping) -> Res<()> {
+fn check_plain_map<T: AsRef<[Run]>>(v: &Volume, number: u64, f: &FileMapping<T>) -> Res<()> {
     if number < 16
+        || f.runs.count > MAX_RUNS
         || v.mft_listed
         || v.root_listed
         || v.geometry.sector != 512
@@ -2417,7 +2574,7 @@ fn check_plain_map(v: &Volume, number: u64, f: &FileMapping) -> Res<()> {
     {
         return Err(EOPNOTSUPP);
     }
-    let runs = f.runs.values.get(..f.runs.count).ok_or(EIO)?;
+    let runs = f.runs.all()?;
     if runs.is_empty() || f.runs.covered < f.size {
         return Err(EIO);
     }
@@ -2454,12 +2611,12 @@ fn check_plain_map(v: &Volume, number: u64, f: &FileMapping) -> Res<()> {
     Ok(())
 }
 
-fn verify_write_mapping(
+fn verify_write_mapping<T: AsRef<[Run]>>(
     v: &Volume,
     ctx: *mut c_void,
     number: u64,
     seq: u16,
-    f: &FileMapping,
+    f: &FileMapping<T>,
     record: &mut [u8],
     bitmap_buf: &mut [u8],
 ) -> Res<()> {
@@ -2488,14 +2645,18 @@ fn verify_write_mapping(
         return Err(EOPNOTSUPP);
     }
     let (own_runs, size, initialized) = a.nonresident(v.geometry, true)?;
-    if own_runs != f.runs || size != f.size || initialized != f.initialized {
+    if own_runs.all()? != f.runs.all()?
+        || own_runs.covered != f.runs.covered
+        || size != f.size
+        || initialized != f.initialized
+    {
         return Err(EUCLEAN);
     }
     // Scan every initialized, active record, including extension records.
     // Refuse attribute lists instead of guessing at unsupported ownership.
     // Physical runs of all other attributes (named or unnamed) must not
     // overlap any target run. ntfs metadata streams are included.
-    let target = f.runs.values.get(..f.runs.count).ok_or(EIO)?;
+    let target = f.runs.all()?;
     let mut matched = false;
     for n in 0..v.records {
         let entry = match v.raw_record(ctx, n, record) {
@@ -2591,10 +2752,10 @@ fn verify_write_mapping(
     Ok(())
 }
 
-fn plan_overwrite(
+fn plan_overwrite<T: AsRef<[Run]>>(
     v: &Volume,
     number: u64,
-    f: &FileMapping,
+    f: &FileMapping<T>,
     off: u64,
     len: usize,
     plan: &mut [u64],
@@ -2619,7 +2780,7 @@ fn plan_overwrite(
     if aligned_end > f.runs.covered {
         return Err(EOPNOTSUPP);
     }
-    let runs = f.runs.values.get(..f.runs.count).ok_or(EIO)?;
+    let runs = f.runs.all()?;
     for (i, slot) in plan.iter_mut().enumerate() {
         let at = start
             .checked_add((i as u64).checked_mul(WRITE_BLOCK).ok_or(OVERFLOW)?)
@@ -2662,13 +2823,14 @@ pub unsafe extern "C" fn rntfs_verify_overwrite(
     let Some(v) = (unsafe { state.cast::<Volume>().as_ref() }) else {
         return EINVAL;
     };
-    let Some(f) = (unsafe { file_state.cast::<FileMapping>().as_ref() }) else {
-        return EINVAL;
+    let f = match unsafe { cached_mapping(file_state) } {
+        Ok(f) => f,
+        Err(e) => return e,
     };
     // SAFETY: C owns two distinct temporary 4 KiB scratch allocations.
     let r = unsafe { slice::from_raw_parts_mut(scratch, MAX_RECORD) };
     let b = unsafe { slice::from_raw_parts_mut(bitmap, MAX_RECORD) };
-    match verify_write_mapping(v, ctx, number, seq, f, r, b) {
+    match verify_write_mapping(v, ctx, number, seq, &f, r, b) {
         Ok(()) => 0,
         Err(e) => e,
     }
@@ -2690,11 +2852,12 @@ pub unsafe extern "C" fn rntfs_plan_overwrite(
     let Some(v) = (unsafe { state.cast::<Volume>().as_ref() }) else {
         return EINVAL;
     };
-    let Some(f) = (unsafe { file_state.cast::<FileMapping>().as_ref() }) else {
-        return EINVAL;
+    let f = match unsafe { cached_mapping(file_state) } {
+        Ok(f) => f,
+        Err(e) => return e,
     };
     let plan = unsafe { slice::from_raw_parts_mut(plan, slots) };
-    match plan_overwrite(v, number, f, off, len, plan) {
+    match plan_overwrite(v, number, &f, off, len, plan) {
         Ok(()) => 0,
         Err(e) => e,
     }
@@ -2703,7 +2866,12 @@ pub unsafe extern "C" fn rntfs_plan_overwrite(
 // Direct pagecache fill is possible only for a complete initialized range
 // within one allocated run. Sparse/resident/EOF/cross-run cases retain the
 // existing checked copy-and-zero implementation.
-fn map_direct_read(v: &Volume, f: &FileMapping, off: u64, len: usize) -> Res<Option<u64>> {
+fn map_direct_read<T: AsRef<[Run]>>(
+    v: &Volume,
+    f: &FileMapping<T>,
+    off: u64,
+    len: usize,
+) -> Res<Option<u64>> {
     if f.compression_unit != 0
         || len == 0
         || len > MAX_BULK_IO
@@ -2717,7 +2885,7 @@ fn map_direct_read(v: &Volume, f: &FileMapping, off: u64, len: usize) -> Res<Opt
     if end > f.initialized || end > f.size {
         return Ok(None);
     }
-    for r in f.runs.values.get(..f.runs.count).ok_or(EIO)? {
+    if let Some(r) = f.runs.from_offset(off)?.first() {
         let run_end = r.logical.checked_add(r.bytes).ok_or(OVERFLOW)?;
         if off >= r.logical && end <= run_end {
             if r.disk == SPARSE {
@@ -2750,10 +2918,11 @@ pub unsafe extern "C" fn rntfs_map_direct_read(
     let Some(v) = (unsafe { state.cast::<Volume>().as_ref() }) else {
         return EINVAL;
     };
-    let Some(f) = (unsafe { file_state.cast::<FileMapping>().as_ref() }) else {
-        return EINVAL;
+    let f = match unsafe { cached_mapping(file_state) } {
+        Ok(f) => f,
+        Err(e) => return e,
     };
-    match map_direct_read(v, f, off, len) {
+    match map_direct_read(v, &f, off, len) {
         Ok(Some(p)) => {
             unsafe { physical.write(p) };
             1
@@ -2979,8 +3148,9 @@ pub unsafe extern "C" fn rntfs_journal_transact(
     let Some(v) = (unsafe { state.cast::<Volume>().as_ref() }) else {
         return EINVAL;
     };
-    let Some(f) = (unsafe { file_state.cast::<FileMapping>().as_ref() }) else {
-        return EINVAL;
+    let f = match unsafe { cached_mapping(file_state) } {
+        Ok(f) => f,
+        Err(e) => return e,
     };
     let Some(j) = (unsafe { storage.cast::<journal::Journal>().as_mut() }) else {
         return EINVAL;
@@ -2992,7 +3162,7 @@ pub unsafe extern "C" fn rntfs_journal_transact(
     let Some(p) = plan.get_mut(..slots) else {
         return EINVAL;
     };
-    if let Err(e) = plan_overwrite(v, number, f, off, len, p) {
+    if let Err(e) = plan_overwrite(v, number, &f, off, len, p) {
         return e;
     }
     if p != caller {
@@ -3013,11 +3183,76 @@ pub unsafe extern "C" fn rntfs_journal_transact(
     }
 }
 
+// C owns a variable-sized, aligned, zeroed allocation. Header and run tail
+// are written once by cache_file; no retained borrowed/FFI pointer in state.
+// The only allowed capacities are the small writer bound and three bounded
+// retry sizes. C retries on E2BIG and charges large allocations to a mount.
+const RUN_CAPACITIES: [usize; 4] = [MAX_RUNS, 256, 1024, 4096];
+#[repr(C)]
+struct CachedFile {
+    size: u64,
+    initialized: u64,
+    compression_unit: u64,
+    covered: u64,
+    count: usize,
+    capacity: usize,
+    resident_len: Option<usize>,
+    listed: bool,
+}
+const _: () = assert!(size_of::<CachedFile>() % core::mem::align_of::<Run>() == 0);
+const _: () = assert!(core::mem::align_of::<CachedFile>() >= core::mem::align_of::<Run>());
+fn map_bytes(capacity: usize) -> usize {
+    size_of::<CachedFile>() + capacity * size_of::<Run>()
+}
+fn capacity_for_bytes(len: usize) -> Res<usize> {
+    RUN_CAPACITIES
+        .into_iter()
+        .find(|&n| map_bytes(n) == len)
+        .ok_or(EINVAL)
+}
+// SAFETY: C supplies a live initialized immutable cache of size map_bytes;
+// the returned borrowed view never escapes the synchronous FFI call.
+unsafe fn cached_mapping<'a>(ptr: *const c_void) -> Res<FileMapping<&'a [Run]>> {
+    if ptr.is_null() || (ptr as usize) % core::mem::align_of::<CachedFile>() != 0 {
+        return Err(EINVAL);
+    }
+    let h = unsafe { ptr.cast::<CachedFile>().as_ref() }.ok_or(EINVAL)?;
+    if !RUN_CAPACITIES.contains(&h.capacity) || h.count > h.capacity {
+        return Err(EIO);
+    }
+    let values = unsafe {
+        slice::from_raw_parts(
+            ptr.cast::<u8>().add(size_of::<CachedFile>()).cast::<Run>(),
+            h.count,
+        )
+    };
+    Ok(FileMapping {
+        size: h.size,
+        initialized: h.initialized,
+        compression_unit: h.compression_unit,
+        resident_len: h.resident_len,
+        listed: h.listed,
+        runs: RunStorage {
+            values,
+            count: h.count,
+            covered: h.covered,
+        },
+    })
+}
 #[no_mangle]
 pub extern "C" fn rntfs_file_state_size() -> usize {
-    size_of::<FileMapping>()
+    map_bytes(MAX_RUNS)
 }
-
+#[no_mangle]
+pub extern "C" fn rntfs_file_state_grow(old_size: usize) -> usize {
+    let Ok(cap) = capacity_for_bytes(old_size) else {
+        return 0;
+    };
+    RUN_CAPACITIES
+        .into_iter()
+        .find(|&n| n > cap)
+        .map_or(0, map_bytes)
+}
 #[no_mangle]
 pub unsafe extern "C" fn rntfs_cache_file(
     ctx: *mut c_void,
@@ -3026,6 +3261,7 @@ pub unsafe extern "C" fn rntfs_cache_file(
     seq: u16,
     scratch: *mut u8,
     file_state: *mut c_void,
+    file_state_len: usize,
     resident: *mut u8,
 ) -> i32 {
     if ctx.is_null() || scratch.is_null() || file_state.is_null() || resident.is_null() {
@@ -3034,14 +3270,42 @@ pub unsafe extern "C" fn rntfs_cache_file(
     let Some(v) = (unsafe { state.cast::<Volume>().as_ref() }) else {
         return EINVAL;
     };
-    // SAFETY: distinct C allocations of MAX_RECORD bytes and file_state_size,
-    // initialized here once before the inode is published.
+    let capacity = match capacity_for_bytes(file_state_len) {
+        Ok(c) => c,
+        Err(e) => return e,
+    };
+    if (file_state as usize) % core::mem::align_of::<CachedFile>() != 0 {
+        return EINVAL;
+    }
+    // SAFETY: C provides distinct fresh zeroed allocation of exactly the
+    // validated size, and two independent MAX_RECORD byte scratch buffers.
+    // Run contains only integers, so zeroed trailing storage is valid.
     let scratch = unsafe { slice::from_raw_parts_mut(scratch, MAX_RECORD) };
     let resident = unsafe { slice::from_raw_parts_mut(resident, MAX_RECORD) };
-    match FileMapping::new(v, ctx, num, seq, scratch, resident) {
+    let values = unsafe {
+        slice::from_raw_parts_mut(
+            file_state
+                .cast::<u8>()
+                .add(size_of::<CachedFile>())
+                .cast::<Run>(),
+            capacity,
+        )
+    };
+    match FileMapping::new_with_storage(v, ctx, num, seq, scratch, resident, values, E2BIG) {
         Ok(data) => {
+            let h = CachedFile {
+                size: data.size,
+                initialized: data.initialized,
+                compression_unit: data.compression_unit,
+                covered: data.runs.covered,
+                count: data.runs.count,
+                capacity,
+                resident_len: data.resident_len,
+                listed: data.listed,
+            };
             let inline = data.resident_len.is_some();
-            unsafe { file_state.cast::<FileMapping>().write(data) };
+            // Consumed view is no longer used before writing disjoint header.
+            unsafe { file_state.cast::<CachedFile>().write(h) };
             inline as i32
         }
         Err(e) => e,
@@ -3064,8 +3328,9 @@ pub unsafe extern "C" fn rntfs_cached_read(
     let Some(v) = (unsafe { state.cast::<Volume>().as_ref() }) else {
         return EINVAL;
     };
-    let Some(data) = (unsafe { file_state.cast::<FileMapping>().as_ref() }) else {
-        return EINVAL;
+    let data = match unsafe { cached_mapping(file_state) } {
+        Ok(f) => f,
+        Err(e) => return e,
     };
     // SAFETY: file_state and optional resident buffer are immutable and
     // owned by a live inode; out is exclusive for this synchronous read.
@@ -3083,7 +3348,7 @@ pub unsafe extern "C" fn rntfs_cached_read(
 
 #[no_mangle]
 pub unsafe extern "C" fn rntfs_compression_unit(file_state: *const c_void) -> usize {
-    unsafe { file_state.cast::<FileMapping>().as_ref() }.map_or(0, |f| f.compression_unit as usize)
+    unsafe { cached_mapping(file_state) }.map_or(0, |f| f.compression_unit as usize)
 }
 #[no_mangle]
 pub unsafe extern "C" fn rntfs_read_compressed(
@@ -3111,8 +3376,9 @@ pub unsafe extern "C" fn rntfs_read_compressed(
     let Some(v) = (unsafe { state.cast::<Volume>().as_ref() }) else {
         return EINVAL;
     };
-    let Some(f) = (unsafe { file_state.cast::<FileMapping>().as_ref() }) else {
-        return EINVAL;
+    let f = match unsafe { cached_mapping(file_state) } {
+        Ok(f) => f,
+        Err(e) => return e,
     };
     if unit as u64 != f.compression_unit || unit == 0 {
         return EINVAL;
@@ -3136,7 +3402,7 @@ pub unsafe extern "C" fn rntfs_cached_prefetch(
     if ctx.is_null() {
         return;
     }
-    if let Some(data) = unsafe { file_state.cast::<FileMapping>().as_ref() } {
+    if let Ok(data) = unsafe { cached_mapping(file_state) } {
         let _ = data.prefetch(ctx, off, len);
     }
 }
@@ -3482,6 +3748,122 @@ mod tests {
                     .all(|c| !c.is_empty() && c != "." && c != ".."));
             }
         }
+    }
+
+    #[test]
+    fn bounded_map_growth_and_binary_range_selection() {
+        let mut size = rntfs_file_state_size();
+        for capacity in RUN_CAPACITIES {
+            assert_eq!(capacity_for_bytes(size), Ok(capacity));
+            assert_eq!(capacity_for_bytes(size - 1), Err(EINVAL));
+            size = rntfs_file_state_grow(size);
+        }
+        assert_eq!(size, 0);
+        assert_eq!(rntfs_file_state_grow(usize::MAX), 0);
+        let mut g = geometry();
+        g.volume_bytes = 8192 * g.cluster;
+        let mut encoded = vec![];
+        for _ in 0..4096 {
+            encoded.extend_from_slice(&[0x11, 1, 1]);
+        }
+        encoded.push(0);
+        let mut small_buf = vec![EMPTY_RUN; 256];
+        let mut small = RunStorage::empty(&mut small_buf[..]);
+        assert_eq!(
+            small.append_encoded(&encoded, g, true, true, E2BIG),
+            Err(E2BIG)
+        );
+        assert_eq!(small.count, 256);
+        let mut large_buf = vec![EMPTY_RUN; 4096];
+        let mut large = RunStorage::empty(&mut large_buf[..]);
+        assert_eq!(large.append_encoded(&encoded, g, true, true, E2BIG), Ok(()));
+        assert_eq!(large.count, 4096);
+        assert_eq!(large.covered, 4096 * g.cluster);
+        for i in [0, 1, 255, 256, 1023, 2048, 4095] {
+            for off in [i * g.cluster, i * g.cluster + g.cluster - 1] {
+                assert_eq!(
+                    large.from_offset(off).unwrap().first().unwrap().logical,
+                    i * g.cluster
+                );
+            }
+        }
+        assert!(large.from_offset(large.covered).unwrap().is_empty());
+        let mut same = vec![EMPTY_RUN; 4096];
+        let mut bad = RunStorage::empty(&mut same[..]);
+        assert_eq!(
+            bad.append_encoded(&[0x11, 1, 1, 0x11, 1, 0, 0], g, true, true, E2BIG),
+            Err(EIO)
+        );
+    }
+
+    #[test]
+    fn cache_in_place_abi_validates_length_and_alignment() {
+        let mut image = fs::read("images/good.img").unwrap();
+        let ctx = (&mut image as *mut Vec<u8>).cast();
+        let mut scratch = [0u8; MAX_RECORD];
+        let mut resident = [0u8; MAX_RECORD];
+        let v = Volume::open(ctx, image.len() as u64, &mut scratch).unwrap();
+        let table = table_for(&v, ctx, &mut scratch);
+        let (num, info) = lookup_test(&v, ctx, 5, &table, "large.bin");
+        let state = (&v as *const Volume).cast();
+        let len = rntfs_file_state_size();
+        let mut allocation = vec![0u64; len / 8];
+        let p = allocation.as_mut_ptr().cast::<c_void>();
+        assert_eq!(
+            unsafe {
+                rntfs_cache_file(
+                    ctx,
+                    state,
+                    num,
+                    info.sequence,
+                    scratch.as_mut_ptr(),
+                    p,
+                    len - 1,
+                    resident.as_mut_ptr(),
+                )
+            },
+            EINVAL
+        );
+        assert_eq!(
+            unsafe {
+                rntfs_cache_file(
+                    ctx,
+                    state,
+                    num,
+                    info.sequence,
+                    scratch.as_mut_ptr(),
+                    p.cast::<u8>().add(1).cast(),
+                    len,
+                    resident.as_mut_ptr(),
+                )
+            },
+            EINVAL
+        );
+        assert_eq!(
+            unsafe {
+                rntfs_cache_file(
+                    ctx,
+                    state,
+                    num,
+                    info.sequence,
+                    scratch.as_mut_ptr(),
+                    p,
+                    len,
+                    resident.as_mut_ptr(),
+                )
+            },
+            0
+        );
+        let view = unsafe { cached_mapping(p) }.unwrap();
+        assert_eq!(view.size, info.size);
+        assert_eq!(view.runs.count, 1);
+        let mut out = [0u8; 113];
+        assert_eq!(view.read(&v, ctx, 12345, &mut out, None), Ok(out.len()));
+        for (i, b) in out.iter().enumerate() {
+            let j = i + 12345;
+            assert_eq!(*b, ((j * 37 + (j >> 9) + 13) % 251) as u8);
+        }
+        assert!(unsafe { cached_mapping(p.cast::<u8>().add(1).cast()) }.is_err());
     }
 
     fn geometry() -> Geometry {

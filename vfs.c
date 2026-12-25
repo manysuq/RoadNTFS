@@ -15,6 +15,7 @@
 #include <linux/stringhash.h>
 #include <linux/uio.h>
 #include <linux/mutex.h>
+#include <linux/atomic.h>
 #include <linux/sched/signal.h>
 #include <linux/resource.h>
 
@@ -23,7 +24,12 @@
 #define RNTFS_SCRATCH 4096
 #define RNTFS_BATCH (128 * 1024)
 #define UPCASE_BYTES 131072
+#define RNTFS_LARGE_MAP_BUDGET (32UL * 1024 * 1024)
+#define RNTFS_MAP_SIZE_LIMIT (128UL * 1024)
+struct rntfs_sb;
 struct rntfs_file_data {
+	struct rntfs_sb *mount;
+	size_t parser_charge;
 	void *parser;
 	u8 *resident;
 	size_t compression_unit;
@@ -34,6 +40,7 @@ struct rntfs_file_data {
 	bool write_verified; /* protected by inode lock */
 };
 struct rntfs_sb {
+	atomic_long_t large_maps;
 	void *parser;
 	u8 *upcase;
 	bool experimental_overwrite;
@@ -71,7 +78,8 @@ int rntfs_emit_index(void *ctx, u64 record, const u8 *name, size_t len, u8 direc
 extern int rntfs_file_read(void *, const void *, u64, u16, u64, u8 *, size_t,
 			   u8 *, size_t);
 extern size_t rntfs_file_state_size(void);
-extern int rntfs_cache_file(void *, const void *, u64, u16, u8 *, void *, u8 *);
+extern size_t rntfs_file_state_grow(size_t);
+extern int rntfs_cache_file(void *, const void *, u64, u16, u8 *, void *, size_t, u8 *);
 extern int rntfs_verify_overwrite(void *, const void *, const void *, u64, u16, u8 *, u8 *);
 extern int rntfs_map_direct_read(const void *, const void *, u64, size_t, u64 *);
 extern int rntfs_plan_overwrite(const void *, const void *, u64, u64, size_t, u64 *, size_t);
@@ -184,7 +192,9 @@ static void rntfs_free_file(struct rntfs_file_data *data)
 		kvfree(data->compression_scratch);
 		kvfree(data->compression_output);
 		kfree(data->resident);
-		kfree(data->parser);
+		kvfree(data->parser);
+		if (data->parser_charge)
+			atomic_long_sub(data->parser_charge, &data->mount->large_maps);
 		kfree(data);
 	}
 }
@@ -192,8 +202,8 @@ static void rntfs_free_file(struct rntfs_file_data *data)
 static int rntfs_init_file(struct inode *inode, const struct rntfs_info *info)
 {
 	struct super_block *sb = inode->i_sb;
-	const struct rntfs_sb *mount = sb->s_fs_info;
-	size_t size = rntfs_file_state_size();
+	struct rntfs_sb *mount = sb->s_fs_info;
+	size_t size = rntfs_file_state_size(), small = size;
 	struct rntfs_file_data *data = NULL;
 	u8 *scratch = NULL;
 	int rc = -ENOMEM;
@@ -203,12 +213,35 @@ static int rntfs_init_file(struct inode *inode, const struct rntfs_info *info)
 	scratch = kmalloc(RNTFS_SCRATCH, GFP_NOFS);
 	if (!data || !scratch)
 		goto fail;
-	data->parser = kzalloc(size, GFP_NOFS);
+	data->mount = mount;
 	data->resident = kmalloc(RNTFS_SCRATCH, GFP_NOFS);
-	if (!data->parser || !data->resident)
+	if (!data->resident)
 		goto fail;
-	rc = rntfs_cache_file(sb, mount->parser, inode->i_ino, info->sequence,
-			      scratch, data->parser, data->resident);
+	for (;;) {
+		if (size > RNTFS_MAP_SIZE_LIMIT) { rc = -EOPNOTSUPP; goto fail; }
+		if (size > small) {
+			if (atomic_long_add_return(size, &mount->large_maps) > RNTFS_LARGE_MAP_BUDGET) {
+				atomic_long_sub(size, &mount->large_maps);
+				rc = -ENOMEM;
+				goto fail;
+			}
+			data->parser_charge = size;
+		}
+		data->parser = kvzalloc(size, GFP_NOFS);
+		if (!data->parser) { rc = -ENOMEM; goto fail; }
+		rc = rntfs_cache_file(sb, mount->parser, inode->i_ino, info->sequence,
+				      scratch, data->parser, size, data->resident);
+		if (rc != -E2BIG)
+			break;
+		kvfree(data->parser);
+		data->parser = NULL;
+		if (data->parser_charge) {
+			atomic_long_sub(data->parser_charge, &mount->large_maps);
+			data->parser_charge = 0;
+		}
+		size = rntfs_file_state_grow(size);
+		if (!size) { rc = -EOPNOTSUPP; goto fail; }
+	}
 	if (rc < 0)
 		goto fail;
 	if (!rc) {
@@ -1025,6 +1058,7 @@ static int rntfs_fill_super(struct super_block *sb, struct fs_context *fc)
 	mount->upcase = table;
 	mount->experimental_overwrite = !sb_rdonly(sb);
 	mutex_init(&mount->write_lock);
+	atomic_long_set(&mount->large_maps, 0);
 	sb->s_magic = RNTFS_MAGIC;
 	sb->s_time_gran = 1;
 	sb->s_maxbytes = MAX_LFS_FILESIZE;
