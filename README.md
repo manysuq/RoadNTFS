@@ -96,6 +96,8 @@ Read-only virtual NTFS DOS flags and validated raw legacy/modern Windows
 security descriptors are exposed with the explicit limits in SECURITY_METADATA.md.
 RO directory B-tree block sizes through 64KiB use bounded graduated workspace;
 see INDEX_GEOMETRY.md for native comparisons and mutable-mount refusals.
+RO initialized MFT count is independent of the original strict writer limit;
+see MFT_COUNT.md for the real 70,000-file native verification.
 
 The compressed synthetic true-sparse fixture in `tests/fixtures/` is
 independent of user data and prior checkouts. Its 32 MiB NTFS volume
