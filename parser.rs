@@ -3246,8 +3246,9 @@ impl<T: AsRef<[Run]>> FileMapping<T> {
         cached: &mut u64,
         resident:Option<&[u8]>,
         workspace:Option<&mut lzx::Workspace>,
+        offsets:Option<&mut wof::TableCache>,
     ) -> Res<usize> {
-        if self.wof.is_some(){return wof::read(v,ctx,self,off,out,scratch,unit_buf,cached,resident,workspace);}
+        if self.wof.is_some(){return wof::read(v,ctx,self,off,out,scratch,unit_buf,cached,resident,workspace,offsets);}
         let unit = self.compression_unit;
         if unit == 0
             || unit > 65536
@@ -4835,6 +4836,25 @@ pub unsafe extern "C" fn rntfs_lzx_workspace_size(file_state:*const c_void)->usi
     unsafe{cached_mapping(file_state)}.map_or(0, |f| if f.wof.is_some() && f.compression_unit==32768 {core::mem::size_of::<lzx::Workspace>()} else {0})
 }
 #[no_mangle]
+pub unsafe extern "C" fn rntfs_wof_offset_cache_size(file_state:*const c_void)->usize{
+    unsafe{cached_mapping(file_state)}.map_or(0,|f|if f.wof.is_some() && f.resident_len.is_none(){size_of::<wof::TableCache>()}else{0})
+}
+unsafe fn offset_workspace<'a,T:AsRef<[Run]>>(f:&FileMapping<T>,ptr:*mut c_void)->Res<Option<&'a mut wof::TableCache>>{
+    if ptr.is_null(){return Ok(None)}
+    if f.wof.is_none()||f.resident_len.is_some()||!ptr.cast::<wof::TableCache>().is_aligned(){return Err(EINVAL)}
+    // SAFETY: C optionally allocated zeroed integer-only storage of the size
+    // queried above, exclusively held by the inode compression mutex.
+    Ok(Some(unsafe{&mut *ptr.cast::<wof::TableCache>()}))
+}
+unsafe fn lzx_workspace<'a,T:AsRef<[Run]>>(f:&FileMapping<T>,ptr:*mut c_void)->Res<Option<&'a mut lzx::Workspace>>{
+    if f.wof.is_some()&&f.compression_unit==32768{
+        if ptr.is_null()||!ptr.cast::<lzx::Workspace>().is_aligned(){return Err(EINVAL)}
+        // SAFETY: C supplies zeroed integer-only workspace while holding
+        // the inode compression mutex; storage is distinct from buffers.
+        Ok(Some(unsafe{&mut *ptr.cast::<lzx::Workspace>()}))
+    }else if ptr.is_null(){Ok(None)}else{Err(EINVAL)}
+}
+#[no_mangle]
 pub unsafe extern "C" fn rntfs_read_compressed(
     ctx: *mut c_void,
     state: *const c_void,
@@ -4848,6 +4868,7 @@ pub unsafe extern "C" fn rntfs_read_compressed(
     unit: usize,
     cached: *mut u64,
     workspace:*mut c_void,
+    offsets:*mut c_void,
 ) -> i32 {
     if ctx.is_null()
         || out.is_null()
@@ -4874,17 +4895,31 @@ pub unsafe extern "C" fn rntfs_read_compressed(
     let unit_buf = unsafe { slice::from_raw_parts_mut(unit_buf, unit) };
     let cache = unsafe { &mut *cached };
     let resident=if resident.is_null(){None}else{Some(unsafe{slice::from_raw_parts(resident,MAX_RECORD)})};
-    let workspace=if f.wof.is_some() && f.compression_unit==32768{
-        if workspace.is_null() || !workspace.cast::<lzx::Workspace>().is_aligned(){return EINVAL;}
-        // SAFETY: C allocated zeroed storage of rntfs_lzx_workspace_size()
-        // bytes, exclusively held by the per-inode compression mutex. The
-        // workspace contains only integer arrays with all-bit valid fields.
-        Some(unsafe {&mut *workspace.cast::<lzx::Workspace>()})
-    }else if workspace.is_null(){None}else{return EINVAL};
-    match f.compressed_read(v, ctx, off, out, scratch, unit_buf, cache,resident,workspace) {
+    let workspace=match unsafe{lzx_workspace(&f,workspace)}{Ok(x)=>x,Err(e)=>return e};
+    let offsets=match unsafe{offset_workspace(&f,offsets)}{Ok(x)=>x,Err(e)=>return e};
+    match f.compressed_read(v, ctx, off, out, scratch, unit_buf, cache,resident,workspace,offsets) {
         Ok(n) => n as i32,
         Err(e) => e,
     }
+}
+#[no_mangle]
+pub unsafe extern "C" fn rntfs_read_wof_unit(
+    ctx:*mut c_void,state:*const c_void,file_state:*const c_void,resident:*const u8,base:u64,
+    scratch:*mut u8,unit_buf:*mut u8,unit:usize,cached:*mut u64,workspace:*mut c_void,offsets:*mut c_void,
+)->i32{
+    if ctx.is_null()||scratch.is_null()||unit_buf.is_null()||cached.is_null()||unit==0||unit>32768{return EINVAL}
+    let Some(v)=(unsafe{state.cast::<Volume>().as_ref()})else{return EINVAL};
+    let f=match unsafe{cached_mapping(file_state)}{Ok(f)=>f,Err(e)=>return e};
+    if f.wof.is_none()||f.compression_unit!=unit as u64{return EINVAL}
+    // SAFETY: the C inode owns separate scratch/output buffers of unit
+    // size and a valid cache index; exclusive compression mutex held.
+    let scratch=unsafe{slice::from_raw_parts_mut(scratch,unit)};
+    let unit_buf=unsafe{slice::from_raw_parts_mut(unit_buf,unit)};
+    let cache=unsafe{&mut *cached};
+    let resident=if resident.is_null(){None}else{Some(unsafe{slice::from_raw_parts(resident,MAX_RECORD)})};
+    let workspace=match unsafe{lzx_workspace(&f,workspace)}{Ok(x)=>x,Err(e)=>return e};
+    let offsets=match unsafe{offset_workspace(&f,offsets)}{Ok(x)=>x,Err(e)=>return e};
+    match wof::read_unit(v,ctx,&f,base,scratch,unit_buf,cache,resident,workspace,offsets){Ok(n)=>n as i32,Err(e)=>e}
 }
 #[no_mangle]
 pub unsafe extern "C" fn rntfs_cached_prefetch(
@@ -5352,7 +5387,7 @@ fn read_stream_map<T: AsRef<[Run]>>(
         .ok_or(ENOBUFS)?;
     let (scratch, decoded) = work.split_at_mut(unit);
     let mut cached = u64::MAX;
-    map.compressed_read(v, ctx, 0, out, scratch, decoded, &mut cached,None,None)
+    map.compressed_read(v, ctx, 0, out, scratch, decoded, &mut cached,None,None,None)
 }
 fn listed_stream_get(
     v: &Volume,

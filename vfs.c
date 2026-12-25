@@ -52,6 +52,7 @@ struct rntfs_file_data {
 	u8 *compression_scratch;
 	u8 *compression_output;
 	void *compression_workspace;
+	void *compression_offsets;
 	u64 compression_cached;
 	struct mutex compression_lock;
 	bool write_verified; /* protected by inode lock */
@@ -113,7 +114,9 @@ static_assert(sizeof(struct rntfs_info) == 48);
 extern size_t rntfs_compression_unit(const void *);
 extern int rntfs_is_wof(const void *);
 extern size_t rntfs_lzx_workspace_size(const void *);
-extern int rntfs_read_compressed(void *, const void *, const void *, const u8 *, u64, u8 *, size_t, u8 *, u8 *, size_t, u64 *, void *);
+extern size_t rntfs_wof_offset_cache_size(const void *);
+extern int rntfs_read_compressed(void *, const void *, const void *, const u8 *, u64, u8 *, size_t, u8 *, u8 *, size_t, u64 *, void *, void *);
+extern int rntfs_read_wof_unit(void *, const void *, const void *, const u8 *, u64, u8 *, u8 *, size_t, u64 *, void *, void *);
 extern size_t rntfs_state_size(void);
 extern int rntfs_open(void *, void *, u64, u8 *, size_t);
 extern int rntfs_open_recovery(void *, void *, u64, u8 *, size_t);
@@ -377,6 +380,7 @@ static void rntfs_free_file(struct rntfs_file_data *data)
 		kvfree(data->compression_scratch);
 		kvfree(data->compression_output);
 		kvfree(data->compression_workspace);
+		kvfree(data->compression_offsets);
 		kfree(data->resident);
 		kvfree(data->parser);
 		if (data->parser_charge)
@@ -527,6 +531,10 @@ static int rntfs_init_file(struct inode *inode, const struct rntfs_info *info,
 	data->compression_unit = rntfs_compression_unit(data->parser);
 	if (data->compression_unit) {
 		size_t workspace = rntfs_lzx_workspace_size(data->parser);
+		size_t offsets = rntfs_wof_offset_cache_size(data->parser);
+		/* Offset caching is optional: OOM falls back to validated reads. */
+		if (offsets && offsets <= 8192)
+			data->compression_offsets = kvzalloc(offsets, GFP_NOFS);
 		if (workspace > 4096) { rc=-EIO; goto fail; }
 		if (workspace) {
 			data->compression_workspace = kvzalloc(workspace, GFP_NOFS);
@@ -911,6 +919,22 @@ static int rntfs_fill_folio(struct folio *folio, u8 *buffer)
 	int rc = 0;
 	if (whole_wof)
 		mutex_lock(&data->compression_lock);
+	if (whole_wof && size == data->compression_unit && IS_ALIGNED(base, size)) {
+		rc = rntfs_read_wof_unit(sb, mount->parser, data->parser,
+					data->resident, base, data->compression_scratch,
+					data->compression_output, size, &data->compression_cached,
+					data->compression_workspace, data->compression_offsets);
+		if (rc >= 0) {
+			if (rc > size) rc = -EIO;
+			else {
+				/* The complete decoded unit and zero EOF tail are
+				 * published together while the cache mutex is held. */
+				memcpy_to_folio(folio, 0, data->compression_output, size);
+				rc = 0;
+			}
+		}
+		goto done;
+	}
 	while (offset < size) {
 		size_t n = min_t(size_t, size - offset, RNTFS_SCRATCH);
 		u64 pos;
@@ -924,7 +948,7 @@ static int rntfs_fill_folio(struct folio *folio, u8 *buffer)
 			rc = rntfs_read_compressed(sb, mount->parser, data->parser,
 					data->resident, pos, buffer, n, data->compression_scratch,
 					data->compression_output, data->compression_unit,
-					&data->compression_cached, data->compression_workspace);
+					&data->compression_cached, data->compression_workspace, data->compression_offsets);
 			if (!whole_wof)
 				mutex_unlock(&data->compression_lock);
 		} else {
@@ -942,6 +966,7 @@ static int rntfs_fill_folio(struct folio *folio, u8 *buffer)
 		offset += n;
 		rc = 0;
 	}
+done:
 	if (whole_wof)
 		mutex_unlock(&data->compression_lock);
 	if (!rc)

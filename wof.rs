@@ -362,6 +362,13 @@ pub(crate) fn validate_table<T: AsRef<[Run]>>(
     }
     meta.valid_len(index, meta.payload.checked_sub(previous).ok_or(EIO)?)
 }
+/// Optional per-inode read-only offset-table cache. Zeroed storage is
+/// valid; a page is published only after a complete verified source read.
+pub(crate) struct TableCache {
+    start: u64,
+    valid: usize,
+    bytes: [u8; 4096],
+}
 fn boundary<T: AsRef<[Run]>>(
     v: &Volume,
     ctx: *mut c_void,
@@ -369,6 +376,7 @@ fn boundary<T: AsRef<[Run]>>(
     m: Meta,
     index: u64,
     resident: Option<&[u8]>,
+    cache: Option<&mut TableCache>,
 ) -> Res<u64> {
     if index == 0 {
         return Ok(0);
@@ -383,14 +391,128 @@ fn boundary<T: AsRef<[Run]>>(
         .checked_sub(1)
         .and_then(|n| n.checked_mul(m.width))
         .ok_or(OVERFLOW)?;
-    let mut raw = [0u8; 8];
-    let dest = raw.get_mut(..m.width as usize).ok_or(EIO)?;
-    read_source(v, ctx, map, m, at, dest, resident)?;
-    let n = m.parse_offset(dest)?;
+    let n = if let Some(cache) = cache {
+        let start = at
+            .checked_div(4096)
+            .and_then(|v| v.checked_mul(4096))
+            .ok_or(EIO)?;
+        let rel = usize::try_from(at.checked_sub(start).ok_or(EIO)?).map_err(|_| OVERFLOW)?;
+        let width = m.width as usize;
+        let need = rel.checked_add(width).ok_or(OVERFLOW)?;
+        if cache.valid < need || cache.start != start {
+            cache.valid = 0;
+            let len = usize::try_from(m.table.checked_sub(start).ok_or(EIO)?.min(4096))
+                .map_err(|_| OVERFLOW)?;
+            let target = cache.bytes.get_mut(..len).ok_or(EIO)?;
+            read_source(v, ctx, map, m, start, target, resident)?;
+            cache.start = start;
+            cache.valid = len;
+        }
+        m.parse_offset(bytes(
+            cache.bytes.get(..cache.valid).ok_or(EIO)?,
+            rel,
+            width,
+        )?)?
+    } else {
+        let mut raw = [0u8; 8];
+        let dest = raw.get_mut(..m.width as usize).ok_or(EIO)?;
+        read_source(v, ctx, map, m, at, dest, resident)?;
+        m.parse_offset(dest)?
+    };
     if n > m.payload {
         return Err(EIO);
     }
     Ok(n)
+}
+#[inline(never)]
+fn load_chunk<T: AsRef<[Run]>>(
+    v: &Volume,
+    ctx: *mut c_void,
+    map: &FileMapping<T>,
+    m: Meta,
+    index: u64,
+    scratch: &mut [u8],
+    unit_buf: &mut [u8],
+    cached: &mut u64,
+    resident: Option<&[u8]>,
+    workspace: Option<&mut lzx::Workspace>,
+    mut offsets: Option<&mut TableCache>,
+) -> Res<usize> {
+    let base = index.checked_mul(m.unit).ok_or(OVERFLOW)?;
+    let req = m.required(index)?;
+    if *cached != base {
+        *cached = u64::MAX;
+        let start = boundary(v, ctx, map, m, index, resident, offsets.as_deref_mut())?;
+        let end = boundary(
+            v,
+            ctx,
+            map,
+            m,
+            index.checked_add(1).ok_or(OVERFLOW)?,
+            resident,
+            offsets,
+        )?;
+        let len = end.checked_sub(start).ok_or(EIO)?;
+        m.valid_len(index, len)?;
+        let physical = m.table.checked_add(start).ok_or(OVERFLOW)?;
+        unit_buf.fill(0);
+        let output = unit_buf.get_mut(..req as usize).ok_or(EIO)?;
+        if len == req {
+            read_source(v, ctx, map, m, physical, output, resident)?;
+        } else {
+            let input = scratch.get_mut(..len as usize).ok_or(EIO)?;
+            read_source(v, ctx, map, m, physical, input, resident)?;
+            if m.unit == 32768 {
+                lzx::decode(input, output, workspace.ok_or(EINVAL)?)?;
+            } else {
+                xpress::decode(input, output)?;
+            }
+        }
+        *cached = base;
+    }
+    Ok(req as usize)
+}
+/// Fill exactly one aligned compression unit into the inode-owned decode
+/// buffer. This permits copying directly into the locked full-size folio,
+/// without aliasing the decoder's scratch or copying via a 4KiB staging area.
+#[inline(never)]
+pub(crate) fn read_unit<T: AsRef<[Run]>>(
+    v: &Volume,
+    ctx: *mut c_void,
+    map: &FileMapping<T>,
+    base: u64,
+    scratch: &mut [u8],
+    unit_buf: &mut [u8],
+    cached: &mut u64,
+    resident: Option<&[u8]>,
+    workspace: Option<&mut lzx::Workspace>,
+    offsets: Option<&mut TableCache>,
+) -> Res<usize> {
+    let m = Meta::new(map.size, map.compression_unit, map.wof.ok_or(EIO)?)?;
+    if scratch.len() != m.unit as usize
+        || unit_buf.len() != m.unit as usize
+        || base.checked_rem(m.unit).ok_or(EIO)? != 0
+    {
+        return Err(EINVAL);
+    }
+    if base >= map.size {
+        *cached = u64::MAX;
+        unit_buf.fill(0);
+        return Ok(0);
+    }
+    load_chunk(
+        v,
+        ctx,
+        map,
+        m,
+        base.checked_div(m.unit).ok_or(EIO)?,
+        scratch,
+        unit_buf,
+        cached,
+        resident,
+        workspace,
+        offsets,
+    )
 }
 #[inline(never)]
 pub(crate) fn read<T: AsRef<[Run]>>(
@@ -404,6 +526,7 @@ pub(crate) fn read<T: AsRef<[Run]>>(
     cached: &mut u64,
     resident: Option<&[u8]>,
     mut workspace: Option<&mut lzx::Workspace>,
+    mut offsets: Option<&mut TableCache>,
 ) -> Res<usize> {
     let m = Meta::new(map.size, map.compression_unit, map.wof.ok_or(EIO)?)?;
     if scratch.len() != m.unit as usize || unit_buf.len() != m.unit as usize {
@@ -415,41 +538,21 @@ pub(crate) fn read<T: AsRef<[Run]>>(
     while !out.is_empty() {
         let index = pos.checked_div(m.unit).ok_or(EIO)?;
         let base = index.checked_mul(m.unit).ok_or(OVERFLOW)?;
-        let req = m.required(index)?;
-        if *cached != base {
-            *cached = u64::MAX;
-            let start = boundary(v, ctx, map, m, index, resident)?;
-            let end = boundary(
-                v,
-                ctx,
-                map,
-                m,
-                index.checked_add(1).ok_or(OVERFLOW)?,
-                resident,
-            )?;
-            let len = end.checked_sub(start).ok_or(EIO)?;
-            m.valid_len(index, len)?;
-            let physical = m.table.checked_add(start).ok_or(OVERFLOW)?;
-            unit_buf.fill(0);
-            let output = unit_buf.get_mut(..req as usize).ok_or(EIO)?;
-            if len == req {
-                read_source(v, ctx, map, m, physical, output, resident)?;
-            } else {
-                let input = scratch.get_mut(..len as usize).ok_or(EIO)?;
-                read_source(v, ctx, map, m, physical, input, resident)?;
-                if m.unit == 32768 {
-                    lzx::decode(input, output, workspace.as_deref_mut().ok_or(EINVAL)?)?;
-                } else {
-                    xpress::decode(input, output)?;
-                }
-            }
-            *cached = base;
-        }
+        let req = load_chunk(
+            v,
+            ctx,
+            map,
+            m,
+            index,
+            scratch,
+            unit_buf,
+            cached,
+            resident,
+            workspace.as_deref_mut(),
+            offsets.as_deref_mut(),
+        )?;
         let relative = pos.checked_sub(base).ok_or(EIO)? as usize;
-        let take = (req as usize)
-            .checked_sub(relative)
-            .ok_or(EIO)?
-            .min(out.len());
+        let take = req.checked_sub(relative).ok_or(EIO)?.min(out.len());
         if take == 0 {
             return Err(EIO);
         }
