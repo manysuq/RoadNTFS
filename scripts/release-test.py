@@ -69,10 +69,10 @@ def success(seed,img,n,mode):
     vm.run('ntfsfix','-n',img)
     print('Independent',mode,n,'old LCNs',disks,'retained',disks[:keep],'released',disks[keep:],'exact native bitmap, old physical witnesses and initialized retained bytes.')
 
-def oracle(seed,failed,base,hdr,n,mode):
+def oracle(seed,failed,base,hdr,n,mode,slot=None):
     state,kind,num,seq,par,pseq,entries,old,new=hdr
     assert kind==(29 if mode=='zero' else 30) and len(entries)==n+4 and state in (1,2)
-    raw=failed.read_bytes();slot=jt.latest(failed,base)[2]
+    raw=failed.read_bytes();slot=jt.latest(failed,base)[2] if slot is None else slot
     size=0 if mode=='zero' else tail_size(n);keep=(size+B-1)//B
     assert struct.unpack_from('<QQI',raw,base+slot*B+108)==(size,0,0)
     vol=a.RawVolume(seed);disks,oldsize,runs=mapped.mapping_info(vol,num,n)

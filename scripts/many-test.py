@@ -63,10 +63,10 @@ def success(seed,img,n,mode):
     a.key_in_parent(new.record(par),num,seq,key);vm.run('ntfsfix','-n',img)
     print('Independent',mode,'exact mapped LCNs',actual,'runs',runs,'new allocation bits',additions,'and all physical/logical/slack data.')
 
-def oracle(seed,failed,base,hdr,n):
+def oracle(seed,failed,base,hdr,n,slot=None):
     state,kind,num,seq,par,pseq,entries,old,new=hdr
     assert kind==21 and len(entries)==n+5 and state in (1,2)
-    raw=failed.read_bytes();slot=jt.latest(failed,base)[2]
+    raw=failed.read_bytes();slot=jt.latest(failed,base)[2] if slot is None else slot
     off=8190 if n==2 else 12288;size=off+len(PAYLOAD)
     assert struct.unpack_from('<QQI',raw,base+slot*B+108)==(size,off,len(PAYLOAD))
     vol=a.RawVolume(seed);disks,oldsize,runs=mapped.mapping_info(vol,num,n)

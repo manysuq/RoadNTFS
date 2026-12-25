@@ -98,7 +98,7 @@ int main(void){
  int fd=stage(ALLOC);ck(!ftruncate(fd,708),"no-op truncate succeeds");
  ck(fchmod(fd,0600)<0&&errno==EOPNOTSUPP,"unsupported permission modification refused");
  ck(open("/mnt/sandbox/private.txt",O_CREAT|O_EXCL|O_RDWR,0600)<0&&errno==EOPNOTSUPP,"unsupported narrow create refused before journal");
- ck(unlink(ALLOC)<0&&errno==EOPNOTSUPP,"nonresident unlink remains unsupported");
+ ck(unlink(ALLOC)<0&&errno==EBUSY,"open nonresident unlink refused before drain");
  #elif defined(STAGINGNEW_GROW_FAIL)
  int fd=stage(ALLOC);ck(pwrite(fd,"MORE",4,900)<0&&errno==EIO,"prior pending target write EIO blocks grow");
  struct stat st;ck(!fstat(fd,&st)&&st.st_size==708,"live inode size unchanged after failed drain");ck(fsync(fd)<0&&errno==EIO,"fsync reports latched prior drain failure");

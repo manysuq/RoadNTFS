@@ -54,10 +54,10 @@ def successful(seed,img,n):
     vm.run('ntfsfix','-n',img)
     print('Independent',n,'cluster retained exact original runlist',runs,', all initialized bytes and whole volume bitmap unchanged.')
 
-def oracle(seed,failed,base,hdr,n,shrink):
+def oracle(seed,failed,base,hdr,n,shrink,slot=None):
     state,kind,num,seq,par,pseq,entries,old,new=hdr
     assert kind==20 and len(entries)==n+3 and state in (1,2)
-    raw=failed.read_bytes();slot=jt.latest(failed,base)[2]
+    raw=failed.read_bytes();slot=jt.latest(failed,base)[2] if slot is None else slot
     size,off,length=(((n-1)*B+1,0,0) if shrink else (7004,7000,4))
     assert struct.unpack_from('<QQI',raw,base+slot*B+108)==(size,off,length)
     vol=a.RawVolume(seed);disks,oldsize,runs=mapping_info(vol,num,n)

@@ -133,6 +133,8 @@ def initramfs(kind, guest, old_module=None):
         source="buffered"
     if kind.startswith("stagingnew-"):
         source="stagingnew"
+    if kind.startswith("stagingplus-"):
+        source="stagingplus"
     if kind.startswith("scatterwide-"):
         source="scatterwide"
     extra=["-DRNTFS_FAULT_PARTIAL=1"] if kind=="faultpart" else (["-DMFTLIST_RW_REFUSE=1"] if kind=="mftlist-rw-refuse" else [])
@@ -271,6 +273,8 @@ def initramfs(kind, guest, old_module=None):
         extra.append("-DBUFFERED_"+kind.removeprefix("buffered-").replace("-","_").upper()+"=1")
     if kind.startswith("stagingnew-"):
         extra.append("-DSTAGINGNEW_"+kind.removeprefix("stagingnew-").replace("-","_").upper()+"=1")
+    if kind.startswith("stagingplus-"):
+        extra.append("-DSP_"+kind.removeprefix("stagingplus-").replace("-","_").upper()+"=1")
     if kind.startswith("scatterwide-"):
         slots,mode=kind.removeprefix("scatterwide-").split("-",1)
         if slots not in ("64","128") or mode not in ("mode","before","overflow","overflow-multi","fsync","rmw-fail","write-fail","flush-fail","other","native","sparse-before","sparse-fsync","fragment"):
@@ -313,7 +317,7 @@ def initramfs(kind, guest, old_module=None):
         if not baseline.resolve().is_relative_to(ROOT):raise RuntimeError("baseline module must be a private experimental copy")
         shutil.copyfile(baseline,root/"rust_ntfs_baseline.ko")
         get_native(root/"ntfs3.ko")
-    if kind.startswith("deferredmeta-verify-") or kind=="deferredmeta-stress" or kind.startswith("stagingnew-verify-") or (kind.startswith("scatterwide-") and kind.endswith("-native")):
+    if kind.startswith("deferredmeta-verify-") or kind=="deferredmeta-stress" or kind.startswith("stagingnew-verify-") or kind.startswith("stagingplus-verify-") or kind=="stagingplus-recover-unlink" or (kind.startswith("scatterwide-") and kind.endswith("-native")):
         get_native(root/"ntfs3.ko")
     # Python only orchestrates cpio; no host filesystem mounts or device nodes.
     listing=b"".join(os.fsencode(str(p.relative_to(root)))+b"\0"
@@ -375,6 +379,9 @@ def qemu(archive, paths, log, writable=False, fault_config=None, cut_marker=None
     expected["deferredbench.cpio.gz"]=3;expected["bufferedbench.cpio.gz"]=3
     stagingnew_ops=("alloc","grow","free","move","move-data","index-create","index-resize","index-rename","index-unlink","refuse","grow-fail","recover-grow","mode-raw","mode-journal")
     for name in stagingnew_ops:expected["stagingnew-"+name+".cpio.gz"]=1
+    stagingplus_ops=("two","mapped","many","free-many","tail","unlink","unlink-fail","recover-unlink","times-prep","times","link-add","link-remove","cross-add","cross-remove","index-mkdir","index-dir-rename","index-rmdir","index-crossleaf","separator-resize","separator-rename","promote","split","root-promote","deep-split")
+    for name in stagingplus_ops:expected["stagingplus-"+name+".cpio.gz"]=1
+    stagingplus_faults=tuple("stagingplus-"+name+".cpio.gz" for name in ("promote","split","root-promote","deep-split","unlink-fail"))
     expected["scatterwidebench.cpio.gz"]=5;expected["scattersortbench.cpio.gz"]=7
     wide_modes=("mode","before","overflow","overflow-multi","fsync","rmw-fail","write-fail","flush-fail","other","sparse-before","sparse-fsync","fragment")
     for slots in (64,128):
@@ -385,6 +392,7 @@ def qemu(archive, paths, log, writable=False, fault_config=None, cut_marker=None
     if fault_config is not None:
         write_fault=writable and archive.name in ("stagingnew-grow-fail.cpio.gz","deferred-fault.cpio.gz","deferred-stage-read-fail.cpio.gz","buffered-write-fail.cpio.gz","buffered-flush-fail.cpio.gz","buffered-stage-read-fail.cpio.gz","buffered-scatter-error.cpio.gz","linkwc-add-fail.cpio.gz","linkwc-remove-fail.cpio.gz","linkwc-recovery-fail.cpio.gz","audit-cut-create.cpio.gz","fault.cpio.gz","faultpart.cpio.gz","journal-fail.cpio.gz","journal-read-fail.cpio.gz","journal-recovery-fail.cpio.gz","resident-fail.cpio.gz","resident-recovery-fail.cpio.gz","create-fail.cpio.gz","create-recovery-fail.cpio.gz","resize-fail.cpio.gz","resize-recovery-fail.cpio.gz","nameedit-rename-fail.cpio.gz","nameedit-unlink-fail.cpio.gz","nameedit-recovery-fail.cpio.gz","diredit-mkdir-fail.cpio.gz","diredit-rmdir-fail.cpio.gz","diredit-recovery-fail.cpio.gz","allocate-fail.cpio.gz","allocate-recovery-fail.cpio.gz","moveedit-fail.cpio.gz","moveedit-recovery-fail.cpio.gz","grow-fail.cpio.gz","grow-shrink-fail.cpio.gz","grow-recovery-fail.cpio.gz","free-witness.cpio.gz","free-fail.cpio.gz","free-recovery-fail.cpio.gz","index-create-fail.cpio.gz","index-create-recovery-fail.cpio.gz","index-resize-fail.cpio.gz","index-resize-recovery-fail.cpio.gz","index-name-rename-fail.cpio.gz","index-name-unlink-fail.cpio.gz","index-name-recovery-fail.cpio.gz","index-deep-fail.cpio.gz","index-promote-fail.cpio.gz","index-promote-recovery-fail.cpio.gz","index-split-fail.cpio.gz","index-split-recovery-fail.cpio.gz","timesw-fail.cpio.gz","timesw-recovery-fail.cpio.gz","index-dir-mkdir-fail.cpio.gz","index-dir-rename-fail.cpio.gz","index-dir-rmdir-fail.cpio.gz","index-dir-recovery-fail.cpio.gz","index-crossleaf-fail.cpio.gz","index-crossleaf-recovery-fail.cpio.gz","linkw-add-fail.cpio.gz","linkw-remove-fail.cpio.gz","linkw-recovery-fail.cpio.gz","two-fail.cpio.gz","two-recovery-fail.cpio.gz","two-back-fail.cpio.gz","two-adj-fail.cpio.gz","mapped-fail.cpio.gz","mapped-shrink-fail.cpio.gz","mapped-three-fail.cpio.gz","mapped-four-fail.cpio.gz","mapped-recovery-fail.cpio.gz","many-fail.cpio.gz","many-back-fail.cpio.gz","many-recovery-fail.cpio.gz","release-zero-fail-2.cpio.gz","release-zero-fail-3.cpio.gz","release-zero-fail-4.cpio.gz","release-tail-fail-2.cpio.gz","release-tail-fail-3.cpio.gz","release-tail-fail-4.cpio.gz","release-recovery-fail-2.cpio.gz","release-recovery-fail-3.cpio.gz","release-recovery-fail-4.cpio.gz","index-separator-resize-fail.cpio.gz","index-separator-rename-fail.cpio.gz","index-separator-recovery-fail.cpio.gz","index-deepgrow-root-fail.cpio.gz","index-deepgrow-deep-fail.cpio.gz","index-deepgrow-recovery-fail.cpio.gz")
         write_fault=write_fault or (writable and archive.name in unlink_faults)
+        write_fault=write_fault or (writable and archive.name in stagingplus_faults)
         write_fault=write_fault or (writable and archive.name in tuple(f"scatterwide-{slots}-{mode}.cpio.gz" for slots in (64,128) for mode in ("rmw-fail","write-fail","flush-fail")))
         read_fault=not writable and archive.name in ("readfault.cpio.gz","readfault-once.cpio.gz","mftfault.cpio.gz","readspan-fault.cpio.gz","readspan-once.cpio.gz")
         if not (write_fault or read_fault) or fault_config.resolve().parent!=archive.resolve().parent:
@@ -406,7 +414,7 @@ def qemu(archive, paths, log, writable=False, fault_config=None, cut_marker=None
         args+=["-drive",f"if=none,id=d{i},file={source},format=raw,cache=none,readonly={'off' if writable else 'on'}",
                "-device",f"virtio-blk-pci,drive=d{i},logical_block_size={logical_sector},physical_block_size={logical_sector}"]
     if cut_marker is not None and archive.name not in ("linkwc-add-fail.cpio.gz","linkwc-remove-fail.cpio.gz","linkwc-recovery-fail.cpio.gz","audit-cut-create.cpio.gz","journal-fail.cpio.gz","journal-read-fail.cpio.gz","journal-recovery-fail.cpio.gz","resident-fail.cpio.gz","resident-recovery-fail.cpio.gz","create-fail.cpio.gz","create-recovery-fail.cpio.gz","resize-fail.cpio.gz","resize-recovery-fail.cpio.gz","nameedit-rename-fail.cpio.gz","nameedit-unlink-fail.cpio.gz","nameedit-recovery-fail.cpio.gz","diredit-mkdir-fail.cpio.gz","diredit-rmdir-fail.cpio.gz","diredit-recovery-fail.cpio.gz","allocate-fail.cpio.gz","allocate-recovery-fail.cpio.gz","moveedit-fail.cpio.gz","moveedit-recovery-fail.cpio.gz","grow-fail.cpio.gz","grow-shrink-fail.cpio.gz","grow-recovery-fail.cpio.gz","free-fail.cpio.gz","free-recovery-fail.cpio.gz","index-create-fail.cpio.gz","index-create-recovery-fail.cpio.gz","index-resize-fail.cpio.gz","index-resize-recovery-fail.cpio.gz","index-name-rename-fail.cpio.gz","index-name-unlink-fail.cpio.gz","index-name-recovery-fail.cpio.gz","index-deep-fail.cpio.gz","index-promote-fail.cpio.gz","index-promote-recovery-fail.cpio.gz","index-split-fail.cpio.gz","index-split-recovery-fail.cpio.gz","timesw-fail.cpio.gz","timesw-recovery-fail.cpio.gz","index-dir-mkdir-fail.cpio.gz","index-dir-rename-fail.cpio.gz","index-dir-rmdir-fail.cpio.gz","index-dir-recovery-fail.cpio.gz","index-crossleaf-fail.cpio.gz","index-crossleaf-recovery-fail.cpio.gz","linkw-add-fail.cpio.gz","linkw-remove-fail.cpio.gz","linkw-recovery-fail.cpio.gz","two-fail.cpio.gz","two-recovery-fail.cpio.gz","two-back-fail.cpio.gz","two-adj-fail.cpio.gz","mapped-fail.cpio.gz","mapped-shrink-fail.cpio.gz","mapped-three-fail.cpio.gz","mapped-four-fail.cpio.gz","mapped-recovery-fail.cpio.gz","many-fail.cpio.gz","many-back-fail.cpio.gz","many-recovery-fail.cpio.gz","release-zero-fail-2.cpio.gz","release-zero-fail-3.cpio.gz","release-zero-fail-4.cpio.gz","release-tail-fail-2.cpio.gz","release-tail-fail-3.cpio.gz","release-tail-fail-4.cpio.gz","release-recovery-fail-2.cpio.gz","release-recovery-fail-3.cpio.gz","release-recovery-fail-4.cpio.gz","index-separator-resize-fail.cpio.gz","index-separator-rename-fail.cpio.gz","index-separator-recovery-fail.cpio.gz","index-deepgrow-root-fail.cpio.gz","index-deepgrow-deep-fail.cpio.gz","index-deepgrow-recovery-fail.cpio.gz")+tuple("deferred-"+name+".cpio.gz" for name in deferred_ops if name not in ("init","reject","recover","stress","unmount"))+tuple("deferredmeta-"+name+".cpio.gz" for name in meta_ops)+tuple("buffered-"+name+".cpio.gz" for name in buffered_ops if name not in ("reject","marker","native","stress","unmount"))+tuple("stagingnew-"+name+".cpio.gz" for name in stagingnew_ops if name not in ("recover-grow","mode-raw","mode-journal"))+tuple(f"scatterwide-{slots}-{mode}.cpio.gz" for slots in (64,128) for mode in wide_modes if mode!="mode"):
-        if archive.name not in unlink_faults:
+        if archive.name not in unlink_faults and archive.name not in tuple("stagingplus-"+name+".cpio.gz" for name in stagingplus_ops if name not in ("times-prep","recover-unlink")):
             raise RuntimeError("Power-cut guard")
     if completed_marker is not None and (not cut_marker or completed_marker!="METADATA_FAULT_SWEEP_COMPLETE"
             or archive.name not in ("linkwc-add-fail.cpio.gz","linkwc-remove-fail.cpio.gz","linkw-add-fail.cpio.gz","linkw-remove-fail.cpio.gz","timesw-fail.cpio.gz","resident-fail.cpio.gz","create-fail.cpio.gz","resize-fail.cpio.gz",

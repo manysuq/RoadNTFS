@@ -69,10 +69,10 @@ def success(seed,img,variant):
     vm.run('ntfsfix','-n',img)
     print('Independent',variant,'exact two-cluster allocation: LCNs',first,candidate,'mapping',a.runlist(attr),'single new bitmap bit, every physical/logical/slack byte, FN/I30 correct.')
 
-def oracle(seed,failed,base,hdr,mode="forward"):
+def oracle(seed,failed,base,hdr,mode="forward",slot=None):
     state,kind,num,seq,par,pseq,entries,old,new=hdr
     assert kind==19 and len(entries)==6 and state in (1,2)
-    raw=failed.read_bytes();slot=jt.latest(failed,base)[2]
+    raw=failed.read_bytes();slot=jt.latest(failed,base)[2] if slot is None else slot
     args=(B+len(PAYLOAD),B,len(PAYLOAD)) if mode=='back' else (8192,0,0) if mode=='adj' else (SIZE,OFFSET,len(PAYLOAD))
     size,off,length=args
     assert struct.unpack_from('<QQI',raw,base+slot*B+108)==args
