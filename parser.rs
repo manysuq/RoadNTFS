@@ -1152,7 +1152,7 @@ fn relative_link(value: &[u8], out: &mut [u8]) -> Res<usize> {
     for ch in char::decode_utf16(
         substitute
             .chunks_exact(2)
-            .map(|p| u16::from_le_bytes([p[0], p[1]])),
+            .map(|p| u16_at(p, 0).unwrap_or(0)),
     ) {
         let ch = ch.map_err(|_| EIO)?;
         if ch.is_control() || matches!(ch, ':' | '?' | '*' | '<' | '>' | '|' | '"') {

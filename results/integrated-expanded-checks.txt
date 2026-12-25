@@ -1,0 +1,399 @@
+=== merged-compression.log ===
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: ro mount
+PASS: open compressed data
+PASS: full compressed read
+PASS: cross-unit unaligned
+PASS: sparse to uncompressed unit
+PASS: EOF tail
+PASS: mmap compressed
+PASS: open partial compressed
+PASS: partial initialized CU EOF
+PASS: open resident compressed-flag data
+PASS: resident compressed flag stores plain bytes
+PASS: unmount
+PASS: malformed fixture mount
+PASS: open malformed data
+PASS: bad chunk header read fails closed
+PASS: malformed fixture unmount
+PASS: bad token fixture mount
+PASS: open bad token data
+PASS: invalid backreference fails closed
+PASS: bad token unmount
+PASS: bad metadata mount
+PASS: bad compressed mapping refused
+PASS: bad metadata unmount
+PASS: bad metadata mount
+PASS: bad compressed mapping refused
+PASS: bad metadata unmount
+PASS: bad metadata mount
+PASS: bad compressed mapping refused
+PASS: bad metadata unmount
+PASS: initialized-tail mount
+PASS: open initialized-tail file
+PASS: initialized-tail full read
+PASS: initialized prefix preserved
+PASS: all uninitialized tail is zero despite backing data
+PASS: tail unmount
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: ro mount
+PASS: open compressed data
+PASS: full compressed read
+PASS: cross-unit unaligned
+PASS: sparse to uncompressed unit
+PASS: EOF tail
+PASS: mmap compressed
+PASS: open partial compressed
+PASS: partial initialized CU EOF
+PASS: open resident compressed-flag data
+PASS: resident compressed flag stores plain bytes
+PASS: unmount
+PASS: stock initialized-tail mount
+PASS: stock initialized-tail open
+PASS: stock initialized prefix
+STOCK_INIT_TAIL_NONZERO=57925 FIRST=204000 (independent ntfscat/Rust require zero)
+PASS: stock tail unmount
+COMPRESSION_GUEST=PASS
+=== merged-dirlist.log ===
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: ro mount
+PASS: open indexed directory
+PASS: enumerate nonresident bitmap children
+PASS: all 180 indexed filename lookups verified
+PASS: unmount
+PASS: ro mount
+PASS: open indexed directory
+PASS: enumerate nonresident bitmap children
+PASS: all 180 indexed filename lookups verified
+PASS: unmount
+PASS: ro mount
+PASS: open indexed directory
+PASS: enumerate nonresident bitmap children
+PASS: all 180 indexed filename lookups verified
+PASS: unmount
+PASS: bad directory list mount
+PASS: stale directory extent rejects lookup
+PASS: bad unmount
+PASS: bad filename list mount
+PASS: stale filename reference rejected
+PASS: bad name unmount
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: ro mount
+PASS: open indexed directory
+PASS: enumerate nonresident bitmap children
+PASS: all 180 indexed filename lookups verified
+PASS: unmount
+PASS: ro mount
+PASS: open indexed directory
+PASS: enumerate nonresident bitmap children
+PASS: all 180 indexed filename lookups verified
+PASS: unmount
+PASS: ro mount
+PASS: open indexed directory
+PASS: enumerate nonresident bitmap children
+PASS: all 180 indexed filename lookups verified
+PASS: unmount
+DIRLIST_GUEST=PASS
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: listed root explicitly forbids RW
+DIRLIST_GUEST=PASS
+=== merged-final-journal.log ===
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: ordinary overwrite cannot bypass reserved journal
+PASS: ordinary RO cannot bypass reserved journal
+PASS: zero header requires explicit init
+PASS: mount explicit journal
+PASS: journal lookup hidden
+PASS: open root directory
+PASS: journal readdir hidden
+PASS: journal readdir hidden
+PASS: journal readdir hidden
+PASS: journal readdir hidden
+PASS: journal readdir hidden
+PASS: open existing data
+PASS: journal phase mmap refused
+PASS: undo-logged partial data transaction committed
+PASS: fsync committed
+PASS: open verification file
+PASS: entire ordinary payload correct
+PASS: size preserved
+PASS: unmount committed journal
+PASS: mount explicit journal
+PASS: open verification file
+PASS: entire ordinary payload correct
+PASS: size preserved
+PASS: clean reopen
+PASS: unload rust
+PASS: /ntfs3.ko
+PASS: independent NTFS3 reopen
+PASS: open verification file
+PASS: entire ordinary payload correct
+PASS: size preserved
+PASS: native unmount
+PASS: native unload
+Independent header parse: volume.img (4, 0, 1)
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: mount explicit journal
+PASS: open old-data capture target
+PASS: old-data capture EIO
+PASS: journal failure latch
+PASS: further writes refused
+PASS: reads refused until recovery
+Independent header parse: volume.img (4, 0, 1)
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: mount explicit journal
+PASS: open verification file
+PASS: entire ordinary payload correct
+PASS: size preserved
+PASS: journal rollback/clean mount unmount
+PASS: unload rust
+PASS: /ntfs3.ko
+PASS: stock NTFS3 after recovery
+PASS: open verification file
+PASS: entire ordinary payload correct
+PASS: size preserved
+PASS: stock unmount
+PASS: native unload
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: mount explicit journal
+PASS: open verification file
+PASS: entire ordinary payload correct
+PASS: size preserved
+PASS: open transaction target
+PASS: failed transaction reports EIO not short committed prefix
+PASS: journal failure latch
+PASS: further writes refused
+PASS: reads refused until recovery
+Independent header parse: volume.img (4, 0, 1)
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: mount explicit journal
+PASS: open verification file
+PASS: entire ordinary payload correct
+PASS: size preserved
+PASS: journal rollback/clean mount unmount
+PASS: unload rust
+PASS: /ntfs3.ko
+PASS: stock NTFS3 after recovery
+PASS: open verification file
+PASS: entire ordinary payload correct
+PASS: size preserved
+PASS: stock unmount
+PASS: native unload
+Independent header parse: volume.img (4, 0, 1)
+Exact whole-volume rollback after payload interruption.
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: mount explicit journal
+PASS: open verification file
+PASS: entire ordinary payload correct
+PASS: size preserved
+PASS: open transaction target
+PASS: failed transaction reports EIO not short committed prefix
+PASS: journal failure latch
+PASS: further writes refused
+PASS: reads refused until recovery
+Independent header parse: volume.img (4, 0, 1)
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: mount explicit journal
+PASS: open verification file
+PASS: entire ordinary payload correct
+PASS: size preserved
+PASS: journal rollback/clean mount unmount
+PASS: unload rust
+PASS: /ntfs3.ko
+PASS: stock NTFS3 after recovery
+PASS: open verification file
+PASS: entire ordinary payload correct
+PASS: size preserved
+PASS: stock unmount
+PASS: native unload
+Independent header parse: volume.img (4, 0, 1)
+Exact whole-volume rollback after prepare interruption.
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: mount explicit journal
+PASS: open verification file
+PASS: entire ordinary payload correct
+PASS: size preserved
+PASS: open transaction target
+PASS: failed transaction reports EIO not short committed prefix
+PASS: journal failure latch
+PASS: further writes refused
+PASS: reads refused until recovery
+Independent header parse: volume.img (5, 1, 0)
+Independent header parse: volume.img (5, 1, 0)
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: injected rollback I/O failure refuses mount
+Independent header parse: volume.img (5, 1, 0)
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: mount explicit journal
+PASS: open verification file
+PASS: entire ordinary payload correct
+PASS: size preserved
+PASS: journal rollback/clean mount unmount
+PASS: unload rust
+PASS: /ntfs3.ko
+PASS: stock NTFS3 after recovery
+PASS: open verification file
+PASS: entire ordinary payload correct
+PASS: size preserved
+PASS: stock unmount
+PASS: native unload
+Independent header parse: volume.img (6, 0, 1)
+Exact whole-volume rollback after target interruption.
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: mount explicit journal
+PASS: open verification file
+PASS: entire ordinary payload correct
+PASS: size preserved
+PASS: open transaction target
+PASS: failed transaction reports EIO not short committed prefix
+PASS: journal failure latch
+PASS: further writes refused
+PASS: reads refused until recovery
+Independent header parse: volume.img (5, 1, 0)
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: mount explicit journal
+PASS: open verification file
+PASS: entire ordinary payload correct
+PASS: size preserved
+PASS: journal rollback/clean mount unmount
+PASS: unload rust
+PASS: /ntfs3.ko
+PASS: stock NTFS3 after recovery
+PASS: open verification file
+PASS: entire ordinary payload correct
+PASS: size preserved
+PASS: stock unmount
+PASS: native unload
+Independent header parse: volume.img (6, 0, 1)
+Exact whole-volume rollback after commit interruption.
+JOURNAL_SUITE=PASS: all original fixtures unchanged.
+=== merged-final-journalfrag.log ===
+Independent fragmented file map: [(0, 202715136, 65536), (65536, 33988608, 327680)]
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: journal mount
+PASS: fragmented file open
+PASS: exact complete fragmented file
+PASS: journal fragmented write
+PASS: fsync
+PASS: exact complete fragmented file
+PASS: journal fragmented write
+PASS: fsync
+PASS: exact complete fragmented file
+PASS: journal fragmented write
+PASS: fsync
+PASS: exact complete fragmented file
+PASS: unmount committed
+PASS: journal reopen
+PASS: reopen fragmented
+PASS: exact complete fragmented file
+PASS: unmount reopened
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: native RO mount
+PASS: open native
+PASS: exact complete fragmented file
+PASS: native unmount
+PASS: unload native
+Independent header parse: volume.img (8, 0, 1)
+JFRAG_SUITE=PASS: every raw non-journal byte exactly expected; seed unchanged
+=== merged-final-ro.log ===
+test result: ok. 34 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.55s
+PASS: all disposable virtio devices present
+PASS: RW mount refused
+PASS: real read-only mount
+PASS: /usr/bin/ls
+PASS: /usr/bin/cat
+PASS: /usr/bin/sha256sum
+PASS: cross-cluster pread length
+PASS: EOF
+PASS: Unicode UpCase lookup
+PASS: write existing refused
+PASS: create refused
+PASS: RW remount refused
+PASS: clean unmount
+PASS: bad boot signature refused
+PASS: bad MFT USA refused
+PASS: bad MFT runlist refused
+PASS: dirty volume refused
+PASS: module unloaded
+RNTFS_GUEST_RESULT=PASS
+All attached read-only images unchanged.
+=== merged-link.log ===
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: Rust RO mount
+PASS: lstat symbolic link
+PASS: exact link target
+PASS: short readlink
+PASS: no VFS link traversal
+PASS: lstat symbolic link
+PASS: exact link target
+PASS: short readlink
+PASS: no VFS link traversal
+PASS: dotdot refused
+PASS: absolute refused
+PASS: unmount
+PASS: bad offset fixture mount
+PASS: malformed path offset refused
+PASS: unmount
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: stock RO mount
+PASS: lstat symbolic link
+PASS: exact link target
+PASS: short readlink
+PASS: lstat symbolic link
+PASS: exact link target
+PASS: short readlink
+PASS: unmount
+LINK_GUEST=PASS
+=== merged-sector.log ===
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: ro native logical-sector mount
+PASS: lookup larger record
+PASS: large file exact payload
+PASS: unaligned-sector boundary pread
+PASS: mmap data
+PASS: 2000-byte resident/nonresident payload
+PASS: 2000-byte payload exact
+PASS: root directory
+PASS: 80 index entries on larger sector volume
+PASS: all indexed lookup names
+PASS: unmount
+PASS: unload Rust
+PASS: /ntfs3.ko
+PASS: ro native logical-sector mount
+PASS: lookup larger record
+PASS: large file exact payload
+PASS: unaligned-sector boundary pread
+PASS: mmap data
+PASS: 2000-byte resident/nonresident payload
+PASS: 2000-byte payload exact
+PASS: root directory
+PASS: 80 index entries on larger sector volume
+PASS: all indexed lookup names
+PASS: unmount
+SECTOR_GUEST=PASS
+PASS: devtmpfs
+PASS: /rust_ntfs.ko
+PASS: non-512 geometry explicitly forbids RW
+SECTOR_GUEST=PASS

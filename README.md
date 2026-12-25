@@ -17,7 +17,7 @@ The test workflow never loads this module into the host kernel.
   lookup follows matching ranges, including adjacent equal folded
   separators, then checks the target MFT sequence and live FILE_NAME.
   Read-only VFS directory iteration uses resumable offsets and bounded
-  immutable per-mount I30 snapshots; journal/RW namespaces do not cache
+  immutable packed per-mount I30 snapshots (4096 entries/1 MiB name arena, 4 MiB mount budget); journal/RW namespaces do not cache
   mutable directory snapshots. Exact live MFT target/sequence checks
   remain. Bounded contiguous MFT prefetch and exact volume-UpCase ASCII
   fast paths improve cold lookups.
@@ -84,8 +84,11 @@ mount this experimental module on the host.**
 Native NTFS LZNT1 compressed ordinary data, bounded attribute-list split
 DATA (including compressed), nonresident I30 bitmap and split MFT bootstrap
 are supported on RO paths; real independent stock QEMU fixtures PASS.
-Listed MFT volumes explicitly refuse experimental RW. See COMPRESSION.md,
-ATTRLIST.md, I30BITMAP.md, MFTLIST.md and scripts/*-test.py. Directory
+Listed MFT/root volumes and non-512-byte BPB sectors explicitly refuse
+experimental RW. Read-only 1024/2048/4096-byte logical sectors, listed
+directories and readlink-only validated relative Microsoft symlinks are
+verified with native fixtures. See COMPRESSION.md, ATTRLIST.md, I30BITMAP.md,
+MFTLIST.md, SECTORS.md, DIRLIST.md, REPARSE.md and scripts/*-test.py. Directory
 snapshot cache falls back to full list resolution when needed.
 
 The compressed synthetic true-sparse fixture in `tests/fixtures/` is
@@ -410,3 +413,18 @@ verification. The current restriction protects data; exposing these
 operations before their consistency is proven would be irresponsible.
 
 License: GPL-2.0-only. The Linux kernel and stock ntfs3 are not vendored.
+
+### Additional measured improvements
+
+`results/packed-dirperf/summary.md` records three matched VM runs and native
+6000-file workload: 1200-entry directory cold list 29.45 vs 72.57 ms, stat
+35.49 vs 58.44 ms, small reads 79.12 vs 109.55 ms (Rust vs ntfs3); bounded
+packed directory snapshots. `results/journalperf/summary.md` records nine
+samples/workload and six VM runs using identical durable O_DSYNC workloads.
+Contiguous old image capture, CRC32C and grouped logged data writes retain
+the four custom journal barriers; large writes improved ~1.40x vs own
+serial implementation (128 KiB x32 647.54→461.35 ms), but stock ntfs3 was
+89.58 ms. Small writes remain much slower than native; the custom undo
+transaction contract is stricter than native data writeback semantics.
+No speed claim for writes against stock. Actual independent fragmented
+write and pre-PREPARED read failure verified full raw image.
