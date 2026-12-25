@@ -15,6 +15,9 @@
 #include <linux/stringhash.h>
 #include <linux/uio.h>
 #include <linux/mutex.h>
+#include <linux/completion.h>
+#include <linux/jiffies.h>
+#include <linux/cred.h>
 #include <linux/atomic.h>
 #include <linux/xattr.h>
 #include <linux/statfs.h>
@@ -78,6 +81,7 @@ struct rntfs_fs_stats {
     u64 cluster_size, clusters, free_clusters, records, free_records, serial;
 };
 static_assert(sizeof(struct rntfs_fs_stats) == 48);
+struct rntfs_group_req;
 struct rntfs_sb {
 	struct rntfs_fs_stats ro_stats;
 	bool ro_stats_valid;
@@ -89,6 +93,11 @@ struct rntfs_sb {
 	bool batch_alloc; /* explicitly opted-in, unchanged journal protocol */
 	bool batch_data; /* explicitly opted-in, independent data targets */
 	bool batch_old_data; /* exact old DATA capture, before any journal write */
+	bool group_commit; /* explicit adjacent two-caller DATA group */
+	struct mutex group_lock;
+	struct rntfs_group_req *group_pending;
+	bool group_busy;
+	atomic64_t group_pairs, group_attempted, group_committed, group_unmerged, group_solo;
 	void *journal;
 	u64 journal_number;
 	u8 *retired; /* freed MFT slots not reused until remount */
@@ -103,6 +112,7 @@ struct rntfs_context {
 	bool batch_alloc;
 	bool batch_data;
 	bool batch_old_data;
+	bool group_commit;
 };
 
 struct rntfs_info {
@@ -2232,7 +2242,12 @@ out:
 	return rc;
 }
 
-static ssize_t rntfs_write_iter(struct kiocb *iocb, struct iov_iter *from)
+/* Shared original write path. A combined attempt is always ordinary
+ * same-size nonresident DATA, checked under the original writer locks.
+ * `attempted` becomes true before any journal transaction call: a caller
+ * may fall back independently ONLY while it remains false. */
+static ssize_t rntfs_write_iter_internal(struct kiocb *iocb, struct iov_iter *from,
+                                         bool combined, bool *attempted)
 {
 	struct file *file = iocb->ki_filp;
 	struct inode *inode = file_inode(file);
@@ -2251,6 +2266,8 @@ static ssize_t rntfs_write_iter(struct kiocb *iocb, struct iov_iter *from)
 	bool consumed = false;
 	bool resident;
 
+	if (attempted)
+		*attempted = false;
 	if (!mnt->experimental_overwrite || sb_rdonly(sb) || inode->i_ino == mnt->journal_number)
 		return -EROFS;
 	if (!count)
@@ -2296,6 +2313,14 @@ static ssize_t rntfs_write_iter(struct kiocb *iocb, struct iov_iter *from)
 		goto unlock;
 	}
 	plan_len = aligned_end - aligned_pos;
+    /* A truncate or conversion may have happened while callers joined.
+     * Their original independent calls can still use the supported
+     * per-request path, but never combine a growth or resident write. */
+    if (combined && (!mnt->journal || resident ||
+                     end > i_size_read(inode))) {
+        rc = -EOPNOTSUPP;
+        goto unlock;
+    }
 	/* Only the bounded resident / already allocated cluster may extend. */
 	if (end > rlimit(RLIMIT_FSIZE)) {
 		rc = -EFBIG;
@@ -2382,6 +2407,8 @@ static ssize_t rntfs_write_iter(struct kiocb *iocb, struct iov_iter *from)
 	if (rc)
 		goto cache_unlock;
 	if (mnt->journal) {
+        if (attempted)
+            *attempted = true;
 		if (resident)
 			rc = rntfs_resident_commit(sb, mnt->parser, mnt->journal,
 						    inode->i_ino, inode->i_generation, pos, count,
@@ -2446,6 +2473,211 @@ free:
 	kvfree(new_blocks);
 	kvfree(old_blocks);
 	return rc;
+}
+
+/*
+ * One bounded two-caller group per mount. Only existing synchronous,
+ * adjacent, already allocated logical file data is eligible. No queue
+ * lock is held while taking the original inode/transaction locks or
+ * while waiting for I/O. Both original calls remain on their stacks
+ * until completion; the leader never references a completed follower.
+ */
+struct rntfs_group_req {
+    struct completion joined, finished;
+    struct file *file;
+    struct signal_struct *signal;
+    const struct cred *cred;
+    const u8 *input;
+    u64 pos;
+    size_t count;
+    int flags;
+    u16 ioprio;
+    struct rntfs_group_req *peer;
+    ssize_t result;
+    bool unmerged;
+};
+
+static bool rntfs_group_eligible(struct kiocb *iocb, size_t count)
+{
+    struct inode *inode = file_inode(iocb->ki_filp);
+    struct super_block *sb = inode->i_sb;
+    struct rntfs_sb *mnt = sb->s_fs_info;
+    u64 end;
+    const int allowed = IOCB_DSYNC | IOCB_SYNC | IOCB_WRITE;
+
+    return mnt->group_commit && mnt->journal && mnt->experimental_overwrite &&
+        !sb_rdonly(sb) && inode->i_ino != mnt->journal_number &&
+        is_sync_kiocb(iocb) && !(iocb->ki_flags & ~allowed) &&
+        (iocb->ki_flags & (IOCB_DSYNC | IOCB_SYNC)) &&
+        !iocb->private && !iocb->ki_write_stream &&
+        count && count <= RNTFS_BATCH / 2 &&
+        iocb->ki_pos >= 0 && IS_ALIGNED(iocb->ki_pos, RNTFS_SCRATCH) &&
+        IS_ALIGNED(count, RNTFS_SCRATCH) &&
+        !check_add_overflow((u64)iocb->ki_pos, (u64)count, &end) &&
+        end <= i_size_read(inode) && end <= rlimit(RLIMIT_FSIZE);
+}
+
+static bool rntfs_group_adjacent(const struct rntfs_group_req *a,
+                                 const struct rntfs_group_req *b)
+{
+    u64 ae, be;
+    size_t total;
+    return a->file == b->file && a->signal == b->signal &&
+        a->cred == b->cred && a->flags == b->flags &&
+        a->ioprio == b->ioprio &&
+        !check_add_overflow(a->count, b->count, &total) &&
+        total <= RNTFS_BATCH &&
+        !check_add_overflow(a->pos, (u64)a->count, &ae) &&
+        !check_add_overflow(b->pos, (u64)b->count, &be) &&
+        (ae == b->pos || be == a->pos);
+}
+
+/* No user pointer crosses this internal iterator. A caller has already
+ * copied its own request in its own original context. The same original
+ * implementation performs every range, mapping and journal check. */
+static ssize_t rntfs_write_copied(struct kiocb *iocb, const u8 *bytes,
+                                   size_t count, bool combined, bool *attempted)
+{
+    struct kvec vec = { .iov_base = (void *)bytes, .iov_len = count };
+    struct iov_iter iter;
+    iov_iter_kvec(&iter, ITER_SOURCE, &vec, 1, count);
+    return rntfs_write_iter_internal(iocb, &iter, combined, attempted);
+}
+
+static ssize_t rntfs_group_apply(struct kiocb *iocb, struct rntfs_group_req *a,
+                                  struct rntfs_group_req *b, bool *unmerged)
+{
+    struct inode *inode = file_inode(iocb->ki_filp);
+    struct rntfs_sb *mnt = inode->i_sb->s_fs_info;
+    struct rntfs_group_req *lo = a->pos < b->pos ? a : b;
+    struct rntfs_group_req *hi = lo == a ? b : a;
+    struct kiocb combined;
+    size_t total;
+    bool attempted = false;
+    ssize_t rc;
+    u8 *bytes;
+
+    *unmerged = true;
+    if (!rntfs_group_adjacent(a, b) ||
+        check_add_overflow(a->count, b->count, &total))
+        return -EINVAL;
+    bytes = kvmalloc(total, GFP_NOFS);
+    if (!bytes)
+        return -ENOMEM;
+    memcpy(bytes, lo->input, lo->count);
+    memcpy(bytes + lo->count, hi->input, hi->count);
+    kiocb_clone(&combined, iocb, iocb->ki_filp);
+    combined.ki_pos = lo->pos;
+    rc = rntfs_write_copied(&combined, bytes, total, true, &attempted);
+    kvfree(bytes);
+    if (!attempted)
+        return rc; /* both calls retry separately, no transaction attempted */
+    *unmerged = false;
+    atomic64_inc(&mnt->group_attempted);
+    if (rc == total) {
+        atomic64_inc(&mnt->group_committed);
+        return 0;
+    }
+    if (rc < 0) {
+        pr_info("RNTFS_GROUP_FAILED bytes=%zu err=%zd\n", total, rc);
+        return rc; /* original journal failure latch; never retry */
+    }
+    /* The existing journal path is all-or-error. Never report success
+     * for an unexpected partial combined result. */
+    mutex_lock(&mnt->write_lock);
+    WRITE_ONCE(mnt->write_failed, true);
+    mapping_set_error(inode->i_mapping, -EIO);
+    mutex_unlock(&mnt->write_lock);
+    return -EIO;
+}
+
+static ssize_t rntfs_write_iter(struct kiocb *iocb, struct iov_iter *from)
+{
+    struct inode *inode = file_inode(iocb->ki_filp);
+    struct rntfs_sb *mnt = inode->i_sb->s_fs_info;
+    size_t count = iov_iter_count(from);
+    struct rntfs_group_req req, *leader = NULL, *peer = NULL;
+    bool leading = false, following = false, unmerged = true;
+    ssize_t rc;
+    u8 *input;
+
+    if (!rntfs_group_eligible(iocb, count))
+        return rntfs_write_iter_internal(iocb, from, false, NULL);
+    input = kvmalloc(count, GFP_NOFS);
+    if (!input)
+        return rntfs_write_iter_internal(iocb, from, false, NULL);
+    if (!copy_from_iter_full(input, count, from)) {
+        kvfree(input);
+        return -EFAULT;
+    }
+    req = (struct rntfs_group_req) {
+        .file = iocb->ki_filp, .signal = current->signal,
+        .cred = current_cred(), .input = input, .pos = iocb->ki_pos,
+        .count = count, .flags = iocb->ki_flags, .ioprio = iocb->ki_ioprio,
+        .unmerged = true,
+    };
+    init_completion(&req.joined);
+    init_completion(&req.finished);
+
+    mutex_lock(&mnt->group_lock);
+    if (!mnt->group_busy) {
+        mnt->group_busy = true;
+        mnt->group_pending = &req;
+        leading = true;
+    } else if (mnt->group_pending &&
+               rntfs_group_adjacent(mnt->group_pending, &req)) {
+        leader = mnt->group_pending;
+        mnt->group_pending = NULL;
+        leader->peer = &req;
+        following = true;
+        complete(&leader->joined);
+    }
+    mutex_unlock(&mnt->group_lock);
+
+    if (leading) {
+        /* One guest jiffy; never wait for an unbounded series of arrivals. */
+        wait_for_completion_timeout(&req.joined, 1);
+        mutex_lock(&mnt->group_lock);
+        if (mnt->group_pending == &req)
+            mnt->group_pending = NULL;
+        peer = req.peer;
+        mutex_unlock(&mnt->group_lock);
+        if (peer) {
+            atomic64_inc(&mnt->group_pairs);
+            rc = rntfs_group_apply(iocb, &req, peer, &unmerged);
+            if (unmerged)
+                atomic64_inc(&mnt->group_unmerged);
+            else {
+                peer->result = rc < 0 ? rc : (ssize_t)peer->count;
+                req.result = rc < 0 ? rc : (ssize_t)count;
+            }
+            peer->unmerged = unmerged;
+        } else {
+            atomic64_inc(&mnt->group_solo);
+        }
+        mutex_lock(&mnt->group_lock);
+        mnt->group_busy = false;
+        mutex_unlock(&mnt->group_lock);
+        if (peer)
+            complete(&peer->finished); /* peer may leave immediately */
+    } else if (following) {
+        /* The synchronous writer that owns the group must finish normal
+         * durable I/O. Leaving the wait early would invalidate our buffer. */
+        wait_for_completion(&req.finished);
+        unmerged = req.unmerged;
+    }
+
+    if (unmerged)
+        rc = rntfs_write_copied(iocb, input, count, false, NULL);
+    else {
+        rc = req.result;
+        if (rc > 0)
+            iocb->ki_pos = req.pos + rc;
+    }
+    if (rc < (ssize_t)count)
+        iov_iter_revert(from, count - (rc > 0 ? rc : 0));
+    kvfree(input);
+    return rc;
 }
 
 static int rntfs_fsync(struct file *file, loff_t start, loff_t end, int datasync)
@@ -3204,6 +3436,15 @@ static void rntfs_put_super(struct super_block *sb)
 {
 	struct rntfs_sb *mount = sb->s_fs_info;
 	if (mount) {
+        if (mount->group_commit) {
+            WARN_ON(mount->group_busy || mount->group_pending);
+            pr_info("RNTFS_GROUP pairs=%lld attempted=%lld committed=%lld unmerged=%lld solo=%lld\n",
+                    atomic64_read(&mount->group_pairs),
+                    atomic64_read(&mount->group_attempted),
+                    atomic64_read(&mount->group_committed),
+                    atomic64_read(&mount->group_unmerged),
+                    atomic64_read(&mount->group_solo));
+        }
 		kvfree(mount->upcase);
 		kfree(mount->journal);
 		kfree(mount->retired);
@@ -3349,7 +3590,8 @@ static int rntfs_fill_super(struct super_block *sb, struct fs_context *fc)
 	sb->s_flags |= SB_NOATIME;
 	if ((((struct rntfs_context *)fc->fs_private)->batch_alloc ||
 	     ((struct rntfs_context *)fc->fs_private)->batch_data ||
-	     ((struct rntfs_context *)fc->fs_private)->batch_old_data) &&
+	     ((struct rntfs_context *)fc->fs_private)->batch_old_data ||
+	     ((struct rntfs_context *)fc->fs_private)->group_commit) &&
 	    (sb_rdonly(sb) || !((struct rntfs_context *)fc->fs_private)->experimental_journal))
 		return -EINVAL;
 	if (!sb_rdonly(sb) && !((struct rntfs_context *)fc->fs_private)->experimental_overwrite)
@@ -3409,6 +3651,13 @@ static int rntfs_fill_super(struct super_block *sb, struct fs_context *fc)
 	mount->batch_alloc = ((struct rntfs_context *)fc->fs_private)->batch_alloc;
 	mount->batch_data = ((struct rntfs_context *)fc->fs_private)->batch_data;
 	mount->batch_old_data = ((struct rntfs_context *)fc->fs_private)->batch_old_data;
+    mount->group_commit = ((struct rntfs_context *)fc->fs_private)->group_commit;
+    mutex_init(&mount->group_lock);
+    atomic64_set(&mount->group_pairs, 0);
+    atomic64_set(&mount->group_attempted, 0);
+    atomic64_set(&mount->group_committed, 0);
+    atomic64_set(&mount->group_unmerged, 0);
+    atomic64_set(&mount->group_solo, 0);
 	mutex_init(&mount->write_lock);
 	atomic_long_set(&mount->dir_cache_bytes, 0);
 	atomic_long_set(&mount->large_index_bytes, 0);
@@ -3470,7 +3719,8 @@ static int rntfs_reconfigure(struct fs_context *fc)
 		return -EROFS;
 	if (((struct rntfs_context *)fc->fs_private)->experimental_overwrite ||
 	    ((struct rntfs_context *)fc->fs_private)->batch_data ||
-	    ((struct rntfs_context *)fc->fs_private)->batch_old_data)
+	    ((struct rntfs_context *)fc->fs_private)->batch_old_data ||
+	    ((struct rntfs_context *)fc->fs_private)->group_commit)
 		return -EOPNOTSUPP;
 	return 0;
 }
@@ -3478,7 +3728,13 @@ static int rntfs_reconfigure(struct fs_context *fc)
 static int rntfs_parse_param(struct fs_context *fc, struct fs_parameter *p)
 {
 	struct rntfs_context *opt = fc->fs_private;
-	if (!strcmp(p->key, "experimental_batch_old_data")) {
+	if (!strcmp(p->key, "experimental_group_commit")) {
+        if (p->type != fs_value_is_flag)
+            return -EINVAL;
+        opt->group_commit = true;
+        return 0;
+    }
+    if (!strcmp(p->key, "experimental_batch_old_data")) {
 		if (p->type != fs_value_is_flag)
 			return -EINVAL;
 		opt->batch_old_data = true;

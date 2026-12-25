@@ -155,6 +155,19 @@ def initramfs(kind, guest, old_module=None):
     if kind.startswith("timesw-"):
         source="timesw"
         extra.append("-DTIMESW_"+kind.removeprefix("timesw-").replace("-","_").upper()+"=1")
+    if kind.startswith("group-commit-bench-"):
+        source="group_commit"
+        variant,workload,layout=kind.removeprefix("group-commit-bench-").split("-")
+        if variant not in ("prior","grouped","native") or workload not in ("pair","solo","nonadj","different","sync") or layout not in ("1","4","16","32"):
+            raise RuntimeError("Only explicit synthetic group-commit cases")
+        if variant=="grouped":extra.append("-DGC_GROUPED=1")
+        if variant=="native":extra.append("-DGC_NATIVE=1")
+        if workload!="pair":extra.append("-DGC_"+workload.upper()+"=1")
+    elif kind in ("group-commit-fail","group-commit-options","group-commit-success-cut","group-commit-stress","group-commit-partial","group-commit-recover-old","group-commit-recover-new"):
+        source="group_commit"
+        extra.append("-DGC_"+kind.removeprefix("group-commit-").replace("-","_").upper()+"=1")
+        if kind not in ("group-commit-recover-old","group-commit-recover-new"):
+            extra.append("-DGC_GROUPED=1")
     if kind=="fragment-write-prep":
         source="alloc-prep"
         extra.append("-DRNTFS_FRAGMENT_WRITE_PREP=1")
@@ -353,8 +366,10 @@ def initramfs(kind, guest, old_module=None):
             shutil.copyfile(old_module,root/"rust_ntfs.ko")
         elif kind in tuple(f"fragment-write-bench-readprior-{i}" for i in (1,4,16,32)) and old_module.name=="data-read-baseline.ko":
             shutil.copyfile(old_module,root/"rust_ntfs.ko")
+        elif (kind in ("group-commit-recover-old","group-commit-recover-new") or kind in tuple(f"group-commit-bench-prior-{w}-{i}" for w in ("pair","solo","nonadj","different","sync") for i in (1,4,16,32))) and old_module.name=="group-commit-baseline.ko":
+            shutil.copyfile(old_module,root/"rust_ntfs.ko")
         else:raise RuntimeError("Prior module only for explicit synthetic comparison")
-    elif kind in ("readspan-compare","bulk-bench-baseline","bulk-bench-steps","bulk-bench-baseline-write","bulk-bench-prior-write") or kind in tuple(f"small-write-bench-prior-{i}" for i in range(1,7)) or kind in tuple(f"fragment-write-bench-{v}-{i}" for v in ("prior","readprior") for i in (1,4,16,32)):
+    elif kind in ("readspan-compare","bulk-bench-baseline","bulk-bench-steps","bulk-bench-baseline-write","bulk-bench-prior-write") or kind in tuple(f"small-write-bench-prior-{i}" for i in range(1,7)) or kind in tuple(f"fragment-write-bench-{v}-{i}" for v in ("prior","readprior") for i in (1,4,16,32)) or kind in tuple(f"group-commit-bench-prior-{w}-{i}" for w in ("pair","solo","nonadj","different","sync") for i in (1,4,16,32)) or kind in ("group-commit-recover-old","group-commit-recover-new"):
         raise RuntimeError("Exact prior build required")
 
     if kind in ("init","bench","rw"):
@@ -389,6 +404,8 @@ def initramfs(kind, guest, old_module=None):
     elif kind in ("bulk-bench-baseline","bulk-bench-batch","bulk-bench-native","bulk-bench-steps","bulk-bench-baseline-write","bulk-bench-batch-write","bulk-bench-native-write","bulk-bench-prior-write"):
         get_native(root/"ntfs3.ko")
     elif kind in tuple(f"small-write-bench-{v}-{i}" for v in ("prior","serial","batch","native") for i in range(1,7)):
+        get_native(root/"ntfs3.ko")
+    elif kind in ("group-commit-options","group-commit-stress","group-commit-partial","group-commit-recover-old","group-commit-recover-new") or kind in tuple(f"group-commit-bench-{v}-{w}-{i}" for v in ("prior","grouped","native") for w in ("pair","solo","nonadj","different","sync") for i in (1,4,16,32)):
         get_native(root/"ntfs3.ko")
     elif kind in ("fragment-write-prep","fragment-write-init","fragment-write-recover","fragment-write-options","fragment-write-partial","fragment-write-read-partial","fragment-write-read-options") or kind in tuple(f"fragment-write-bench-{v}-{i}" for v in ("prior","serial","grouped","native","readprior","readgroup") for i in (1,4,16,32)):
         get_native(root/"ntfs3.ko")
@@ -462,6 +479,9 @@ def qemu(archive, paths, log, writable=False, fault_config=None, cut_marker=None
     unlink_faults+=tuple(f"promote-{mode}-{old}-{new}-{frag}.cpio.gz" for mode in ("fail","recovery-fail") for old in (0,*range(5,12)) for new in range(max(2,old+1),13) for frag in (0,1) if old or not frag)
     expected.update({f"bulk-bench-{kind}.cpio.gz":1 for kind in ("baseline","batch","native","steps","baseline-write","batch-write","native-write","prior-write")})
     expected.update({f"small-write-bench-{v}-{i}.cpio.gz":1 for v in ("prior","serial","batch","native") for i in range(1,7)})
+    expected.update({f"group-commit-bench-{v}-{w}-{i}.cpio.gz":1 for v in ("prior","grouped","native") for w in ("pair","solo","nonadj","different","sync") for i in (1,4,16,32)})
+    expected.update({f"group-commit-{mode}.cpio.gz":1 for mode in ("options","fail","success-cut","stress","partial","recover-old","recover-new")})
+    unlink_faults+=("group-commit-fail.cpio.gz","group-commit-success-cut.cpio.gz")
     expected.update({f"fragment-write-bench-{v}-{i}.cpio.gz":1 for v in ("prior","serial","grouped","native","readprior","readgroup") for i in (1,4,16,32)})
     expected.update({f"fragment-write-{mode}.cpio.gz":1 for mode in ("prep","init","fail","recover","recovery-fail","refuse","options","partial","old-read-fail","read-write-fail","read-partial","read-options")})
     unlink_faults+=("fragment-write-fail.cpio.gz","fragment-write-recovery-fail.cpio.gz",
