@@ -49,6 +49,8 @@ struct rntfs_file_data {
 	void *parser;
 	u8 *resident;
 	size_t compression_unit;
+	size_t compression_charge;
+	bool wof;
 	u8 *compression_scratch;
 	u8 *compression_output;
 	void *compression_workspace;
@@ -56,7 +58,7 @@ struct rntfs_file_data {
 	u64 compression_cached;
 	struct mutex compression_lock;
 	bool write_verified; /* protected by inode lock */
-	atomic_t opens; /* journal-only open handles */
+	atomic_t opens; /* journal or read-only WOF open handles */
 };
 /* Snapshot ownership follows its directory inode (and thus VFS reclaim).
  * A mount-wide budget prevents adversarial directories consuming unbounded
@@ -84,6 +86,7 @@ struct rntfs_sb {
 	struct rntfs_fs_stats ro_stats;
 	bool ro_stats_valid;
 	atomic_long_t large_maps;
+	atomic_long_t wof_cache_bytes;
 	void *parser;
 	u8 *upcase;
 	bool experimental_overwrite;
@@ -403,13 +406,70 @@ static const struct dentry_operations rntfs_dops = {
 	.d_compare = rntfs_d_compare,
 };
 
+/* WOF caches belong to a live inode. Hold compression_lock for
+ * ordinary accesses/releases; final eviction or failed iget is exclusive. */
+static void rntfs_free_compression(struct rntfs_file_data *data)
+{
+	kvfree(data->compression_scratch);
+	kvfree(data->compression_output);
+	kvfree(data->compression_workspace);
+	kvfree(data->compression_offsets);
+	data->compression_scratch = NULL;
+	data->compression_output = NULL;
+	data->compression_workspace = NULL;
+	data->compression_offsets = NULL;
+	data->compression_cached = U64_MAX;
+	if (data->compression_charge) {
+		atomic_long_sub(data->compression_charge, &data->mount->wof_cache_bytes);
+		data->compression_charge = 0;
+	}
+}
+
+static int rntfs_prepare_wof_cache(struct rntfs_file_data *data)
+{
+	size_t unit = data->compression_unit;
+	size_t workspace, offsets, charge;
+	u8 *scratch, *output;
+	void *work, *table = NULL;
+
+	lockdep_assert_held(&data->compression_lock);
+	if (data->compression_scratch)
+		return data->compression_output && data->compression_workspace ? 0 : -EIO;
+	workspace = rntfs_wof_workspace_size(data->parser);
+	offsets = rntfs_wof_offset_cache_size(data->parser);
+	if (!data->wof || !unit || unit > 32768 || !workspace ||
+	    workspace > 4096 || offsets > 8192)
+		return -EIO;
+
+	/* Do not allocate decode memory for stat/lookup alone. Publish the
+	 * mandatory buffers atomically under the mutex; optional table
+	 * allocation failure falls back to checked block reads. */
+	scratch = kvmalloc(unit, GFP_NOFS);
+	output = kvmalloc(unit, GFP_NOFS);
+	work = kvzalloc(workspace, GFP_NOFS);
+	if (!scratch || !output || !work) {
+		kvfree(scratch);
+		kvfree(output);
+		kvfree(work);
+		return -ENOMEM;
+	}
+	if (offsets)
+		table = kvzalloc(offsets, GFP_NOFS);
+	charge = 2 * unit + workspace + (table ? offsets : 0);
+	data->compression_scratch = scratch;
+	data->compression_output = output;
+	data->compression_workspace = work;
+	data->compression_offsets = table;
+	data->compression_cached = U64_MAX;
+	data->compression_charge = charge;
+	atomic_long_add(charge, &data->mount->wof_cache_bytes);
+	return 0;
+}
+
 static void rntfs_free_file(struct rntfs_file_data *data)
 {
 	if (data) {
-		kvfree(data->compression_scratch);
-		kvfree(data->compression_output);
-		kvfree(data->compression_workspace);
-		kvfree(data->compression_offsets);
+		rntfs_free_compression(data);
 		kfree(data->resident);
 		kvfree(data->parser);
 		if (data->parser_charge)
@@ -556,31 +616,26 @@ static int rntfs_init_file(struct inode *inode, const struct rntfs_info *info,
 		kfree(data->resident);
 		data->resident = NULL;
 	}
-	if (!sb_rdonly(sb) && rntfs_is_wof(data->parser)) { rc=-EOPNOTSUPP; goto fail; }
+	data->wof = rntfs_is_wof(data->parser) == 1;
+	if (!sb_rdonly(sb) && data->wof) { rc=-EOPNOTSUPP; goto fail; }
 	data->compression_unit = rntfs_compression_unit(data->parser);
 	if (data->compression_unit) {
-		size_t workspace = rntfs_wof_workspace_size(data->parser);
-		size_t offsets = rntfs_wof_offset_cache_size(data->parser);
-		/* Offset caching is optional: OOM falls back to validated reads. */
-		if (offsets && offsets <= 8192)
-			data->compression_offsets = kvzalloc(offsets, GFP_NOFS);
-		if (workspace > 4096) { rc=-EIO; goto fail; }
-		if (workspace) {
-			data->compression_workspace = kvzalloc(workspace, GFP_NOFS);
-			if (!data->compression_workspace) { rc=-ENOMEM; goto fail; }
-		}
 		if (data->compression_unit > 65536) {
 			rc = -EIO;
 			goto fail;
 		}
-		data->compression_scratch = kvmalloc(data->compression_unit, GFP_NOFS);
-		data->compression_output = kvmalloc(data->compression_unit, GFP_NOFS);
-		if (!data->compression_scratch || !data->compression_output) {
-			rc = -ENOMEM;
-			goto fail;
-		}
 		data->compression_cached = U64_MAX;
 		mutex_init(&data->compression_lock);
+		/* Preserve the existing LZNT1 allocation strategy. WOF data
+		 * only allocate codec caches on the first actual file read. */
+		if (!data->wof) {
+			data->compression_scratch = kvmalloc(data->compression_unit, GFP_NOFS);
+			data->compression_output = kvmalloc(data->compression_unit, GFP_NOFS);
+			if (!data->compression_scratch || !data->compression_output) {
+				rc = -ENOMEM;
+				goto fail;
+			}
+		}
 	}
 	atomic_set(&data->opens, 0);
 	rc = rntfs_file_allocated_blocks(data->parser, &blocks);
@@ -662,7 +717,7 @@ static struct inode *rntfs_iget(struct super_block *sb, u64 number,
 		 * Leave mutable data/mappings at order zero. */
 		if (sb_rdonly(sb)) {
 			struct rntfs_file_data *data = inode->i_private;
-			if (rntfs_is_wof(data->parser)) {
+			if (data->wof) {
 				/* A WOF chunk is the indivisible decompression unit.
 				 * Fill all its page-cache pages once, including random
 				 * 4K faults inside a 32K chunk. The final folio's tail
@@ -944,10 +999,14 @@ static int rntfs_fill_folio(struct folio *folio, u8 *buffer)
 	struct rntfs_file_data *data = inode->i_private;
 	u64 base = folio_pos(folio);
 	size_t offset = 0, size = folio_size(folio);
-	bool whole_wof = data->compression_unit && rntfs_is_wof(data->parser);
+	bool whole_wof = data->wof;
 	int rc = 0;
-	if (whole_wof)
+	if (whole_wof) {
 		mutex_lock(&data->compression_lock);
+		rc = rntfs_prepare_wof_cache(data);
+		if (rc)
+			goto done;
+	}
 	if (whole_wof && size == data->compression_unit && IS_ALIGNED(base, size)) {
 		rc = rntfs_read_wof_unit(sb, mount->parser, data->parser,
 					data->resident, base, data->compression_scratch,
@@ -1103,7 +1162,7 @@ static void rntfs_readahead(struct readahead_control *rac)
 	/* Translate logical WOF readahead to the exact packed-stream range.
 	 * The parser first reads/checks table boundaries outside any plug;
 	 * C queues only the resulting physical source spans. */
-	if (data && !data->resident && rntfs_is_wof(data->parser)) {
+	if (data && !data->resident && data->wof) {
 		mutex_lock(&data->compression_lock);
 		rntfs_wof_prefetch(sb, mnt->parser, data->parser,
 				  data->compression_offsets, readahead_pos(rac),
@@ -2518,6 +2577,8 @@ static int rntfs_open_file(struct inode *inode, struct file *file)
         else
             atomic_inc(&data->opens);
         mutex_unlock(&mnt->write_lock);
+    } else if (data->wof) {
+        atomic_inc(&data->opens);
     }
 	return rc;
 }
@@ -2527,6 +2588,14 @@ static int rntfs_release_file(struct inode *inode, struct file *file)
     struct rntfs_file_data *data = inode->i_private;
     if (mnt->journal)
         atomic_dec(&data->opens);
+    else if (data->wof && atomic_dec_and_test(&data->opens)) {
+        mutex_lock(&data->compression_lock);
+        /* A racing open/read can allocate fresh buffers, but never see
+         * a freed cache outside this mutex. mmap retains its file ref. */
+        if (!atomic_read(&data->opens))
+            rntfs_free_compression(data);
+        mutex_unlock(&data->compression_lock);
+    }
     return 0;
 }
 
@@ -2580,6 +2649,7 @@ static void rntfs_put_super(struct super_block *sb)
 {
 	struct rntfs_sb *mount = sb->s_fs_info;
 	if (mount) {
+		WARN_ON_ONCE(atomic_long_read(&mount->wof_cache_bytes));
 		kvfree(mount->upcase);
 		kfree(mount->journal);
 		kfree(mount->retired);
@@ -2784,6 +2854,7 @@ static int rntfs_fill_super(struct super_block *sb, struct fs_context *fc)
 	atomic_long_set(&mount->dir_cache_bytes, 0);
 	atomic_long_set(&mount->large_index_bytes, 0);
 	atomic_long_set(&mount->large_maps, 0);
+	atomic_long_set(&mount->wof_cache_bytes, 0);
 	sb->s_magic = RNTFS_MAGIC;
 	sb->s_time_gran = 100;
 	sb->s_time_min = -RNTFS_NT_EPOCH;

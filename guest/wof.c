@@ -33,6 +33,10 @@ static void check_folio(size_t unit,int mode){
  ck(!mincore(p,unit,pages),"post-read folio residency");for(size_t i=0;i<count;i++)ck(pages[i]&1,"all compression-unit pages resident from one random read");printf("WOF_FOLIO_RESIDENT pages=%zu unit=%zu\n",count,unit);
  ck(!munmap(p,unit),"folio probe unmap");close(fd);
 }
+static void check_lifetime(size_t unit,int mode){
+ int fd=open("/mnt/wof.bin",O_RDONLY);ck(fd>=0,"WOF lifetime open");unsigned char *p=mmap(NULL,unit,PROT_READ,MAP_PRIVATE,fd,0);ck(p!=MAP_FAILED,"WOF lifetime mmap");ck(!close(fd),"close original fd while mmap lives");for(size_t i=0;i<unit;i++)if(p[i]!=expected(i,unit,mode))stop(0);ck(!munmap(p,unit),"mmap after fd close exact");
+ for(int k=0;k<8;k++){int a=open("/mnt/wof.bin",O_RDONLY),b=open("/mnt/wof.bin",O_RDONLY);ck(a>=0&&b>=0,"two ordinary WOF opens");ck(!posix_fadvise(a,0,0,POSIX_FADV_DONTNEED),"drop file pages only");unsigned char v[31];size_t off=unit/2;ck(pread(a,v,sizeof(v),off)==sizeof(v),"WOF reread after reopen");ck(!close(a),"close one WOF reader");ck(pread(b,v,sizeof(v),off)==sizeof(v),"second WOF reader still valid");for(size_t j=0;j<sizeof(v);j++)if(v[j]!=expected(off+j,unit,mode))stop(0);ck(!close(b),"close last WOF reader");}
+}
 static void check_file(size_t unit,int mode,int concurrency){size_t len=(mode==2||mode==3||mode==5||mode==8)?unit:3*unit+(mode==7?777:123);struct stat st;ck(!stat("/mnt/wof.bin",&st)&&S_ISREG(st.st_mode)&&st.st_size==(off_t)len,"WOF regular file size");int fd=open("/mnt/wof.bin",O_RDONLY);ck(fd>=0,"WOF open");if(concurrency)check_concurrent(fd,unit,len,mode);unsigned char *p=mmap(NULL,len,PROT_READ,MAP_PRIVATE,fd,0);ck(p!=MAP_FAILED,"WOF mmap");for(size_t i=0;i<len;i++)if(p[i]!=expected(i,unit,mode)){fprintf(stderr,"WOF mismatch offset%zu: got%u expected%u\n",i,p[i],expected(i,unit,mode));stop(0);}ck(1,"WOF exact mmap data");ck(!munmap(p,len),"unmap");unsigned char b[257];size_t start=(mode==2||mode==3||mode==5||mode==8)?unit-300:unit-97;ck(pread(fd,b,sizeof(b),start)==sizeof(b),"WOF crossing chunk random read");for(size_t i=0;i<sizeof(b);i++)if(b[i]!=expected(start+i,unit,mode))stop(0);
  for(size_t k=0;k<37;k++){size_t off=(k*1777+91)%(len-31);ck(pread(fd,b,31,off)==31,"random WOF pread");for(size_t i=0;i<31;i++)if(b[i]!=expected(off+i,unit,mode))stop(0);}
  ck(pread(fd,b,sizeof(b),len-17)==17&&pread(fd,b,sizeof(b),len)==0,"WOF partial EOF exact");for(size_t i=0;i<17;i++)if(b[i]!=expected(len-17+i,unit,mode))stop(0);close(fd);}
@@ -52,7 +56,7 @@ static void __attribute__((unused)) check_all(const char *driver){
  #else
  const size_t units[]={4096};const int modes[]={0};const int count=1;
  #endif
- for(int i=0;i<count;i++){char dev[]="/dev/vda";dev[7]+=i;ck(!mount(dev,"/mnt",driver,MS_RDONLY,NULL),"WOF mount");if(!strcmp(driver,"rustntfs"))check_folio(units[i],modes[i]);check_file(units[i],modes[i],!strcmp(driver,"rustntfs"));char b[8];errno=0;ck(readlink("/mnt/wof.bin",b,sizeof(b))<0&&errno==EINVAL,"WOF is not symlink");if(!strcmp(driver,"rustntfs")){errno=0;ck(getxattr("/mnt/wof.bin","user.ntfs.stream.576f66436f6d7072657373656444617461",NULL,0)<0,"no compressed backing ADS alias");
+ for(int i=0;i<count;i++){char dev[]="/dev/vda";dev[7]+=i;ck(!mount(dev,"/mnt",driver,MS_RDONLY,NULL),"WOF mount");if(!strcmp(driver,"rustntfs"))check_folio(units[i],modes[i]);check_file(units[i],modes[i],!strcmp(driver,"rustntfs"));if(!strcmp(driver,"rustntfs"))check_lifetime(units[i],modes[i]);char b[8];errno=0;ck(readlink("/mnt/wof.bin",b,sizeof(b))<0&&errno==EINVAL,"WOF is not symlink");if(!strcmp(driver,"rustntfs")){errno=0;ck(getxattr("/mnt/wof.bin","user.ntfs.stream.576f66436f6d7072657373656444617461",NULL,0)<0,"no compressed backing ADS alias");
 #ifdef WOF_EXTRA_ADS
  errno=0;ck(getxattr("/mnt/wof.bin","user.ntfs.stream.4e6f746573",NULL,0)<0,"unrelated ADS stays unprojected on WOF");
 #endif
