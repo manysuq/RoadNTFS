@@ -175,7 +175,7 @@ def initramfs(kind, guest):
                     if lib.is_file():
                         shutil.copyfile(lib,out)
                         out.chmod(0o755)
-    if kind in ("prepare","bench","rw","journalbench","journalfrag","journal-init","journal-recover","resident-init","resident-recover-old","resident-recover-new","ns-prep","create-init","create-recover-old","create-recover-new","resize-init","resize-recover-old","resize-recover-new","nameedit-init","nameedit-recover-old","nameedit-rename-new","nameedit-unlink-new","diredit-init","diredit-recover-old","diredit-mkdir-new","diredit-rmdir-new","compression","attrlist","attrlist-prepare","i30bitmap","mftlist","sector","dirlist","link-prepare","link","prepare-dirperf","dirperf","large-runs-prepare","large-runs","streams"):
+    if kind in ("prepare","bench","rw","journalbench","journalfrag","journal-init","journal-recover","resident-init","resident-recover-old","resident-recover-new","ns-prep","metaprep","metabench","create-init","create-recover-old","create-recover-new","resize-init","resize-recover-old","resize-recover-new","nameedit-init","nameedit-recover-old","nameedit-rename-new","nameedit-unlink-new","diredit-init","diredit-recover-old","diredit-mkdir-new","diredit-rmdir-new","compression","attrlist","attrlist-prepare","i30bitmap","mftlist","sector","dirlist","link-prepare","link","prepare-dirperf","dirperf","large-runs-prepare","large-runs","streams"):
         get_native(root/"ntfs3.ko")
     # Python only orchestrates cpio; no host filesystem mounts or device nodes.
     listing=b"".join(os.fsencode(str(p.relative_to(root)))+b"\0"
@@ -202,7 +202,7 @@ def qemu(archive, paths, log, writable=False, fault_config=None, cut_marker=None
               "journal-recovery-fail.cpio.gz":1,"journal-recover.cpio.gz":1,
               "resident-init.cpio.gz":1,"resident-fail.cpio.gz":1,
               "resident-recovery-fail.cpio.gz":1,"resident-recover-old.cpio.gz":1,
-              "resident-recover-new.cpio.gz":1,"ns-prep.cpio.gz":1,
+              "resident-recover-new.cpio.gz":1,"ns-prep.cpio.gz":1,"metaprep.cpio.gz":1,"metabench.cpio.gz":2,
               "create-init.cpio.gz":1,"create-fail.cpio.gz":1,
               "create-recovery-fail.cpio.gz":1,"create-recover-old.cpio.gz":1,"create-recover-new.cpio.gz":1,
               "resize-init.cpio.gz":1,"resize-fail.cpio.gz":1,"resize-recovery-fail.cpio.gz":1,
