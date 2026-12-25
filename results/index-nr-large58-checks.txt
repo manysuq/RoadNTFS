@@ -1,0 +1,94 @@
+Native indexed source 3 wideindex/entry-007 MFT 36 leaf 1 LCNs [8714, 8715, 8716] POSIX EA present
+Native indexed source 8 wideindex/entry-012 MFT 41 leaf 1 LCNs [8717, 8718, 8719, 8720, 8721, 8722, 8723, 8724] POSIX EA present
+Native indexed source 11 wideindex/entry-015 MFT 44 leaf 1 LCNs [8725, 8726, 8727, 8728, 8729, 8730, 8731, 8732, 8733, 8734, 8735] POSIX EA present
+Native indexed source 12 wideindex/entry-016 MFT 45 leaf 1 LCNs [8736, 8737, 8738, 8739, 8740, 8741, 8742, 8743, 8744, 8745, 8746, 8747] POSIX EA present
+Valid raw relocated fragmented source 11 [8725, 8726, 8727, 8728, 8729, 8730, 8731, 8732, 8733, 8734, 292] cross bitmap False
+Independent success 3 old [8714, 8715, 8716] exact INDX leaf 1 MFT retirement and both bitmaps, data unchanged.
+INDEX_NR_LARGE_SUCCESS_EXACT=PASS 3 entire non-journal image matches committed pictures
+Independent success 8 old [8717, 8718, 8719, 8720, 8721, 8722, 8723, 8724] exact INDX leaf 1 MFT retirement and both bitmaps, data unchanged.
+INDEX_NR_LARGE_SUCCESS_EXACT=PASS 8 entire non-journal image matches committed pictures
+Independent success 11 old [8725, 8726, 8727, 8728, 8729, 8730, 8731, 8732, 8733, 8734, 292] exact INDX leaf 1 MFT retirement and both bitmaps, data unchanged.
+INDEX_NR_LARGE_SUCCESS_EXACT=PASS 11 entire non-journal image matches committed pictures
+Valid indexed 12-cluster source refused EOPNOTSUPP; full image SHA unchanged.
+Valid 3-cluster internal separator refused EOPNOTSUPP; full image SHA unchanged.
+INDEX_NR_LARGE_SMOKE=PASS native 3/8/11, fragmentation, open EBUSY, cap and separator refusal
+Exact whole-volume indexed-unlink3 rollback after commit
+Exact whole-volume indexed-unlink3 finalization after dirty-clear
+INDEX_NR_FAULT_SUITE=PASS indexed-unlink3
+Exact unchanged image and name on PREPARED publication failure.
+Exact whole-volume indexed-unlink8 rollback after target-0
+Exact whole-volume indexed-unlink8 rollback after target-1
+Exact whole-volume indexed-unlink8 rollback after target-2
+Exact whole-volume indexed-unlink8 rollback after target-3
+Exact whole-volume indexed-unlink8 rollback after target-4
+Exact whole-volume indexed-unlink8 rollback after commit
+Exact whole-volume indexed-unlink8 finalization after dirty-clear
+Exact whole-volume indexed-unlink8 finalization after clean-header
+CRC-valid dishonest new block 1 refused SHA-identically.
+CRC-valid dishonest new block 3 refused SHA-identically.
+CRC-valid dishonest new block 4 refused SHA-identically.
+CRC-valid dishonest new block 5 refused SHA-identically.
+Changed immutable live data witness refused SHA-identically.
+Pending physical owner alias 1 refused SHA-identically.
+Pending physical owner alias 3 refused SHA-identically.
+Pending physical owner alias 4 refused SHA-identically.
+Pending physical owner alias 5 refused SHA-identically.
+Preflight index alias refused SHA-identically.
+Preflight data alias refused SHA-identically.
+Preflight mftbitmap alias refused SHA-identically.
+Preflight volbitmap alias refused SHA-identically.
+Preflight dirty alias refused SHA-identically.
+Preflight target alias refused SHA-identically.
+Preflight false allocation mft refused SHA-identically.
+Preflight false allocation volume refused SHA-identically.
+Preflight malformed resident native EA-need refused SHA-identically.
+Preflight malformed resident native EA-unknown-name refused SHA-identically.
+Preflight malformed resident native EA-wrong-mode refused SHA-identically.
+INDEX_NR_FAULT_SUITE=PASS indexed-unlink8
+INDEX_NR_LARGE_MIXED_RECOVERY=PASS 8
+CRC-valid dishonest new block 12 refused SHA-identically.
+Changed live last witness refused SHA-identically.
+Pending last physical owner alias refused SHA-identically.
+CRC-valid claimed legacy indexed kind43 with excessive count refused SHA-identically.
+Exact unchanged image and name on PREPARED publication failure.
+Exact whole-volume indexed-unlink11 rollback after target-0
+Exact whole-volume indexed-unlink11 rollback after target-1
+Exact whole-volume indexed-unlink11 rollback after target-2
+Exact whole-volume indexed-unlink11 rollback after target-3
+Exact whole-volume indexed-unlink11 rollback after target-4
+Exact whole-volume indexed-unlink11 rollback after commit
+Exact whole-volume indexed-unlink11 finalization after dirty-clear
+Exact whole-volume indexed-unlink11 finalization after clean-header
+CRC-valid dishonest new block 1 refused SHA-identically.
+CRC-valid dishonest new block 3 refused SHA-identically.
+CRC-valid dishonest new block 4 refused SHA-identically.
+CRC-valid dishonest new block 5 refused SHA-identically.
+Changed immutable live data witness refused SHA-identically.
+Pending physical owner alias 1 refused SHA-identically.
+Pending physical owner alias 3 refused SHA-identically.
+Pending physical owner alias 4 refused SHA-identically.
+Pending physical owner alias 5 refused SHA-identically.
+Preflight index alias refused SHA-identically.
+Preflight data alias refused SHA-identically.
+Preflight mftbitmap alias refused SHA-identically.
+Preflight volbitmap alias refused SHA-identically.
+Preflight dirty alias refused SHA-identically.
+Preflight target alias refused SHA-identically.
+Preflight false allocation mft refused SHA-identically.
+Preflight false allocation volume refused SHA-identically.
+Preflight malformed resident native EA-need refused SHA-identically.
+Preflight malformed resident native EA-unknown-name refused SHA-identically.
+Preflight malformed resident native EA-wrong-mode refused SHA-identically.
+INDEX_NR_FAULT_SUITE=PASS indexed-unlink11
+INDEX_NR_LARGE_MIXED_RECOVERY=PASS 11
+CRC-valid dishonest new block 15 refused SHA-identically.
+Changed live last witness refused SHA-identically.
+Pending last physical owner alias refused SHA-identically.
+CRC-valid claimed legacy indexed kind43 with excessive count refused SHA-identically.
+Native indexed source 3 wideindex/entry-007 MFT 36 leaf 1 LCNs [33105, 33106, 33107] POSIX EA present
+Native indexed source 8 wideindex/entry-012 MFT 41 leaf 1 LCNs [33108, 33109, 33110, 33111, 33112, 33113, 33114, 33115] POSIX EA present
+Native indexed source 11 wideindex/entry-015 MFT 44 leaf 1 LCNs [33116, 33117, 33118, 33119, 33120, 33121, 33122, 33123, 33124, 33125, 33126] POSIX EA present
+Native indexed source 12 wideindex/entry-016 MFT 45 leaf 1 LCNs [33127, 33128, 33129, 33130, 33131, 33132, 33133, 33134, 33135, 33136, 33137, 33138] POSIX EA present
+Valid raw relocated fragmented source 11 [33116, 33117, 33118, 33119, 33120, 33121, 33122, 33123, 33124, 33125, 292] cross bitmap True
+Valid allocated-index fragmented multi-bitmap deletion refused EOPNOTSUPP; full image SHA unchanged.
+INDEX_NR_LARGE_SUITE=PASS

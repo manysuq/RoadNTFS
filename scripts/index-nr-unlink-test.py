@@ -43,9 +43,9 @@ def new_leaf(old,vcn,entry):
     node[24+at:24+nu]=node[24+at+l:24+used];node[24+nu:24+used]=bytes(l);struct.pack_into('<I',node,28,nu)
     return rt.seal(node)
 
-def oracle(seed,failed,base,hdr,n):
-    state,kind,num,seq,par,pseq,items,old,new=hdr;assert kind==43 and len(items)==n+5 and state in (1,2)
-    raw=failed.read_bytes();slot=jt.latest(failed,base)[2];assert struct.unpack_from('<QQI',raw,base+slot*B+108)==(0,0,0)
+def oracle(seed,failed,base,hdr,n,expected_kind=43,slot=None):
+    state,kind,num,seq,par,pseq,items,old,new=hdr;assert kind==expected_kind and len(items)==n+5 and state in (1,2)
+    raw=failed.read_bytes();slot=jt.latest(failed,base)[2] if slot is None else slot;assert struct.unpack_from('<QQI',raw,base+slot*B+108)==(0,0,0)
     vol=a.RawVolume(seed);parent,vcn,leaf,entry=find_leaf(vol,n);assert parent==par and num==rt.inode(seed,target(n))
     disks,sz,_=mapped.mapping_info(vol,num,n);assert sz==len(original(n))
     tm=vol.location(num);dm=vol.location(3);mb=a.stream_location(vol.mftbits,num//8);vb=[vol.bit_location(x) for x in disks];vblock=vb[0]//B*B
@@ -66,13 +66,14 @@ def oracle(seed,failed,base,hdr,n):
     print('Independent indexed unlink exact INDX key removal, FILE retirement, both allocation bitmaps, preserved data witnesses and dirty block.')
     return plan
 
-def success(seed,img,n):
+def success(seed,img,n,other=None):
     old=a.RawVolume(seed);new=a.RawVolume(img);num=rt.inode(seed,target(n));par,vcn,disk,entry=find_leaf(old,n)
     assert old.record(par)==new.record(par) and new.raw[disk:disk+B]==new_leaf(old.raw[disk:disk+B],vcn,entry)
     key=un.verify_records(old.record(num),new.record(num),num,par);assert key==(entry[2],entry[3])
     disks,sz,_=mapped.mapping_info(old,num,n);assert sz==len(original(n));assert vm.run('ntfscat',seed,'/'+target(n),capture_output=True).stdout==original(n)
     assert __import__('subprocess').run(['ntfscat',str(img),'/'+target(n)],capture_output=True).returncode!=0
-    assert vm.run('ntfscat',img,'/'+target(3-n),capture_output=True).stdout==original(3-n)
+    sibling=3-n if other is None else other
+    assert vm.run('ntfscat',img,'/'+target(sibling),capture_output=True).stdout==original(sibling)
     mb=a.stream_location(old.mftbits,num//8);assert old.raw[mb]&(1<<(num%8)) and not new.raw[mb]&(1<<(num%8))
     assert [i for i in range(old.total) if old.bit(i)!=new.bit(i)]==sorted(disks)
     for lcn in disks:new.assert_free(lcn);assert new.raw[lcn*B:(lcn+1)*B]==old.raw[lcn*B:(lcn+1)*B]

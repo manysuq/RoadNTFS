@@ -1,0 +1,14 @@
+Initial real native 3-cluster unlink returned EINVAL before journal mutation; exact original image SHA and CLEAN header verified.
+PASS: original logical contents exact
+PASS: original logical contents exact
+PASS: original logical contents exact
+PASS: open unlink refused unchanged
+PASS: original logical contents exact
+FAIL: actual closed indexed nonresident unlink errno=22
+Fix: retain existing cap7 Overlay, use only first five mutable blocks for larger transactions, prove all physical plan roles and compare immutable witnesses independently before replay.
+INDEX_NR_LARGE_SUCCESS_EXACT=PASS 3 entire non-journal image matches committed pictures
+INDEX_NR_LARGE_SUCCESS_EXACT=PASS 8 entire non-journal image matches committed pictures
+INDEX_NR_LARGE_SUCCESS_EXACT=PASS 11 entire non-journal image matches committed pictures
+Valid indexed 12-cluster source refused EOPNOTSUPP; full image SHA unchanged.
+Valid 3-cluster internal separator refused EOPNOTSUPP; full image SHA unchanged.
+INDEX_NR_LARGE_SMOKE=PASS native 3/8/11, fragmentation, open EBUSY, cap and separator refusal

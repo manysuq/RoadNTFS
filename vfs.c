@@ -2666,7 +2666,7 @@ static int rntfs_namespace_edit(struct inode *parent, struct dentry *source,
         /* The resident-parent proof can deliberately reject an allocated
          * index. Try its independent strict route only before PREPARED.
          * Never fall back on ambiguous/corrupt metadata or attempted IO. */
-        if (rc == -EOPNOTSUPP && !attempted && n <= 2) {
+        if (rc == -EOPNOTSUPP && !attempted && n <= 11) {
             size_t workspace = rntfs_index_create_workspace_size();
             if (!workspace || workspace > 16384)
                 rc = -EIO;

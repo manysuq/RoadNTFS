@@ -70,6 +70,8 @@ pub(crate) const KIND_PROMOTE_BULK:u32=55;
 pub(crate) const KIND_EXTEND_BULK:u32=56;
 // Local kind reservation; reconcile IDs before any future branch integration.
 pub(crate) const KIND_NR_UNLINK_LARGE:u32=57;
+// Local isolated branch ID; reconcile independently developed IDs before integration.
+pub(crate) const KIND_INDEX_NR_UNLINK_LARGE:u32=58;
 const ENTRY_AT: usize = 128;
 const ENTRY_SIZE: usize = 16;
 const CRC_AT: usize = BLOCK - 4;
@@ -323,8 +325,8 @@ impl Header {
                 if !(6..=8).contains(&self.count)||(self.kind==KIND_INDEX_NR_UNLINK&&self.count>7)||self.target_number<24
                     ||self.offset<16||self.offset==self.target_number||self.offset==d.number||self.length>u16::MAX as u64
                 {return Err(EUCLEAN);}
-            } else if self.kind==KIND_NR_UNLINK_LARGE {
-                if !(9..=16).contains(&self.count)||self.target_number<24
+            } else if matches!(self.kind,KIND_NR_UNLINK_LARGE|KIND_INDEX_NR_UNLINK_LARGE) {
+                if !(8..=16).contains(&self.count)||(self.kind==KIND_NR_UNLINK_LARGE&&self.count<9)||self.target_number<24
                     ||self.offset<16||self.offset==self.target_number||self.offset==d.number||self.length>u16::MAX as u64
                     ||self.argument!=0||self.write_offset!=0||self.write_length!=0
                 {return Err(EUCLEAN);}
@@ -485,7 +487,7 @@ impl Header {
                     e.target,
                     if matches!(
                         self.kind,
-                        KIND_CREATE | KIND_UNLINK | KIND_MKDIR | KIND_RMDIR | KIND_INDEX_CREATE | KIND_INDEX_UNLINK | KIND_INDEX_MKDIR | KIND_INDEX_RMDIR | KIND_INDEX_CROSSLEAF_RENAME | KIND_NR_UNLINK | KIND_NR_UNLINK_LARGE | KIND_INDEX_NR_UNLINK
+                        KIND_CREATE | KIND_UNLINK | KIND_MKDIR | KIND_RMDIR | KIND_INDEX_CREATE | KIND_INDEX_UNLINK | KIND_INDEX_MKDIR | KIND_INDEX_RMDIR | KIND_INDEX_CROSSLEAF_RENAME | KIND_NR_UNLINK | KIND_NR_UNLINK_LARGE | KIND_INDEX_NR_UNLINK | KIND_INDEX_NR_UNLINK_LARGE
                     ) {
                         8192
                     } else {
@@ -648,7 +650,7 @@ fn immutable_item(kind:u32, count:usize, argument:u64, i: usize) -> Res<bool> {
     match kind {
         KIND_FREE_ONE => Ok(i == 4),
         KIND_FREE_MANY => Ok(i >= 4),
-        KIND_NR_UNLINK | KIND_NR_UNLINK_LARGE | KIND_INDEX_NR_UNLINK => Ok(i>=5),
+        KIND_NR_UNLINK | KIND_NR_UNLINK_LARGE | KIND_INDEX_NR_UNLINK | KIND_INDEX_NR_UNLINK_LARGE => Ok(i>=5),
         KIND_BULK_RESIZE | KIND_BULK_FREE => {
             let n=count.checked_sub(4).ok_or(EUCLEAN)?;
             if !(5..=12).contains(&n){return Err(EUCLEAN);}
@@ -832,6 +834,7 @@ impl Journal {
                 | KIND_NR_UNLINK
                 | KIND_NR_UNLINK_LARGE
                 | KIND_INDEX_NR_UNLINK
+                | KIND_INDEX_NR_UNLINK_LARGE
         ) || scratch.len() != BLOCK
             || index >= self.header.count
         {
@@ -892,6 +895,7 @@ impl Journal {
                     | KIND_NR_UNLINK
                 | KIND_NR_UNLINK_LARGE
                 | KIND_INDEX_NR_UNLINK
+                | KIND_INDEX_NR_UNLINK_LARGE
             ) {
                 self.read_new(io, i, scratch)?;
             }
@@ -940,6 +944,7 @@ impl Journal {
                     | KIND_NR_UNLINK
                 | KIND_NR_UNLINK_LARGE
                 | KIND_INDEX_NR_UNLINK
+                | KIND_INDEX_NR_UNLINK_LARGE
             ) {
                 return Err(EUCLEAN);
             }
@@ -1019,7 +1024,7 @@ impl Journal {
                     io.flush()?;
                 }
             }
-        } else if matches!(h.kind,KIND_NR_UNLINK|KIND_NR_UNLINK_LARGE|KIND_INDEX_NR_UNLINK) {
+        } else if matches!(h.kind,KIND_NR_UNLINK|KIND_NR_UNLINK_LARGE|KIND_INDEX_NR_UNLINK|KIND_INDEX_NR_UNLINK_LARGE) {
             // Reserve old volume allocation bits, then old MFT allocation
             // bit, then restore active target mapping and finally parent
             // index reference. Immutable data witnesses never written.
@@ -1583,6 +1588,7 @@ impl Journal {
             KIND_BULK_RESIZE | KIND_BULK_FREE if (9..=16).contains(&plan.len()) => plan.len(),
             KIND_FREE_MANY | KIND_TAIL_FREE | KIND_NR_UNLINK if (6..=8).contains(&plan.len()) => plan.len(),
             KIND_INDEX_NR_UNLINK if (6..=7).contains(&plan.len()) => plan.len(),
+            KIND_INDEX_NR_UNLINK_LARGE if (8..=16).contains(&plan.len()) => plan.len(),
             KIND_NR_UNLINK_LARGE if (9..=16).contains(&plan.len()) => plan.len(),
             _ => return Err(EINVAL),
         };
@@ -1773,7 +1779,7 @@ impl Journal {
                 | KIND_EXTEND_BULK
                 | KIND_BULK_RESIZE
                 | KIND_BULK_FREE
-                | KIND_FREE_MANY | KIND_INDEX_PROMOTE | KIND_INDEX_SPLIT | KIND_INDEX_ROOT_PROMOTE | KIND_INDEX_DEEP_SPLIT | KIND_INDEX_MKDIR | KIND_INDEX_RMDIR | KIND_INDEX_DIR_RENAME | KIND_INDEX_CROSSLEAF_RENAME | KIND_INDEX_SEPARATOR_RESIZE | KIND_INDEX_SEPARATOR_RENAME | KIND_NR_UNLINK | KIND_NR_UNLINK_LARGE | KIND_INDEX_NR_UNLINK
+                | KIND_FREE_MANY | KIND_INDEX_PROMOTE | KIND_INDEX_SPLIT | KIND_INDEX_ROOT_PROMOTE | KIND_INDEX_DEEP_SPLIT | KIND_INDEX_MKDIR | KIND_INDEX_RMDIR | KIND_INDEX_DIR_RENAME | KIND_INDEX_CROSSLEAF_RENAME | KIND_INDEX_SEPARATOR_RESIZE | KIND_INDEX_SEPARATOR_RENAME | KIND_NR_UNLINK | KIND_NR_UNLINK_LARGE | KIND_INDEX_NR_UNLINK | KIND_INDEX_NR_UNLINK_LARGE
         ) {
             // Allocation data and bitmap reservation must each be durable
             // before publishing any MFT/index mapping. Never batch across
@@ -1792,7 +1798,7 @@ impl Journal {
                 if matches!(h.kind,KIND_INDEX_PROMOTE | KIND_INDEX_SPLIT | KIND_INDEX_ROOT_PROMOTE | KIND_INDEX_DEEP_SPLIT | KIND_INDEX_MKDIR | KIND_INDEX_RMDIR | KIND_INDEX_DIR_RENAME | KIND_INDEX_CROSSLEAF_RENAME | KIND_INDEX_SEPARATOR_RESIZE | KIND_INDEX_SEPARATOR_RENAME) || (h.kind == KIND_ALLOCATE && (i == 1 || i == 2))
                     || (h.kind == KIND_GROW_ONE && i == 1)
                     || (matches!(h.kind, KIND_FREE_ONE | KIND_FREE_MANY) && i == 2)
-                    || (matches!(h.kind,KIND_NR_UNLINK|KIND_NR_UNLINK_LARGE|KIND_INDEX_NR_UNLINK) && (1..=3).contains(&i))
+                    || (matches!(h.kind,KIND_NR_UNLINK|KIND_NR_UNLINK_LARGE|KIND_INDEX_NR_UNLINK|KIND_INDEX_NR_UNLINK_LARGE) && (1..=3).contains(&i))
                     || (h.kind == KIND_GROW_TWO && (i == 2 || i == 3))
                     || (h.kind == KIND_MAPPED_RESIZE && i == count - 3)
                     || (matches!(h.kind,KIND_GROW_MANY|KIND_GROW_BULK|KIND_PROMOTE_BULK|KIND_EXTEND_BULK) && (i == count - 4 || i == count - 3))
@@ -4165,14 +4171,15 @@ mod tests {
 
     #[test]
     fn indexed_nonresident_unlink_order_all_counts_serial_and_batched_cuts(){
-        for n in 1..=2 {
+        for n in 1..=11 {
+            let kind=if n<=2{KIND_INDEX_NR_UNLINK}else{KIND_INDEX_NR_UNLINK_LARGE};
             for batch in [false,true] {
                 for cut in [Cut::Before,Cut::After,Cut::Torn] {
-                    for step in 1..=44 {
+                    for step in 1..=64 {
                         let (mut io,plan,old,new)=unlink_many_model(n);
                         let count=plan.len();let mut work=vec![0;if batch{metadata_workspace_bytes(count).unwrap()}else{BLOCK}];
                         let mut scratch=[0;BLOCK];let mut j=Journal::open(&mut io,desc(),false,&mut scratch).unwrap();
-                        io.step=0;io.fail=Some((step,cut));let result=j.transact_namespace(&mut io,KIND_INDEX_NR_UNLINK,63,7,70,2,0,0,0,&plan,&new,&mut work);
+                        io.step=0;io.fail=Some((step,cut));let result=j.transact_namespace(&mut io,kind,63,7,70,2,0,0,0,&plan,&new,&mut work);
                         io.crash();let read=|p:u64| &io.durable[p as usize..p as usize+BLOCK];
                         // Even a torn later block is permitted only after
                         // the complete earlier metadata barrier is durable.
@@ -4195,13 +4202,14 @@ mod tests {
 
     #[test]
     fn indexed_nonresident_unlink_repeated_undo_reserves_mft_and_volume_before_mapping(){
-        for n in 1..=2 {
+        for n in 1..=11 {
+            let kind=if n<=2{KIND_INDEX_NR_UNLINK}else{KIND_INDEX_NR_UNLINK_LARGE};
             let (mut io,plan,old,new)=unlink_many_model(n);let mut scratch=[0;BLOCK];
             let mut j=Journal::open(&mut io,desc(),false,&mut scratch).unwrap();
             // Old/new payloads, flush, PREPARED and flush, dirty and
             // flush, four target writes each followed by their barrier.
             let commit=2*plan.len()+14;io.step=0;io.fail=Some((commit,Cut::Before));
-            assert!(j.transact_namespace(&mut io,KIND_INDEX_NR_UNLINK,63,7,70,2,0,0,0,&plan,&new,&mut scratch).is_err());io.crash();
+            assert!(j.transact_namespace(&mut io,kind,63,7,70,2,0,0,0,&plan,&new,&mut scratch).is_err());io.crash();
             let pending=io.durable.clone();let forbid=io.forbidden_many.clone();
             for cut in [Cut::Before,Cut::After,Cut::Torn] {
                 for step in 1..=20 {
@@ -4224,12 +4232,13 @@ mod tests {
 
     #[test]
     fn indexed_nonresident_unlink_changed_witness_is_never_replayed(){
-        for n in 1..=2 {
+        for n in 1..=11 {
+            let kind=if n<=2{KIND_INDEX_NR_UNLINK}else{KIND_INDEX_NR_UNLINK_LARGE};
             let (mut io,plan,_old,new)=unlink_many_model(n);let mut scratch=[0;BLOCK];
             let mut j=Journal::open(&mut io,desc(),false,&mut scratch).unwrap();
             let commit=2*plan.len()+14;io.step=0;io.fail=Some((commit,Cut::Before));
-            assert!(j.transact_namespace(&mut io,KIND_INDEX_NR_UNLINK,63,7,70,2,0,0,0,&plan,&new,&mut scratch).is_err());io.crash();
-            let d=plan[5] as usize;io.live[d]^=0x40;io.durable.clone_from(&io.live);
+            assert!(j.transact_namespace(&mut io,kind,63,7,70,2,0,0,0,&plan,&new,&mut scratch).is_err());io.crash();
+            let d=plan[n+4] as usize;io.live[d]^=0x40;io.durable.clone_from(&io.live);
             let before=io.durable.clone();let mut j=Journal::open(&mut io,desc(),false,&mut scratch).unwrap();
             assert_eq!(j.recover(&mut io,&plan,&mut scratch),Err(EUCLEAN));assert_eq!(before,io.durable);assert!(j.header.pending());
         }
@@ -4485,6 +4494,22 @@ mod tests {
         }
     }
 
+
+    #[test]
+    fn indexed_large_kind_respects_distinct_count_boundaries() {
+        let mut scratch=[0;BLOCK];
+        for (n,kind) in [(2,KIND_INDEX_NR_UNLINK_LARGE),(3,KIND_INDEX_NR_UNLINK),(11,KIND_INDEX_NR_UNLINK)] {
+            let (mut io,plan,_old,new)=unlink_many_model(n);let mut j=Journal::open(&mut io,desc(),false,&mut scratch).unwrap();
+            let image=io.durable.clone();assert_eq!(j.transact_namespace(&mut io,kind,63,7,70,2,0,0,0,&plan,&new,&mut scratch),Err(EINVAL));assert_eq!(io.durable,image);
+        }
+        let (mut io,plan,_old,new)=unlink_many_model(11);let mut j=Journal::open(&mut io,desc(),false,&mut scratch).unwrap();
+        io.step=0;io.fail=Some((2*plan.len()+14,Cut::Before));assert!(j.transact_namespace(&mut io,KIND_INDEX_NR_UNLINK_LARGE,63,7,70,2,0,0,0,&plan,&new,&mut scratch).is_err());io.crash();
+        let mut j=Journal::open(&mut io,desc(),false,&mut scratch).unwrap();assert_eq!(j.header.kind,KIND_INDEX_NR_UNLINK_LARGE);assert!(j.header.pending());
+        let mut h=j.header;h.kind=KIND_INDEX_NR_UNLINK;assert_eq!(h.validate(&j.desc),Err(EUCLEAN));
+        h=j.header;h.write_length=1;assert_eq!(h.validate(&j.desc),Err(EUCLEAN));
+        j.recover(&mut io,&plan,&mut scratch).unwrap();let before=io.durable.clone();
+        assert_eq!(j.transact_namespace(&mut io,KIND_INDEX_NR_UNLINK_LARGE,63,7,70,2,0,0,0,&[0;17],&vec![0;17*BLOCK],&mut scratch),Err(EINVAL));assert_eq!(before,io.durable);
+    }
 
     #[test]
     fn large_nonresident_unlink_kind_preserves_legacy_boundaries(){

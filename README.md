@@ -522,3 +522,4 @@ Opt-in ordered allocation phase/payload batching and reproducible native compari
 Grouped MFT ownership audit reads with exact old-overlay equivalence, profile and full pwrite comparison: [AUDIT_GROUP.md](AUDIT_GROUP.md).
 
 Local kind57 atomic closed ordinary larger mapped last-link unlink (4..11 clusters): [LARGE_UNLINK.md](LARGE_UNLINK.md).
+See [INDEX_LARGE_UNLINK.md](INDEX_LARGE_UNLINK.md) for the separately bounded local indexed nonresident unlink extension.

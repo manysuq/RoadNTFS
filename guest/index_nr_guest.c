@@ -18,7 +18,7 @@
 #error cluster count required
 #endif
 static char path[96];
-static unsigned char expected[8192],buf[8192];static size_t size;
+static unsigned char expected[12*B],buf[12*B];static size_t size;
 static void stop(int good){printf("INDEX_NR_GUEST=%s\n",good?"PASS":"FAIL");fflush(stdout);sync();reboot(LINUX_REBOOT_CMD_POWER_OFF);for(;;)pause();}
 static void ck(int x,const char *label){if(!x){fprintf(stderr,"FAIL: %s errno=%d\n",label,errno);stop(0);}printf("PASS: %s\n",label);}
 static void module(const char *path){int fd=open(path,O_RDONLY);ck(fd>=0&&!syscall(SYS_finit_module,fd,"",0),path);close(fd);}
@@ -27,11 +27,11 @@ static void __attribute__((unused)) mountjournal(void){ck(!mount("/dev/vda","/mn
 static void __attribute__((unused)) baseline(void){
 #ifdef INR_REFUSE_SEPARATOR
  snprintf(path,sizeof(path),"/mnt/wideindex/entry-018");
- memset(expected,0,sizeof(expected));size=4096;
+ memset(expected,0,sizeof(expected));size=INR_N==3?3*B:B;
  for(size_t i=0;i<size;i++)expected[i]=(unsigned char)((i*17+3*23)%251+1);
 #else
  snprintf(path,sizeof(path),"/mnt/wideindex/entry-%03u",INR_N+4);
- memset(expected,0,sizeof(expected));size=INR_N==1?4096:4105;
+ memset(expected,0,sizeof(expected));size=INR_N==1?B:INR_N==2?4105:INR_N*B-(INR_N==8?37:0);
  for(size_t i=0;i<size;i++)expected[i]=(unsigned char)((i*17+INR_N*23)%251+1);
 #endif
 }
@@ -81,9 +81,9 @@ int main(void){
  int absent=1;
 #endif
  mountjournal();verify(absent);ck(!umount("/mnt"),"recovery clean unmount");ck(!syscall(SYS_delete_module,"rust_ntfs",0),"unload Rust");native(absent);stop(1);
-#elif defined(INR_REFUSE) || defined(INR_REFUSE_SEPARATOR) || defined(INR_REFUSE_WIDE)
+#elif defined(INR_REFUSE) || defined(INR_REFUSE_SEPARATOR) || defined(INR_REFUSE_WIDE) || defined(INR_REFUSE_CAP)
  module("/rust_ntfs.ko");baseline();if(mount("/dev/vda","/mnt","rustntfs",0,"experimental_journal")<0){
-#if defined(INR_REFUSE_SEPARATOR) || defined(INR_REFUSE_WIDE)
+#if defined(INR_REFUSE_SEPARATOR) || defined(INR_REFUSE_WIDE) || defined(INR_REFUSE_CAP)
  ck(0,"valid unsupported geometry must mount");
 #else
  ck(errno==EUCLEAN||errno==EOPNOTSUPP||errno==EIO,"unsafe metadata refused at mount");stop(1);
@@ -91,6 +91,10 @@ int main(void){
   }verify(0);
 #ifdef INR_REFUSE_WIDE
  ck(unlink(path)<0&&errno==EOPNOTSUPP,"valid multiple bitmap blocks refused");
+#elif defined(INR_REFUSE_CAP)
+ ck(unlink(path)<0&&errno==EOPNOTSUPP,"valid 17-block journal plan refused");
+#elif defined(INR_REFUSE_SEPARATOR)
+ ck(unlink(path)<0&&errno==EOPNOTSUPP,"valid internal separator deletion refused");
 #else
  ck(unlink(path)<0&&(errno==EUCLEAN||errno==EOPNOTSUPP),"unsafe indexed unlink refused");
 #endif

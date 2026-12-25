@@ -262,11 +262,13 @@ def initramfs(kind, guest, old_module=None):
         if old not in tuple(str(i) for i in range(1,5)) or new not in tuple(str(i) for i in range(5,13)) or mode not in ("pwrite","truncate","append","overwrite","fail","recovery-fail","recover-old","recover-new","refuse","recovery-refuse"):
             raise RuntimeError("Unsupported bulk growth guest")
         extra.extend(["-DBULK_"+mode.replace("-","_").upper()+"=1","-DBULK_OLD="+old,"-DBULK_NEW="+new])
-    if kind=="index-nr-prep":source="index_nr_prep"
-    if kind.startswith("index-nr-") and kind!="index-nr-prep":
+    if kind in ("index-nr-prep","index-nr-large-prep"):
+        source="index_nr_prep"
+        if kind=="index-nr-large-prep":extra.append("-DINR_LARGE_PREP=1")
+    if kind.startswith("index-nr-") and kind not in ("index-nr-prep","index-nr-large-prep"):
         source="index_nr_guest"
         mode,count=kind.removeprefix("index-nr-").rsplit("-",1)
-        if count not in ("1","2") or mode not in ("init","success","fail","recovery-fail","recover-old","recover-new","refuse","refuse-separator","refuse-wide","recovery-refuse"):
+        if count not in tuple(str(i) for i in range(1,13)) or mode not in ("init","success","fail","recovery-fail","recover-old","recover-new","refuse","refuse-separator","refuse-wide","refuse-cap","recovery-refuse") or (count=="12")!=(mode=="refuse-cap"):
             raise RuntimeError("Unsupported indexed nonresident unlink guest")
         extra.extend(["-DINR_"+mode.replace("-","_").upper()+"=1","-DINR_N="+count])
     if kind.startswith("unlink-large-"):
@@ -333,7 +335,7 @@ def initramfs(kind, guest, old_module=None):
         get_native(root/"ntfs3.ko")
     elif kind in tuple(f"unlink-many-{mode}-{n}" for mode in ("success","reuse","recover-old","recover-new") for n in (1,2,3)):
         get_native(root/"ntfs3.ko")
-    elif kind=="index-nr-prep" or kind in tuple(f"index-nr-{mode}-{n}" for mode in ("success","recover-old","recover-new") for n in (1,2)):
+    elif kind in ("index-nr-prep","index-nr-large-prep") or kind in tuple(f"index-nr-{mode}-{n}" for mode in ("success","recover-old","recover-new") for n in range(1,12)):
         get_native(root/"ntfs3.ko")
     elif kind in tuple(f"bulk-{mode}-{old}-{new}" for mode in ("pwrite","truncate","append","overwrite","recover-old","recover-new") for old in range(1,5) for new in range(5,13)):
         get_native(root/"ntfs3.ko")
@@ -396,9 +398,11 @@ def qemu(archive, paths, log, writable=False, fault_config=None, cut_marker=None
     expected.update({f"unlink-many-{mode}-{n}.cpio.gz":1 for mode in unlink_modes for n in (1,2,3)})
     unlink_faults=tuple(f"unlink-many-{mode}-{n}.cpio.gz" for mode in ("fail","recovery-fail") for n in (1,2,3))
     index_nr_modes=("init","success","fail","recovery-fail","recover-old","recover-new","refuse","refuse-separator","refuse-wide","recovery-refuse")
-    expected.update({f"index-nr-{mode}-{n}.cpio.gz":1 for mode in index_nr_modes for n in (1,2)})
+    expected.update({f"index-nr-{mode}-{n}.cpio.gz":1 for mode in index_nr_modes for n in range(1,12)})
+    expected["index-nr-refuse-cap-12.cpio.gz"]=1
+    expected["index-nr-large-prep.cpio.gz"]=1
     expected["index-nr-prep.cpio.gz"]=1
-    unlink_faults+=tuple(f"index-nr-{mode}-{n}.cpio.gz" for mode in ("fail","recovery-fail") for n in (1,2))
+    unlink_faults+=tuple(f"index-nr-{mode}-{n}.cpio.gz" for mode in ("fail","recovery-fail") for n in range(1,12))
     bulk_modes=("pwrite","truncate","append","overwrite","fail","recovery-fail","recover-old","recover-new","refuse","recovery-refuse")
     expected.update({f"bulk-{mode}-{old}-{new}.cpio.gz":1 for mode in bulk_modes for old in range(1,5) for new in range(5,13)})
     unlink_faults+=tuple(f"bulk-{mode}-{old}-{new}.cpio.gz" for mode in ("fail","recovery-fail") for old in range(1,5) for new in range(5,13))

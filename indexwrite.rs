@@ -930,7 +930,25 @@ fn audit_ownership(
     record: &mut [u8],
     old: Option<Overlay<'_>>,
 ) -> Res<()> {
-    if !(3..=7).contains(&plan.len())
+    audit_ownership_bound(v, ctx, bm, volume, plan, roles, record, old, 7)
+}
+
+// The only caller allowed the wider proof budget is local indexed
+// nonresident unlink, whose old/new heap workspace is capped at 16
+// blocks. Legacy index mutation kinds keep their original bound of 7.
+#[inline(never)]
+fn audit_ownership_bound(
+    v: &Volume,
+    ctx: *mut c_void,
+    bm: &BitmapMap,
+    volume: Option<&BitmapMap>,
+    plan: &[u64],
+    roles: &[Owner],
+    record: &mut [u8],
+    old: Option<Overlay<'_>>,
+    max: usize,
+) -> Res<()> {
+    if !matches!(max,7|16) || !(3..=max).contains(&plan.len())
         || roles.len() != plan.len()
         || (volume.is_none()
             && roles
@@ -939,7 +957,7 @@ fn audit_ownership(
     {
         return Err(EINVAL);
     }
-    let mut owners = [0u8; 7];
+    let mut owners = [0u8; 16];
     let mut cached = u64::MAX;
     let mut bits = 0u8;
     for n in 0..v.records {

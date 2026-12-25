@@ -29,7 +29,7 @@ pub(in super::super) fn expand_runs<T: AsRef<[Run]>>(
 ) -> Res<([u64; MAX_CLUSTERS_MAPPED], usize)> {
     expand_runs_bounded::<MAX_CLUSTERS_MAPPED,T>(runs)
 }
-pub(super) fn expand_runs_bounded<const N:usize,T:AsRef<[Run]>>(runs:&RunStorage<T>)->Res<([u64;N],usize)> {
+pub(in super::super) fn expand_runs_bounded<const N:usize,T:AsRef<[Run]>>(runs:&RunStorage<T>)->Res<([u64;N],usize)> {
     let mut disks=[0u64;N];
     let mut count = 0usize;
     for r in runs.all()? {
@@ -67,18 +67,12 @@ pub(in super::super) fn existing_mapped(v: &Volume, record: &[u8], seq: u16) -> 
     existing_mapped_mode::<MAX_CLUSTERS_MAPPED>(v,record,seq,false)
 }
 
-// Closed deletion can retire the entire FILE, including the canonical
-// resident POSIX uid/gid/mode pair emitted by stock ntfs3. This exception
-// does not apply to allocation, resize, or renaming an extant inode.
-pub(in super::super) fn existing_mapped_closed_delete(v:&Volume,record:&[u8],seq:u16)->Res<Mapped>{
-    existing_mapped_mode::<MAX_CLUSTERS_MAPPED>(v,record,seq,true)
-}
 pub(super) fn existing_mapped_bulk(v:&Volume,record:&[u8],seq:u16)->Res<MappedN<MAX_BULK_CLUSTERS>> {
     existing_mapped_mode::<MAX_BULK_CLUSTERS>(v,record,seq,false)
 }
 // Only whole-FILE deletion of a closed ordinary file may preserve the
 // exact stock resident POSIX EA tuple in its inactive FILE record.
-pub(super) fn existing_mapped_bulk_closed_delete(v:&Volume,record:&[u8],seq:u16)->Res<MappedN<MAX_BULK_CLUSTERS>> {
+pub(in super::super) fn existing_mapped_bulk_closed_delete(v:&Volume,record:&[u8],seq:u16)->Res<MappedN<MAX_BULK_CLUSTERS>> {
     existing_mapped_mode::<MAX_BULK_CLUSTERS>(v,record,seq,true)
 }
 fn existing_mapped_mode<const N:usize>(v:&Volume,record:&[u8],seq:u16,closed_delete:bool)->Res<MappedN<N>> {
