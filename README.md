@@ -510,3 +510,11 @@ already allocated, previously uninitialized FILE slots before exposing the
 filesystem. It preserves allocation/bitmap mappings and uses dedicated
 primary/mirror crash recovery (kind 36). See [MFT_INIT.md](MFT_INIT.md) for
 the strict geometry, protocol, verified native interoperability and limitations.
+
+### Read-only NTFS EA metadata
+
+Ordinary validated `$EA_INFORMATION`/`$EA` values are exposed as explicit
+`user.ntfs.ea.<lowercase-hex-byte-name>` xattrs on read-only files/directories,
+including listed extension records and nonresident data. Privileged and WSL
+metadata are not projected. See [EA_METADATA.md](EA_METADATA.md) for precise
+format, limits and native stock compatibility tests.

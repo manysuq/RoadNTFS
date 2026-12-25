@@ -9,6 +9,7 @@ mod lznt1;
 mod namespace;
 mod security;
 mod mft_init;
+mod ea;
 
 const EIO: i32 = -5;
 const E2BIG: i32 = -7;

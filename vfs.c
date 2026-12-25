@@ -123,6 +123,8 @@ extern int rntfs_readlink(void *, const void *, u64, u16, u8 *, u8 *);
 extern size_t rntfs_stream_workspace_size(int);
 extern size_t rntfs_stream_scratch_size(void);
 extern size_t rntfs_security_workspace_size(void);
+extern size_t rntfs_ea_workspace_size(void);
+extern int rntfs_ea_query(void *, const void *, u64, u16, u32, const u8 *, size_t, u8 *, u8 *, size_t, u8 *, size_t);
 extern int rntfs_security_get(void *, const void *, u64, u16, u32, u8 *, u8 *, size_t, u8 *, size_t);
 extern int rntfs_stream_list(void *, const void *, u64, u16, u8 *, u8 *, size_t);
 extern int rntfs_stream_get(void *, const void *, u64, u16, const u8 *, size_t, u8 *, u8 *, size_t, void *, size_t);
@@ -2245,6 +2247,63 @@ static int rntfs_get_stream(const struct xattr_handler *handler,
     kfree(record);
     return rc;
 }
+/* Informational EA projection. Ordinary regular-file and directory EA
+ * names are exact raw-byte hex, with privileged namespaces/WSL metadata
+ * suppressed in Rust. Mutable and symlink mounts cannot use this path. */
+static int rntfs_ea_call(struct inode *inode, bool get, const char *name,
+                         void *out, size_t size)
+{
+    struct super_block *sb=inode->i_sb;
+    const struct rntfs_sb *mnt=sb->s_fs_info;
+    size_t name_len=get?strnlen(name,XATTR_NAME_MAX+1):0, work_size;
+    u8 *record,*work=NULL;
+    int rc;
+    if (!sb_rdonly(sb) || (!S_ISREG(inode->i_mode)&&!S_ISDIR(inode->i_mode)))
+        return -EOPNOTSUPP;
+    if(size>XATTR_SIZE_MAX || (get&&(!name_len||name_len>XATTR_NAME_MAX)))return -EINVAL;
+    if(rntfs_stream_scratch_size()!=2*RNTFS_SCRATCH)return -EIO;
+    record=kmalloc(2*RNTFS_SCRATCH,GFP_NOFS);
+    if(!record)return -ENOMEM;
+    rc=rntfs_ea_query(sb,mnt->parser,inode->i_ino,inode->i_generation,get,(const u8*)name,name_len,record,out,size,NULL,0);
+    if(rc==-ENOBUFS){
+        work_size=rntfs_ea_workspace_size();
+        if(work_size!=XATTR_SIZE_MAX){rc=-EIO;goto done;}
+        work=kvzalloc(work_size,GFP_NOFS);
+        if(!work){rc=-ENOMEM;goto done;}
+        rc=rntfs_ea_query(sb,mnt->parser,inode->i_ino,inode->i_generation,get,(const u8*)name,name_len,record,out,size,work,work_size);
+    }
+ done:
+    kvfree(work);kfree(record);return rc;
+}
+static int rntfs_get_ea(const struct xattr_handler *handler,
+    struct dentry *dentry, struct inode *inode, const char *name,void *out,size_t size)
+{
+    return rntfs_ea_call(inode,true,name,out,size);
+}
+static const struct xattr_handler rntfs_ea_handler={
+    .prefix="user.ntfs.ea.", .get=rntfs_get_ea,
+};
+static ssize_t rntfs_list_metadata(struct dentry *dentry,char *out,size_t size)
+{
+    struct inode *inode=d_inode(dentry);
+    ssize_t streams=0,ea,rc;
+    size_t total;
+    if(!sb_rdonly(inode->i_sb))return -EOPNOTSUPP;
+    if(size>XATTR_LIST_MAX)return -E2BIG;
+    if(S_ISREG(inode->i_mode)){
+        streams=rntfs_list_streams(dentry,NULL,0);
+        if(streams<0)return streams;
+    }
+    ea=rntfs_ea_call(inode,false,NULL,NULL,0);
+    if(ea<0)return ea;
+    if(check_add_overflow((size_t)streams,(size_t)ea,&total)||total>XATTR_LIST_MAX)return -E2BIG;
+    if(!size)return total;
+    if(size<total)return -ERANGE;
+    /* Both complete immutable chains were validated before any copy. */
+    if(streams){rc=rntfs_list_streams(dentry,out,streams);if(rc!=streams)return rc<0?rc:-EIO;}
+    if(ea){rc=rntfs_ea_call(inode,false,NULL,out+streams,ea);if(rc!=ea)return rc<0?rc:-EIO;}
+    return total;
+}
 static const struct xattr_handler rntfs_stream_handler = {
     .prefix = "user.ntfs.stream.",
     .get = rntfs_get_stream,
@@ -2288,6 +2347,7 @@ static const struct xattr_handler rntfs_security_handler = {
 };
 static const struct xattr_handler *const rntfs_xattr_handlers[] = {
     &rntfs_stream_handler,
+    &rntfs_ea_handler,
     &rntfs_attrib_handler,
     &rntfs_attrib_be_handler,
     &rntfs_security_handler,
@@ -2297,6 +2357,7 @@ static const struct xattr_handler *const rntfs_xattr_handlers[] = {
 static const struct inode_operations rntfs_dir_iops = {
 	.getattr = rntfs_getattr,
 	.lookup = rntfs_lookup,
+	.listxattr = rntfs_list_metadata,
 	.create = rntfs_create,
 	.mkdir = rntfs_mkdir,
 	.rmdir = rntfs_rmdir,
@@ -2307,7 +2368,7 @@ static const struct inode_operations rntfs_dir_iops = {
 };
 static const struct inode_operations rntfs_file_iops = {
 	.getattr = rntfs_getattr,
-	.listxattr = rntfs_list_streams,
+	.listxattr = rntfs_list_metadata,
 	.setattr = rntfs_file_setattr,
 };
 
