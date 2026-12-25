@@ -6972,6 +6972,12 @@ mod tests {
             let state_bytes = rntfs_file_state_ro_size();
             let mut state = vec![0u64; state_bytes / size_of::<u64>()];
             let mut compact = vec![0xa5; capacity + 8];
+            for invalid in [0, MAX_RECORD + 1] {
+                assert_eq!(unsafe { rntfs_cache_file_checked_record(
+                    (&v as *const Volume).cast(), meta.sequence, file.as_ptr(),
+                    state.as_mut_ptr().cast(), state_bytes, compact.as_mut_ptr(), invalid) }, EINVAL);
+                assert!(compact.iter().all(|&b| b == 0xa5));
+            }
             // Insufficient capacity cannot copy any byte. Exact capacity
             // preserves the canary, and the read view uses only exact bytes.
             let short = unsafe { rntfs_cache_file_checked_record(
@@ -6989,6 +6995,11 @@ mod tests {
                 state.as_ptr().cast(), compact.as_ptr(), 0, compact_out.as_mut_ptr(), compact_out.len()) };
             assert_eq!(n as usize, read);
             assert_eq!(&compact_out[..read], &out[..read]);
+            // A malformed cached length must fail before forming a slice.
+            let h = unsafe { state.as_mut_ptr().cast::<CachedFile>().as_mut().unwrap() };
+            h.resident_len = Some(MAX_RECORD + 1);
+            assert_eq!(unsafe { rntfs_cached_read(ctx, (&v as *const Volume).cast(),
+                state.as_ptr().cast(), compact.as_ptr(), 0, compact_out.as_mut_ptr(), compact_out.len()) }, EIO);
         }
         for missing in [b"nonexistent".as_slice(), b"aaa", b"zzz"] {
             assert!(cached_dir_lookup(
