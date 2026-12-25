@@ -2,6 +2,7 @@
 #define _GNU_SOURCE
 #include <errno.h>
 #include <fcntl.h>
+#include <pthread.h>
 #include <linux/reboot.h>
 #include <stdio.h>
 #include <string.h>
@@ -20,7 +21,19 @@ static unsigned char expected(size_t i,size_t unit,int mode){size_t n=i/unit,off
  if((mode==4||mode==6)&&n==2){static const unsigned char v[]={0xe8,0x32,0,0,0,0xe8,0xea,0xff,0xff,0xff,'A','B','C'};return v[off%sizeof(v)];}
  if(mode==6&&n==3)return 'C';
  switch(n){case 0:return 'A';case 1:return (off*37+19)%251;case 2:return mode==1?((off%73)*17+23)%251:'B';default:return (off*13+3)%251;}}
-static void check_file(size_t unit,int mode){size_t len=(mode==2||mode==3||mode==5)?unit:3*unit+123;struct stat st;ck(!stat("/mnt/wof.bin",&st)&&S_ISREG(st.st_mode)&&st.st_size==(off_t)len,"WOF regular file size");int fd=open("/mnt/wof.bin",O_RDONLY);ck(fd>=0,"WOF open");unsigned char *p=mmap(NULL,len,PROT_READ,MAP_PRIVATE,fd,0);ck(p!=MAP_FAILED,"WOF mmap");for(size_t i=0;i<len;i++)if(p[i]!=expected(i,unit,mode)){fprintf(stderr,"WOF mismatch offset%zu: got%u expected%u\n",i,p[i],expected(i,unit,mode));stop(0);}ck(1,"WOF exact mmap data");ck(!munmap(p,len),"unmap");unsigned char b[257];size_t start=(mode==2||mode==3||mode==5)?unit-300:unit-97;ck(pread(fd,b,sizeof(b),start)==sizeof(b),"WOF crossing chunk random read");for(size_t i=0;i<sizeof(b);i++)if(b[i]!=expected(start+i,unit,mode))stop(0);
+struct read_worker {int fd;size_t unit,len;int mode,id;int failed;};
+static void *concurrent_worker(void *arg){struct read_worker*w=arg;unsigned char b[257];for(size_t k=0;k<200;k++){size_t off=(k*977+w->id*1579+7)%(w->len-sizeof(b));if(pread(w->fd,b,sizeof(b),off)!=sizeof(b)){w->failed=1;break;}for(size_t j=0;j<sizeof(b);j++)if(b[j]!=expected(off+j,w->unit,w->mode)){w->failed=1;return NULL;}}return NULL;}
+static void check_concurrent(int fd,size_t unit,size_t len,int mode){pthread_t threads[4];struct read_worker w[4];for(int i=0;i<4;i++){w[i]=(struct read_worker){.fd=fd,.unit=unit,.len=len,.mode=mode,.id=i,.failed=0};ck(!pthread_create(&threads[i],NULL,concurrent_worker,&w[i]),"WOF concurrent reader launch");}for(int i=0;i<4;i++){ck(!pthread_join(threads[i],NULL)&&!w[i].failed,"WOF concurrent pread exact");}}
+static void check_folio(size_t unit,int mode){
+ if(unit<4096)return;
+ int fd=open("/mnt/wof.bin",O_RDONLY);ck(fd>=0,"WOF folio test open");
+ ck(!posix_fadvise(fd,0,0,POSIX_FADV_RANDOM),"disable file readahead");
+ unsigned char *p=mmap(NULL,unit,PROT_READ,MAP_PRIVATE,fd,0);ck(p!=MAP_FAILED,"WOF folio probe mmap");unsigned char pages[8]={0};size_t count=unit/4096;ck(count<=sizeof(pages)&&!mincore(p,unit,pages),"cold folio residency");for(size_t i=0;i<count;i++)ck(!(pages[i]&1),"cold folio page not resident");
+ unsigned char b;size_t off=unit-17;ck(pread(fd,&b,1,off)==1&&b==expected(off,unit,mode),"one-byte random compressed read");
+ ck(!mincore(p,unit,pages),"post-read folio residency");for(size_t i=0;i<count;i++)ck(pages[i]&1,"all compression-unit pages resident from one random read");printf("WOF_FOLIO_RESIDENT pages=%zu unit=%zu\n",count,unit);
+ ck(!munmap(p,unit),"folio probe unmap");close(fd);
+}
+static void check_file(size_t unit,int mode){size_t len=(mode==2||mode==3||mode==5)?unit:3*unit+123;struct stat st;ck(!stat("/mnt/wof.bin",&st)&&S_ISREG(st.st_mode)&&st.st_size==(off_t)len,"WOF regular file size");int fd=open("/mnt/wof.bin",O_RDONLY);ck(fd>=0,"WOF open");check_concurrent(fd,unit,len,mode);unsigned char *p=mmap(NULL,len,PROT_READ,MAP_PRIVATE,fd,0);ck(p!=MAP_FAILED,"WOF mmap");for(size_t i=0;i<len;i++)if(p[i]!=expected(i,unit,mode)){fprintf(stderr,"WOF mismatch offset%zu: got%u expected%u\n",i,p[i],expected(i,unit,mode));stop(0);}ck(1,"WOF exact mmap data");ck(!munmap(p,len),"unmap");unsigned char b[257];size_t start=(mode==2||mode==3||mode==5)?unit-300:unit-97;ck(pread(fd,b,sizeof(b),start)==sizeof(b),"WOF crossing chunk random read");for(size_t i=0;i<sizeof(b);i++)if(b[i]!=expected(start+i,unit,mode))stop(0);
  for(size_t k=0;k<37;k++){size_t off=(k*1777+91)%(len-31);ck(pread(fd,b,31,off)==31,"random WOF pread");for(size_t i=0;i<31;i++)if(b[i]!=expected(off+i,unit,mode))stop(0);}
  ck(pread(fd,b,sizeof(b),len-17)==17&&pread(fd,b,sizeof(b),len)==0,"WOF partial EOF exact");for(size_t i=0;i<17;i++)if(b[i]!=expected(len-17+i,unit,mode))stop(0);close(fd);}
 static void __attribute__((unused)) check_all(const char *driver){
@@ -33,7 +46,7 @@ static void __attribute__((unused)) check_all(const char *driver){
  #else
  const size_t units[]={4096};const int modes[]={0};const int count=1;
  #endif
- for(int i=0;i<count;i++){char dev[]="/dev/vda";dev[7]+=i;ck(!mount(dev,"/mnt",driver,MS_RDONLY,NULL),"WOF mount");check_file(units[i],modes[i]);char b[8];errno=0;ck(readlink("/mnt/wof.bin",b,sizeof(b))<0&&errno==EINVAL,"WOF is not symlink");if(!strcmp(driver,"rustntfs")){errno=0;ck(getxattr("/mnt/wof.bin","user.ntfs.stream.576f66436f6d7072657373656444617461",NULL,0)<0,"no compressed backing ADS alias");}ck(!umount("/mnt"),"WOF unmount");}
+ for(int i=0;i<count;i++){char dev[]="/dev/vda";dev[7]+=i;ck(!mount(dev,"/mnt",driver,MS_RDONLY,NULL),"WOF mount");if(!strcmp(driver,"rustntfs"))check_folio(units[i],modes[i]);check_file(units[i],modes[i]);char b[8];errno=0;ck(readlink("/mnt/wof.bin",b,sizeof(b))<0&&errno==EINVAL,"WOF is not symlink");if(!strcmp(driver,"rustntfs")){errno=0;ck(getxattr("/mnt/wof.bin","user.ntfs.stream.576f66436f6d7072657373656444617461",NULL,0)<0,"no compressed backing ADS alias");}ck(!umount("/mnt"),"WOF unmount");}
 }
 static void __attribute__((unused)) check_large(const char *driver){
  const unsigned long long boundary=1ULL<<32,total=boundary+123;struct stat st;struct timespec t0,t1;ck(!mount("/dev/vda","/mnt",driver,MS_RDONLY,NULL),"large WOF mount");clock_gettime(CLOCK_MONOTONIC,&t0);ck(!stat("/mnt/wof.bin",&st)&&S_ISREG(st.st_mode)&&(unsigned long long)st.st_size==total,"WOF >4GiB logical size");int fd=open("/mnt/wof.bin",O_RDONLY);ck(fd>=0,"large WOF open");clock_gettime(CLOCK_MONOTONIC,&t1);printf("WOF_LARGE_OPEN_US driver=%s us=%lld blocks=%lld\n",driver,(long long)(t1.tv_sec-t0.tv_sec)*1000000+(t1.tv_nsec-t0.tv_nsec)/1000,(long long)st.st_blocks);

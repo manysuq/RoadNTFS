@@ -623,10 +623,23 @@ static struct inode *rntfs_iget(struct super_block *sb, u64 number,
 		 * mapper and checked partial/sparse fallback already handle
 		 * an arbitrary folio length; cap at 64 KiB on 4 KiB systems.
 		 * Leave mutable data/mappings at order zero. */
-		if (sb_rdonly(sb) && !((struct rntfs_file_data *)inode->i_private)->resident &&
-		    !((struct rntfs_file_data *)inode->i_private)->compression_unit)
-			mapping_set_folio_order_range(inode->i_mapping, 0,
-						     rntfs_preferred_folio_order(((struct rntfs_file_data *)inode->i_private)->parser, PAGE_SIZE, min_t(unsigned int, MAX_PAGECACHE_ORDER, 4)));
+		if (sb_rdonly(sb)) {
+			struct rntfs_file_data *data = inode->i_private;
+			if (rntfs_is_wof(data->parser)) {
+				/* A WOF chunk is the indivisible decompression unit.
+				 * Fill all its page-cache pages once, including random
+				 * 4K faults inside a 32K chunk. The final folio's tail
+				 * is already zeroed by the checked reader. Never span
+				 * two chunks with one folio, preserving error isolation.
+				 * Restrict this policy to read-only WOF, not LZNT1. */
+				unsigned int order = get_order(data->compression_unit);
+				if (order <= MAX_PAGECACHE_ORDER &&
+				    (PAGE_SIZE << order) == data->compression_unit)
+					mapping_set_folio_order_range(inode->i_mapping, order, order);
+			} else if (!data->resident && !data->compression_unit)
+				mapping_set_folio_order_range(inode->i_mapping, 0,
+							     rntfs_preferred_folio_order(data->parser, PAGE_SIZE, min_t(unsigned int, MAX_PAGECACHE_ORDER, 4)));
+		}
 	}
 	unlock_new_inode(inode);
 	return inode;
@@ -894,7 +907,10 @@ static int rntfs_fill_folio(struct folio *folio, u8 *buffer)
 	struct rntfs_file_data *data = inode->i_private;
 	u64 base = folio_pos(folio);
 	size_t offset = 0, size = folio_size(folio);
+	bool whole_wof = data->compression_unit && rntfs_is_wof(data->parser);
 	int rc = 0;
+	if (whole_wof)
+		mutex_lock(&data->compression_lock);
 	while (offset < size) {
 		size_t n = min_t(size_t, size - offset, RNTFS_SCRATCH);
 		u64 pos;
@@ -903,12 +919,14 @@ static int rntfs_fill_folio(struct folio *folio, u8 *buffer)
 			break;
 		}
 		if (data->compression_unit) {
-			mutex_lock(&data->compression_lock);
+			if (!whole_wof)
+				mutex_lock(&data->compression_lock);
 			rc = rntfs_read_compressed(sb, mount->parser, data->parser,
 					data->resident, pos, buffer, n, data->compression_scratch,
 					data->compression_output, data->compression_unit,
 					&data->compression_cached, data->compression_workspace);
-			mutex_unlock(&data->compression_lock);
+			if (!whole_wof)
+				mutex_unlock(&data->compression_lock);
 		} else {
 			rc = rntfs_cached_read(sb, mount->parser, data->parser,
 					data->resident, pos, buffer, n);
@@ -924,6 +942,8 @@ static int rntfs_fill_folio(struct folio *folio, u8 *buffer)
 		offset += n;
 		rc = 0;
 	}
+	if (whole_wof)
+		mutex_unlock(&data->compression_lock);
 	if (!rc)
 		folio_mark_uptodate(folio);
 	folio_unlock(folio);
