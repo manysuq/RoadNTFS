@@ -1,0 +1,20 @@
+alloc7 dirty MFT block crosslink refused before transaction, full image SHA unchanged.
+alloc7 target MFT block crosslink refused before transaction, full image SHA unchanged.
+alloc7 parent MFT block crosslink refused before transaction, full image SHA unchanged.
+alloc7 dirty old-overlay recovery crosslink refused, full image SHA unchanged.
+alloc7 target old-overlay recovery crosslink refused, full image SHA unchanged.
+alloc7 parent old-overlay recovery crosslink refused, full image SHA unchanged.
+grow12 dirty MFT block crosslink refused before transaction, full image SHA unchanged.
+grow12 target MFT block crosslink refused before transaction, full image SHA unchanged.
+grow12 parent MFT block crosslink refused before transaction, full image SHA unchanged.
+grow12 dirty old-overlay recovery crosslink refused, full image SHA unchanged.
+grow12 target old-overlay recovery crosslink refused, full image SHA unchanged.
+grow12 parent old-overlay recovery crosslink refused, full image SHA unchanged.
+MFT_BLOCK_OWNERSHIP_SUITE=PASS (six preflight + six pending recovery corrupt aliases, whole images unchanged).
+Independent smoke: physical cluster and entire bitmap unchanged, exact bytes, cleared truncated tail, unique append ranges.
+GROW_SMOKE=PASS with actual O_APPEND and native remount.
+Independent single proof: inode/attribute instance retained, exact content and old/new physical data, bitmap ownership and duplicate FN/I30 correct.
+Independent reallocate proof: inode/attribute instance retained, exact content and old/new physical data, bitmap ownership and duplicate FN/I30 correct.
+Independent success proof: inode/attribute instance retained, exact content and old/new physical data, bitmap ownership and duplicate FN/I30 correct.
+Independent witness proof: inode/attribute instance retained, exact content and old/new physical data, bitmap ownership and duplicate FN/I30 correct.
+FREE_SMOKE=PASS (single free, same inode reallocation, O_TRUNC, native statfs + independent bytes, forbidden live witness write).
