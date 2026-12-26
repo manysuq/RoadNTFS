@@ -1,0 +1,7 @@
+M2 kernel disposable fixture independently checked via ordinary data patterns and CRC headers.
+init partial raw exact, retired=1
+payload: exact write EIO sector and phase; complete old durable state, native clean reopen PASS
+marker: exact write EIO sector and phase; complete old durable state, native clean reopen PASS
+home: exact write EIO sector and phase; complete new durable state, native clean reopen PASS
+tail: exact write EIO sector and phase; complete new durable state, native clean reopen PASS
+4/4 phase checks PASS; no mount or mutation by this reviewer
