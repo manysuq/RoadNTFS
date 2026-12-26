@@ -19,3 +19,18 @@ Run `RNTFS_CPUSET=8-9 python3 -B scripts/redo-log-bio-test.py` with the exact no
 - Real A2 two different owners each 32 KiB: 2 actual 9-page spans before one certificate, both callers ACK/fences, raw old before cut, exact native recovery. Warm same-device ambiguous certificate completion with direct member spans: verified recovery flush precedes any home replay, independent native exact.
 
 Fault model: ordinary write/flush failures, persistence interruption; no claim about arbitrary corruption or physical hardware guarantees, and no deployment to real volumes. All image inspections restricted to known disposable fixtures. Direct spans reduce software submission/fanout but the former BH path can already merge into the same block request. No speed claim prior to matched wall-time comparison. Multi-span concurrent completion across distinct epoch members remains future work; current path waits each span independently, sharing the existing durable epoch certificate.
+
+## Matched A2 cross-owner wall-time matrix
+
+`RNTFS_CPUSET=8-9 python3 -B scripts/epoch-multiowner-bench.py --modes group bundle bio native` completed 48/48 exact verified rows, six randomized matched rounds × two target layouts (1/32 physical runs, second owner one run). Exact unchanged module SHA above, same pinned 64 MiB seed clones, same two 32 KiB distinct-owner O_DSYNC calls at offset 0 + per-caller fsync/syncfs, prior warm read, FIRST/WARM, 16 repeated pairs including final drain. Native stock kernel ntfs3, not ntfs-3g; its in-place failure semantics are not equivalent to this private atomic DATA WAL. All readback and native mapping/bitmap checks passed, exact whole nonjournal raw comparison in private modes. No test-only delay. `results/redo-log-bio-multiowner-matrix.csv` SHA256 `00c0da4e126c41e5500ca41df0123b7ff14c6835e7c6fe450e81b08bed0e830d`; exact raw and guest logs `tmp/multiowner-bench-suite-a7du5hnj`, `tmp/log-bio-multiowner-matrix.log`.
+
+Medians (ms, layout 1 / 32):
+
+| mode | Warm pair wall | 16 pair + drain | p95 caller sustained |
+|---|---:|---:|---:|
+| group existing per-member BH batch | 7.532 / 7.319 | 154.047 / 157.762 | 10.372 / 11.297 |
+| bundle existing combined BH batch | 8.666 / 7.145 | 150.023 / 152.081 | 10.023 / 11.313 |
+| direct log BIO per member | 7.240 / 7.219 | 151.376 / 155.365 | 10.442 / 10.662 |
+| stock ntfs3 | 7.114 / 6.257 | 108.653 / 106.998 | 6.428 / 7.063 |
+
+Every BIO row measured 36 direct spans / 324 descriptor+payload blocks / zero fallback / zero failure. Actual 18 grouped pairs in median all private modes (see rows for exact); robust old/new proof unchanged. Paired median direct/group sustained ratios .984/.975 (5/6 and 4/6 faster), direct/bundle .994/1.015 (4/6 and 2/6), direct/native 1.396/1.472 (0/6 faster both); warm direct/native 1.269/1.134 (2/6 and 0/6). Retain outliers (32-run direct/group sustained ratio range .389–1.013). No meaningful robust end-to-end win from simply replacing already merged BH requests with one direct BIO per span. Keep opt-in, not default. Next architectural work is submitting all 2–8 private member spans before waiting any, including large groups that cannot fit the old 32-block bundle. The singleton/hot/mixed benchmark source is prepared but not yet timed; do not imply those results exist. Strict per-request two persistence edges remain.
