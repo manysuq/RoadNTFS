@@ -333,3 +333,28 @@ fn actual_flush_and_write_counts_match_batching_contract() {
     }
     assert_eq!(cases, 8);
 }
+
+#[test]
+fn negative_control_unordered_individual_commit_markers_are_not_a_group_commit() {
+    let l = Layout::new(*b"external-review!", 3, 2, HOMES as u64).unwrap();
+    let mem = Memory::new(vec![[0; BLOCK]; l.blocks() as usize], true);
+    let mut w = Wal::format(mem.clone(), l).unwrap();
+    mem.epochs();
+    w.commit(request(1, [0, 1])).unwrap();
+    mem.epochs();
+    // A client has already received a durable ACK for T1. T2/T3 are NOT
+    // acknowledged in the hypothetical group. Capture the observable serialized
+    // core's frames, then simulate a *broken alternative protocol*: T2 and T3
+    // markers issued together, device persists only the later marker on crash.
+    let before = mem.disk();
+    w.commit(request(2, [1, 2])).unwrap();
+    let e = mem.epochs();
+    let b_marker = e[1].1[0].0;
+    w.commit(request(3, [0, 2])).unwrap();
+    let mut cut = mem.disk();
+    cut[b_marker] = before[b_marker];
+    assert!(matches!(
+        Wal::open(Memory::new(cut, false), l),
+        Err(Error::Corrupt)
+    ));
+}
