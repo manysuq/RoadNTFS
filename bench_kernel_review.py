@@ -10,14 +10,14 @@ from statistics import median
 CASES={(r,l,m) for r in range(1,7) for l in (1,32) for m in ("sync","async","native")}
 TC=("TOTAL_NS","PWRITE_NS","FSYNC_NS","SYNCFS_NS","READ_IOS","WRITE_IOS","WRITE_SECTORS","FLUSH_IOS","READ_IO_MS","WRITE_IO_MS","FLUSH_IO_MS")
 FC=tuple(p+"_"+k for p in ("FIRST","WARM") for k in TC)+("SUSTAIN_WRITE_NS","DRAIN_NS","SUSTAIN_TOTAL_NS","SUSTAIN_WRITE_IOS","SUSTAIN_WRITE_SECTORS","SUSTAIN_FLUSH_IOS")
-def read_matrix(path):
+def read_matrix(path, cases=CASES, fields=FC):
     out={}
     with path.open(newline="") as f:
         for i,row in enumerate(csv.DictReader(f),1):
             try:
                 key=int(row["round"]),int(row["runs"]),row["mode"]
-                if key not in CASES or key in out: raise ValueError(f"{key}: unmatched or duplicate")
-                x={k:int(row[k]) for k in FC}
+                if key not in cases or key in out: raise ValueError(f"{key}: unmatched or duplicate")
+                x={k:int(row[k]) for k in fields}
                 if min(x.values())<0 or min(x[k] for k in ("FIRST_TOTAL_NS","WARM_TOTAL_NS","SUSTAIN_TOTAL_NS"))<=0:
                     raise ValueError(f"{key}: invalid timing or counter")
                 for phase in ("FIRST","WARM"):
@@ -25,10 +25,12 @@ def read_matrix(path):
                         raise ValueError(f"{key}: {phase} subinterval sum differs")
                 if x["SUSTAIN_TOTAL_NS"]!=x["SUSTAIN_WRITE_NS"]+x["DRAIN_NS"]:
                     raise ValueError(f"{key}: missing drain")
+                if "SKIPPED" in x and not (0<=x["SKIPPED"]<=17 and (key[2] in ("both","coalesce") or x["SKIPPED"]==0)):
+                    raise ValueError(f"{key}: impossible checkpoint skip count")
                 out[key]=x
             except (TypeError,KeyError,ValueError) as e:
                 raise ValueError(f"row {i}: {e}") from e
-    if missing:=CASES-set(out):raise ValueError(f"incomplete matrix ({len(out)}/36), {len(missing)} rows missing")
+    if missing:=cases-set(out):raise ValueError(f"incomplete matrix ({len(out)}/{len(cases)}), {len(missing)} rows missing")
     return out
 
 def verify_logs(data,tmp):
@@ -36,13 +38,14 @@ def verify_logs(data,tmp):
     # transcript, not merely derived columns. Prior/aborted logs with other
     # timings don't match; duplicate matches are reported as ambiguity.
     log_by_mode=defaultdict(list)
-    for mode in ("sync","async","native"):
+    fields=tuple(next(iter(data.values())))
+    for mode in sorted({m for _,_,m in data}):
         for p in sorted(tmp.glob(f"redo-bench-{mode}-*.log")):
             s=p.read_text()
             if "REDO_BENCH_GUEST=PASS" not in s:continue
             if "PASS: durable clean writer unmount / final drain" not in s or "PASS: fresh stock native RO remount" not in s:
                 continue
-            try:x={k:int(re.search(r"^"+k+r"=(\d+)\s*$",s,re.M).group(1)) for k in FC}
+            try:x={k:int(re.search(r"^"+k+r"=(\d+)\s*$",s,re.M).group(1)) for k in fields}
             except AttributeError:continue
             log_by_mode[mode].append((p,x))
     seen=set()
@@ -50,7 +53,7 @@ def verify_logs(data,tmp):
         matches=[p for p,y in log_by_mode[mode] if y==x]
         if len(matches)!=1 or matches[0] in seen:raise ValueError(f"missing/ambiguous independent guest logs for {(r,l,mode)} ({len(matches)})")
         seen.add(matches[0])
-    print(f"{len(seen)}/36 complete CSV rows exactly matched distinct successful guest transcripts")
+    print(f"{len(seen)}/{len(data)} complete CSV rows exactly matched distinct successful guest transcripts")
 
 def verify_seeds(tmp,seed_dir):
     text=(tmp/"redo-bench-prep.log").read_text()
