@@ -129,10 +129,12 @@ struct rntfs_sb {
     bool redo_merge;
     bool redo_borrow;
     bool redo_marker_fua;
-    bool redo_epoch; /* incompatible v3 group-certificate anchor, A1 only */
+    bool redo_epoch; /* incompatible v3 group-certificate anchor */
+    bool redo_epoch_multiowner; /* A2 explicit cross-inode admission */
     bool redo_epoch_bundle;
     u8 *redo_epoch_bundle_work;
-    u64 redo_epoch_groups, redo_epoch_members, redo_epoch_bundles, redo_epoch_bundle_large;
+    u64 redo_epoch_groups, redo_epoch_members, redo_epoch_multiowner_groups;
+    u64 redo_epoch_bundles, redo_epoch_bundle_large;
     u64 redo_anchor_base, redo_anchor_limit, redo_fua_markers;
     u16 redo_anchor_sequence;
     bool redo_closing;
@@ -174,6 +176,7 @@ struct rntfs_context {
     bool redo_marker_fua;
     bool redo_epoch;
     bool redo_epoch_bundle;
+    bool redo_epoch_multiowner;
 	bool filled_super;
 	bool batch_alloc;
 	bool batch_data;
@@ -263,9 +266,10 @@ extern size_t rntfs_redo_workspace_size(void);
 extern size_t rntfs_redo_cache_size(void);
 extern size_t rntfs_redo_pending(const void *);
 extern int rntfs_redo_append_cached(void *, const void *, const void *, void *, u64, u16, u64, size_t, const u64 *, size_t, const u8 *, u8 *, u8 *, u8, u8);
-extern int rntfs_redo_append_epoch_pair(void *, const void *, const void *, void *, u64, u16,
-                                       u64, size_t, const u64 *, size_t, const u8 *,
-                                       u64, size_t, const u64 *, size_t, const u8 *, u8 *, u8 *, u8, u8 *);
+extern int rntfs_redo_append_epoch_pair(void *, const void *, void *,
+                                       const void *, u64, u16, u64, size_t, const u64 *, size_t, const u8 *,
+                                       const void *, u64, u16, u64, size_t, const u64 *, size_t, const u8 *,
+                                       u8 *, u8 *, u8, u8 *);
 extern int rntfs_redo_anchor_info(const void *, u64 *, u64 *, u16 *);
 extern int rntfs_redo_checkpoint_cached(void *, void *, const u8 *, u8 *, u8);
 extern size_t rntfs_redo_snapshot_size(void);
@@ -3003,13 +3007,18 @@ static bool rntfs_group_compatible(const struct rntfs_group_req *a,
         check_add_overflow(b->pos, (u64)b->count, &be))
         return false;
     if (mnt->redo_epoch) {
-        /* A1: distinct FDs allowed only for the identical live inode, same
-         * caller process/credentials and disjoint full aligned ranges. */
-        return file_inode(b->file) == inode && a->tgid == b->tgid &&
-            a->file->f_cred == b->file->f_cred &&
+        struct inode *other = file_inode(b->file);
+        /* A1 same-inode path remains the default. A2 explicitly permits
+         * two distinct live regular inodes on this very same mount.
+         * Same caller context and full aligned blocks only. Equal
+         * logical offsets across different files are not overlap. */
+        return other->i_sb == inode->i_sb &&
+            S_ISREG(inode->i_mode) && S_ISREG(other->i_mode) &&
+            (other == inode || mnt->redo_epoch_multiowner) &&
+            a->tgid == b->tgid && a->file->f_cred == b->file->f_cred &&
             IS_ALIGNED(a->pos, RNTFS_SCRATCH) && IS_ALIGNED(b->pos, RNTFS_SCRATCH) &&
             IS_ALIGNED(a->count, RNTFS_SCRATCH) && IS_ALIGNED(b->count, RNTFS_SCRATCH) &&
-            (ae <= b->pos || be <= a->pos);
+            (other != inode || ae <= b->pos || be <= a->pos);
     }
     return a->file == b->file && (ae == b->pos || be == a->pos);
 }
@@ -3026,21 +3035,25 @@ static ssize_t rntfs_write_copied(struct kiocb *iocb, const u8 *bytes,
     return rntfs_write_iter_internal(iocb, &iter, combined, attempted, bytes);
 }
 
-/* A1 v3 has no cross-inode locking yet. The two original syscalls own
- * their copied buffers and file references until completion. This leader
- * takes one inode/mount serializer, proves BOTH unchanged mappings, reserves
- * two slots, then publishes one ordered epoch certificate. No group_lock held
- * here; no fallback once any group payload is attempted or an existing durable
- * checkpoint fails. All early failures before persistence may fall back to
- * independent v3 singleton transactions by the original callers. */
+/* A2: two original calls retain both live file/inode references and
+ * captured inputs. Standard VFS two-nondirectory lock helper orders
+ * distinct inode locks before the mount serializer; use the standard
+ * two-invalidate-lock helper too. No group_lock held here. No arbitrary
+ * N nested inode lock subclasses. The snapshot worker has no file/inode
+ * refs and needs only the mount serializer, so a full-ring waiter may
+ * safely keep the inode locks while dropping the mount mutex before
+ * invalidate locks/RMW. Both fixed DATA plans must be proven completely,
+ * no shared physical targets even across owners. Never split retry
+ * after any group persistence attempt or failed committed drain. */
 static ssize_t rntfs_epoch_pair_apply(struct kiocb *iocb, struct rntfs_group_req *a,
                                       struct rntfs_group_req *b, bool *unmerged)
 {
-    struct inode *inode = file_inode(iocb->ki_filp);
-    struct super_block *sb = inode->i_sb;
+    struct inode *ia = file_inode(a->file), *ib = file_inode(b->file);
+    struct super_block *sb = ia->i_sb;
     struct rntfs_sb *mnt = sb->s_fs_info;
-    struct rntfs_file_data *data = inode->i_private;
-    struct address_space *mapping = inode->i_mapping;
+    struct rntfs_file_data *da = ia->i_private, *db = ib->i_private;
+    struct address_space *ma = ia->i_mapping, *mb = ib->i_mapping;
+    bool separate = ia != ib;
     u64 plan_a[RNTFS_BATCH / RNTFS_SCRATCH], plan_b[RNTFS_BATCH / RNTFS_SCRATCH];
     u64 end_a, end_b;
     size_t na, nb, i, j;
@@ -3048,38 +3061,52 @@ static ssize_t rntfs_epoch_pair_apply(struct kiocb *iocb, struct rntfs_group_req
     int rc = -EINVAL;
     *unmerged = true;
     if (!mnt->redo_epoch || !mnt->redo_async || !rntfs_group_compatible(a,b) ||
-        file_inode(a->file)!=inode || !a->input || !b->input ||
+        file_inode(iocb->ki_filp) != ia || ib->i_sb != sb ||
+        (separate && !mnt->redo_epoch_multiowner) || !a->input || !b->input ||
         !a->count || !b->count || check_add_overflow(a->pos,(u64)a->count,&end_a) ||
         check_add_overflow(b->pos,(u64)b->count,&end_b))
         return -EINVAL;
     na=a->count/RNTFS_SCRATCH;nb=b->count/RNTFS_SCRATCH;
     if (!na || na>ARRAY_SIZE(plan_a) || !nb || nb>ARRAY_SIZE(plan_b))return -EINVAL;
-    inode_lock(inode);
+    if (separate && (ia->i_ino==ib->i_ino || da==db || ma==mb))return -EUCLEAN;
+    if (separate)
+        lock_two_nondirectories(ia,ib);
+    else
+        inode_lock(ia);
     mutex_lock(&mnt->write_lock);
 recheck:
     if (mnt->write_failed || mnt->redo_closing || sb_rdonly(sb) || bdev_read_only(sb->s_bdev)) {
         rc=-EIO;goto unlock;
     }
-    if (!data || !data->parser || data->resident || inode->i_ino==mnt->journal_number ||
-        end_a>i_size_read(inode) || end_b>i_size_read(inode) ||
+    if (!da || !db || !da->parser || !db->parser || da->resident || db->resident ||
+        ia->i_ino==mnt->journal_number || ib->i_ino==mnt->journal_number ||
+        end_a>i_size_read(ia) || end_b>i_size_read(ib) ||
         end_a>rlimit(RLIMIT_FSIZE) || end_b>rlimit(RLIMIT_FSIZE)) {
         rc=-EOPNOTSUPP;goto unlock;
     }
-    rc=rntfs_plan_overwrite(mnt->parser,data->parser,inode->i_ino,a->pos,a->count,plan_a,na);
-    if (!rc)rc=rntfs_plan_overwrite(mnt->parser,data->parser,inode->i_ino,b->pos,b->count,plan_b,nb);
+    rc=rntfs_plan_overwrite(mnt->parser,da->parser,ia->i_ino,a->pos,a->count,plan_a,na);
+    if (!rc)rc=rntfs_plan_overwrite(mnt->parser,db->parser,ib->i_ino,b->pos,b->count,plan_b,nb);
     if (rc)goto unlock;
-    /* Both ordered full-block plans must be disjoint even if damaged
-     * allocation metadata happens to alias logical nonadjacent ranges. */
     for (i=0;i<na;i++)for(j=0;j<nb;j++)if(plan_a[i]==plan_b[j]){rc=-EUCLEAN;goto unlock;}
-    if (!data->write_verified) {
-        scratch=kzalloc(RNTFS_SCRATCH,GFP_NOFS);bitmap=kzalloc(RNTFS_SCRATCH,GFP_NOFS);
+    if (!da->write_verified || !db->write_verified) {
+        /* One initialized scratch pair reused serially under both
+         * inode locks and mount lock; not shared across workers. */
+        if (!scratch) {
+            scratch=kzalloc(RNTFS_SCRATCH,GFP_NOFS);
+            bitmap=kzalloc(RNTFS_SCRATCH,GFP_NOFS);
+        }
         if (!scratch || !bitmap){rc=-ENOMEM;goto unlock;}
-        rc=rntfs_verify_overwrite(sb,mnt->parser,data->parser,inode->i_ino,inode->i_generation,scratch,bitmap);
-        if (rc)goto unlock;
-        data->write_verified=true;
+        if (!da->write_verified) {
+            rc=rntfs_verify_overwrite(sb,mnt->parser,da->parser,ia->i_ino,ia->i_generation,scratch,bitmap);
+            if(rc)goto unlock;
+            da->write_verified=true;
+        }
+        if (!db->write_verified) {
+            rc=rntfs_verify_overwrite(sb,mnt->parser,db->parser,ib->i_ino,ib->i_generation,scratch,bitmap);
+            if(rc)goto unlock;
+            db->write_verified=true;
+        }
     }
-    /* Need TWO free slots, not the usual singleton one. Release serializer
-     * while a captured checkpoint owns the prefix; it needs no inode ref. */
     if (mnt->redo_overlap && mnt->redo_checkpointing && rntfs_redo_pending(mnt->redo)>RNTFS_REDO_SLOTS-2) {
         u64 observed=mnt->redo_progress_epoch;
         mnt->redo_overlap_waits++;
@@ -3089,11 +3116,14 @@ recheck:
         mutex_lock(&mnt->write_lock);
         goto recheck;
     }
-    filemap_invalidate_lock(mapping);
-    rc=filemap_write_and_wait_range(mapping,a->pos,end_a-1);
-    if(!rc)rc=invalidate_inode_pages2_range(mapping,a->pos>>PAGE_SHIFT,(end_a-1)>>PAGE_SHIFT);
-    if(!rc)rc=filemap_write_and_wait_range(mapping,b->pos,end_b-1);
-    if(!rc)rc=invalidate_inode_pages2_range(mapping,b->pos>>PAGE_SHIFT,(end_b-1)>>PAGE_SHIFT);
+    if (separate)
+        filemap_invalidate_lock_two(ma,mb);
+    else
+        filemap_invalidate_lock(ma);
+    rc=filemap_write_and_wait_range(ma,a->pos,end_a-1);
+    if(!rc)rc=invalidate_inode_pages2_range(ma,a->pos>>PAGE_SHIFT,(end_a-1)>>PAGE_SHIFT);
+    if(!rc)rc=filemap_write_and_wait_range(mb,b->pos,end_b-1);
+    if(!rc)rc=invalidate_inode_pages2_range(mb,b->pos>>PAGE_SHIFT,(end_b-1)>>PAGE_SHIFT);
     if(rc)goto cache_unlock;
     if(rntfs_redo_pending(mnt->redo)>RNTFS_REDO_SLOTS-2) {
         rc=rntfs_redo_checkpoint_locked(mnt);
@@ -3101,13 +3131,14 @@ recheck:
     }
     *unmerged=false;
     atomic64_inc(&mnt->group_attempted);
-    rc=rntfs_redo_append_epoch_pair(sb,mnt->parser,data->parser,mnt->redo,
-            inode->i_ino,inode->i_generation,a->pos,a->count,plan_a,na,a->input,
-            b->pos,b->count,plan_b,nb,b->input,mnt->redo_scratch,mnt->redo_cache,mnt->redo_batch_payload,
-            mnt->redo_epoch_bundle_work);
+    rc=rntfs_redo_append_epoch_pair(sb,mnt->parser,mnt->redo,
+            da->parser,ia->i_ino,ia->i_generation,a->pos,a->count,plan_a,na,a->input,
+            db->parser,ib->i_ino,ib->i_generation,b->pos,b->count,plan_b,nb,b->input,
+            mnt->redo_scratch,mnt->redo_cache,mnt->redo_batch_payload,mnt->redo_epoch_bundle_work);
     if(rc){
         rntfs_latch_write_failed_locked(mnt);
-        mapping_set_error(mapping,rc);
+        mapping_set_error(ma,rc);
+        if(separate)mapping_set_error(mb,rc);
         pr_info("RNTFS_EPOCH_GROUP_FAILED members=2 err=%d\n",rc);
     }else{
         atomic64_inc(&mnt->group_committed);
@@ -3119,6 +3150,10 @@ recheck:
             else
                 mnt->redo_epoch_bundle_large++;
         }
+        if(separate) {
+            if(!mnt->redo_epoch_multiowner_groups)pr_info("RNTFS_EPOCH_MULTIOWNER_COMMITTED members=2\n");
+            mnt->redo_epoch_multiowner_groups++;
+        }
         if(mnt->redo_checkpointing){
             mnt->redo_overlap_appends++;
             if(READ_ONCE(mnt->redo_home_inflight))mnt->redo_overlap_home_acks++;
@@ -3126,10 +3161,16 @@ recheck:
         rntfs_redo_schedule_locked(mnt);
     }
 cache_unlock:
-    filemap_invalidate_unlock(mapping);
+    if(separate)
+        filemap_invalidate_unlock_two(ma,mb);
+    else
+        filemap_invalidate_unlock(ma);
 unlock:
     mutex_unlock(&mnt->write_lock);
-    inode_unlock(inode);
+    if(separate)
+        unlock_two_nondirectories(ia,ib);
+    else
+        inode_unlock(ia);
     kfree(scratch);kfree(bitmap);
     return rc;
 }
@@ -4352,6 +4393,9 @@ static void rntfs_redo_kill_sb(struct super_block *sb)
             pr_info("RNTFS_REDO_EPOCH_BUNDLE bundles=%llu large=%llu\n",
                     (unsigned long long)mnt->redo_epoch_bundles,
                     (unsigned long long)mnt->redo_epoch_bundle_large);
+        if (mnt->redo_epoch_multiowner)
+            pr_info("RNTFS_REDO_EPOCH_MULTIOWNER groups=%llu\n",
+                    (unsigned long long)mnt->redo_epoch_multiowner_groups);
         destroy_workqueue(mnt->redo_wq);
         mnt->redo_wq = NULL;
     }
@@ -4486,6 +4530,8 @@ static int rntfs_fill_super(struct super_block *sb, struct fs_context *fc)
     if (opt->redo_epoch_bundle && (!opt->redo_epoch || !opt->redo_batch_payload ||
                                   !(opt->group_commit || opt->group_adaptive)))
         return -EINVAL;
+    if (opt->redo_epoch_multiowner && (!opt->redo_epoch || (!opt->group_commit && !opt->group_adaptive)))
+        return -EINVAL;
     if (opt->experimental_redo && (sb_rdonly(sb) || opt->experimental_journal ||
         opt->batch_alloc || opt->batch_data || opt->batch_old_data ||
         (!opt->redo_async && (opt->group_commit || opt->group_adaptive)))) {
@@ -4565,6 +4611,7 @@ static int rntfs_fill_super(struct super_block *sb, struct fs_context *fc)
     mount->redo_marker_fua = opt->redo_marker_fua;
     mount->redo_epoch = opt->redo_epoch;
     mount->redo_epoch_bundle = opt->redo_epoch_bundle;
+    mount->redo_epoch_multiowner = opt->redo_epoch_multiowner;
     init_waitqueue_head(&mount->redo_wait);
 	mount->batch_alloc = ((struct rntfs_context *)fc->fs_private)->batch_alloc;
 	mount->batch_data = ((struct rntfs_context *)fc->fs_private)->batch_data;
@@ -4651,6 +4698,8 @@ static int rntfs_get_tree(struct fs_context *fc)
     if (opt->redo_epoch_bundle && (!opt->redo_epoch || !opt->redo_batch_payload ||
                                   !(opt->group_commit || opt->group_adaptive)))
         return -EINVAL;
+    if (opt->redo_epoch_multiowner && (!opt->redo_epoch || (!opt->group_commit && !opt->group_adaptive)))
+        return -EINVAL;
     if (!(fc->sb_flags & SB_RDONLY) && !opt->experimental_overwrite)
         return -EROFS;
     if (opt->experimental_redo && ((fc->sb_flags & SB_RDONLY) ||
@@ -4682,6 +4731,7 @@ static int rntfs_get_tree(struct fs_context *fc)
          mnt->redo_marker_fua != opt->redo_marker_fua ||
          mnt->redo_epoch != opt->redo_epoch ||
          mnt->redo_epoch_bundle != opt->redo_epoch_bundle ||
+         mnt->redo_epoch_multiowner != opt->redo_epoch_multiowner ||
          mnt->group_commit != (opt->group_commit || opt->group_adaptive) ||
          mnt->group_adaptive != opt->group_adaptive ||
          !!mnt->journal != opt->experimental_journal ||
@@ -4710,6 +4760,7 @@ static int rntfs_reconfigure(struct fs_context *fc)
         ((struct rntfs_context *)fc->fs_private)->redo_marker_fua ||
         ((struct rntfs_context *)fc->fs_private)->redo_epoch ||
         ((struct rntfs_context *)fc->fs_private)->redo_epoch_bundle ||
+        ((struct rntfs_context *)fc->fs_private)->redo_epoch_multiowner ||
 	    ((struct rntfs_context *)fc->fs_private)->batch_data ||
 	    ((struct rntfs_context *)fc->fs_private)->batch_old_data ||
 	    ((struct rntfs_context *)fc->fs_private)->group_commit ||
@@ -4724,6 +4775,11 @@ static int rntfs_parse_param(struct fs_context *fc, struct fs_parameter *p)
     if (!strcmp(p->key, "experimental_redo_epoch_bundle")) {
         if(p->type!=fs_value_is_flag)return -EINVAL;
         opt->redo_epoch_bundle=true;
+        return 0;
+    }
+    if (!strcmp(p->key, "experimental_redo_epoch_multiowner")) {
+        if(p->type!=fs_value_is_flag)return -EINVAL;
+        opt->redo_epoch_multiowner=true;
         return 0;
     }
     if (!strcmp(p->key, "experimental_redo_epoch")) {
