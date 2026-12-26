@@ -1,4 +1,5 @@
-//! Same-capacity packed redo epoch architecture, pure in-memory model.
+//! Same-capacity strict shadow-aware retirement with authoritative required
+//! retained suffix witness. Independent pure in-memory model.
 //! No device, filesystem, kernel, unsafe or external dependency. Two
 //! persistence edges retained; fixed directory, exact absolute cursors.
 #![no_std]
@@ -19,10 +20,10 @@ pub const LOG_BLOCKS: usize = 2 + DIRECTORY + POOL; // exactly old v3 274 blocks
 pub const MEMBERS: usize = 8;
 pub const PER_MEMBER: usize = 32;
 pub const DATA_MAX: usize = MEMBERS * PER_MEMBER;
-const VERSION: u32 = 1;
-const TAIL_MAGIC: &[u8; 8] = b"RNTFPT01";
-const CERT_MAGIC: &[u8; 8] = b"RNTFPC01";
-const HEADER_MAGIC: &[u8; 8] = b"RNTFPH01";
+const VERSION: u32 = 2;
+const TAIL_MAGIC: &[u8; 8] = b"RNTFST02";
+const CERT_MAGIC: &[u8; 8] = b"RNTFSC02";
+const HEADER_MAGIC: &[u8; 8] = b"RNTFSH02";
 const BASE: usize = 128;
 const MEMBER_BYTES: usize = 40;
 const ITEM_BYTES: usize = 16;
@@ -277,18 +278,37 @@ struct Rec {
     targets: Vec<u64>,
     data: Vec<Block>,
 }
+/// Required independently committed suffix of a shadow retirement. Every
+/// certificate fingerprint, not just terminal, is authoritative here.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Required {
+    epoch: u64,
+    member: u64,
+    payload: u64,
+    count: usize,
+    crcs: [u32; DIRECTORY],
+}
+const NO_REQUIRED: Required = Required {
+    epoch: 0,
+    member: 0,
+    payload: 0,
+    count: 0,
+    crcs: [0; DIRECTORY],
+};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Tail {
     generation: u64,
     epoch: u64,
     member: u64,
     payload: u64,
+    required: Required,
 }
 impl Tail {
     fn valid(self) -> Res<()> {
         if self.generation == 0
             || self.member < self.epoch
-            || (self.epoch == 0 && (self.member != 0 || self.payload != 0))
+            || (self.epoch == 0
+                && (self.member != 0 || self.payload != 0 || self.required != NO_REQUIRED))
             || self.payload < plus(self.member, self.epoch).map_err(|_| Error::Corrupt)?
         {
             return Err(Error::Corrupt);
@@ -305,9 +325,36 @@ impl Tail {
         {
             return Err(Error::Corrupt);
         }
+        let r = self.required;
+        if r.count == 0 {
+            if r != NO_REQUIRED {
+                return Err(Error::Corrupt);
+            }
+        } else {
+            let e = r.epoch.checked_sub(self.epoch).ok_or(Error::Corrupt)?;
+            let m = r.member.checked_sub(self.member).ok_or(Error::Corrupt)?;
+            let p = r.payload.checked_sub(self.payload).ok_or(Error::Corrupt)?;
+            if r.count >= DIRECTORY
+                || e != r.count as u64
+                || m < e
+                || m > e * MEMBERS as u64
+                || p < m + e
+                || p > POOL as u64
+                || p > m * PER_MEMBER as u64 + 2 * e
+                || r.crcs
+                    .get(r.count..)
+                    .ok_or(Error::Corrupt)?
+                    .iter()
+                    .any(|&v| v != 0)
+            {
+                return Err(Error::Corrupt);
+            }
+        }
         Ok(())
     }
     fn next_after(self, old: Self) -> Res<()> {
+        self.valid()?;
+        old.valid()?;
         if old.generation.checked_add(1) != Some(self.generation) {
             return Err(Error::Corrupt);
         }
@@ -317,8 +364,69 @@ impl Tail {
             .payload
             .checked_sub(old.payload)
             .ok_or(Error::Corrupt)?;
+        // A shadow witness describes only the PRE-existing old live range.
+        // Both independently valid tail shapes can otherwise claim a
+        // required suffix that could not have fit the prior protected pool.
+        if self.required != NO_REQUIRED {
+            let re = self
+                .required
+                .epoch
+                .checked_sub(old.epoch)
+                .ok_or(Error::Corrupt)?;
+            let rm = self
+                .required
+                .member
+                .checked_sub(old.member)
+                .ok_or(Error::Corrupt)?;
+            let rp = self
+                .required
+                .payload
+                .checked_sub(old.payload)
+                .ok_or(Error::Corrupt)?;
+            if re == 0
+                || re > DIRECTORY as u64
+                || rm < re
+                || rm > re * MEMBERS as u64
+                || rp < rm + re
+                || rp > POOL as u64
+                || rp > rm * PER_MEMBER as u64 + 2 * re
+            {
+                return Err(Error::Corrupt);
+            }
+        }
+        // A later tail can drop old required witnesses ONLY for epochs it
+        // has itself retired. Any retained required overlap must agree.
+        if old.required.epoch > self.epoch {
+            let skipped = usize::try_from(e).map_err(|_| Error::Corrupt)?;
+            let remain = old
+                .required
+                .count
+                .checked_sub(skipped)
+                .ok_or(Error::Corrupt)?;
+            if self.required.epoch < old.required.epoch
+                || self.required.count < remain
+                || self.required.crcs.get(..remain).ok_or(Error::Corrupt)?
+                    != old
+                        .required
+                        .crcs
+                        .get(skipped..old.required.count)
+                        .ok_or(Error::Corrupt)?
+                || (self.required.epoch == old.required.epoch
+                    && (self.required.member != old.required.member
+                        || self.required.payload != old.required.payload))
+            {
+                return Err(Error::Corrupt);
+            }
+        }
         if e == 0 {
-            if old.generation == 1 && self.generation == 2 && self.epoch == 0 && m == 0 && p == 0 {
+            if old.generation == 1
+                && self.generation == 2
+                && self.epoch == 0
+                && m == 0
+                && p == 0
+                && old.required == NO_REQUIRED
+                && self.required == NO_REQUIRED
+            {
                 return Ok(());
             }
             return Err(Error::Corrupt);
@@ -342,6 +450,13 @@ impl Tail {
         p64(&mut b, 72, self.epoch)?;
         p64(&mut b, 80, self.member)?;
         p64(&mut b, 88, self.payload)?;
+        p32(&mut b, 96, self.required.count as u32)?;
+        p64(&mut b, 104, self.required.epoch)?;
+        p64(&mut b, 112, self.required.member)?;
+        p64(&mut b, 120, self.required.payload)?;
+        for (i, &v) in self.required.crcs.iter().enumerate() {
+            p32(&mut b, 128 + i * 4, v)?;
+        }
         seal(&mut b)?;
         Ok(b)
     }
@@ -350,12 +465,25 @@ impl Tail {
             return Ok(None);
         }
         verify_common(l, b, TAIL_MAGIC)?;
-        zeros(b, 96, CRC)?;
+        zeros(b, 100, 104)?;
+        zeros(b, 128 + DIRECTORY * 4, CRC)?;
+        let mut crcs = [0u32; DIRECTORY];
+        for (i, v) in crcs.iter_mut().enumerate() {
+            *v = u32_at(b, 128 + i * 4)?;
+        }
+        let required = Required {
+            epoch: u64_at(b, 104)?,
+            member: u64_at(b, 112)?,
+            payload: u64_at(b, 120)?,
+            count: u32_at(b, 96)? as usize,
+            crcs,
+        };
         let t = Self {
             generation: u64_at(b, 64)?,
             epoch: u64_at(b, 72)?,
             member: u64_at(b, 80)?,
             payload: u64_at(b, 88)?,
+            required,
         };
         t.valid()?;
         Ok(Some(t))
@@ -658,6 +786,7 @@ impl State {
                 epoch: 0,
                 member: 0,
                 payload: 0,
+                required: NO_REQUIRED,
             };
             io.write(l.tail(i)?, &t.encode(l)?)?;
             io.flush()?;
@@ -670,6 +799,7 @@ impl State {
                 epoch: 0,
                 member: 0,
                 payload: 0,
+                required: NO_REQUIRED,
             },
             1,
         ))
@@ -688,17 +818,17 @@ impl State {
         {
             return Err(Error::Corrupt);
         }
-        let (tail, slot) = match (a, b) {
+        let (tail, slot, older) = match (a, b) {
             (Some(a), Some(b)) if a.generation > b.generation => {
                 a.next_after(b)?;
-                (a, 0)
+                (a, 0, Some(b))
             }
             (Some(a), Some(b)) => {
                 b.next_after(a)?;
-                (b, 1)
+                (b, 1, Some(a))
             }
-            (Some(a), None) => (a, 0),
-            (None, Some(b)) => (b, 1),
+            (Some(a), None) => (a, 0, None),
+            (None, Some(b)) => (b, 1, None),
             (None, None) => return Err(Error::Corrupt),
         };
         let mut certs = Vec::new();
@@ -743,6 +873,20 @@ impl State {
             cursor = c.end()?;
             s.pending.push_back(r);
         }
+        // A missing/torn terminal certificate is an ordinary optional end
+        // ONLY if it is strictly beyond the durable required frontier.
+        // All required records, plans, headers and data were loaded above.
+        s.verify_required(tail.required)?;
+        if let Some(old) = older {
+            if old.required.epoch > tail.epoch {
+                let i = usize::try_from(old.required.epoch - tail.epoch - 1)
+                    .map_err(|_| Error::Corrupt)?;
+                let c = s.pending.get(i).ok_or(Error::Corrupt)?.cert;
+                if c.last()? != old.required.member || c.end()? != old.required.payload {
+                    return Err(Error::Corrupt);
+                }
+            }
+        }
         s.tail
             .generation
             .checked_add(s.pending.len() as u64)
@@ -752,6 +896,31 @@ impl State {
         // admission or reuse, even if the selected tail looks empty.
         io.flush()?;
         Ok(s)
+    }
+    fn fingerprint(&self, c: Cert) -> Res<u32> {
+        u32_at(&c.encode(self.layout)?, CRC)
+    }
+    fn verify_required(&self, r: Required) -> Res<()> {
+        if r.count == 0 {
+            return if r == NO_REQUIRED {
+                Ok(())
+            } else {
+                Err(Error::Corrupt)
+            };
+        }
+        if r.count > self.pending.len() {
+            return Err(Error::Corrupt);
+        }
+        for (i, e) in self.pending.iter().take(r.count).enumerate() {
+            if self.fingerprint(e.cert)? != r.crcs[i] {
+                return Err(Error::Corrupt);
+            }
+        }
+        let c = self.pending.get(r.count - 1).ok_or(Error::Corrupt)?.cert;
+        if (c.epoch, c.last()?, c.end()?) != (r.epoch, r.member, r.payload) {
+            return Err(Error::Corrupt);
+        }
+        Ok(())
     }
     fn active(&self) -> Res<()> {
         if self.failed {
@@ -887,7 +1056,10 @@ impl State {
     }
     pub fn apply(&mut self, io: &mut impl Io, s: Snapshot) -> Res<Applied> {
         self.active()?;
-        self.same_prefix(&s, 1)?;
+        if let Err(e) = self.same_prefix(&s, 1) {
+            self.failed = true;
+            return Err(e);
+        }
         // Newest committed image for each distinct physical home in only
         // the immutable captured prefix. Any live suffix remains overlay.
         let mut latest = BTreeMap::new();
@@ -912,16 +1084,159 @@ impl State {
         self.inflight = 2;
         Ok(Applied(s))
     }
-    pub fn retire(&mut self, io: &mut impl Io, a: Applied) -> Res<()> {
+    /// Full records, including rounded-partial postimages, must have an
+    /// exact later retained target with same owner/sequence/logical block.
+    /// Independently validate immutable map and cached record/header CRC
+    /// before using the coverage proof. No future draft may supply cover.
+    fn covered(&self, n: usize) -> Res<bool> {
         self.active()?;
-        let s = a.0;
-        self.same_prefix(&s, 2)?;
-        let c = s.epochs.last().ok_or(Error::Corrupt)?.cert;
+        if n == 0 || n >= self.pending.len() {
+            return Ok(false);
+        }
+        self.verify_required(self.tail.required)?;
+        let mut suffix = BTreeSet::new();
+        for (i, e) in self.pending.iter().enumerate() {
+            if crc32c(&e.encode_header(self.layout)?) != e.cert.header_crc {
+                return Err(Error::Corrupt);
+            }
+            for r in &e.records {
+                let plan = self
+                    .map
+                    .plan(r.owner, r.generation, r.off, r.len)
+                    .map_err(|_| Error::Corrupt)?;
+                if plan != r.targets || r.targets.len() != r.data.len() {
+                    return Err(Error::Corrupt);
+                }
+                if i >= n {
+                    for (j, &p) in r.targets.iter().enumerate() {
+                        suffix.insert((
+                            r.owner,
+                            r.generation,
+                            plus(r.off / B as u64, j as u64)?,
+                            p,
+                        ));
+                    }
+                }
+            }
+        }
+        for e in self.pending.iter().take(n) {
+            for r in &e.records {
+                for (j, &p) in r.targets.iter().enumerate() {
+                    if !suffix.contains(&(
+                        r.owner,
+                        r.generation,
+                        plus(r.off / B as u64, j as u64)?,
+                        p,
+                    )) {
+                        return Ok(false);
+                    }
+                }
+            }
+        }
+        Ok(true)
+    }
+    /// Required witness is exact ordered chain of all retained certificates
+    /// through pre-existing durable head when shadow; ordinary HOME retirement
+    /// drops only stabilized prefix from an inherited requirement.
+    fn retirement_tail(&self, n: usize, shadow: bool) -> Res<Tail> {
+        if n == 0 || n > self.pending.len() {
+            return Err(Error::Invalid);
+        }
+        if shadow && !self.covered(n)? {
+            return Err(Error::Invalid);
+        }
+        self.verify_required(self.tail.required)?;
+        let c = self.pending.get(n - 1).ok_or(Error::Corrupt)?.cert;
+        let through = if shadow {
+            self.pending.back().ok_or(Error::Corrupt)?.cert.epoch
+        } else {
+            self.tail.required.epoch
+        };
+        let mut required = NO_REQUIRED;
+        if through > c.epoch {
+            for e in self
+                .pending
+                .iter()
+                .skip(n)
+                .take_while(|e| e.cert.epoch <= through)
+            {
+                *required
+                    .crcs
+                    .get_mut(required.count)
+                    .ok_or(Error::Corrupt)? = self.fingerprint(e.cert)?;
+                required.count += 1;
+                required.epoch = e.cert.epoch;
+                required.member = e.cert.last()?;
+                required.payload = e.cert.end()?;
+            }
+            if required.epoch != through {
+                return Err(Error::Corrupt);
+            }
+        }
         let t = Tail {
             generation: plus(self.tail.generation, 1)?,
             epoch: c.epoch,
             member: c.last()?,
             payload: c.end()?,
+            required,
+        };
+        t.next_after(self.tail)?;
+        Ok(t)
+    }
+    pub fn largest_shadow_prefix(&self) -> Res<usize> {
+        self.active()?;
+        for n in (1..self.pending.len()).rev() {
+            if self.covered(n)? {
+                return Ok(n);
+            }
+        }
+        Ok(0)
+    }
+    /// One authoritative alternate tail + flush; no HOME writes or HOME
+    /// flush, coverage only by already durable retained epochs. No reuse
+    /// until tail durable; latest overlay unchanged.
+    pub fn shadow_retire(&mut self, io: &mut impl Io, n: usize) -> Res<()> {
+        self.active()?;
+        if self.inflight != 0 {
+            return Err(Error::Invalid);
+        }
+        let t = match self.retirement_tail(n, true) {
+            Ok(t) => t,
+            Err(e) => {
+                if e == Error::Corrupt {
+                    self.failed = true;
+                }
+                return Err(e);
+            }
+        };
+        let slot = 1 - self.tail_slot;
+        let b = t.encode(self.layout)?;
+        if let Err(e) = io
+            .write(self.layout.tail(slot)?, &b)
+            .and_then(|_| io.flush())
+        {
+            self.failed = true;
+            return Err(e);
+        }
+        self.tail = t;
+        self.tail_slot = slot;
+        for _ in 0..n {
+            self.pending.pop_front().ok_or(Error::Corrupt)?;
+        }
+        Ok(())
+    }
+    pub fn retire(&mut self, io: &mut impl Io, a: Applied) -> Res<()> {
+        self.active()?;
+        let s = a.0;
+        let t = match self
+            .same_prefix(&s, 2)
+            .and_then(|_| self.retirement_tail(s.epochs.len(), false))
+        {
+            Ok(t) => t,
+            Err(e) => {
+                self.failed = true;
+                return Err(e);
+            }
         };
         let slot = 1 - self.tail_slot;
         let b = t.encode(self.layout)?;
@@ -950,6 +1265,23 @@ impl State {
         s: Snapshot,
         requests: &[Request],
     ) -> Res<u64> {
+        self.fused_inner(io, s, requests, false)
+    }
+    pub fn fused_shadow_append(
+        &mut self,
+        io: &mut impl Io,
+        s: Snapshot,
+        requests: &[Request],
+    ) -> Res<u64> {
+        self.fused_inner(io, s, requests, true)
+    }
+    fn fused_inner(
+        &mut self,
+        io: &mut impl Io,
+        s: Snapshot,
+        requests: &[Request],
+        shadow: bool,
+    ) -> Res<u64> {
         self.active()?;
         if let Err(e) = self.same_prefix(&s, 1) {
             self.failed = true;
@@ -969,14 +1301,7 @@ impl State {
             e.cert.header_crc = crc32c(&header);
             let marker = e.cert.encode(self.layout)?;
             let ack = e.cert.last()?;
-            let c = s.epochs.last().ok_or(Error::Corrupt)?.cert;
-            let t = Tail {
-                generation: plus(self.tail.generation, 1)?,
-                epoch: c.epoch,
-                member: c.last()?,
-                payload: c.end()?,
-            };
-            t.next_after(self.tail)?;
+            let t = self.retirement_tail(s.epochs.len(), shadow)?;
             let slot = 1 - self.tail_slot;
             let tail = t.encode(self.layout)?;
             let tp = self.layout.tail(slot)?;
@@ -990,14 +1315,19 @@ impl State {
             Ok(v) => v,
             Err(err) => {
                 self.inflight = 0;
+                if err == Error::Corrupt {
+                    self.failed = true;
+                }
                 return Err(err);
             }
         };
         let mut latest = BTreeMap::new();
-        for epoch in &s.epochs {
-            for r in &epoch.records {
-                for (&p, b) in r.targets.iter().zip(&r.data) {
-                    latest.insert(p, b);
+        if !shadow {
+            for epoch in &s.epochs {
+                for r in &epoch.records {
+                    for (&p, b) in r.targets.iter().zip(&r.data) {
+                        latest.insert(p, b);
+                    }
                 }
             }
         }
@@ -1027,6 +1357,9 @@ impl State {
             Ok(v) => v,
             Err(err) => {
                 self.inflight = 0;
+                if err == Error::Corrupt {
+                    self.failed = true;
+                }
                 return Err(err);
             }
         };
@@ -1747,6 +2080,7 @@ mod tests {
                     epoch: 1,
                     member: 1,
                     payload: 2,
+                    required: NO_REQUIRED,
                 },
             ),
             (
@@ -1756,6 +2090,7 @@ mod tests {
                     epoch: 2,
                     member: 2,
                     payload: 4,
+                    required: NO_REQUIRED,
                 },
             ),
         ] {
@@ -1982,5 +2317,549 @@ mod tests {
             "matched retire+append+final drain separate {:?}, fused {:?}",
             stats[0], stats[1]
         );
+    }
+
+    #[test]
+    fn shadow_only_exact_prior_targets_no_home_and_required_terminal_fail_closed() {
+        let (l, map, mut io, mut s, old, g) = fixture();
+        let q1 = group(8, 1, 1);
+        let q2 = group(8, 1, 2);
+        s.append(&mut io, &q1).unwrap();
+        s.append(&mut io, &q2).unwrap();
+        let expected = want(&map, &old, &q2);
+        assert_eq!(s.largest_shadow_prefix(), Ok(1));
+        io.reset();
+        s.shadow_retire(&mut io, 1).unwrap();
+        assert_eq!((io.writes, io.flushes), (1, 1));
+        assert_eq!(
+            (
+                s.retired_member(),
+                s.pending_members(),
+                s.tail.required.count,
+                s.tail.required.epoch
+            ),
+            (8, 8, 1, 2)
+        );
+        raw(&io, &old, g);
+        visible(&s, &mut io, &map, &expected);
+        let base = io.crash();
+        let p = l.directory(2).unwrap();
+        for mode in 0..4 {
+            let mut t = base.clone();
+            let mut b = t.raw(p);
+            match mode {
+                0 => b.fill(0),
+                1 => b[100] ^= 1,
+                2 => {
+                    p32(&mut b, 104, 0xdead).unwrap();
+                    seal(&mut b).unwrap();
+                }
+                3 => {
+                    p64(&mut b, 80, 10).unwrap();
+                    seal(&mut b).unwrap();
+                }
+                _ => unreachable!(),
+            }
+            t.stable.insert(p, b);
+            t.live.insert(p, b);
+            assert!(matches!(
+                State::open(&mut t, l, map.clone()),
+                Err(Error::Corrupt)
+            ));
+            assert_eq!((t.writes, t.flushes), (0, 0));
+            raw(&t, &old, g);
+        }
+        let mut t = base.clone();
+        t.read_fail = Some(p);
+        assert!(matches!(
+            State::open(&mut t, l, map.clone()),
+            Err(Error::Io)
+        ));
+        assert_eq!((t.writes, t.flushes), (0, 0));
+        let mut t = base.clone();
+        let p0 = l.payload(10).unwrap();
+        let mut b = t.raw(p0);
+        b[0] ^= 1;
+        t.stable.insert(p0, b);
+        t.live.insert(p0, b);
+        assert!(matches!(
+            State::open(&mut t, l, map.clone()),
+            Err(Error::Corrupt)
+        ));
+        assert_eq!((t.writes, t.flushes), (0, 0));
+        // Optional later torn unacknowledged cert beyond required head can
+        // end the log; the required earlier suffix may never disappear.
+        let mut t = base.clone();
+        let mut z = State::open(&mut t, l, map.clone()).unwrap();
+        t.arm(11, Cut::Torn);
+        assert_eq!(z.append(&mut t, &group(8, 1, 3)), Err(Error::Io));
+        settle(l, &map, t.crash(), &expected, g);
+        settle(l, &map, base, &expected, g);
+    }
+    #[test]
+    fn shadow_standalone_tail_cuts_and_warm_guard_before_reuse() {
+        let (l, map, mut io, mut s, old, g) = fixture();
+        s.append(&mut io, &group(8, 1, 1)).unwrap();
+        let q = group(8, 1, 2);
+        s.append(&mut io, &q).unwrap();
+        let expected = want(&map, &old, &q);
+        let base = io.crash();
+        let mut outcomes = BTreeSet::new();
+        let mut cuts = 0;
+        for eager in [false, true] {
+            for i in 1..=2 {
+                for cut in CUTS {
+                    cuts += 1;
+                    let mut t = base.clone();
+                    let mut z = State::open(&mut t, l, map.clone()).unwrap();
+                    t.eager = eager;
+                    t.arm(i, cut);
+                    assert_eq!(z.shadow_retire(&mut t, 1), Err(Error::Io));
+                    assert_eq!(z.pending_members(), 16);
+                    let mut t = t.crash();
+                    let r = State::open(&mut t, l, map.clone()).unwrap();
+                    outcomes.insert(r.retired_member());
+                    raw(&t, &old, g);
+                    settle(l, &map, t, &expected, g);
+                }
+            }
+        }
+        assert_eq!(outcomes, BTreeSet::from([0, 8]));
+        println!("shadow standalone tail cuts={cuts}");
+        let mut t = base.clone();
+        let mut z = State::open(&mut t, l, map.clone()).unwrap();
+        t.arm(2, Cut::Before);
+        assert_eq!(z.shadow_retire(&mut t, 1), Err(Error::Io));
+        let mut fail = t.clone();
+        fail.arm(1, Cut::Before);
+        assert!(matches!(
+            State::open(&mut fail, l, map.clone()),
+            Err(Error::Io)
+        ));
+        assert_eq!((fail.writes, fail.flushes), (0, 1));
+        settle(l, &map, fail.crash(), &expected, g);
+        t.reset();
+        let mut r = State::open(&mut t, l, map.clone()).unwrap();
+        assert_eq!(
+            (
+                r.retired_member(),
+                r.tail.required.epoch,
+                t.writes,
+                t.flushes
+            ),
+            (8, 2, 0, 1)
+        );
+        // Durable shadow tail must precede reuse. Repeated appends may
+        // overwrite old retired pool/directory, never required live suffix.
+        for i in 3..=17 {
+            let q = group(8, 1, i);
+            if !r.can_admit(8, 8).unwrap() {
+                let n = r.largest_shadow_prefix().unwrap();
+                assert!(n > 0);
+                r.shadow_retire(&mut t, n).unwrap();
+            }
+            r.append(&mut t, &q).unwrap();
+        }
+        let latest = want(&map, &old, &group(8, 1, 17));
+        settle(l, &map, t.crash(), &latest, g);
+    }
+    #[test]
+    fn fused_shadow_four_outcomes_only_preexisting_durable_suffix_covers() {
+        let (l, map, mut io, mut s, old, g) = fixture();
+        s.append(&mut io, &group(8, 1, 1)).unwrap();
+        s.append(&mut io, &group(8, 1, 2)).unwrap();
+        let prior = want(&map, &old, &group(8, 1, 2));
+        let q = group(8, 1, 3);
+        let new = want(&map, &old, &q);
+        let base = io.crash();
+        let mut outcomes = BTreeSet::new();
+        let mut cuts = 0;
+        for eager in [false, true] {
+            for reverse in [false, true] {
+                let mut c = base.clone();
+                let mut z = State::open(&mut c, l, map.clone()).unwrap();
+                let snap = z.capture(1).unwrap();
+                c.reset();
+                c.eager = eager;
+                c.reverse = reverse;
+                z.fused_shadow_append(&mut c, snap, &q).unwrap();
+                assert_eq!((c.step, c.writes, c.flushes), (13, 11, 2));
+                assert_eq!(
+                    (
+                        z.retired_member(),
+                        z.committed_member(),
+                        z.tail.required.epoch
+                    ),
+                    (8, 24, 2)
+                );
+                raw(&c, &old, g);
+                for i in 1..=c.step {
+                    for cut in CUTS {
+                        cuts += 1;
+                        let mut t = base.clone();
+                        let mut z = State::open(&mut t, l, map.clone()).unwrap();
+                        let snap = z.capture(1).unwrap();
+                        t.eager = eager;
+                        t.reverse = reverse;
+                        t.arm(i, cut);
+                        assert_eq!(z.fused_shadow_append(&mut t, snap, &q), Err(Error::Io));
+                        let mut t = t.crash();
+                        let r = State::open(&mut t, l, map.clone()).unwrap();
+                        let points = (r.retired_member(), r.committed_member());
+                        outcomes.insert(points);
+                        if points.0 == 8 {
+                            assert_eq!(r.tail.required.epoch, 2);
+                        } else {
+                            assert_eq!(r.tail.required, NO_REQUIRED);
+                        }
+                        raw(&t, &old, g);
+                        settle(l, &map, t, if points.1 == 24 { &new } else { &prior }, g);
+                    }
+                }
+            }
+        }
+        assert_eq!(
+            outcomes,
+            BTreeSet::from([(0, 16), (0, 24), (8, 16), (8, 24)])
+        );
+        println!("fused shadow cuts={cuts}; all four outcomes, no HOME");
+        // Draft covers missing target, but not already durable suffix. A
+        // tail-only publication would otherwise lose old acknowledged data.
+        let (l, map, mut io, mut s, old, g) = fixture();
+        let q1 = group(2, 1, 1);
+        s.append(&mut io, &q1).unwrap();
+        s.append(&mut io, &group(1, 1, 2)).unwrap();
+        assert_eq!(s.largest_shadow_prefix(), Ok(0));
+        let snap = s.capture(1).unwrap();
+        io.reset();
+        assert_eq!(
+            s.fused_shadow_append(&mut io, snap, &group(2, 1, 3)),
+            Err(Error::Invalid)
+        );
+        assert_eq!((io.writes, io.flushes), (0, 0));
+        raw(&io, &old, g);
+        let latest = want(&map, &want(&map, &old, &q1), &group(1, 1, 2));
+        settle(l, &map, io.crash(), &latest, g);
+    }
+    #[test]
+    fn requirement_inheritance_normal_partial_drop_only_stable_or_shadow_successor() {
+        let (l, map, mut io, mut s, old, g) = fixture();
+        for i in 1..=4 {
+            s.append(&mut io, &group(8, 1, i)).unwrap();
+        }
+        s.shadow_retire(&mut io, 1).unwrap();
+        let req = s.tail.required;
+        assert_eq!((req.count, req.epoch), (3, 4));
+        s.checkpoint(&mut io, 1).unwrap();
+        let r = s.tail.required;
+        assert_eq!((r.count, r.epoch), (2, 4));
+        assert_eq!(&r.crcs[..2], &req.crcs[1..3]);
+        raw(&io, &want(&map, &old, &group(8, 1, 2)), g);
+        let mut bad = io.clone().crash();
+        let mut wrong = s.tail;
+        wrong.required = NO_REQUIRED;
+        let b = wrong.encode(l).unwrap();
+        let p = l.tail(s.tail_slot).unwrap();
+        bad.stable.insert(p, b);
+        bad.live.insert(p, b);
+        assert!(matches!(
+            State::open(&mut bad, l, map.clone()),
+            Err(Error::Corrupt)
+        ));
+        assert_eq!((bad.writes, bad.flushes), (0, 0));
+        let mut bad = io.clone().crash();
+        let mut wrong = s.tail;
+        wrong.required.crcs[0] ^= 1;
+        let b = wrong.encode(l).unwrap();
+        bad.stable.insert(p, b);
+        bad.live.insert(p, b);
+        assert!(matches!(
+            State::open(&mut bad, l, map.clone()),
+            Err(Error::Corrupt)
+        ));
+        assert_eq!((bad.writes, bad.flushes), (0, 0));
+        s.shadow_retire(&mut io, 1).unwrap();
+        assert_eq!((s.tail.required.count, s.tail.required.epoch), (1, 4));
+        assert_eq!(s.tail.required.crcs[0], req.crcs[2]);
+        raw(&io, &want(&map, &old, &group(8, 1, 2)), g);
+        s.append(&mut io, &group(8, 1, 5)).unwrap();
+        s.checkpoint(&mut io, 1).unwrap();
+        assert_eq!(s.tail.required, NO_REQUIRED);
+        raw(&io, &want(&map, &old, &group(8, 1, 4)), g);
+        let expected = want(&map, &old, &group(8, 1, 5));
+        settle(l, &map, io.crash(), &expected, g);
+    }
+    #[test]
+    fn shadow_full_group_union_partial_edges_disjoint_and_no_fit() {
+        let (l, map, mut io, mut s, old, g) = fixture();
+        let p = group(2, 1, 1);
+        s.append(&mut io, &p).unwrap();
+        let mut a = s.visible(&mut io, 1, 0).unwrap();
+        a[101..130].fill(0xae);
+        let r = Request {
+            owner: 1,
+            generation: 10,
+            off: 101,
+            len: 29,
+            data: vec![a],
+        };
+        s.append(&mut io, core::slice::from_ref(&r)).unwrap();
+        assert_eq!(s.largest_shadow_prefix(), Ok(0));
+        io.reset();
+        assert_eq!(s.shadow_retire(&mut io, 1), Err(Error::Invalid));
+        assert_eq!((io.writes, io.flushes), (0, 0));
+        let b = group(2, 1, 2).pop().unwrap();
+        s.append(&mut io, core::slice::from_ref(&b)).unwrap();
+        assert_eq!(s.largest_shadow_prefix(), Ok(1));
+        s.shadow_retire(&mut io, 1).unwrap();
+        let latest = want(&map, &want(&map, &old, &p), &[r, b]);
+        raw(&io, &old, g);
+        settle(l, &map, io.crash(), &latest, g);
+        // Seven 33-block epochs fill 231 of 258. A fused next 33-block
+        // request cannot spend slots its proposed tail would retire.
+        let (l, map, mut io, mut s, old, g) = fixture();
+        for i in 1..=7 {
+            s.append(&mut io, &group(8, 4, i)).unwrap();
+        }
+        assert_eq!(s.payload_occupied(), 231);
+        assert_eq!(s.largest_shadow_prefix(), Ok(6));
+        let snap = s.capture(6).unwrap();
+        io.reset();
+        assert_eq!(
+            s.fused_shadow_append(&mut io, snap, &group(8, 4, 8)),
+            Err(Error::Full)
+        );
+        assert_eq!((io.writes, io.flushes), (0, 0));
+        s.shadow_retire(&mut io, 6).unwrap();
+        assert_eq!(s.payload_occupied(), 33);
+        let q = group(8, 4, 8);
+        s.append(&mut io, &q).unwrap();
+        let latest = want(&map, &old, &q);
+        settle(l, &map, io.crash(), &latest, g);
+    }
+    #[test]
+    fn shadow_required_recovery_recuts_and_reciprocal_format_refusal() {
+        let (l, map, mut io, mut s, old, g) = fixture();
+        for i in 1..=3 {
+            s.append(&mut io, &group(8, 1, i)).unwrap();
+        }
+        s.shadow_retire(&mut io, 2).unwrap();
+        let expected = want(&map, &old, &group(8, 1, 3));
+        let base = io.crash();
+        let mut c = base.clone();
+        let mut z = State::open(&mut c, l, map.clone()).unwrap();
+        z.drain(&mut c).unwrap();
+        let ops = c.step;
+        let mut cuts = 0;
+        for i in 1..=ops {
+            for cut in CUTS {
+                let mut t = base.clone();
+                t.arm(i, cut);
+                assert_eq!(
+                    State::open(&mut t, l, map.clone()).and_then(|mut s| s.drain(&mut t)),
+                    Err(Error::Io)
+                );
+                let first = t.crash();
+                let mut ctrl = first.clone();
+                let mut r = State::open(&mut ctrl, l, map.clone()).unwrap();
+                r.drain(&mut ctrl).unwrap();
+                for j in 1..=ctrl.step {
+                    for again in CUTS {
+                        cuts += 1;
+                        let mut t = first.clone();
+                        t.arm(j, again);
+                        assert_eq!(
+                            State::open(&mut t, l, map.clone()).and_then(|mut s| s.drain(&mut t)),
+                            Err(Error::Io)
+                        );
+                        settle(l, &map, t.crash(), &expected, g);
+                    }
+                }
+            }
+        }
+        println!("required shadow recovery recuts={cuts}");
+        let mut t = base.clone();
+        let p = l.tail(s.tail_slot).unwrap();
+        let mut b = t.raw(p);
+        put(&mut b, 0, b"RNTFPT01").unwrap();
+        p32(&mut b, 8, 1).unwrap();
+        b[96..CRC].fill(0);
+        seal(&mut b).unwrap();
+        t.stable.insert(p, b);
+        t.live.insert(p, b);
+        assert!(matches!(
+            State::open(&mut t, l, map.clone()),
+            Err(Error::Corrupt)
+        ));
+        assert!(matches!(State::format(&mut t, l, map), Err(Error::Corrupt)));
+        assert_eq!((t.writes, t.flushes), (0, 0));
+    }
+    #[test]
+    fn shadow_hot_model_cost_and_disjoint_control_no_hidden_drain() {
+        // Same 16 groups8×16KiB. Trigger after six live epochs, normal or
+        // opportunistic shadow/fused. Full final HOME + tail included.
+        let mut results = Vec::new();
+        for policy in 0..3 {
+            let (_l, map, mut io, mut s, old, g) = fixture();
+            for i in 1..=16 {
+                let q = group(8, 4, i);
+                if s.pending_epochs() >= 6 {
+                    if policy == 0 {
+                        s.drain(&mut io).unwrap();
+                    } else if policy == 1 {
+                        let n = s.largest_shadow_prefix().unwrap();
+                        assert!(n > 0);
+                        s.shadow_retire(&mut io, n).unwrap();
+                    } else {
+                        let n = s.largest_shadow_prefix().unwrap();
+                        assert!(n > 0);
+                        let snap = s.capture(n).unwrap();
+                        s.fused_shadow_append(&mut io, snap, &q).unwrap();
+                        continue;
+                    }
+                }
+                s.append(&mut io, &q).unwrap();
+            }
+            s.drain(&mut io).unwrap();
+            raw(&io, &want(&map, &old, &group(8, 4, 16)), g);
+            results.push((io.writes, io.flushes));
+        }
+        assert!(
+            results[1].0 < results[0].0
+                && results[1].1 < results[0].1
+                && results[2].1 < results[1].1
+        );
+        println!("hot 16×8×16KiB including full final drain, normal/shadow/fused writes+flush={results:?}");
+        let (l, map, mut io, mut s, old, g) = fixture();
+        let mut want_data = old.clone();
+        for i in 0..8 {
+            let mut q = group(1, 1, i + 1);
+            q[0].off = i as u64 * B as u64;
+            want_data = want(&map, &want_data, &q);
+            s.append(&mut io, &q).unwrap();
+        }
+        assert_eq!(s.largest_shadow_prefix(), Ok(0));
+        let step = io.step;
+        assert_eq!(s.shadow_retire(&mut io, 1), Err(Error::Invalid));
+        assert_eq!(io.step, step);
+        settle(l, &map, io.crash(), &want_data, g);
+    }
+
+    #[test]
+    fn shadow_required_fingerprint_refuses_internally_valid_substitute() {
+        let (l, map, mut io, mut s, old, g) = fixture();
+        let prior = group(8, 1, 1);
+        s.append(&mut io, &prior).unwrap();
+        s.append(&mut io, &group(8, 1, 2)).unwrap();
+        s.shadow_retire(&mut io, 1).unwrap();
+        let orig = io.crash();
+        // Construct a completely self-consistent different epoch from a
+        // separate fixture with same identities, cursor and geometry.
+        let (_, _, mut alt, mut state, _, _) = fixture();
+        state.append(&mut alt, &prior).unwrap();
+        state.append(&mut alt, &group(8, 1, 99)).unwrap();
+        let alt = alt.crash();
+        let mut t = orig.clone();
+        let p = l.directory(2).unwrap();
+        let b = alt.raw(p);
+        let c = Cert::decode(&b, l).unwrap().unwrap();
+        assert_eq!(
+            (c.epoch, c.first, c.start, c.members, c.total),
+            (2, 9, 9, 8, 9)
+        );
+        assert_ne!(u32_at(&b, CRC).unwrap(), s.tail.required.crcs[0]);
+        t.stable.insert(p, b);
+        t.live.insert(p, b);
+        for j in 9..18 {
+            let p = l.payload(j).unwrap();
+            let b = alt.raw(p);
+            t.stable.insert(p, b);
+            t.live.insert(p, b);
+        }
+        let e = Epoch::decode(&mut t, l, &map, c).unwrap();
+        assert_eq!(e.cert, c);
+        assert!(matches!(
+            State::open(&mut t, l, map.clone()),
+            Err(Error::Corrupt)
+        ));
+        assert_eq!((t.writes, t.flushes), (0, 0));
+        raw(&t, &old, g);
+        settle(l, &map, orig, &want(&map, &old, &group(8, 1, 2)), g);
+    }
+    #[test]
+    fn warm_fused_shadow_each_lone_publication_requires_prior_suffix() {
+        let (l, map, mut io, mut s, old, g) = fixture();
+        s.append(&mut io, &group(8, 1, 1)).unwrap();
+        s.append(&mut io, &group(8, 1, 2)).unwrap();
+        let prior = want(&map, &old, &group(8, 1, 2));
+        let q = group(8, 1, 3);
+        let new = want(&map, &old, &q);
+        let base = io.crash();
+        for reverse in [false, true] {
+            let mut t = base.clone();
+            let mut z = State::open(&mut t, l, map.clone()).unwrap();
+            let snap = z.capture(1).unwrap();
+            t.reverse = reverse;
+            t.arm(12, Cut::Before);
+            assert_eq!(z.fused_shadow_append(&mut t, snap, &q), Err(Error::Io));
+            let mut fail = t.clone();
+            fail.arm(1, Cut::Before);
+            assert!(matches!(
+                State::open(&mut fail, l, map.clone()),
+                Err(Error::Io)
+            ));
+            assert_eq!((fail.writes, fail.flushes), (0, 1));
+            raw(&fail, &old, g);
+            settle(l, &map, fail.crash(), &prior, g);
+            t.reset();
+            let mut r = State::open(&mut t, l, map.clone()).unwrap();
+            assert_eq!(
+                (r.retired_member(), r.committed_member()),
+                if reverse { (0, 24) } else { (8, 16) }
+            );
+            assert_eq!(r.tail.required.epoch, if reverse { 0 } else { 2 });
+            visible(&r, &mut t, &map, if reverse { &new } else { &prior });
+            raw(&t, &old, g);
+            r.drain(&mut t).unwrap();
+            raw(&t, if reverse { &new } else { &prior }, g);
+            r.append(&mut t, &group(8, 1, 4)).unwrap();
+            settle(l, &map, t.crash(), &want(&map, &old, &group(8, 1, 4)), g);
+        }
+    }
+
+    #[test]
+    fn crc_valid_impossible_old_required_live_window_refuses() {
+        let (l, map, mut io, _, _, _) = fixture();
+        let old = Tail {
+            generation: 2,
+            epoch: 0,
+            member: 0,
+            payload: 0,
+            required: NO_REQUIRED,
+        };
+        let mut crcs = [0; DIRECTORY];
+        crcs[0] = 1;
+        let new = Tail {
+            generation: 3,
+            epoch: 1,
+            member: 1,
+            payload: 2,
+            required: Required {
+                epoch: 2,
+                member: 9,
+                payload: 260,
+                count: 1,
+                crcs,
+            },
+        };
+        assert!(new.valid().is_ok());
+        assert_eq!(new.next_after(old), Err(Error::Corrupt));
+        let p = l.tail(0).unwrap();
+        let b = new.encode(l).unwrap();
+        io.stable.insert(p, b);
+        io.live.insert(p, b);
+        io.reset();
+        assert!(matches!(State::open(&mut io, l, map), Err(Error::Corrupt)));
+        assert_eq!((io.writes, io.flushes), (0, 0));
     }
 }
