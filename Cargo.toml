@@ -17,3 +17,7 @@ path = "peer.rs"
 
 [profile.release]
 overflow-checks = true
+
+[[test]]
+name = "worker_crosscheck"
+path = "worker.rs"
