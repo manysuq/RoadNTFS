@@ -1,0 +1,39 @@
+48/48 rows exact distinct successful guest transcripts
+seed 1: original prep SHA verified
+seed 32: original prep SHA verified
+Actual same-FD real concurrent adjacent 2×64KiB O_DSYNC callers, each fsync+syncfs. First pair after warm read; repeat16 pairs incl thread launches and final clean drain.
+runs mode First_pair_ms Warm_pair_ms Warm_max_caller_ms Repeat16_pair_total_ms Drain_ms Logical_MiB/s Repeat16_sectors Repeat16_flushes Median_actual_groups_18_pairs
+1 ungrouped 20.523 18.750 18.723 252.604 7.995 7.918 6720.0 80.0 0.0
+1 static 16.135 7.325 7.236 160.949 14.488 12.426 5672.0 42.0 18.0
+1 adaptive 20.272 7.422 7.346 158.524 15.213 12.616 5672.0 42.0 17.0
+1 native 14.781 5.017 4.834 83.610 5.660 23.921 4352.0 97.0 0.0
+runs=1 static/ungrouped FIRST_TOTAL_NS: median paired ratio=0.780 range=[0.719,0.842] faster 6/6
+runs=1 static/ungrouped WARM_TOTAL_NS: median paired ratio=0.387 range=[0.346,0.487] faster 6/6
+runs=1 static/ungrouped SUSTAIN_TOTAL_NS: median paired ratio=0.649 range=[0.633,1.340] faster 5/6
+runs=1 adaptive/ungrouped FIRST_TOTAL_NS: median paired ratio=0.979 range=[0.877,1.220] faster 4/6
+runs=1 adaptive/ungrouped WARM_TOTAL_NS: median paired ratio=0.401 range=[0.378,0.427] faster 6/6
+runs=1 adaptive/ungrouped SUSTAIN_TOTAL_NS: median paired ratio=0.633 range=[0.614,0.644] faster 6/6
+runs=1 static/native FIRST_TOTAL_NS: median paired ratio=1.119 range=[0.797,1.161] faster 1/6
+runs=1 static/native WARM_TOTAL_NS: median paired ratio=1.448 range=[1.218,1.945] faster 0/6
+runs=1 static/native SUSTAIN_TOTAL_NS: median paired ratio=2.054 range=[1.570,4.100] faster 0/6
+runs=1 adaptive/native FIRST_TOTAL_NS: median paired ratio=1.336 range=[1.298,1.530] faster 0/6
+runs=1 adaptive/native WARM_TOTAL_NS: median paired ratio=1.519 range=[1.247,1.751] faster 0/6
+runs=1 adaptive/native SUSTAIN_TOTAL_NS: median paired ratio=1.911 range=[1.562,2.071] faster 0/6
+32 ungrouped 20.499 20.215 20.215 255.826 7.696 7.818 6720.0 80.0 0.0
+32 static 15.408 7.272 7.250 163.767 15.101 12.213 5672.0 42.0 18.0
+32 adaptive 21.796 7.490 7.487 162.648 14.804 12.297 5672.0 42.0 17.0
+32 native 17.326 5.670 5.535 98.441 6.003 20.317 4352.0 97.0 0.0
+runs=32 static/ungrouped FIRST_TOTAL_NS: median paired ratio=0.744 range=[0.685,0.802] faster 6/6
+runs=32 static/ungrouped WARM_TOTAL_NS: median paired ratio=0.361 range=[0.330,0.402] faster 6/6
+runs=32 static/ungrouped SUSTAIN_TOTAL_NS: median paired ratio=0.645 range=[0.603,0.653] faster 6/6
+runs=32 adaptive/ungrouped FIRST_TOTAL_NS: median paired ratio=1.063 range=[0.957,1.138] faster 1/6
+runs=32 adaptive/ungrouped WARM_TOTAL_NS: median paired ratio=0.375 range=[0.349,0.382] faster 6/6
+runs=32 adaptive/ungrouped SUSTAIN_TOTAL_NS: median paired ratio=0.634 range=[0.596,0.684] faster 6/6
+runs=32 static/native FIRST_TOTAL_NS: median paired ratio=0.887 range=[0.851,0.967] faster 6/6
+runs=32 static/native WARM_TOTAL_NS: median paired ratio=1.301 range=[1.021,1.449] faster 0/6
+runs=32 static/native SUSTAIN_TOTAL_NS: median paired ratio=1.684 range=[1.619,1.738] faster 0/6
+runs=32 adaptive/native FIRST_TOTAL_NS: median paired ratio=1.249 range=[1.202,1.379] faster 0/6
+runs=32 adaptive/native WARM_TOTAL_NS: median paired ratio=1.338 range=[1.058,1.503] faster 0/6
+runs=32 adaptive/native SUSTAIN_TOTAL_NS: median paired ratio=1.677 range=[1.641,1.718] faster 0/6
+Paired concurrency only, not a comparison of single 64KiB or 128KiB calls; native crash/metadata scope differs.
+56406591d21d5d901669aba88ca2bafa03a214380c4c5a84966eb8f89e44733b  ../rust-ntfs-kernel-redo/tmp/redo-group-suite-8203ib3r/matrix.csv
