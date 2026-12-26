@@ -1782,6 +1782,27 @@ int rntfs_write_redo_record(void *ctx, u64 off, const u8 *descriptor,
     if (!descriptor || !payload || !len || len > RNTFS_BATCH ||
         !IS_ALIGNED(len, RNTFS_SCRATCH))
         return -EINVAL;
+    if (mnt && mnt->redo_bank) {
+        u64 slot = get_unaligned_le64(descriptor + 72), start, end;
+        /* Narrow, trusted bank anchor-only descriptor + 32 DATA blocks.
+         * No selector, HOME, or other format may enter this payload batch. */
+        lockdep_assert_held(&mnt->write_lock);
+        if (len != RNTFS_BATCH || memcmp(descriptor, "RNTFBD02", 8) ||
+            get_unaligned_le32(descriptor + 8) != 2 || slot > 1 ||
+            get_unaligned_le64(descriptor + 16) != mnt->redo_anchor_base ||
+            get_unaligned_le64(descriptor + 24) != 274ULL * RNTFS_SCRATCH ||
+            get_unaligned_le64(descriptor + 32) != mnt->redo_anchor_limit ||
+            get_unaligned_le64(descriptor + 48) != mnt->journal_number ||
+            get_unaligned_le16(descriptor + 56) != mnt->redo_anchor_sequence ||
+            get_unaligned_le32(descriptor + 128) != 32 ||
+            check_add_overflow(mnt->redo_anchor_base,
+                (2ULL + slot * 33) * RNTFS_SCRATCH, &start) ||
+            check_add_overflow(start, (u64)RNTFS_SCRATCH + len, &end) ||
+            off != start || end > mnt->redo_anchor_limit ||
+            get_unaligned_le64(descriptor + 80) != start ||
+            get_unaligned_le64(descriptor + 88) != start + RNTFS_SCRATCH)
+            return -EINVAL;
+    }
     if (mnt && mnt->redo_log_bio_enabled) {
         bool submitted;
         int rc = rntfs_write_redo_payload_bio(sb, off, descriptor, payload, len, &submitted);
@@ -5543,7 +5564,7 @@ static int rntfs_setup_journal(struct super_block *sb, struct rntfs_sb *mnt,
         rc = rntfs_redo_attach(sb, mnt->parser, mnt->upcase, dir, file, work,
                               aux, block, mnt->redo, opt->initialize_redo, mnt->redo_epoch,
                               &mnt->journal_number);
-        if (!rc && (mnt->redo_marker_fua || mnt->redo_log_bio_enabled))
+        if (!rc && (mnt->redo_marker_fua || mnt->redo_log_bio_enabled || mnt->redo_bank))
             rc = rntfs_redo_anchor_info(mnt->redo, &mnt->redo_anchor_base,
                                        &mnt->redo_anchor_limit, &mnt->redo_anchor_sequence);
         goto out;

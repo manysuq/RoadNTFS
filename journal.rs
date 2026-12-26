@@ -730,7 +730,6 @@ pub(crate) trait Io {
     /// completion phase. Default preserves separate ordered calls; a
     /// kernel opt-in can batch them, but the caller must still flush
     /// all payload bytes before separately publishing a commit marker.
-    #[cfg(test)]
     fn write_record(&mut self, off:u64, descriptor:&[u8], payload:&[u8])->Res<()>{
         if descriptor.len()!=BLOCK || payload.is_empty() || payload.len()%BLOCK!=0 ||
             payload.len()>MAX_BLOCKS*BLOCK || off%BLOCK as u64!=0 {

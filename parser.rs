@@ -70,6 +70,7 @@ extern "C" {
     ) -> i32;
     #[cfg(not(test))]
     fn rntfs_write_disk_run(ctx: *mut c_void, offset: u64, buf: *const u8, len: usize) -> i32;
+    fn rntfs_write_redo_record(ctx:*mut c_void,off:u64,descriptor:*const u8,payload:*const u8,len:usize)->i32;
     #[cfg(not(test))]
     fn rntfs_write_disk_raw(ctx: *mut c_void, offset: u64, buf: *const u8, len: usize) -> i32;
     #[cfg(not(test))]
@@ -4125,6 +4126,13 @@ impl journal::Io for KernelJournalIo {
         } else {
             Err(if rc < 0 { rc } else { EIO })
         }
+    }
+    fn write_record(&mut self,off:u64,descriptor:&[u8],payload:&[u8])->Res<()>{
+        if descriptor.len()!=journal::BLOCK || payload.len()!=redo::WORK ||
+            off%journal::BLOCK as u64!=0 ||
+            off.checked_add((descriptor.len()+payload.len())as u64).ok_or(OVERFLOW)?>self.limit{return Err(EINVAL);}
+        let rc=unsafe{rntfs_write_redo_record(self.ctx,off,descriptor.as_ptr(),payload.as_ptr(),payload.len())};
+        if rc==0{Ok(())}else{Err(if rc<0{rc}else{EIO})}
     }
     fn write_blocks(&mut self, plan: &[u64], buf: &[u8]) -> Res<()> {
         if plan.is_empty()
