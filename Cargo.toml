@@ -25,3 +25,7 @@ path = "worker.rs"
 [[test]]
 name = "span_crosscheck"
 path = "span.rs"
+
+[[test]]
+name = "group_crosscheck"
+path = "group.rs"
