@@ -125,10 +125,10 @@ impl Authority {
     fn exact(&self, key: Key, home: u64, len: u16) -> Result<()> {
         if key.owner < 16
             || key.seq == 0
-            || key.logical % B as u64 != 0
+            || !key.logical.is_multiple_of(B as u64)
             || len == 0
             || len as usize > B
-            || home % B as u64 != 0
+            || !home.is_multiple_of(B as u64)
             || self.map.get(&key) != Some(&Native { home, len })
         {
             return Err(Error::Corrupt);
@@ -790,8 +790,12 @@ mod tests {
     }
     fn cold(mut d: Sim, a: &Authority) -> BTreeMap<u64, Block> {
         d = d.crash();
-        let s = Session::open(&mut d, a, Guard::Ack).unwrap();
-        visible_all(&s, &d, a)
+        let mut s = Session::open(&mut d, a, Guard::Ack).unwrap();
+        let result = visible_all(&s, &d, a);
+        s.drain(&mut d, Cut::Publish(Pub::Ack)).unwrap();
+        assert_eq!(d.disk.home, result);
+        assert!(State::load(&d.disk, a, None, None).unwrap().map.is_empty());
+        result
     }
     fn expect(mut m: BTreeMap<u64, Block>, u: &[Update]) -> BTreeMap<u64, Block> {
         for x in u {
@@ -892,7 +896,12 @@ mod tests {
         let expected = visible_all(&s, &d, &a);
         assert_eq!(s.append(&mut d, &a, &z, Cut::StableError), Err(Error::Io));
         assert_eq!(cold(d.clone(), &a), expected);
+        // Separate clean-tail ambiguity: selected active uses first
+        // free slots 0/1, while cache-visible clean makes both reusable.
+        let mut d = Sim::new(&a);
         let mut s = Session::open(&mut d, &a, Guard::Ack).unwrap();
+        ack(&mut s, &mut d, &a, &u);
+        let expected = visible_all(&s, &d, &a);
         assert_eq!(s.drain(&mut d, Cut::Publish(Pub::Volatile)), Err(Error::Io));
         let clean = State::load(&d.live, &a, None, None).unwrap();
         assert!(clean.map.is_empty());
@@ -910,6 +919,14 @@ mod tests {
             Err(Error::Io)
         ));
         assert_eq!(denied.disk, before);
+        let mut acknowledged_unknown = d.clone();
+        acknowledged_unknown.events.clear();
+        assert!(matches!(
+            Session::open(&mut acknowledged_unknown, &a, Guard::FailAfter),
+            Err(Error::Io)
+        ));
+        assert_eq!(acknowledged_unknown.events, vec![Event::Guard]);
+        assert_eq!(cold(acknowledged_unknown, &a), expected);
         let mut s = Session::open(&mut d, &a, Guard::Ack).unwrap();
         assert!(s.state.map.is_empty());
         ack(&mut s, &mut d, &a, &z);
@@ -953,6 +970,17 @@ mod tests {
         );
         assert_eq!(d.disk, before);
         assert!(d.events.is_empty());
+        let mut t = d.clone();
+        let mut recut = Session::open(&mut t, &a, Guard::Ack).unwrap();
+        let want = visible_all(&recut, &t, &a);
+        assert_eq!(
+            recut.drain(
+                &mut t,
+                Cut::Partial((0..224).map(|i| (i % 4) as u8).collect())
+            ),
+            Err(Error::Io)
+        );
+        assert_eq!(cold(t, &a), want);
         s.drain(&mut d, Cut::Publish(Pub::Ack)).unwrap();
         assert!(s.state.map.is_empty());
         ack(&mut s, &mut d, &a, &extra);
@@ -1107,6 +1135,27 @@ mod tests {
             Err(Error::Overflow)
         );
         assert!(d.events.is_empty());
+    }
+    #[test]
+    fn exact_combinatorial_allocation_budget() {
+        let mut count = 0;
+        let mut max = 0;
+        for live in 0..=MAX_LIVE {
+            for n in 1..=MAX_UPDATE {
+                for added in 0..=n {
+                    if n - added > live || live + added > MAX_LIVE {
+                        continue;
+                    }
+                    let occupied = live + live.div_ceil(PER_PAGE);
+                    let draft = n + (live + added).div_ceil(PER_PAGE);
+                    assert!(occupied + draft <= POOL as usize);
+                    max = max.max(occupied + draft);
+                    count += 1;
+                }
+            }
+        }
+        assert_eq!(max, 262);
+        println!("budget {count} feasible live/update/new-count tuples; peak {max}/272");
     }
     #[test]
     fn cost_including_final_native_drain() {
