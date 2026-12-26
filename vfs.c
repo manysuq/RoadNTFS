@@ -42,12 +42,14 @@
 #define RNTFS_MAGIC 0x52544e46
 #define RNTFS_SCRATCH 4096
 #define RNTFS_BATCH (128 * 1024)
-#define RNTFS_REDO_SLOTS 8
-#define RNTFS_EPOCH_TICKETS (2 * RNTFS_REDO_SLOTS)
+#define RNTFS_REDO_SLOTS 32
+#define RNTFS_EPOCH_MAX 8
+#define RNTFS_EPOCH_TICKETS (2 * RNTFS_EPOCH_MAX)
+#define RNTFS_WIDE_STATE_LIMIT 65536
 #define RNTFS_REDO_SLOT_BLOCKS (RNTFS_BATCH / RNTFS_SCRATCH + 2)
 #define RNTFS_REDO_PAYLOAD_PAGES (RNTFS_BATCH / RNTFS_SCRATCH + 1)
 #define RNTFS_REDO_LOG_BYTES ((u64)(2 + RNTFS_REDO_SLOTS * RNTFS_REDO_SLOT_BLOCKS) * RNTFS_SCRATCH)
-#define RNTFS_REDO_BATCH 4
+#define RNTFS_REDO_BATCH 16
 #define RNTFS_REDO_DELAY_MS 100
 #define UPCASE_BYTES 131072
 #define RNTFS_RETIRED_BYTES 8192
@@ -81,7 +83,7 @@ struct rntfs_redo_span_io {
     size_t n, refs, locked;
     bool initialized;
 };
-struct rntfs_redo_multi_work { struct rntfs_redo_span_io span[RNTFS_REDO_SLOTS]; };
+struct rntfs_redo_multi_work { struct rntfs_redo_span_io span[RNTFS_EPOCH_MAX]; };
 struct rntfs_inode_times {
 	struct timespec64 birth;
 	u8 valid_mask;
@@ -165,7 +167,9 @@ struct rntfs_sb {
     struct rntfs_redo_multi_work *redo_multi_work;
     u64 redo_multi_epochs,redo_multi_spans,redo_multi_blocks,redo_multi_fallback,redo_multi_failed;
     u64 redo_log_spans, redo_log_blocks, redo_log_fallbacks, redo_log_failures;
-    bool redo_epoch; /* incompatible v3 group-certificate anchor */
+    bool redo_epoch; /* incompatible private group-certificate anchor */
+    bool redo_epoch_wide32;
+    unsigned int redo_peak_pending;
     bool redo_epoch_multiowner; /* A2 explicit cross-inode admission */
     bool redo_epoch_bundle;
     bool redo_epoch_queue;
@@ -176,7 +180,7 @@ struct rntfs_sb {
     bool epoch_queue_busy;
     atomic_t epoch_active, epoch_max_active;
     atomic64_t epoch_ticket_waits;
-    u64 epoch_queue_hist[RNTFS_REDO_SLOTS + 1];
+    u64 epoch_queue_hist[RNTFS_EPOCH_MAX + 1];
     u64 epoch_queue_fallback, epoch_queue_terminal;
     u8 *redo_epoch_bundle_work;
     u64 redo_epoch_groups, redo_epoch_members, redo_epoch_multiowner_groups;
@@ -223,6 +227,7 @@ struct rntfs_context {
     bool redo_log_bio_enabled;
     bool redo_log_bio_multi;
     bool redo_epoch;
+    bool redo_epoch_wide32;
     bool redo_epoch_bundle;
     bool redo_epoch_multiowner;
     bool redo_epoch_queue;
@@ -1635,7 +1640,7 @@ static int rntfs_validate_redo_span(struct super_block *sb, u64 off,
     /* Independently bind the exact checked private anchor/slot and
      * descriptor (v2/v3). No caller-selected arbitrary disk interval.
      * Rust already verified checksums, owner/plan and log descriptor. */
-    if (memcmp(descriptor, mnt->redo_epoch ? "RNTFRD03" : "RNTFRD02", 8) ||
+    if (memcmp(descriptor, mnt->redo_epoch ? "RNTFRW32" : "RNTFRD02", 8) ||
         get_unaligned_le32(descriptor + 8) != 1)
         return -EINVAL;
     base = get_unaligned_le64(descriptor + 16);
@@ -1789,13 +1794,13 @@ int rntfs_write_redo_spans(void *ctx,const struct rntfs_redo_span_abi *input,
     struct rntfs_sb *mnt=sb?sb->s_fs_info:NULL;
     struct rntfs_redo_multi_work *work;
     struct blk_plug plug;
-    u8 order[RNTFS_REDO_SLOTS];
+    u8 order[RNTFS_EPOCH_MAX];
     size_t i,j,k,total=0;
     u64 seq,first,end,prior_end=0;
     int rc=-EIO;
     bool submitted=false;
     if (!mnt || !mnt->redo_log_bio_multi || !mnt->redo_epoch ||
-        !input || !IS_ALIGNED((unsigned long)input,__alignof__(*input)) || n<2 || n>RNTFS_REDO_SLOTS || item_size!=sizeof(*input) ||
+        !input || !IS_ALIGNED((unsigned long)input,__alignof__(*input)) || n<2 || n>RNTFS_EPOCH_MAX || item_size!=sizeof(*input) ||
         !mnt->redo_multi_work || !mnt->redo_log_bio_enabled)
         return -EINVAL;
     lockdep_assert_held(&mnt->write_lock);
@@ -2917,7 +2922,12 @@ static void rntfs_redo_worker(struct work_struct *work)
      * outstanding long enough to deterministically fill the free slots.
      * This code and marker are absent from ordinary and timed builds. */
     pr_info("RNTFS_REDO_TEST_SNAPSHOT_DELAY\n");
+#ifdef RNTFS_TEST_WIDE_DELAY
+    pr_info("RNTFS_REDO_TEST_WIDE_DELAY\n");
+    msleep(1500);
+#else
     msleep(150);
+#endif
 #endif
     rc = rntfs_redo_snapshot_apply(mnt);
     WRITE_ONCE(mnt->redo_home_inflight, false);
@@ -2952,6 +2962,8 @@ unlock:
 static void rntfs_redo_schedule_locked(struct rntfs_sb *mnt)
 {
     size_t pending = rntfs_redo_pending(mnt->redo);
+    if (pending > mnt->redo_peak_pending)
+        mnt->redo_peak_pending = pending;
     if (mnt->redo_closing || mnt->write_failed || !pending || mnt->redo_checkpointing)
         return;
     /* Threshold is a trigger, not hard upper bound or real-time promise.
@@ -3695,7 +3707,7 @@ static ssize_t rntfs_epoch_queue_apply(struct rntfs_sb *mnt,
         struct rntfs_epoch_queue_req **q, size_t n, bool *unmerged)
 {
     struct super_block *sb;
-    struct rntfs_epoch_member items[RNTFS_REDO_SLOTS] = {};
+    struct rntfs_epoch_member items[RNTFS_EPOCH_MAX] = {};
     size_t i, blocks = n;
     bool multi = false;
     u8 *scratch = NULL, *bitmap = NULL;
@@ -3763,6 +3775,9 @@ recheck:
     if (mnt->redo_overlap && mnt->redo_checkpointing && rntfs_redo_pending(mnt->redo) > RNTFS_REDO_SLOTS - n) {
         u64 observed = mnt->redo_progress_epoch;
         mnt->redo_overlap_waits++;
+#ifdef RNTFS_TEST_WIDE_DELAY
+        pr_info("RNTFS_REDO_TEST_WIDE_WAIT members=%zu\n", n);
+#endif
         mutex_unlock(&mnt->write_lock);
         wait_event(mnt->redo_wait, READ_ONCE(mnt->redo_progress_epoch) != observed ||
                    READ_ONCE(mnt->write_failed) || READ_ONCE(mnt->redo_closing));
@@ -3837,7 +3852,7 @@ static void rntfs_epoch_queue_terminal_locked(struct rntfs_sb *mnt)
 static void rntfs_epoch_queue_lead(struct kiocb *iocb, struct rntfs_sb *mnt,
                                    struct rntfs_epoch_queue_req *self)
 {
-    struct rntfs_epoch_queue_req *chosen[RNTFS_REDO_SLOTS] = {};
+    struct rntfs_epoch_queue_req *chosen[RNTFS_EPOCH_MAX] = {};
     size_t n = 0, i;
     ssize_t rc;
     bool unmerged = true;
@@ -3847,7 +3862,7 @@ static void rntfs_epoch_queue_lead(struct kiocb *iocb, struct rntfs_sb *mnt,
     pr_info_once("RNTFS_TEST_EPOCH_QUEUE_DELAY non-performance test\n");
 #endif
     wait_event_timeout(mnt->epoch_queue_wait,
-        READ_ONCE(mnt->epoch_ready_count) >= RNTFS_REDO_SLOTS ||
+        READ_ONCE(mnt->epoch_ready_count) >= RNTFS_EPOCH_MAX ||
         READ_ONCE(mnt->write_failed) || READ_ONCE(mnt->redo_closing), gather);
     mutex_lock(&mnt->group_lock);
     if (WARN_ON_ONCE(list_empty(&mnt->epoch_ready) ||
@@ -5015,10 +5030,10 @@ static void rntfs_redo_free_resources(struct rntfs_sb *mnt)
     kvfree(mnt->redo_borrow_work); mnt->redo_borrow_work = NULL;
     kvfree(mnt->redo_merge_work); mnt->redo_merge_work = NULL;
     kvfree(mnt->redo_snapshot_cache); mnt->redo_snapshot_cache = NULL;
-    kfree(mnt->redo_snapshot); mnt->redo_snapshot = NULL;
+    kvfree(mnt->redo_snapshot); mnt->redo_snapshot = NULL;
     kvfree(mnt->redo_cache); mnt->redo_cache = NULL;
     kfree(mnt->redo_scratch); mnt->redo_scratch = NULL;
-    kfree(mnt->redo); mnt->redo = NULL;
+    kvfree(mnt->redo); mnt->redo = NULL;
 }
 static void rntfs_put_super(struct super_block *sb)
 {
@@ -5214,6 +5229,8 @@ static void rntfs_redo_kill_sb(struct super_block *sb)
                     (unsigned long long)mnt->redo_log_blocks,
                     (unsigned long long)mnt->redo_log_fallbacks,
                     (unsigned long long)mnt->redo_log_failures);
+        if (mnt->redo_epoch_wide32)
+            pr_info("RNTFS_REDO_WIDE slots=%u trigger=%u peak_pending=%u\n", RNTFS_REDO_SLOTS, RNTFS_REDO_BATCH, mnt->redo_peak_pending);
         if (mnt->redo_epoch)
             pr_info("RNTFS_REDO_EPOCH groups=%llu members=%llu\n", (unsigned long long)mnt->redo_epoch_groups,
                     (unsigned long long)mnt->redo_epoch_members);
@@ -5246,7 +5263,7 @@ static int rntfs_setup_journal(struct super_block *sb, struct rntfs_sb *mnt,
 	int rc = -ENOMEM;
 	if (!mnt->experimental_overwrite && (opt->experimental_journal || opt->experimental_redo))
 		return -EROFS;
-	if (!work_size || work_size > 131072 || !state_size || state_size > (opt->experimental_redo ? 8192 : 4096))
+	if (!work_size || work_size > 131072 || !state_size || state_size > (opt->experimental_redo ? RNTFS_WIDE_STATE_LIMIT : 4096))
 		return -EINVAL;
 	dir = kmalloc(RNTFS_SCRATCH, GFP_NOFS);
 	file = kmalloc(RNTFS_SCRATCH, GFP_NOFS);
@@ -5256,7 +5273,7 @@ static int rntfs_setup_journal(struct super_block *sb, struct rntfs_sb *mnt,
     if (opt->experimental_redo) {
         aux = kmalloc(RNTFS_SCRATCH, GFP_NOFS);
         block = kmalloc(RNTFS_SCRATCH, GFP_NOFS);
-        mnt->redo = kzalloc(state_size, GFP_NOFS);
+        mnt->redo = kvzalloc(state_size, GFP_NOFS);
         if (!aux || !block || !mnt->redo)
             goto out;
         if (mnt->redo_async) {
@@ -5276,8 +5293,8 @@ static int rntfs_setup_journal(struct super_block *sb, struct rntfs_sb *mnt,
             }
             if (mnt->redo_overlap) {
                 size_t snapshot_size = rntfs_redo_snapshot_size();
-                if (!snapshot_size || snapshot_size > 8192) { rc = -EINVAL; goto out; }
-                mnt->redo_snapshot = kzalloc(snapshot_size, GFP_NOFS);
+                if (!snapshot_size || snapshot_size > RNTFS_WIDE_STATE_LIMIT) { rc = -EINVAL; goto out; }
+                mnt->redo_snapshot = kvzalloc(snapshot_size, GFP_NOFS);
                 mnt->redo_snapshot_cache = kvzalloc(cache_size, GFP_NOFS);
                 if (!mnt->redo_snapshot || !mnt->redo_snapshot_cache)
                     goto out;
@@ -5363,6 +5380,9 @@ static int rntfs_fill_super(struct super_block *sb, struct fs_context *fc)
         return -EINVAL;
     /* A1 uses only default ordered group-certificate publication. v2-only
      * marker BIO guard and borrow counters are not reinterpreted. */
+    if ((opt->experimental_redo && (!opt->redo_epoch_wide32 || !opt->redo_epoch || !opt->redo_async)) ||
+        (opt->redo_epoch_wide32 && !opt->experimental_redo))
+        return -EINVAL;
     if (opt->redo_epoch && (!opt->redo_async || opt->redo_marker_fua || opt->redo_borrow))
         return -EINVAL;
     if (opt->redo_epoch_bundle && (!opt->redo_epoch || !opt->redo_batch_payload ||
@@ -5455,6 +5475,7 @@ static int rntfs_fill_super(struct super_block *sb, struct fs_context *fc)
     mount->redo_log_bio_enabled = opt->redo_log_bio_enabled;
     mount->redo_log_bio_multi = opt->redo_log_bio_multi;
     mount->redo_epoch = opt->redo_epoch;
+    mount->redo_epoch_wide32 = opt->redo_epoch_wide32;
     mount->redo_epoch_bundle = opt->redo_epoch_bundle;
     mount->redo_epoch_multiowner = opt->redo_epoch_multiowner;
     mount->redo_epoch_queue = opt->redo_epoch_queue;
@@ -5549,6 +5570,9 @@ static int rntfs_get_tree(struct fs_context *fc)
         return -EINVAL;
     /* A1 uses only default ordered group-certificate publication. v2-only
      * marker BIO guard and borrow counters are not reinterpreted. */
+    if ((opt->experimental_redo && (!opt->redo_epoch_wide32 || !opt->redo_epoch || !opt->redo_async)) ||
+        (opt->redo_epoch_wide32 && !opt->experimental_redo))
+        return -EINVAL;
     if (opt->redo_epoch && (!opt->redo_async || opt->redo_marker_fua || opt->redo_borrow))
         return -EINVAL;
     if (opt->redo_epoch_bundle && (!opt->redo_epoch || !opt->redo_batch_payload ||
@@ -5593,6 +5617,7 @@ static int rntfs_get_tree(struct fs_context *fc)
          mnt->redo_log_bio_enabled != opt->redo_log_bio_enabled ||
          mnt->redo_log_bio_multi != opt->redo_log_bio_multi ||
          mnt->redo_epoch != opt->redo_epoch ||
+         mnt->redo_epoch_wide32 != opt->redo_epoch_wide32 ||
          mnt->redo_epoch_bundle != opt->redo_epoch_bundle ||
          mnt->redo_epoch_multiowner != opt->redo_epoch_multiowner ||
          mnt->redo_epoch_queue != opt->redo_epoch_queue ||
@@ -5625,6 +5650,7 @@ static int rntfs_reconfigure(struct fs_context *fc)
         ((struct rntfs_context *)fc->fs_private)->redo_log_bio_enabled ||
         ((struct rntfs_context *)fc->fs_private)->redo_log_bio_multi ||
         ((struct rntfs_context *)fc->fs_private)->redo_epoch ||
+        ((struct rntfs_context *)fc->fs_private)->redo_epoch_wide32 ||
         ((struct rntfs_context *)fc->fs_private)->redo_epoch_bundle ||
         ((struct rntfs_context *)fc->fs_private)->redo_epoch_multiowner ||
         ((struct rntfs_context *)fc->fs_private)->redo_epoch_queue ||
@@ -5639,6 +5665,11 @@ static int rntfs_reconfigure(struct fs_context *fc)
 static int rntfs_parse_param(struct fs_context *fc, struct fs_parameter *p)
 {
 	struct rntfs_context *opt = fc->fs_private;
+    if (!strcmp(p->key, "experimental_redo_epoch_wide32")) {
+        if (p->type != fs_value_is_flag) return -EINVAL;
+        opt->redo_epoch_wide32 = true;
+        return 0;
+    }
     if (!strcmp(p->key, "experimental_redo_epoch_queue")) {
         if (p->type != fs_value_is_flag) return -EINVAL;
         opt->redo_epoch_queue = true;
