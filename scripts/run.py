@@ -143,6 +143,8 @@ def initramfs(kind, guest, old_module=None):
     if kind in tuple("epoch-bench-"+m for m in ("v2","v3","group","native","bundle")):
         source="epoch_bench"
         extra.append("-DEB_"+kind.removeprefix("epoch-bench-").upper()+"=1")
+    if kind=="redo-format-cross-fixed":
+        source="redo_format_cross"
     if kind in ("redo-tail-warm","redo-tail-empty-fail","redo-tail-empty-recover"):
         source="redo_tail_guard"
         extra.append("-DTG_"+kind.removeprefix("redo-tail-").replace("-","_").upper()+"=1")
@@ -675,6 +677,7 @@ def qemu(archive, paths, log, writable=False, fault_config=None, cut_marker=None
     expected.update({f"epoch-bench-{mode}.cpio.gz":1 for mode in ("v2","v3","group","native","bundle")})
     expected.update({f"redo-replay-{mode}.cpio.gz":1 for mode in ("warm","warm-home-fail","recover-flush-fail")})
     expected.update({f"redo-tail-{mode}.cpio.gz":1 for mode in ("warm","empty-fail","empty-recover")})
+    expected["redo-format-cross-fixed.cpio.gz"]=1
     unlink_faults+=("redo-tail-warm.cpio.gz","redo-tail-empty-fail.cpio.gz")
     unlink_faults+=tuple(f"redo-replay-{mode}.cpio.gz" for mode in ("warm","warm-home-fail","recover-flush-fail"))
     expected.update({f"wide-compare-{m}-{w}.cpio.gz":1 for m in ("narrow","wide","native") for w in ("small","wide8","serial")})
