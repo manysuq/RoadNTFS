@@ -30,7 +30,7 @@ def owner(p,name):
     s=subprocess.check_output(["ntfsinfo","-F",name,str(p)],text=True)
     # Native NTFS record and sequence, cross-checked from the same raw fixture.
     num=int(re.search(r'Dumping Inode (\d+)',s).group(1))
-    seq=int(re.search(r'Sequence Number:\s*(\d+)',s,re.I).group(1))
+    seq=int(re.search(r'MFT Record Seq. Numb.:\s*(\d+)',s,re.I).group(1))
     return num,seq
 
 def fixture(p,multi=False):
