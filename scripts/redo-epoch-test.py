@@ -88,7 +88,14 @@ def post_trace(s,d1,d2,marker,bundled=False):
         writes=list(re.finditer(r'block_rq_complete: \d+,\d+ W\w* \(\) (\d+) \+ (\d+) .*?\[(-?\d+)\]',t))
         expected=set(range(d1,d1+72))|set(range(d2,d2+72));seen=set();markers=0
         for w in writes:
-            sec,n,err=map(int,w.groups());assert err==0
+            sec,n,err=map(int,w.groups())
+            # Linux may also complete the original zero-sector WRITE
+            # request behind a FLUSH. It is not payload I/O; prove its
+            # propagated status matches a preceding actual flush completion.
+            if n==0:
+                assert sec==0 and any(f.start()<w.start() and int(f.group(1))==err for f in fs),t
+                continue
+            assert err==0
             if sec==marker and n==8:
                 markers+=1;assert fs[0].start()<w.start()<fs[1].start()
             else:

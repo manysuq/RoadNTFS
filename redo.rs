@@ -739,15 +739,22 @@ impl State {
                 let start=used.checked_mul(BLOCK).ok_or(OVERFLOW)?;
                 let mid=start.checked_add(BLOCK).ok_or(OVERFLOW)?;
                 let limit=end.checked_mul(BLOCK).ok_or(OVERFLOW)?;
-                work.get_mut(start..mid).ok_or(EUCLEAN)?.copy_from_slice(scratch);
-                work.get_mut(mid..limit).ok_or(EUCLEAN)?.copy_from_slice(data);
+                let descriptor_out=work.get_mut(start..mid).ok_or(EUCLEAN)?;
+                if descriptor_out.len()!=scratch.len(){return Err(EUCLEAN);}
+                descriptor_out.copy_from_slice(scratch);
+                let payload_out=work.get_mut(mid..limit).ok_or(EUCLEAN)?;
+                if payload_out.len()!=data.len(){return Err(EUCLEAN);}
+                payload_out.copy_from_slice(data);
                 used=end;
             }
             if used!=total{return Err(EUCLEAN);}
             let plan=offsets.get(..used).ok_or(EUCLEAN)?;
             // Every address is an exact descriptor/payload slot block, never
             // a marker. Refuse any alias even on a ring wrap before I/O.
-            if plan.iter().enumerate().any(|(i,p)|plan.iter().take(i).any(|q|q==p)){return Err(EUCLEAN);}
+            for i in 0..used {
+                let p=plan.get(i).ok_or(EUCLEAN)?;
+                if plan.get(..i).ok_or(EUCLEAN)?.contains(p){return Err(EUCLEAN);}
+            }
             io.write_blocks(plan,work.get(..used.checked_mul(BLOCK).ok_or(OVERFLOW)?).ok_or(EUCLEAN)?)?;
         }else{
             for i in 0..n {
