@@ -42,8 +42,15 @@
 #define MULTI ""
 #endif
 #define QUEUE ",experimental_redo_epoch_queue,experimental_redo_epoch_queue_partial"
-#define INIT "experimental_redo_async_init" COMMON FORMAT MULTI QUEUE RETIRE FUSE
-#define LIVE "experimental_redo_async" COMMON FORMAT MULTI QUEUE RETIRE FUSE
+#ifdef Q_ASYNC_PROOF
+#define ASYNC_PROOF ",experimental_redo_packed_shadow_async"
+#define WAIT_LOOPS 800
+#else
+#define ASYNC_PROOF ""
+#define WAIT_LOOPS 200
+#endif
+#define INIT "experimental_redo_async_init" COMMON FORMAT MULTI QUEUE RETIRE FUSE ASYNC_PROOF
+#define LIVE "experimental_redo_async" COMMON FORMAT MULTI QUEUE RETIRE FUSE ASYNC_PROOF
 #define CONTROL "experimental_redo_async" COMMON FORMAT MULTI QUEUE
 #define OLD_INIT "experimental_redo_async_init" COMMON MULTI QUEUE
 #define OLD_LIVE "experimental_redo_async" COMMON MULTI QUEUE
@@ -106,7 +113,7 @@ static void require_optimized_crc(void){
 }
 #endif
 static int __attribute__((unused)) wait_kmsg(const char *needle){
- for(int i=0;i<200;i++){if(has_kmsg(needle))return 1;usleep(5000);}return 0;
+ for(int i=0;i<WAIT_LOOPS;i++){if(has_kmsg(needle))return 1;usleep(5000);}return 0;
 }
 static void __attribute__((unused)) shadow_stats(int expected){
  int fd=open("/dev/kmsg",O_RDONLY|O_NONBLOCK);ck(fd>=0,"read actual shadow summary");char line[4096];ssize_t n;unsigned long long r=0,b=0,f=0;int found=0;
@@ -119,8 +126,15 @@ static void __attribute__((unused)) shadow_stats(int expected){
 #endif
  printf("SHADOW_RETIRES=%llu\nSHADOW_BLOCKS=%llu\nSHADOW_FUSIONS=%llu\n",r,b,f);
 }
+#ifdef Q_ASYNC_PROOF
+static void async_stats(void){
+ int fd=open("/dev/kmsg",O_RDONLY|O_NONBLOCK);ck(fd>=0,"read actual off-lock proof summary");char line[4096];ssize_t n;unsigned long long c=0,r=0,b=0,a=0;int found=0;
+ while((n=read(fd,line,sizeof(line)-1))>0){line[n]=0;char *hit=strstr(line,"RNTFS_REDO_PACKED_SHADOW_ASYNC captures=");if(hit){ck(sscanf(hit,"RNTFS_REDO_PACKED_SHADOW_ASYNC captures=%llu retires=%llu fallbacks=%llu proof_acks=%llu",&c,&r,&b,&a)==4,"actual proof counters");found++;printf("KMSG: %s\n",hit);}}
+ close(fd);ck(found==1&&c==r+b,"every clean captured proof retired shadow or ordinary HOME");printf("ASYNC_CAPTURES=%llu\nASYNC_RETIRES=%llu\nASYNC_FALLBACKS=%llu\nASYNC_PROOF_ACKS=%llu\n",c,r,b,a);
+}
+#endif
 static void __attribute__((unused)) ack_writes(int n){for(int i=0;i<n;i++)ck(qs[i].rc==(ssize_t)qs[i].count,"original O_DSYNC pwrite ACK before/through worker error");printf("SHADOW_WRITE_ACK=%d\n",n);}
-static void __attribute__((unused)) latch(void){int e=0;for(int i=0;i<200;i++){if(fsync(qs[0].fd)<0){e=errno;break;}usleep(5000);}ck(e==EIO,"actual worker/append error latch");ck(syncfs(qs[0].fd)<0&&errno==EIO,"syncfs terminal latch");ck(pread(qs[0].fd,actual,1,0)<0&&errno==EIO,"read terminal latch");}
+static void __attribute__((unused)) latch(void){int e=0;for(int i=0;i<WAIT_LOOPS;i++){if(fsync(qs[0].fd)<0){e=errno;break;}usleep(5000);}ck(e==EIO,"actual worker/append error latch");ck(syncfs(qs[0].fd)<0&&errno==EIO,"syncfs terminal latch");ck(pread(qs[0].fd,actual,1,0)<0&&errno==EIO,"read terminal latch");}
 #define NREQ USERS
 int main(void){setvbuf(stdout,NULL,_IONBF,0);setvbuf(stderr,NULL,_IONBF,0);if(getpid()!=1)return 125;
  mkdir("/dev",0755);mkdir("/mnt",0755);mkdir("/mnt2",0755);ck(!mount("devtmpfs","/dev","devtmpfs",0,NULL)||errno==EBUSY,"guest devtmpfs");baseline();module("/rust_ntfs.ko");
@@ -142,25 +156,65 @@ int main(void){setvbuf(stdout,NULL,_IONBF,0);setvbuf(stderr,NULL,_IONBF,0);if(ge
  ck(mount("/dev/vda","/mnt","rustntfs",0,OLD_INIT)<0&&errno==EOPNOTSUPP,"explicit incompatible shadow format required");
  ck(mount("/dev/vda","/mnt","rustntfs",0,"experimental_redo_async_init" COMMON FORMAT MULTI QUEUE ",experimental_redo_packed_shadow_fuse")<0&&errno==EINVAL,"shadow fusion requires shadow retirement");
  ck(mount("/dev/vda","/mnt","rustntfs",0,INIT ",experimental_redo_packed_payload_batch")<0&&errno==EOPNOTSUPP,"unqualified old pool callback refused in v2");
+#ifdef Q_ASYNC_PROOF
+ ck(mount("/dev/vda","/mnt","rustntfs",0,"experimental_redo_async_init" COMMON FORMAT MULTI QUEUE ASYNC_PROOF)<0&&errno==EINVAL,"async proof requires shadow retirement");
+ ck(mount("/dev/vda","/mnt","rustntfs",0,INIT ",experimental_redo_packed_shadow_fuse")<0&&errno==EINVAL,"async proof incompatible with fusion");
+#endif
  ck(!mount("/dev/vda","/mnt","rustntfs",0,INIT),"explicit new witness format init");
  ck(has_kmsg("RNTFS_PACKED_NATIVE_CRC32C flags="),"actual kernel CRC implementation passed exact preflight");
  ck(mount("/dev/vda","/mnt2","rustntfs",0,CONTROL)<0&&errno==EBUSY,"same SB requires matching shadow policy");
+#ifdef Q_ASYNC_PROOF
+ ck(mount("/dev/vda","/mnt2","rustntfs",0,CONTROL RETIRE)<0&&errno==EBUSY,"same SB also requires async proof policy");
+#endif
  ck(!mount("/dev/vda","/mnt2","rustntfs",0,LIVE),"identical shadow reattach");ck(!umount("/mnt2"),"second mount clean");
- ck(mount(NULL,"/mnt",NULL,MS_REMOUNT,LIVE)<0,"shadow online reconfigure refused");verify_paths();ck(!umount("/mnt"),"clean empty format seed");shadow_stats(0);native();stop(1);
+ ck(mount(NULL,"/mnt",NULL,MS_REMOUNT,LIVE)<0,"shadow online reconfigure refused");verify_paths();ck(!umount("/mnt"),"clean empty format seed");shadow_stats(0);
+#ifdef Q_ASYNC_PROOF
+ async_stats();
+#endif
+ native();stop(1);
 #elif defined(Q_CLEAN)
  ck(!mount("/dev/vda","/mnt","rustntfs",0,INIT),"ordinary strict shadow policy");open_set(NREQ);
  for(int step=0;step<ROUNDS;step++){launch(NREQ,step);ack_all(NREQ);apply_expected(NREQ,step);verify_paths();}
- close_set(NREQ);ck(!umount("/mnt"),"full native-compatible durable drain including retained suffix");shadow_stats(1);ck(!has_kmsg("RNTFS_TEST_PACKED_SHADOW"),"normal module no deterministic timing hooks");native();stop(1);
+ close_set(NREQ);ck(!umount("/mnt"),"full native-compatible durable drain including retained suffix");shadow_stats(1);ck(!has_kmsg("RNTFS_TEST_PACKED_SHADOW"),"normal module no deterministic timing hooks");
+#ifdef Q_ASYNC_PROOF
+ async_stats();
+#endif
+ native();stop(1);
 #elif defined(Q_DISJOINT)
  ck(!mount("/dev/vda","/mnt","rustntfs",0,LIVE),"disjoint control with shadow policy");open_set(NREQ);
  launch(NREQ,0);ack_all(NREQ);apply_expected(NREQ,0);verify_paths();trace_start();launch(NREQ,1);ack_all(NREQ);apply_expected(NREQ,1);
  ck(wait_kmsg("RNTFS_REDO_MERGED_FIRST_RETIRE"),"actual ordinary HOME retirement for disjoint groups");trace_end("DISJOINT_TRACE");verify_paths();
  for(int step=2;step<4;step++){launch(NREQ,step);ack_all(NREQ);apply_expected(NREQ,step);verify_paths();}
- close_set(NREQ);ck(!umount("/mnt"),"clean disjoint drain");shadow_stats(0);native();stop(1);
+ close_set(NREQ);ck(!umount("/mnt"),"clean disjoint drain");shadow_stats(0);
+#ifdef Q_ASYNC_PROOF
+ async_stats();
+#endif
+ native();stop(1);
 #elif defined(Q_WRAP)
  ck(!mount("/dev/vda","/mnt","rustntfs",0,LIVE),"wrap witnessed shadow fusion");open_set(NREQ);
  for(int step=0;step<40;step++){launch(NREQ,step);ack_all(NREQ);apply_expected(NREQ,step);verify_paths();}
  ck(has_kmsg("RNTFS_REDO_PACKED_SHADOW_FUSED_FIRST_RETIRE"),"actual shadow fusions before ring wrap");printf("SHADOW_WRAP_ACK=%d\n",40*NREQ);cut();
+#elif defined(Q_ASYNC_PROOF)
+ ck(!mount("/dev/vda","/mnt","rustntfs",0,LIVE),"prepared off-lock witnessed shadow mount");open_set(NREQ);
+ launch(NREQ,0);ack_all(NREQ);apply_expected(NREQ,0);verify_paths();
+ trace_start();launch(NREQ,1);ack_all(NREQ);apply_expected(NREQ,1);verify_paths();
+ ck(wait_kmsg("RNTFS_TEST_PACKED_SHADOW_ASYNC_CAPTURE"),"actual immutable A/B capture outside writer lock");
+ launch(NREQ,2);ack_all(NREQ);apply_expected(NREQ,2);verify_paths();
+ ck(has_kmsg("RNTFS_REDO_PACKED_SHADOW_ASYNC_FIRST_ACK"),"actual newer durable epoch while proof outstanding");
+ printf("SHADOW_ASYNC_THIRD_ACK=%d\n",NREQ);
+ #if defined(Q_FAIL)||defined(Q_WARM)
+ latch();trace_end("ASYNC_TRACE");
+ #else
+ ck(wait_kmsg("RNTFS_REDO_PACKED_SHADOW_ASYNC_FIRST_RETIRE"),"actual captured prefix tail durable, newer suffix preserved");
+ trace_end("ASYNC_TRACE");cut();
+ #endif
+ #ifdef Q_WARM
+ close_set(NREQ);ck(!umount("/mnt"),"same-device terminal unmount");trace_start();
+ ck(!mount("/dev/vda","/mnt","rustntfs",0,CONTROL),"warm selected proof frontier recovery");trace_end("WARM_TRACE");
+ verify_paths();ck(!umount("/mnt"),"warm full drain");native();stop(1);
+ #else
+ cut();
+ #endif
 #else
  ck(!mount("/dev/vda","/mnt","rustntfs",0,LIVE),"prepared v2 witness anchor");open_set(NREQ);
 #ifdef Q_CRC_CPU
