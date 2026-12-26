@@ -158,11 +158,11 @@ def initramfs(kind, guest, old_module=None):
     if kind in tuple("redo-epoch-bundle-"+m for m in ("options","cut","payload-fail","marker-fail","postflush-fail","worker-fail","tail-fail","recover-new","recover-old","clean","overlap-control","large")):
         source="redo_epoch"
         extra.extend(["-DEPOCH_BUNDLE=1","-DEPOCH_"+kind.removeprefix("redo-epoch-bundle-").replace("-","_").upper()+"=1"])
-    if kind in ("redo-bench-prep","redo-bench-sync","redo-bench-async","redo-bench-native","redo-bench-coalesce","redo-bench-fence","redo-bench-both","redo-bench-batch","redo-bench-overlap","redo-bench-mixbase","redo-bench-mixoverlap","redo-bench-mixnative","redo-bench-merge","redo-bench-mixmerge","redo-bench-borrow","redo-bench-mixborrow","redo-bench-fua","redo-bench-mixfua"):
+    if kind in ("redo-bench-prep","redo-bench-sync","redo-bench-async","redo-bench-native","redo-bench-coalesce","redo-bench-fence","redo-bench-both","redo-bench-batch","redo-bench-overlap","redo-bench-mixbase","redo-bench-mixoverlap","redo-bench-mixnative","redo-bench-merge","redo-bench-mixmerge","redo-bench-borrow","redo-bench-mixborrow","redo-bench-fua","redo-bench-mixfua","redo-bench-logbio","redo-bench-mixlogbio"):
         source="redo_bench"
         mode=kind.removeprefix("redo-bench-")
-        if mode in ("mixbase","mixoverlap","mixnative","mixmerge","mixborrow","mixfua"):
-            extra.extend(["-DRB_MIXED=1","-DRB_"+{"mixbase":"BATCH","mixoverlap":"OVERLAP","mixnative":"NATIVE","mixmerge":"MERGE","mixborrow":"BORROW","mixfua":"FUA"}[mode]+"=1"])
+        if mode in ("mixbase","mixoverlap","mixnative","mixmerge","mixborrow","mixfua","mixlogbio"):
+            extra.extend(["-DRB_MIXED=1","-DRB_"+{"mixbase":"BATCH","mixoverlap":"OVERLAP","mixnative":"NATIVE","mixmerge":"MERGE","mixborrow":"BORROW","mixfua":"FUA","mixlogbio":"LOGBIO"}[mode]+"=1"])
         else:extra.append("-DRB_"+mode.upper()+"=1")
     if kind in ("redo-log-bio-clean","redo-log-bio-max-cut","redo-log-bio-payload-fail","redo-log-bio-marker-fail","redo-log-bio-postflush-fail","redo-log-bio-warm-retry"):
         source="redo_m3"
@@ -517,7 +517,7 @@ def initramfs(kind, guest, old_module=None):
         get_native(root/"ntfs3.ko")
     elif kind in tuple(f"unlink-large-{mode}-{n}-{pattern}" for mode in ("success","reuse","recover-old","recover-new","refuse-wide","refuse-cap","native-prep") for n in range(4,13) for pattern in (0,1,2)):
         get_native(root/"ntfs3.ko")
-    if kind in ("redo-bench-prep","redo-bench-sync","redo-bench-async","redo-bench-native","redo-bench-coalesce","redo-bench-fence","redo-bench-both","redo-bench-batch","redo-bench-overlap","redo-bench-mixbase","redo-bench-mixoverlap","redo-bench-mixnative","redo-bench-merge","redo-bench-mixmerge","redo-bench-borrow","redo-bench-mixborrow","redo-bench-fua","redo-bench-mixfua"):
+    if kind in ("redo-bench-prep","redo-bench-sync","redo-bench-async","redo-bench-native","redo-bench-coalesce","redo-bench-fence","redo-bench-both","redo-bench-batch","redo-bench-overlap","redo-bench-mixbase","redo-bench-mixoverlap","redo-bench-mixnative","redo-bench-merge","redo-bench-mixmerge","redo-bench-borrow","redo-bench-mixborrow","redo-bench-fua","redo-bench-mixfua","redo-bench-logbio","redo-bench-mixlogbio"):
         get_native(root/"ntfs3.ko")
     if kind in ("redo-group-options","redo-group-recover-new","redo-group-recover-old","redo-group-nonadj","redo-group-different","redo-group-solo","redo-group-bench-ungrouped","redo-group-bench-static","redo-group-bench-adaptive","redo-group-bench-native","redo-group-bench-overlapstatic","redo-group-bench-overlapadaptive","redo-group-bench-mergestatic","redo-group-bench-mergeadaptive","redo-group-bench-borrowstatic","redo-group-bench-borrowadaptive","redo-group-bench-fuastatic","redo-group-bench-fuaadaptive"):
         get_native(root/"ntfs3.ko")
