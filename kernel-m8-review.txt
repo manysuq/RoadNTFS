@@ -1,0 +1,4 @@
+M8 actual clean 80 ACKs: total 450 logical postimages, 90 shadowed omitted, 20 completed merged batches, all 32 physically nonadjacent logical targets correct, native exact and raw all non-target unchanged
+M8 actual cut: durable retired prefix4 and exact CRC marker+postimage5 pending; raw retired/updated/unchanged homes 1/0/31; native exact recovery
+M8 actual merged home WRITE EIO after 4 ACKs: exact fault sector 2336, home old/latest/unchanged 1/31/0, no intermediate shadowed image; old tail + exact 4 records and latch; exact native recovery
+3/3 M8 actual guest evidence groups PASS; no new device operations or performance claims
