@@ -119,7 +119,7 @@ impl Group {
     }
 }
 #[derive(Debug)]
-pub struct State {layout:Layout,mapper:Mapper,tail:Tail,tail_slot:u64,pending:Vec<Group>,poisoned:bool,inflight:bool}
+pub struct State {layout:Layout,mapper:Mapper,tail:Tail,tail_slot:u64,pending:Vec<Group>,poisoned:bool,inflight:bool,applied:bool}
 #[derive(Clone,Debug)]
 pub struct Snapshot {tail:Tail,slot:u64,groups:Vec<Group>}
 #[derive(Debug)]
@@ -136,7 +136,7 @@ impl State {
         let a=Tail::decode(&io.read(0)?,l)?;let b=Tail::decode(&io.read(1)?,l)?;
         let (tail,tail_slot)=match(a,b){
             (None,None)=>return Err(Error::Corrupt),(Some(t),None)=>(t,0),(None,Some(t))=>(t,1),
-            (Some(a),Some(b))=>{let(old,new,ix)=if a.generation<b.generation{(a,b,1)}else{(b,a,0)};if old.generation.checked_add(1)!=Some(new.generation)||old.retired>new.retired{return Err(Error::Corrupt);}(new,ix)}
+            (Some(a),Some(b))=>{let(old,new,ix)=if a.generation<b.generation{(a,b,1)}else{(b,a,0)};if old.generation.checked_add(1)!=Some(new.generation)||old.retired>new.retired||new.retired-old.retired>l.slots as u64{return Err(Error::Corrupt);}(new,ix)}
         };
         let limit=tail.retired.checked_add(l.slots as u64).ok_or(Error::Overflow)?;
         let mut markers=BTreeMap::new();
@@ -157,7 +157,7 @@ impl State {
             let g=Group{first,records,hashes};next=g.end()?.checked_add(1).ok_or(Error::Overflow)?;pending.push(g);
         }
         tail.generation.checked_add(pending.iter().map(|g|g.records.len() as u64).sum::<u64>()).ok_or(Error::Overflow)?;
-        Ok(Self{layout:l,mapper:m,tail,tail_slot,pending,poisoned:false,inflight:false})
+        Ok(Self{layout:l,mapper:m,tail,tail_slot,pending,poisoned:false,inflight:false,applied:false})
     }
     pub fn retired(&self)->u64{self.tail.retired}
     pub fn pending_records(&self)->usize{self.pending.iter().map(|g|g.records.len()).sum()}
@@ -192,25 +192,25 @@ impl State {
     }
     pub fn capture(&mut self,groups:usize)->Res<Snapshot>{
         if self.poisoned{return Err(Error::Latched);}if self.inflight||groups==0||groups>self.pending.len(){return Err(Error::Invalid);}
-        let s=Snapshot{tail:self.tail,slot:self.tail_slot,groups:self.pending[..groups].to_vec()};self.inflight=true;Ok(s)
+        let s=Snapshot{tail:self.tail,slot:self.tail_slot,groups:self.pending[..groups].to_vec()};self.inflight=true;self.applied=false;Ok(s)
     }
     fn exact_prefix(&self,s:&Snapshot)->bool{self.inflight&&self.tail==s.tail&&self.tail_slot==s.slot&&self.pending.get(..s.groups.len())==Some(&s.groups[..])&&!s.groups.is_empty()}
     pub fn apply(&mut self,io:&mut impl Io,s:Snapshot)->Res<Applied>{self.apply_with_hook(io,s,|_,_,_|Ok(()))}
     /// Interleave serialized suffix append at each unlocked checkpoint I/O
     /// boundary. No alias to mutable live records or cache retained in snapshot.
     pub fn apply_with_hook<D:Io,F:FnMut(usize,&mut Self,&mut D)->Res<()>>(&mut self,io:&mut D,s:Snapshot,mut hook:F)->Res<Applied>{
-        if self.poisoned {return Err(Error::Latched);}if !self.exact_prefix(&s){return Err(Error::Invalid);}
+        if self.poisoned {return Err(Error::Latched);}if self.applied||!self.exact_prefix(&s){return Err(Error::Invalid);}
         let mut latest=BTreeMap::new();for g in &s.groups{for r in &g.records{for(&p,b)in r.plan.iter().zip(&r.images){latest.insert(p,b);}}}
         let attempt=(||->Res<()>{for(i,(p,b))in latest.iter().enumerate(){hook(i,self,io)?;if self.poisoned{return Err(Error::Latched);}io.write(*p,b)?;}hook(latest.len(),self,io)?;if self.poisoned{return Err(Error::Latched);}io.flush()?;hook(latest.len()+1,self,io)?;if self.poisoned{return Err(Error::Latched);}Ok(())})();
-        if let Err(e)=attempt{self.poisoned=true;return Err(e);}Ok(Applied(s))
+        if let Err(e)=attempt{self.poisoned=true;return Err(e);}self.applied=true;Ok(Applied(s))
     }
     /// Retirement only accepts the applied token for the exact whole group
     /// prefix at current tail. Never expose a suffix whose first marker is gone.
     pub fn retire(&mut self,io:&mut impl Io,applied:Applied)->Res<u64>{
-        if self.poisoned{return Err(Error::Latched);}let s=applied.0;if !self.exact_prefix(&s){return Err(Error::Invalid);}
+        if self.poisoned{return Err(Error::Latched);}let s=applied.0;if !self.applied||!self.exact_prefix(&s){return Err(Error::Invalid);}
         let retired=s.groups.last().ok_or(Error::Invalid)?.end()?;let gen=self.tail.generation.checked_add(1).ok_or(Error::Overflow)?;let t=Tail{generation:gen,retired};let slot=1-self.tail_slot;
         let attempt=(||->Res<()>{io.write(slot,&t.encode(self.layout))?;io.flush()})();if let Err(e)=attempt{self.poisoned=true;return Err(e);}
-        self.pending.drain(..s.groups.len());self.tail=t;self.tail_slot=slot;self.inflight=false;Ok(retired)
+        self.pending.drain(..s.groups.len());self.tail=t;self.tail_slot=slot;self.inflight=false;self.applied=false;Ok(retired)
     }
 }
 
@@ -332,6 +332,7 @@ mod tests {
         let mut overlap=io.clone().crash();let mut b=overlap.before(l.marker(1).unwrap());p64(&mut b,32,2);seal(&mut b);overlap.durable.insert(l.marker(2).unwrap(),b);assert!(matches!(State::open(&mut overlap,l,m.clone()),Err(Error::Corrupt)));
         // Tail advanced to a point INSIDE an existing group is not legal.
         let mut partial=io.clone().crash();partial.durable.insert(0,Tail{generation:3,retired:1}.encode(l));assert!(matches!(State::open(&mut partial,l,m.clone()),Err(Error::Corrupt)));
+        let mut leap=io.clone().crash();leap.durable.insert(0,Tail{generation:3,retired:l.slots as u64+1}.encode(l));assert!(matches!(State::open(&mut leap,l,m.clone()),Err(Error::Corrupt)));
         // Valid marker and damaged data cannot be silently discarded.
         let mut broken=io.clone().crash();let p=l.desc(4).unwrap()+1;let mut data=broken.before(p);data[0]^=1;broken.durable.insert(p,data);assert!(matches!(State::open(&mut broken,l,m.clone()),Err(Error::Corrupt)));
         // Re-seal descriptor and group marker around another valid-looking
@@ -392,7 +393,9 @@ mod tests {
     fn no_partial_applied_token_or_invalid_member_can_publish(){
         let(_,_,mut io,mut s,_)=fixture(false);let begin=io.writes;let mut bad=prefix();bad[1].generation=999;assert_eq!(s.append_group(&mut io,&bad),Err(Error::Invalid));assert_eq!(begin,io.writes);
         assert_eq!(s.append_group(&mut io,&prefix()),Ok((1,2)));let snap=s.capture(1).unwrap();let mut forged=snap.clone();forged.groups[0].records.truncate(1);forged.groups[0].hashes.truncate(1);let before=io.writes;assert_eq!(s.retire(&mut io,Applied(forged)),Err(Error::Invalid));assert_eq!(io.writes,before);assert_eq!(s.retired(),0);
-        let applied=s.apply(&mut io,snap).unwrap();assert_eq!(s.retire(&mut io,applied),Ok(2));
+        let duplicate=snap.clone();let applied=s.apply(&mut io,snap).unwrap();let before=io.writes;
+        assert!(matches!(s.apply(&mut io,duplicate),Err(Error::Invalid)));assert_eq!(before,io.writes);
+        assert_eq!(s.retire(&mut io,applied),Ok(2));
     }
     #[test]
     fn partial_final_block_preserves_nonlogical_slack(){
