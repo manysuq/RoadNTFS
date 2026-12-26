@@ -1,0 +1,31 @@
+options (2, 0, 0, 0, 1, (0, 0, 0), ()) ('0', '0', '0')
+clean (7, 38, 256, 294, 0, (0, 0, 0), ()) ('4', '200', '0')
+clean-fused (11, 41, 256, 1065, 0, (0, 0, 0), ()) ('7', '816', '3')
+clean-wide (9, 39, 256, 1063, 0, (0, 0, 0), ()) ('6', '864', '0')
+clean-partial (19, 39, 256, 807, 0, (0, 0, 0), ()) ('13', '558', '0')
+INDEPENDENT_SHADOW_NORMAL_V2_PASS
+independent trace SHADOW_TRACE [72, 8, 8] [0, 0, 0] []
+required cert raw exact refusal before writes
+required header raw exact refusal before writes
+required data raw exact refusal before writes
+independent trace SHADOW_TRACE [72, 8, 8] [0, 0] [(17224, 8, -5)]
+independent trace SHADOW_TRACE [72, 8, 8] [0, 0, -5] []
+independent trace SHADOW_TRACE [72, 8, 8] [0, 0, -5] []
+independent trace SHADOW_TRACE [72, 16] [0, 0] []
+independent trace SHADOW_TRACE [72, 16] [0, 0] []
+independent trace SHADOW_TRACE [200, 16] [0, 0] []
+independent trace SHADOW_TRACE [200, 16] [0, 0] []
+independent trace SHADOW_TRACE [72] [] [(17496, 72, -5)]
+fused-payload-fail tail 0 valid new cert False native exact
+independent trace SHADOW_TRACE [72] [-5] []
+fused-firstflush-fail tail 0 valid new cert False native exact
+independent trace SHADOW_TRACE [72, 16] [0] [(17224, 8, -5)]
+fused-tail-fail tail 0 valid new cert True native exact
+independent trace SHADOW_TRACE [72, 16] [0] [(17256, 8, -5)]
+fused-cert-fail tail 8 valid new cert False native exact
+independent trace SHADOW_TRACE [72, 16] [0, -5] []
+fused-secondflush-fail tail 8 valid new cert True native exact
+actual four-state observed {(0, True), (8, True), (8, False), (0, False)}
+independent trace SHADOW_TRACE [72, 16] [0, -5] []
+independent trace DISJOINT_TRACE [72, 8, 128, 8] [0, 0, 0, 0] []
+INDEPENDENT_SHADOW_DELAYED_V2_PASS
