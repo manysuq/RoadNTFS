@@ -905,6 +905,30 @@ impl State {
     /// checked complete before replay; reread exact log bytes, apply each
     /// ordered record and wait all targets before next. Home flush before
     /// durable retirement. On error retain original tail/replay history.
+    /// Recovery may follow a failed marker flush and warm remount without
+    /// power loss. A complete record read from the coherent device cache is
+    /// NOT necessarily stable. After open validated the entire pending log
+    /// and the caller independently verified all current mappings, establish
+    /// its durability before a single home write. If this flush fails, do
+    /// not touch home or tail. A cold reboot may already have stable log;
+    /// the identical recovery path is deliberately conservative.
+    pub(crate) fn recover_all(
+        &mut self,
+        io: &mut impl Io,
+        work: &mut [u8],
+        scratch: &mut [u8],
+    ) -> Res<()> {
+        if work.len() < WORK || scratch.len() != BLOCK {
+            return Err(EINVAL);
+        }
+        if self.count != 0 {
+            io.flush()?;
+        }
+        self.checkpoint_all(io, work, scratch)
+    }
+
+    /// Checkpoint already-durable records. A mount/recovery caller must
+    /// use recover_all, not this stable-log-only helper.
     pub(crate) fn checkpoint_all(
         &mut self,
         io: &mut impl Io,
@@ -1765,5 +1789,97 @@ mod tests {
         snap.write_home(&mut io,&owned,true).unwrap();snap.retire(&mut j,&mut io,&mut vec![0;BLOCK]).unwrap();assert_eq!(j.tail.retired,2);assert_eq!(j.count(),1);
         for i in 0..3{epoch_pair(&mut j,&mut io,&mut cache,10+i,20+i).unwrap();}assert_eq!(j.count(),7);assert!(epoch_pair(&mut j,&mut io,&mut cache,30,31).is_err());
         let mut io=io.crash();let mut j=epoch_open(&mut io).unwrap();assert_eq!(j.tail.retired,2);assert_eq!(j.count(),7);j.checkpoint_all(&mut io,&mut vec![0;WORK],&mut vec![0;BLOCK]).unwrap();want(&io,12,3,22);
+    }
+
+    // Reopen with no power loss after failed final marker flush. The full
+    // valid certificate is in the device's live read view, but not stable.
+    // Replaying it without a pre-home flush can leave a partly updated home
+    // with no certificate after the next actual power cut.
+    fn volatile_marker_fixture(epoch: bool) -> Sim {
+        let mut io = if epoch { epoch_seed() } else { seed() };
+        let mut control = io.clone();
+        let mut j = if epoch { epoch_open(&mut control).unwrap() } else { open(&mut control) };
+        control.step = 0;
+        if epoch {
+            epoch_pair(&mut j,&mut control,&mut vec![0; CACHE], 8, 9).unwrap();
+        } else {
+            append(&mut j,&mut control,&[A,C],8).unwrap();
+        }
+        let last = control.step;
+        let mut j = if epoch { epoch_open(&mut io).unwrap() } else { open(&mut io) };
+        io.step = 0;
+        io.fail = Some((last, Cut::Before));
+        let result = if epoch {
+            epoch_pair(&mut j,&mut io,&mut vec![0; CACHE], 8, 9)
+        } else {
+            append(&mut j,&mut io,&[A,C],8)
+        };
+        assert_eq!(result,Err(EIO));
+        assert_eq!(j.count(),0);
+        let marker=desc().marker_at(0).unwrap();
+        assert_ne!(io.live.get(&marker),io.durable.get(&marker));
+        want(&io,0,0,0);
+        io.fail=None;
+        io
+    }
+
+    #[test]
+    fn redo_warm_recovery_persists_visible_marker_before_home_or_fails_untouched() {
+        let mut cuts=0;
+        for epoch in [false,true] {
+            let base=volatile_marker_fixture(epoch);
+            let expected_count=if epoch {2}else{1};
+
+            // Contract witness: stable-log-only checkpoint_all is unsafe
+            // for a warm open with no recovery barrier. This is precisely
+            // why actual attach must take the recover_all entrypoint.
+            let mut witness=base.clone();
+            let mut r=if epoch {epoch_open(&mut witness).unwrap()}else{open(&mut witness)};
+            assert_eq!(r.count(),expected_count);
+            witness.step=0;witness.fail=Some((1,Cut::After));
+            assert_eq!(r.checkpoint_all(&mut witness,&mut vec![0;WORK],&mut vec![0;BLOCK]),Err(EIO));
+            let mut witness=witness.crash();
+            let r=if epoch {epoch_open(&mut witness).unwrap()}else{open(&mut witness)};
+            assert_eq!(r.count(),0);
+            want(&witness,8,0,0); // complete unacknowledged epoch lost with partial home
+
+            let mut complete=base.clone();
+            let mut r=if epoch {epoch_open(&mut complete).unwrap()}else{open(&mut complete)};
+            assert_eq!(r.count(),expected_count);
+            complete.step=0;
+            r.recover_all(&mut complete,&mut vec![0;WORK],&mut vec![0;BLOCK]).unwrap();
+            let steps=complete.step;
+            want(&complete,8,0,if epoch{9}else{8});
+
+            for step in 1..=steps {
+                for cut in [Cut::Before,Cut::After,Cut::Torn] {
+                    cuts+=1;
+                    let mut io=base.clone();
+                    let mut r=if epoch {epoch_open(&mut io).unwrap()}else{open(&mut io)};
+                    io.step=0;io.fail=Some((step,cut));
+                    assert_eq!(r.recover_all(&mut io,&mut vec![0;WORK],&mut vec![0;BLOCK]),Err(EIO));
+                    if step==1 {
+                        want(&io,0,0,0); // failed replay barrier: never any home mutation
+                    }
+                    let mut io=io.crash();
+                    let mut r=if epoch {epoch_open(&mut io).unwrap()}else{open(&mut io)};
+                    if step==1 && matches!(cut,Cut::Before) {
+                        assert_eq!(r.count(),0);
+                        want(&io,0,0,0);
+                    } else {
+                        r.recover_all(&mut io,&mut vec![0;WORK],&mut vec![0;BLOCK]).unwrap();
+                        want(&io,8,0,if epoch{9}else{8});
+                    }
+                }
+            }
+
+            // Empty attach must not issue an unnecessary persistence barrier.
+            let mut clean=if epoch {epoch_seed()}else{seed()};
+            let mut r=if epoch {epoch_open(&mut clean).unwrap()}else{open(&mut clean)};
+            let step=clean.step;
+            r.recover_all(&mut clean,&mut vec![0;WORK],&mut vec![0;BLOCK]).unwrap();
+            assert_eq!(clean.step,step);
+        }
+        std::println!("warm recovery recuts={cuts}");
     }
 }

@@ -4488,7 +4488,10 @@ pub unsafe extern "C" fn rntfs_redo_attach(ctx:*mut c_void,state:*const c_void,t
                 usize::try_from(record.len).map_err(|_|OVERFLOW)?,p)?;
             if p!=record.plan()?{return Err(EUCLEAN);}
         }
-        j.checkpoint_all(&mut io,w,b)?;
+        // Even a full certificate can be only cache-visible following a
+        // failed final flush on a warm mount. Make the verified pending
+        // log durable before any replay home mutation.
+        j.recover_all(&mut io,w,b)?;
         check_volume_info(v.record(ctx,3,d)?)?;
         Ok(n)
     };
