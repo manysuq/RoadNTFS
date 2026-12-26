@@ -435,3 +435,242 @@ fn successful_initialization_and_interrupted_initialization_do_not_touch_home() 
     let d = format(l);
     assert_eq!(d.view(l), want);
 }
+
+use roadntfs_redo_model::async_checkpoint::{AsyncWal, Policy};
+use std::sync::{Barrier, Mutex};
+use std::time::{Duration, Instant};
+
+#[test]
+fn actual_threaded_worker_concurrent_data_and_ordered_partial_patch() {
+    let l = layout(4);
+    let seed = format(l);
+    let initial = seed.view(l);
+    let service = AsyncWal::start(
+        Wal::open(seed, l).unwrap(),
+        Policy {
+            batch: 4,
+            max_delay: Duration::from_secs(1),
+        },
+    )
+    .unwrap();
+    let barrier = Barrier::new(4);
+    let seqs = Mutex::new(Vec::new());
+    std::thread::scope(|s| {
+        for t in 0..4u64 {
+            let service = &service;
+            let barrier = &barrier;
+            let seqs = &seqs;
+            s.spawn(move || {
+                barrier.wait();
+                for i in 0..20u8 {
+                    let v = (t * 32) as u8 + i;
+                    let seq = service.commit(tx(t + 1, &[(t, v)])).unwrap();
+                    seqs.lock().unwrap().push(seq);
+                    let mut b = [0; BLOCK];
+                    service.read_visible(t, &mut b).unwrap();
+                    assert_eq!(b, [v; BLOCK]);
+                    assert!(service.sync_ack().unwrap() >= seq);
+                }
+            });
+        }
+    });
+    let mut seqs = seqs.into_inner().unwrap();
+    seqs.sort_unstable();
+    assert_eq!(seqs, (1..=80).collect::<Vec<_>>());
+    // Actual concurrent partial RMW of distinct byte ranges in one block.
+    // Both patches must survive regardless which queue admission wins.
+    let pair = Barrier::new(2);
+    std::thread::scope(|s| {
+        let w = &service;
+        let pair = &pair;
+        s.spawn(move || {
+            pair.wait();
+            w.commit_patch(19, 1, 6, 12, &[0x91; 100]).unwrap();
+        });
+        s.spawn(move || {
+            pair.wait();
+            w.commit_patch(19, 1, 6, 512, &[0x92; 200]).unwrap();
+        });
+    });
+    let mut want = initial;
+    for (t, image) in want.iter_mut().enumerate().take(4) {
+        image.fill((t * 32 + 19) as u8);
+    }
+    want[6][12..112].fill(0x91);
+    want[6][512..712].fill(0x92);
+    for (i, b) in want.iter().enumerate() {
+        let mut got = [0; BLOCK];
+        service.read_visible(i as u64, &mut got).unwrap();
+        assert_eq!(&got, b.as_ref());
+    }
+    assert_eq!(service.sync_ack(), Ok(82));
+    assert_eq!(service.drain(), Ok(82));
+    let stopped = service.finish().unwrap();
+    assert_eq!(stopped.status, Ok(()));
+    assert_eq!(stopped.stats.retired, 82);
+    assert_eq!(stopped.stats.pending, 0);
+    assert!(stopped.stats.max_pending <= 4);
+    assert!(stopped.stats.checkpoints > 0);
+    settle(stopped.device, l, &want);
+}
+#[test]
+fn worker_timed_low_traffic_drains_without_new_user_call() {
+    let l = layout(4);
+    let mut want = format(l).view(l);
+    let service = AsyncWal::start(
+        Wal::open(format(l), l).unwrap(),
+        Policy {
+            batch: 4,
+            max_delay: Duration::from_millis(10),
+        },
+    )
+    .unwrap();
+    let t = tx(19, &[(2, 0x55)]);
+    apply(&mut want, &t);
+    assert_eq!(service.commit(t), Ok(1));
+    let deadline = Instant::now() + Duration::from_secs(3);
+    while service.stats().unwrap().retired < 1 {
+        assert!(
+            Instant::now() < deadline,
+            "worker never progressed on low traffic"
+        );
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    let stopped = service.finish().unwrap();
+    assert_eq!(stopped.stats.checkpoints, 1);
+    assert_eq!(stopped.status, Ok(()));
+    settle(stopped.device, l, &want);
+}
+#[test]
+fn worker_drain_races_continuing_admissions_and_finish_joins() {
+    let l = layout(4);
+    let service = AsyncWal::start(
+        Wal::open(format(l), l).unwrap(),
+        Policy {
+            batch: 4,
+            max_delay: Duration::from_secs(1),
+        },
+    )
+    .unwrap();
+    let ready = Barrier::new(2);
+    std::thread::scope(|s| {
+        let w = &service;
+        let ready = &ready;
+        s.spawn(move || {
+            assert_eq!(w.commit(tx(2, &[(2, 1)])), Ok(1));
+            ready.wait();
+            for i in 2..=40u8 {
+                w.commit(tx(2, &[(2, i)])).unwrap();
+            }
+        });
+        s.spawn(move || {
+            ready.wait();
+            let target = w.drain().unwrap();
+            assert!(target >= 1);
+            assert!(w.stats().unwrap().retired >= target);
+        });
+    });
+    let mut want = format(l).view(l);
+    want[2].fill(40);
+    let stopped = service.finish().unwrap();
+    assert_eq!(stopped.status, Ok(()));
+    assert_eq!(stopped.stats.committed, 40);
+    assert_eq!(stopped.stats.retired, 40);
+    assert_eq!(stopped.stats.pending, 0);
+    settle(stopped.device, l, &want);
+}
+struct FailHome {
+    sim: Sim,
+    log_limit: u64,
+    fail: bool,
+}
+impl Device for FailHome {
+    fn blocks(&self) -> u64 {
+        self.sim.blocks()
+    }
+    fn read(&mut self, at: u64, out: &mut Block) -> Result<()> {
+        self.sim.read(at, out)
+    }
+    fn write(&mut self, at: u64, b: &Block) -> Result<()> {
+        if at >= self.log_limit && self.fail {
+            return Err(Error::Io);
+        }
+        self.sim.write(at, b)
+    }
+    fn flush(&mut self) -> Result<()> {
+        self.sim.flush()
+    }
+}
+#[test]
+fn worker_checkpoint_failure_after_two_acknowledged_commits_is_recoverable() {
+    let l = layout(4);
+    let seed = format(l);
+    let mut want = seed.view(l);
+    let wrapped = FailHome {
+        sim: seed,
+        log_limit: l.log_blocks(),
+        fail: true,
+    };
+    let service = AsyncWal::start(
+        Wal::open(wrapped, l).unwrap(),
+        Policy {
+            batch: 2,
+            max_delay: Duration::from_secs(1),
+        },
+    )
+    .unwrap();
+    for t in [tx(1, &[(0, 9), (1, 8)]), tx(1, &[(1, 7), (2, 6)])] {
+        service.commit(t.clone()).unwrap();
+        apply(&mut want, &t);
+    }
+    assert_eq!(service.drain(), Err(Error::Io));
+    assert_eq!(service.sync_ack(), Err(Error::Io));
+    assert_eq!(service.commit(tx(9, &[(5, 1)])), Err(Error::Io));
+    let mut b = [0; BLOCK];
+    assert_eq!(service.read_visible(1, &mut b), Err(Error::Io));
+    let stopped = service.finish().unwrap();
+    assert_eq!(stopped.status, Err(Error::Io));
+    assert_eq!(stopped.stats.committed, 2);
+    assert_eq!(stopped.stats.retired, 0);
+    assert_eq!(stopped.stats.pending, 2);
+    settle(stopped.device.sim, l, &want);
+}
+#[test]
+fn worker_start_refuses_pending_recovery_and_commit_error_latches_all() {
+    let l = layout(4);
+    let seed = format(l);
+    let mut w = Wal::open(seed.clone(), l).unwrap();
+    w.commit(tx(1, &[(2, 1)])).unwrap();
+    assert!(matches!(
+        AsyncWal::start(
+            w,
+            Policy {
+                batch: 2,
+                max_delay: Duration::from_secs(1)
+            }
+        ),
+        Err(Error::Invalid)
+    ));
+    // Actual append-path EIO after marker flush: no successful return may
+    // be fabricated, but full unacknowledged committed write can survive.
+    let d = seed.clone().arm(Cut {
+        step: 5,
+        after: true,
+        persist: Persist::All,
+    });
+    let service = AsyncWal::start(
+        Wal::open(d, l).unwrap(),
+        Policy {
+            batch: 4,
+            max_delay: Duration::from_secs(1),
+        },
+    )
+    .unwrap();
+    assert_eq!(service.commit(tx(1, &[(2, 0x99)])), Err(Error::Io));
+    assert_eq!(service.sync_ack(), Err(Error::Io));
+    let stopped = service.finish().unwrap();
+    assert_eq!(stopped.status, Err(Error::Io));
+    let mut want = seed.view(l);
+    want[2].fill(0x99);
+    settle(stopped.device, l, &want);
+}

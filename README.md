@@ -107,3 +107,17 @@ queue latency and drain time must be measured, including sustained
 ring wrap, before performance claims. Native ntfs3 comparison requires
 future equivalent verified filesystem integration and authorized
 isolated testing; this model cannot establish it.
+
+## M1b worker extension
+
+See results/ASYNC_WORKER.md. A separate std AsyncWal worker now checkpoints
+in the background with bounded ring admission and a single serialized
+writer/read/checkpoint mutex. It does not claim simultaneous I/O or actual
+kernel/NTFS integration. The strict ACK protocol and unchanged on-disk
+format remain. The earlier M1 remarks about explicit checkpoint describe
+the previous core-only gate (115b585). The synthetic matched checkpoint
+policy experiment (233a54f) and all raw per-run results are in
+results/CHECKPOINT_POLICY.md and CSV. Worker tests are separate from that
+synchronous policy benchmark.
+
+    cargo run --release --offline --bin roadntfs-redo-model -- demo-async-new tmp/another-new-synthetic.img

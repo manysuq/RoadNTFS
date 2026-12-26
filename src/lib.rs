@@ -564,3 +564,5 @@ impl<D: Device> Wal<D> {
 }
 
 pub mod file;
+
+pub mod async_checkpoint;
