@@ -1,0 +1,793 @@
+// SPDX-License-Identifier: GPL-2.0-only
+//! Experimental fixed-mapping ordinary DATA redo ring. NOT native NTFS $LogFile.
+//! No allocation in kernel Rust, no pointers to user buffers, separate from undo.
+use super::journal::{self, crc32c, Io};
+use super::{u16_at, u32_at, u64_at, Res, EINVAL, EIO, EUCLEAN, OVERFLOW};
+pub(crate) const BLOCK: usize = journal::BLOCK;
+pub(crate) const MAX: usize = journal::MAX_BLOCKS;
+pub(crate) const SLOTS: usize = 8;
+const SLOT_BLOCKS: usize = MAX + 2;
+pub(crate) const BYTES: u64 = ((2 + SLOTS * SLOT_BLOCKS) * BLOCK) as u64;
+pub(crate) const WORK: usize = MAX * BLOCK;
+const TAIL_MAGIC: &[u8; 8] = b"RNTFSR02";
+const DATA_MAGIC: &[u8; 8] = b"RNTFRD02";
+const COMMIT_MAGIC: &[u8; 8] = b"RNTFRC02";
+const VERSION: u32 = 1;
+const CRC_AT: usize = BLOCK - 4;
+const ITEMS_AT: usize = 128;
+const ITEM_SIZE: usize = 16;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) struct Desc {
+    pub base: u64,
+    pub volume_bytes: u64,
+    pub serial: u64,
+    pub number: u64,
+    pub sequence: u16,
+}
+impl Desc {
+    fn check(&self) -> Res<()> {
+        if self.base < 16 * 1024
+            || self.base % BLOCK as u64 != 0
+            || self.number < 16
+            || self.sequence == 0
+            || self.base.checked_add(BYTES).ok_or(OVERFLOW)? > self.volume_bytes
+        {
+            return Err(EINVAL);
+        }
+        Ok(())
+    }
+    fn block(&self, i: usize) -> Res<u64> {
+        let off = (i as u64).checked_mul(BLOCK as u64).ok_or(OVERFLOW)?;
+        if off.checked_add(BLOCK as u64).ok_or(OVERFLOW)? > BYTES {
+            return Err(EIO);
+        }
+        self.base.checked_add(off).ok_or(OVERFLOW)
+    }
+    fn target(&self, off: u64) -> Res<()> {
+        let end = off.checked_add(BLOCK as u64).ok_or(OVERFLOW)?;
+        if off < 16 * 1024
+            || off % BLOCK as u64 != 0
+            || end > self.volume_bytes
+            || (off < self.base.checked_add(BYTES).ok_or(OVERFLOW)? && self.base < end)
+        {
+            return Err(EUCLEAN);
+        }
+        Ok(())
+    }
+    fn desc_at(&self, seq: u64) -> Res<u64> {
+        self.block(2 + slot(seq)? * SLOT_BLOCKS)
+    }
+    fn payload_at(&self, seq: u64) -> Res<u64> {
+        self.block(3 + slot(seq)? * SLOT_BLOCKS)
+    }
+    fn marker_at(&self, i: usize) -> Res<u64> {
+        if i >= SLOTS {
+            return Err(EINVAL);
+        }
+        self.block(2 + i * SLOT_BLOCKS + 1 + MAX)
+    }
+}
+fn slot(seq: u64) -> Res<usize> {
+    Ok((seq.checked_sub(1).ok_or(EINVAL)? % SLOTS as u64) as usize)
+}
+fn put16(b: &mut [u8], at: usize, v: u16) -> Res<()> {
+    b.get_mut(at..at + 2)
+        .ok_or(EINVAL)?
+        .copy_from_slice(&v.to_le_bytes());
+    Ok(())
+}
+fn put32(b: &mut [u8], at: usize, v: u32) -> Res<()> {
+    b.get_mut(at..at + 4)
+        .ok_or(EINVAL)?
+        .copy_from_slice(&v.to_le_bytes());
+    Ok(())
+}
+fn put64(b: &mut [u8], at: usize, v: u64) -> Res<()> {
+    b.get_mut(at..at + 8)
+        .ok_or(EINVAL)?
+        .copy_from_slice(&v.to_le_bytes());
+    Ok(())
+}
+fn zeros(b: &[u8], start: usize, end: usize) -> Res<()> {
+    if b.get(start..end).ok_or(EUCLEAN)?.iter().any(|v| *v != 0) {
+        return Err(EUCLEAN);
+    }
+    Ok(())
+}
+fn common(d: &Desc, b: &mut [u8], magic: &[u8; 8]) -> Res<()> {
+    if b.len() != BLOCK {
+        return Err(EINVAL);
+    }
+    b.fill(0);
+    b.get_mut(..8).ok_or(EINVAL)?.copy_from_slice(magic);
+    put32(b, 8, VERSION)?;
+    put64(b, 16, d.base)?;
+    put64(b, 24, BYTES)?;
+    put64(b, 32, d.volume_bytes)?;
+    put64(b, 40, d.serial)?;
+    put64(b, 48, d.number)?;
+    put16(b, 56, d.sequence)
+}
+fn verify_common(d: &Desc, b: &[u8], magic: &[u8; 8]) -> Res<()> {
+    if b.len() != BLOCK
+        || b.get(..8).ok_or(EUCLEAN)? != magic
+        || u32_at(b, 8)? != VERSION
+        || u64_at(b, 16)? != d.base
+        || u64_at(b, 24)? != BYTES
+        || u64_at(b, 32)? != d.volume_bytes
+        || u64_at(b, 40)? != d.serial
+        || u64_at(b, 48)? != d.number
+        || u16_at(b, 56)? != d.sequence
+    {
+        return Err(EUCLEAN);
+    }
+    zeros(b, 12, 16)?;
+    zeros(b, 58, 64)
+}
+fn seal(b: &mut [u8]) -> Res<()> {
+    let c = crc32c(b.get(..CRC_AT).ok_or(EINVAL)?);
+    put32(b, CRC_AT, c)
+}
+fn sealed(b: &[u8]) -> Res<bool> {
+    if b.len() != BLOCK {
+        return Err(EINVAL);
+    }
+    Ok(u32_at(b, CRC_AT)? == crc32c(b.get(..CRC_AT).ok_or(EINVAL)?))
+}
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+struct Tail {
+    generation: u64,
+    retired: u64,
+}
+fn tail_encode(d: &Desc, t: Tail, b: &mut [u8]) -> Res<()> {
+    common(d, b, TAIL_MAGIC)?;
+    put64(b, 64, t.generation)?;
+    put64(b, 72, t.retired)?;
+    put32(b, 80, SLOTS as u32)?;
+    put32(b, 84, MAX as u32)?;
+    seal(b)
+}
+fn tail_decode(d: &Desc, b: &[u8]) -> Res<Option<Tail>> {
+    if !sealed(b)? {
+        return Ok(None);
+    }
+    verify_common(d, b, TAIL_MAGIC)?;
+    let t = Tail {
+        generation: u64_at(b, 64)?,
+        retired: u64_at(b, 72)?,
+    };
+    if t.generation == 0 || u32_at(b, 80)? != SLOTS as u32 || u32_at(b, 84)? != MAX as u32 {
+        return Err(EUCLEAN);
+    }
+    zeros(b, 88, CRC_AT)?;
+    Ok(Some(t))
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) struct Record {
+    pub seq: u64,
+    pub owner: u64,
+    pub owner_seq: u16,
+    pub off: u64,
+    pub len: u64,
+    pub count: usize,
+    targets: [u64; MAX],
+    checks: [u32; MAX],
+}
+const EMPTY: Record = Record {
+    seq: 0,
+    owner: 0,
+    owner_seq: 0,
+    off: 0,
+    len: 0,
+    count: 0,
+    targets: [0; MAX],
+    checks: [0; MAX],
+};
+impl Record {
+    pub(crate) fn plan(&self) -> Res<&[u64]> {
+        self.targets.get(..self.count).ok_or(EUCLEAN)
+    }
+    fn validate(&self, d: &Desc) -> Res<()> {
+        if self.seq == 0
+            || self.owner < 16
+            || self.owner == d.number
+            || self.owner_seq == 0
+            || self.len == 0
+            || self.len > WORK as u64
+            || self.count == 0
+            || self.count > MAX
+        {
+            return Err(EUCLEAN);
+        }
+        let start = self.off & !(BLOCK as u64 - 1);
+        let end = self
+            .off
+            .checked_add(self.len)
+            .ok_or(OVERFLOW)?
+            .checked_add(BLOCK as u64 - 1)
+            .ok_or(OVERFLOW)?
+            & !(BLOCK as u64 - 1);
+        if end.checked_sub(start).ok_or(EUCLEAN)? != self.count as u64 * BLOCK as u64 {
+            return Err(EUCLEAN);
+        }
+        let plan = self.plan()?;
+        for (i, t) in plan.iter().enumerate() {
+            d.target(*t)?;
+            if plan.get(..i).ok_or(EUCLEAN)?.contains(t) {
+                return Err(EUCLEAN);
+            }
+        }
+        Ok(())
+    }
+    fn encode(&self, d: &Desc, b: &mut [u8]) -> Res<()> {
+        self.validate(d)?;
+        common(d, b, DATA_MAGIC)?;
+        put64(b, 64, self.seq)?;
+        put64(b, 72, self.owner)?;
+        put16(b, 80, self.owner_seq)?;
+        put64(b, 88, self.off)?;
+        put64(b, 96, self.len)?;
+        put32(b, 104, self.count as u32)?;
+        for (i, t) in self.plan()?.iter().enumerate() {
+            let at = ITEMS_AT + ITEM_SIZE * i;
+            put64(b, at, *t)?;
+            put32(b, at + 8, *self.checks.get(i).ok_or(EUCLEAN)?)?;
+        }
+        seal(b)
+    }
+    fn decode(d: &Desc, b: &[u8], c: Marker) -> Res<Self> {
+        if !sealed(b)? || u32_at(b, CRC_AT)? != c.desc_crc {
+            return Err(EUCLEAN);
+        }
+        verify_common(d, b, DATA_MAGIC)?;
+        let mut r = EMPTY;
+        r.seq = u64_at(b, 64)?;
+        r.owner = u64_at(b, 72)?;
+        r.owner_seq = u16_at(b, 80)?;
+        r.off = u64_at(b, 88)?;
+        r.len = u64_at(b, 96)?;
+        r.count = u32_at(b, 104)? as usize;
+        if r.seq != c.seq || r.count != c.count || r.count > MAX {
+            return Err(EUCLEAN);
+        }
+        zeros(b, 82, 88)?;
+        zeros(b, 108, ITEMS_AT)?;
+        for i in 0..r.count {
+            let at = ITEMS_AT + ITEM_SIZE * i;
+            *r.targets.get_mut(i).ok_or(EUCLEAN)? = u64_at(b, at)?;
+            *r.checks.get_mut(i).ok_or(EUCLEAN)? = u32_at(b, at + 8)?;
+            zeros(b, at + 12, at + 16)?;
+        }
+        zeros(b, ITEMS_AT + ITEM_SIZE * r.count, CRC_AT)?;
+        r.validate(d)?;
+        Ok(r)
+    }
+    fn validate_data(&self, data: &[u8]) -> Res<()> {
+        if data.len() != self.count.checked_mul(BLOCK).ok_or(OVERFLOW)? {
+            return Err(EINVAL);
+        }
+        for (i, chunk) in data.chunks_exact(BLOCK).enumerate() {
+            if crc32c(chunk) != *self.checks.get(i).ok_or(EUCLEAN)? {
+                return Err(EUCLEAN);
+            }
+        }
+        Ok(())
+    }
+}
+#[derive(Clone, Copy, Debug)]
+struct Marker {
+    seq: u64,
+    count: usize,
+    desc_crc: u32,
+}
+fn marker_encode(d: &Desc, c: Marker, b: &mut [u8]) -> Res<()> {
+    common(d, b, COMMIT_MAGIC)?;
+    put64(b, 64, c.seq)?;
+    put32(b, 72, c.count as u32)?;
+    put32(b, 76, c.desc_crc)?;
+    seal(b)
+}
+fn marker_decode(d: &Desc, b: &[u8]) -> Res<Option<Marker>> {
+    if !sealed(b)? {
+        return Ok(None);
+    }
+    verify_common(d, b, COMMIT_MAGIC)?;
+    let c = Marker {
+        seq: u64_at(b, 64)?,
+        count: u32_at(b, 72)? as usize,
+        desc_crc: u32_at(b, 76)?,
+    };
+    if c.seq == 0 || c.count == 0 || c.count > MAX {
+        return Err(EUCLEAN);
+    }
+    zeros(b, 80, CRC_AT)?;
+    Ok(Some(c))
+}
+
+// All fields are integers/arrays: all-zero C-owned state is representation
+// valid. Initialize in place, not a multi-KiB Rust stack temporary.
+pub(crate) struct State {
+    pub desc: Desc,
+    tail: Tail,
+    tail_slot: usize,
+    count: usize,
+    records: [Record; SLOTS],
+}
+impl State {
+    #[cfg(test)]
+    fn empty(d: Desc) -> Self {
+        Self {
+            desc: d,
+            tail: Tail {
+                generation: 0,
+                retired: 0,
+            },
+            tail_slot: 0,
+            count: 0,
+            records: [EMPTY; SLOTS],
+        }
+    }
+    pub(crate) fn pending(&self) -> Res<&[Record]> {
+        self.records.get(..self.count).ok_or(EUCLEAN)
+    }
+    pub(crate) fn count(&self) -> usize {
+        self.count
+    }
+    pub(crate) fn open(
+        &mut self,
+        io: &mut impl Io,
+        d: Desc,
+        init: bool,
+        scratch: &mut [u8],
+    ) -> Res<()> {
+        d.check()?;
+        if scratch.len() != BLOCK {
+            return Err(EINVAL);
+        }
+        self.desc = d;
+        self.count = 0;
+        for r in &mut self.records {
+            *r = EMPTY;
+        }
+        if init {
+            // Explicit format only on entirely new zero log, never old format
+            // reinterpretation or implicit recovery of failed initialization.
+            for i in 0..(2 + SLOTS * SLOT_BLOCKS) {
+                io.read(d.block(i)?, scratch)?;
+                if scratch.iter().any(|x| *x != 0) {
+                    return Err(EUCLEAN);
+                }
+            }
+            for i in 0..2 {
+                let t = Tail {
+                    generation: (i + 1) as u64,
+                    retired: 0,
+                };
+                tail_encode(&d, t, scratch)?;
+                io.write(d.block(i)?, scratch)?;
+                io.flush()?;
+                self.tail = t;
+                self.tail_slot = i;
+            }
+            return Ok(());
+        }
+        io.read(d.block(0)?, scratch)?;
+        let a = tail_decode(&d, scratch)?;
+        io.read(d.block(1)?, scratch)?;
+        let b = tail_decode(&d, scratch)?;
+        let (tail, i) = match (a, b) {
+            (Some(a), Some(b)) => {
+                let (old, new, i) = if a.generation.checked_add(1) == Some(b.generation) {
+                    (a, b, 1)
+                } else if b.generation.checked_add(1) == Some(a.generation) {
+                    (b, a, 0)
+                } else {
+                    return Err(EUCLEAN);
+                };
+                if new.retired < old.retired || new.retired - old.retired > SLOTS as u64 {
+                    return Err(EUCLEAN);
+                }
+                (new, i)
+            }
+            (Some(a), None) => (a, 0),
+            (None, Some(b)) => (b, 1),
+            (None, None) => return Err(EUCLEAN),
+        };
+        self.tail = tail;
+        self.tail_slot = i;
+        for i in 0..SLOTS {
+            io.read(d.marker_at(i)?, scratch)?;
+            let Some(c) = marker_decode(&d, scratch)? else {
+                continue;
+            };
+            if slot(c.seq)? != i {
+                return Err(EUCLEAN);
+            }
+            if c.seq <= tail.retired {
+                continue;
+            }
+            let n = c.seq - tail.retired;
+            if n > SLOTS as u64 {
+                return Err(EUCLEAN);
+            }
+            io.read(d.desc_at(c.seq)?, scratch)?;
+            let r = Record::decode(&d, scratch, c)?;
+            // Validate every postimage before external allocation proof and
+            // before a single home replay write.
+            let payload = d.payload_at(c.seq)?;
+            for k in 0..r.count {
+                io.read(
+                    payload
+                        .checked_add(k as u64 * BLOCK as u64)
+                        .ok_or(OVERFLOW)?,
+                    scratch,
+                )?;
+                if crc32c(scratch) != *r.checks.get(k).ok_or(EUCLEAN)? {
+                    return Err(EUCLEAN);
+                }
+            }
+            let at = usize::try_from(n - 1).map_err(|_| OVERFLOW)?;
+            let old = self.records.get_mut(at).ok_or(EUCLEAN)?;
+            if old.seq != 0 {
+                return Err(EUCLEAN);
+            }
+            *old = r;
+            self.count = self.count.max(at + 1);
+        }
+        for (i, r) in self.pending()?.iter().enumerate() {
+            if tail.retired.checked_add((i + 1) as u64) != Some(r.seq) {
+                return Err(EUCLEAN);
+            }
+        }
+        tail.generation
+            .checked_add(self.count as u64)
+            .ok_or(OVERFLOW)?;
+        Ok(())
+    }
+    /// Caller validates current ordinary mapping and independently computes
+    /// exact plan. No home writes here. C retains mount failure latch on
+    /// any attempted persistent error; never retry ambiguous append.
+    pub(crate) fn append(
+        &mut self,
+        io: &mut impl Io,
+        owner: u64,
+        owner_seq: u16,
+        off: u64,
+        len: u64,
+        plan: &[u64],
+        new_data: &[u8],
+        scratch: &mut [u8],
+    ) -> Res<()> {
+        if self.count >= SLOTS
+            || scratch.len() != BLOCK
+            || plan.len() > MAX
+            || new_data.len() != plan.len().checked_mul(BLOCK).ok_or(OVERFLOW)?
+        {
+            return Err(EINVAL);
+        }
+        let seq = self
+            .tail
+            .retired
+            .checked_add(self.count as u64)
+            .and_then(|n| n.checked_add(1))
+            .ok_or(OVERFLOW)?;
+        self.tail
+            .generation
+            .checked_add(self.count as u64 + 1)
+            .ok_or(OVERFLOW)?;
+        let mut r = EMPTY;
+        r.seq = seq;
+        r.owner = owner;
+        r.owner_seq = owner_seq;
+        r.off = off;
+        r.len = len;
+        r.count = plan.len();
+        r.targets
+            .get_mut(..plan.len())
+            .ok_or(EINVAL)?
+            .copy_from_slice(plan);
+        for (i, b) in new_data.chunks_exact(BLOCK).enumerate() {
+            *r.checks.get_mut(i).ok_or(EINVAL)? = crc32c(b);
+        }
+        r.encode(&self.desc, scratch)?;
+        let c = Marker {
+            seq,
+            count: r.count,
+            desc_crc: u32_at(scratch, CRC_AT)?,
+        };
+        // Payload/descriptor fully durable before separate marker publication.
+        io.write(self.desc.desc_at(seq)?, scratch)?;
+        io.write_run(self.desc.payload_at(seq)?, new_data)?;
+        io.flush()?;
+        marker_encode(&self.desc, c, scratch)?;
+        io.write(self.desc.marker_at(slot(seq)?)?, scratch)?;
+        io.flush()?;
+        *self.records.get_mut(self.count).ok_or(EUCLEAN)? = r;
+        self.count += 1;
+        Ok(())
+    }
+    fn retire_all(&mut self, io: &mut impl Io, scratch: &mut [u8]) -> Res<()> {
+        if self.count == 0 {
+            return Ok(());
+        }
+        let last = self.pending()?.last().ok_or(EUCLEAN)?.seq;
+        let t = Tail {
+            generation: self.tail.generation.checked_add(1).ok_or(OVERFLOW)?,
+            retired: last,
+        };
+        let next = 1usize.checked_sub(self.tail_slot).ok_or(EUCLEAN)?;
+        tail_encode(&self.desc, t, scratch)?;
+        io.write(self.desc.block(next)?, scratch)?;
+        io.flush()?;
+        self.tail = t;
+        self.tail_slot = next;
+        self.count = 0;
+        for r in &mut self.records {
+            *r = EMPTY;
+        }
+        Ok(())
+    }
+    /// M2 synchronous fast path: newly appended sole record has same
+    /// immutable caller postimages, so no unnecessary log reread. Still
+    /// both home and tail durability phases; later async layer moves these.
+    pub(crate) fn checkpoint_one(
+        &mut self,
+        io: &mut impl Io,
+        data: &[u8],
+        scratch: &mut [u8],
+    ) -> Res<()> {
+        if self.count != 1 {
+            return Err(EUCLEAN);
+        }
+        let r = self.pending()?.first().ok_or(EUCLEAN)?;
+        r.validate_data(data)?;
+        io.write_blocks(r.plan()?, data)?;
+        io.flush()?;
+        self.retire_all(io, scratch)
+    }
+    /// Recovery: *all* records independently proven by caller, already
+    /// checked complete before replay; reread exact log bytes, apply each
+    /// ordered record and wait all targets before next. Home flush before
+    /// durable retirement. On error retain original tail/replay history.
+    pub(crate) fn checkpoint_all(
+        &mut self,
+        io: &mut impl Io,
+        work: &mut [u8],
+        scratch: &mut [u8],
+    ) -> Res<()> {
+        if work.len() < WORK || scratch.len() != BLOCK {
+            return Err(EINVAL);
+        }
+        if self.count == 0 {
+            return Ok(());
+        }
+        for r in self.pending()? {
+            let data = work
+                .get_mut(..r.count.checked_mul(BLOCK).ok_or(OVERFLOW)?)
+                .ok_or(EIO)?;
+            io.read(self.desc.payload_at(r.seq)?, data)?;
+            r.validate_data(data)?;
+            io.write_blocks(r.plan()?, data)?;
+        }
+        io.flush()?;
+        self.retire_all(io, scratch)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::{collections::BTreeMap, vec, vec::Vec};
+    #[derive(Clone, Copy, Debug)]
+    enum Cut {
+        Before,
+        After,
+        Torn,
+    }
+    #[derive(Clone)]
+    struct Sim {
+        live: BTreeMap<u64, Vec<u8>>,
+        durable: BTreeMap<u64, Vec<u8>>,
+        step: usize,
+        fail: Option<(usize, Cut)>,
+    }
+    impl Sim {
+        fn new() -> Self {
+            Self {
+                live: BTreeMap::new(),
+                durable: BTreeMap::new(),
+                step: 0,
+                fail: None,
+            }
+        }
+        fn cut(&mut self) -> Option<Cut> {
+            self.step += 1;
+            match self.fail {
+                Some((n, c)) if n == self.step => Some(c),
+                _ => None,
+            }
+        }
+        fn crash(mut self) -> Self {
+            self.live = self.durable.clone();
+            self.step = 0;
+            self.fail = None;
+            self
+        }
+        fn block(&self, off: u64) -> Vec<u8> {
+            self.durable
+                .get(&off)
+                .cloned()
+                .unwrap_or_else(|| vec![0; BLOCK])
+        }
+    }
+    impl Io for Sim {
+        fn read(&mut self, off: u64, b: &mut [u8]) -> Res<()> {
+            for (i, c) in b.chunks_mut(BLOCK).enumerate() {
+                if let Some(data) = self.live.get(&(off + i as u64 * BLOCK as u64)) {
+                    c.copy_from_slice(&data[..c.len()]);
+                } else {
+                    c.fill(0);
+                }
+            }
+            Ok(())
+        }
+        fn write(&mut self, off: u64, b: &[u8]) -> Res<()> {
+            assert_eq!(b.len(), BLOCK);
+            match self.cut() {
+                Some(Cut::Before) => Err(EIO),
+                Some(Cut::After) => {
+                    self.live.insert(off, b.to_vec());
+                    self.durable.insert(off, b.to_vec());
+                    Err(EIO)
+                }
+                Some(Cut::Torn) => {
+                    let mut old = self.block(off);
+                    old[..BLOCK / 2].copy_from_slice(&b[..BLOCK / 2]);
+                    self.live.insert(off, old.clone());
+                    self.durable.insert(off, old);
+                    Err(EIO)
+                }
+                None => {
+                    self.live.insert(off, b.to_vec());
+                    Ok(())
+                }
+            }
+        }
+        fn flush(&mut self) -> Res<()> {
+            match self.cut() {
+                Some(Cut::Before) => Err(EIO),
+                Some(Cut::After) | Some(Cut::Torn) => {
+                    self.durable = self.live.clone();
+                    Err(EIO)
+                }
+                None => {
+                    self.durable = self.live.clone();
+                    Ok(())
+                }
+            }
+        }
+    }
+    fn desc() -> Desc {
+        Desc {
+            base: 4 * 1024 * 1024,
+            volume_bytes: 8 * 1024 * 1024,
+            serial: 123,
+            number: 80,
+            sequence: 1,
+        }
+    }
+    const A: u64 = 64 * 1024;
+    const B: u64 = 128 * 1024;
+    const C: u64 = 192 * 1024;
+    fn seed() -> Sim {
+        let d = desc();
+        let mut io = Sim::new();
+        let mut j = State::empty(d);
+        let mut b = vec![0; BLOCK];
+        j.open(&mut io, d, true, &mut b).unwrap();
+        io.crash()
+    }
+    fn open(io: &mut Sim) -> State {
+        let mut j = State::empty(desc());
+        let mut scratch = vec![0; BLOCK];
+        j.open(io, desc(), false, &mut scratch).unwrap();
+        j
+    }
+    fn append(j: &mut State, io: &mut Sim, plan: &[u64], v: u8) -> Res<()> {
+        j.append(
+            io,
+            90,
+            1,
+            0,
+            (plan.len() * BLOCK) as u64,
+            plan,
+            &vec![v; plan.len() * BLOCK],
+            &mut vec![0; BLOCK],
+        )
+    }
+    fn settle(mut io: Sim) -> Sim {
+        io = io.crash();
+        let mut j = open(&mut io);
+        j.checkpoint_all(&mut io, &mut vec![0; WORK], &mut vec![0; BLOCK])
+            .unwrap();
+        let mut io = io.crash();
+        assert_eq!(open(&mut io).count(), 0);
+        io
+    }
+    fn want(io: &Sim, a: u8, b: u8, c: u8) {
+        assert_eq!(io.block(A), vec![a; BLOCK]);
+        assert_eq!(io.block(B), vec![b; BLOCK]);
+        assert_eq!(io.block(C), vec![c; BLOCK]);
+    }
+    #[test]
+    fn redo_two_barriers_then_home_checkpoint_and_wrap() {
+        let mut io = seed();
+        let mut j = open(&mut io);
+        append(&mut j, &mut io, &[A, B], 1).unwrap();
+        want(&io, 0, 0, 0);
+        append(&mut j, &mut io, &[B, C], 2).unwrap();
+        want(&io, 0, 0, 0);
+        io = settle(io);
+        want(&io, 1, 2, 2);
+        for round in 3..6u8 {
+            let mut j = open(&mut io);
+            for _ in 0..SLOTS {
+                append(&mut j, &mut io, &[A], round).unwrap();
+            }
+            assert!(append(&mut j, &mut io, &[C], 9).is_err());
+            io = settle(io);
+            want(&io, round, 2, 2);
+        }
+        let mut j = open(&mut io);
+        append(&mut j, &mut io, &[A], 10).unwrap();
+        j.checkpoint_one(&mut io, &vec![10; BLOCK], &mut vec![0; BLOCK])
+            .unwrap();
+        want(&io, 10, 2, 2);
+    }
+    #[test]
+    fn redo_cut_each_append_and_checkpoint_with_prior_ack() {
+        let mut base = seed();
+        let mut j = open(&mut base);
+        append(&mut j, &mut base, &[A, B], 1).unwrap();
+        let base = base.crash();
+        let mut r = base.clone();
+        let mut j = open(&mut r);
+        append(&mut j, &mut r, &[B, C], 2).unwrap();
+        let n = r.step;
+        for step in 1..=n {
+            for cut in [Cut::Before, Cut::After, Cut::Torn] {
+                let mut io = base.clone();
+                io.fail = Some((step, cut));
+                let mut j = open(&mut io);
+                assert!(append(&mut j, &mut io, &[B, C], 2).is_err());
+                want(&io, 0, 0, 0);
+                let out = settle(io);
+                assert_eq!(out.block(A), vec![1; BLOCK]);
+                if out.block(B) == vec![1; BLOCK] {
+                    want(&out, 1, 1, 0);
+                } else {
+                    want(&out, 1, 2, 2);
+                }
+            }
+        }
+        let both = r.crash();
+        let mut refio = both.clone();
+        let mut j = open(&mut refio);
+        j.checkpoint_all(&mut refio, &mut vec![0; WORK], &mut vec![0; BLOCK])
+            .unwrap();
+        for step in 1..=refio.step {
+            for cut in [Cut::Before, Cut::After, Cut::Torn] {
+                let mut io = both.clone();
+                io.fail = Some((step, cut));
+                let mut j = open(&mut io);
+                assert!(j
+                    .checkpoint_all(&mut io, &mut vec![0; WORK], &mut vec![0; BLOCK])
+                    .is_err());
+                let out = settle(io);
+                want(&out, 1, 2, 2);
+            }
+        }
+    }
+}

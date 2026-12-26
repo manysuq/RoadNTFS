@@ -109,6 +109,7 @@ struct rntfs_sb {
 	atomic64_t group_pairs, group_attempted, group_committed, group_unmerged, group_solo;
     atomic64_t group_adaptive_direct, group_adaptive_learned, group_adaptive_hint;
 	void *journal;
+	void *redo; /* separate DATA-only redo ring */
 	u64 journal_number;
 	u8 *retired; /* freed MFT slots not reused until remount */
 	struct mutex write_lock;
@@ -119,6 +120,9 @@ struct rntfs_context {
 	bool experimental_overwrite;
 	bool experimental_journal;
 	bool initialize_journal;
+	bool experimental_redo;
+	bool initialize_redo;
+	bool filled_super;
 	bool batch_alloc;
 	bool batch_data;
 	bool batch_old_data;
@@ -202,6 +206,10 @@ extern int rntfs_resize_prepare(void *, const void *, const void *, u64, u16, u6
 extern int rntfs_resize_commit(void *, const void *, void *, u64, u16, u64, u16, u64, u64, size_t, const u8 *, const u64 *, u8 *);
 extern int rntfs_resident_resize_cache(void *, u64);
 extern int rntfs_namespace_change(void *, const void *, void *, const u8 *, u64, u16, u64, u16, const u8 *, size_t, u64, u8, u8 *, u8 *, u8 *);
+extern size_t rntfs_redo_state_size(void);
+extern size_t rntfs_redo_workspace_size(void);
+extern int rntfs_redo_attach(void *, const void *, const u8 *, u8 *, u8 *, u8 *, u8 *, u8 *, void *, u8, u64 *);
+extern int rntfs_redo_transact(void *, const void *, const void *, void *, u64, u16, u64, size_t, const u64 *, size_t, const u8 *, u8 *);
 extern size_t rntfs_journal_workspace_size(void);
 extern int rntfs_file_allocated_blocks(const void *, u64 *);
 extern int rntfs_alloc_prepare(void *, const void *, const void *, u64, u16, u64, u64, size_t, const u8 *, u64, u8 *, u8 *, u64 *, u16 *, u64 *);
@@ -2314,6 +2322,10 @@ static ssize_t rntfs_write_iter_internal(struct kiocb *iocb, struct iov_iter *fr
 	/* A concurrent resident conversion may precede this writer. Observe
 	 * the current mapping only after both locks. */
 	resident = mnt->journal && data->resident;
+    if (mnt->redo && (data->resident || (iocb->ki_flags & IOCB_APPEND))) {
+        rc = -EOPNOTSUPP;
+        goto unlock;
+    }
 	/* Append position and all range checks use the current size while
 	 * both locks are held. Concurrent appenders cannot choose the same EOF. */
 	if (iocb->ki_flags & IOCB_APPEND)
@@ -2346,6 +2358,7 @@ static ssize_t rntfs_write_iter_internal(struct kiocb *iocb, struct iov_iter *fr
 	}
 	if ((u64)pos > i_size_read(inode) ||
 	    count > i_size_read(inode) - (u64)pos) {
+        if (mnt->redo) { rc = -EOPNOTSUPP; goto unlock; }
 		rc = rntfs_resize_locked(inode, end, pos, input, count);
 		if (!rc) {
 			done = count;
@@ -2387,20 +2400,22 @@ static ssize_t rntfs_write_iter_internal(struct kiocb *iocb, struct iov_iter *fr
 				goto unlock;
 			data->write_verified = true;
 		}
-		if (mnt->journal) {
+		if (mnt->journal || mnt->redo) {
 			size_t i;
 			if (!scratch)
 				scratch = kmalloc(RNTFS_SCRATCH, GFP_NOFS);
 			new_blocks = kvmalloc(plan_len, GFP_NOFS);
-            old_blocks = kvmalloc(plan_len, GFP_NOFS);
-			if (!scratch || !new_blocks || !old_blocks) {
+            if (mnt->journal)
+                old_blocks = kvmalloc(plan_len, GFP_NOFS);
+			if (!scratch || !new_blocks || (mnt->journal && !old_blocks)) {
 				rc = -ENOMEM;
 				goto unlock;
 			}
 			/* Mount writer mutex keeps old allocated data stable. */
 			for (i = 0; i < plan_len / RNTFS_SCRATCH; i++) {
                 /* Fully overwritten blocks need no preliminary RMW read;
-                 * Rust captures the old transaction data separately. */
+                 * Undo captures old transaction data separately; redo
+                 * persists complete new postimages instead. */
                 u64 logical = aligned_pos + i * RNTFS_SCRATCH;
                 if (logical >= (u64)pos && logical + RNTFS_SCRATCH <= end)
                     continue;
@@ -2424,10 +2439,14 @@ static ssize_t rntfs_write_iter_internal(struct kiocb *iocb, struct iov_iter *fr
 		rc = invalidate_inode_pages2_range(mapping, first, last);
 	if (rc)
 		goto cache_unlock;
-	if (mnt->journal) {
+	if (mnt->journal || mnt->redo) {
         if (attempted)
             *attempted = true;
-		if (resident)
+        if (mnt->redo)
+            rc = rntfs_redo_transact(sb, mnt->parser, data->parser, mnt->redo,
+                                     inode->i_ino, inode->i_generation, pos, count, plan,
+                                     plan_len / RNTFS_SCRATCH, new_blocks, scratch);
+		else if (resident)
 			rc = rntfs_resident_commit(sb, mnt->parser, mnt->journal,
 						    inode->i_ino, inode->i_generation, pos, count,
 						    new_blocks, plan, scratch);
@@ -3482,7 +3501,7 @@ static ssize_t rntfs_read_iter(struct kiocb *iocb, struct iov_iter *to)
 {
 	struct rntfs_sb *mnt = file_inode(iocb->ki_filp)->i_sb->s_fs_info;
 	ssize_t rc;
-	if (!mnt->journal)
+	if (!mnt->journal && !mnt->redo)
 		return generic_file_read_iter(iocb, to);
 	/* Initial journal mode has no mmap or splice. Serial read/write
 	 * visibility, including refusal after an unresolved journal failure. */
@@ -3498,7 +3517,7 @@ static ssize_t rntfs_splice_read(struct file *file, loff_t *ppos,
 				struct pipe_inode_info *pipe, size_t len, unsigned int flags)
 {
 	const struct rntfs_sb *mnt = file_inode(file)->i_sb->s_fs_info;
-	if (mnt->journal)
+	if (mnt->journal || mnt->redo)
 		return -EOPNOTSUPP;
 	return filemap_splice_read(file, ppos, pipe, len, flags);
 }
@@ -3506,7 +3525,7 @@ static ssize_t rntfs_splice_read(struct file *file, loff_t *ppos,
 static int rntfs_mmap_prepare(struct vm_area_desc *desc)
 {
 	const struct rntfs_sb *mnt = file_inode(desc->file)->i_sb->s_fs_info;
-	if (mnt->journal)
+	if (mnt->journal || mnt->redo)
 		return -EOPNOTSUPP;
 	return generic_file_readonly_mmap_prepare(desc);
 }
@@ -3542,6 +3561,7 @@ static void rntfs_put_super(struct super_block *sb)
         }
 		kvfree(mount->upcase);
 		kfree(mount->journal);
+        kfree(mount->redo);
 		kfree(mount->retired);
 		kfree(mount->parser);
 		kfree(mount);
@@ -3631,17 +3651,29 @@ static int rntfs_setup_journal(struct super_block *sb, struct rntfs_sb *mnt,
 			       const struct rntfs_context *opt)
 {
 	u8 *dir = NULL, *file = NULL, *work = NULL, *aux = NULL, *block = NULL;
-	size_t work_size = rntfs_journal_workspace_size(), state_size = rntfs_journal_state_size();
+	size_t work_size = opt->experimental_redo ? rntfs_redo_workspace_size() : rntfs_journal_workspace_size();
+    size_t state_size = opt->experimental_redo ? rntfs_redo_state_size() : rntfs_journal_state_size();
 	int rc = -ENOMEM;
-	if (!mnt->experimental_overwrite && opt->experimental_journal)
+	if (!mnt->experimental_overwrite && (opt->experimental_journal || opt->experimental_redo))
 		return -EROFS;
-	if (!work_size || work_size > 131072 || !state_size || state_size > 4096)
+	if (!work_size || work_size > 131072 || !state_size || state_size > (opt->experimental_redo ? 8192 : 4096))
 		return -EINVAL;
 	dir = kmalloc(RNTFS_SCRATCH, GFP_NOFS);
 	file = kmalloc(RNTFS_SCRATCH, GFP_NOFS);
 	work = kvmalloc(work_size, GFP_NOFS);
 	if (!dir || !file || !work)
 		goto out;
+    if (opt->experimental_redo) {
+        aux = kmalloc(RNTFS_SCRATCH, GFP_NOFS);
+        block = kmalloc(RNTFS_SCRATCH, GFP_NOFS);
+        mnt->redo = kzalloc(state_size, GFP_NOFS);
+        if (!aux || !block || !mnt->redo)
+            goto out;
+        rc = rntfs_redo_attach(sb, mnt->parser, mnt->upcase, dir, file, work,
+                              aux, block, mnt->redo, opt->initialize_redo,
+                              &mnt->journal_number);
+        goto out;
+    }
 	if (!opt->experimental_journal) {
 		/* Prevent bypassing custom recovery through either older mount path. */
 		rc = rntfs_journal_reserved(sb, mnt->parser, mnt->upcase, dir, file, work);
@@ -3661,6 +3693,8 @@ out:
 	if (rc) {
 		kfree(mnt->journal);
 		mnt->journal = NULL;
+        kfree(mnt->redo);
+        mnt->redo = NULL;
 		kfree(mnt->retired);
 		mnt->retired = NULL;
 	}
@@ -3682,7 +3716,14 @@ static int rntfs_fill_super(struct super_block *sb, struct fs_context *fc)
 	u8 *table = NULL;
 	int rc;
 	size_t off, state_size = rntfs_state_size();
+    struct rntfs_context *opt = fc->fs_private;
+    opt->filled_super = true;
 	sb->s_flags |= SB_NOATIME;
+    if (opt->experimental_redo && (sb_rdonly(sb) || opt->experimental_journal ||
+        opt->batch_alloc || opt->batch_data || opt->batch_old_data ||
+        opt->group_commit || opt->group_adaptive)) {
+        return -EINVAL;
+    }
 	if (((struct rntfs_context *)fc->fs_private)->group_commit &&
 	    ((struct rntfs_context *)fc->fs_private)->group_adaptive)
 		return -EINVAL;
@@ -3789,7 +3830,8 @@ static int rntfs_fill_super(struct super_block *sb, struct fs_context *fc)
 	}
 	kfree(scratch);
 	pr_info("rustntfs: mounted %s, %llu MFT records\n",
-		mount->journal ? "EXPERIMENTAL undo-journal overwrite" :
+		mount->redo ? "EXPERIMENTAL redo DATA synchronous checkpoint" :
+            mount->journal ? "EXPERIMENTAL undo-journal overwrite" :
 		mount->experimental_overwrite ? "EXPERIMENTAL overwrite-only" : "read-only",
 		(unsigned long long)rntfs_record_count(state));
 	return 0;
@@ -3801,6 +3843,7 @@ fail:
 	kvfree(table);
 	if (mount) {
 		kfree(mount->journal);
+        kfree(mount->redo);
 		kfree(mount->retired);
 	}
 	kfree(mount);
@@ -3809,11 +3852,37 @@ fail:
 
 static int rntfs_get_tree(struct fs_context *fc)
 {
-	if (!(fc->sb_flags & SB_RDONLY) && !((struct rntfs_context *)fc->fs_private)->experimental_overwrite)
-		return -EROFS;
-	return get_tree_bdev(fc, rntfs_fill_super);
+    struct rntfs_context *opt = fc->fs_private;
+    struct super_block *sb;
+    const struct rntfs_sb *mnt;
+    int rc;
+    if (!(fc->sb_flags & SB_RDONLY) && !opt->experimental_overwrite)
+        return -EROFS;
+    if (opt->experimental_redo && ((fc->sb_flags & SB_RDONLY) ||
+        opt->experimental_journal || opt->batch_alloc || opt->batch_data ||
+        opt->batch_old_data || opt->group_commit || opt->group_adaptive))
+        return -EINVAL;
+    opt->filled_super = false;
+    rc = get_tree_bdev(fc, rntfs_fill_super);
+    if (rc)
+        return rc;
+    sb = fc->root->d_sb;
+    mnt = sb->s_fs_info;
+    /* Existing active SB cannot silently bypass/alter new redo mode,
+     * reuse an old undo marker, or rerun initialization on a live volume.
+     * get_tree_bdev holds s_umount on success. */
+    if ((mnt->redo || opt->experimental_redo) &&
+        (((fc->sb_flags ^ sb->s_flags) & SB_RDONLY) ||
+         !!mnt->redo != opt->experimental_redo ||
+         !!mnt->journal != opt->experimental_journal ||
+         (opt->initialize_redo && !opt->filled_super))) {
+        dput(fc->root);
+        fc->root = NULL;
+        deactivate_locked_super(sb);
+        return -EBUSY;
+    }
+    return 0;
 }
-
 static int rntfs_reconfigure(struct fs_context *fc)
 {
 	/* Never switch a live filesystem between RO and experimental RW. */
@@ -3821,6 +3890,7 @@ static int rntfs_reconfigure(struct fs_context *fc)
 	    ((fc->sb_flags ^ fc->root->d_sb->s_flags) & SB_RDONLY))
 		return -EROFS;
 	if (((struct rntfs_context *)fc->fs_private)->experimental_overwrite ||
+        ((struct rntfs_context *)fc->fs_private)->experimental_redo ||
 	    ((struct rntfs_context *)fc->fs_private)->batch_data ||
 	    ((struct rntfs_context *)fc->fs_private)->batch_old_data ||
 	    ((struct rntfs_context *)fc->fs_private)->group_commit ||
@@ -3832,6 +3902,15 @@ static int rntfs_reconfigure(struct fs_context *fc)
 static int rntfs_parse_param(struct fs_context *fc, struct fs_parameter *p)
 {
 	struct rntfs_context *opt = fc->fs_private;
+    if (!strcmp(p->key, "experimental_redo") || !strcmp(p->key, "experimental_redo_init")) {
+        if (p->type != fs_value_is_flag)
+            return -EINVAL;
+        opt->experimental_overwrite = true;
+        opt->experimental_redo = true;
+        if (!strcmp(p->key, "experimental_redo_init"))
+            opt->initialize_redo = true;
+        return 0;
+    }
 	if (!strcmp(p->key, "experimental_adaptive_group_commit")) {
         if (p->type != fs_value_is_flag)
             return -EINVAL;

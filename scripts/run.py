@@ -137,6 +137,9 @@ def initramfs(kind, guest, old_module=None):
     if kind=="streams-rw":extra.append("-DSTREAMS_RW=1")
     if kind=="large-runs-rw":extra.append("-DLARGE_RUNS_RW=1")
     if kind=="dirlist-rw-refuse":extra.append("-DDIRLIST_RW_REFUSE=1")
+    if kind in ("redo-m2-init","redo-m2-fail","redo-m2-recover-old","redo-m2-recover-new"):
+        source="redo_m2"
+        extra.append("-DREDO_"+kind.removeprefix("redo-m2-").replace("-","_").upper()+"=1")
     if kind.startswith("journal-"):
         mode=kind.removeprefix("journal-").replace("-","_").upper()
         extra.append("-DJOURNAL_"+mode+"=1")
@@ -419,6 +422,8 @@ def initramfs(kind, guest, old_module=None):
         get_native(root/"ntfs3.ko")
     elif kind in tuple(f"unlink-large-{mode}-{n}-{pattern}" for mode in ("success","reuse","recover-old","recover-new","refuse-wide","refuse-cap","native-prep") for n in range(4,13) for pattern in (0,1,2)):
         get_native(root/"ntfs3.ko")
+    if kind in ("redo-m2-init","redo-m2-recover-old","redo-m2-recover-new"):
+        get_native(root/"ntfs3.ko")
     # Python only orchestrates cpio; no host filesystem mounts or device nodes.
     listing=b"".join(os.fsencode(str(p.relative_to(root)))+b"\0"
                      for p in sorted(root.rglob("*")))
@@ -499,6 +504,8 @@ def qemu(archive, paths, log, writable=False, fault_config=None, cut_marker=None
     expected.update({f"unlink-large-native-prep-{n}-2.cpio.gz":1 for n in range(4,12)})
     expected.update({f"unlink-large-refuse-cap-12-{pattern}.cpio.gz":1 for pattern in (0,1,2)})
     unlink_faults+=tuple(f"unlink-large-{mode}-{n}-{pattern}.cpio.gz" for mode in ("fail","recovery-fail") for n in range(4,12) for pattern in (0,1,2))
+    expected.update({f"redo-m2-{mode}.cpio.gz":1 for mode in ("init","fail","recover-old","recover-new")})
+    unlink_faults+=("redo-m2-fail.cpio.gz",)
     if writable and (expected.get(archive.name)!=len(paths) or
                      any(p.resolve().parent!=archive.resolve().parent for p in paths)):
         raise RuntimeError("Unsafe writable guest request")

@@ -5,6 +5,7 @@
 
 use core::{ffi::c_void, mem::size_of, slice};
 mod journal;
+mod redo;
 mod lznt1;
 mod namespace;
 mod security;
@@ -4424,6 +4425,95 @@ pub unsafe extern "C" fn rntfs_journal_attach(
         }
         Err(e) => e,
     }
+}
+
+// Separate experimental DATA-only redo ABI. C owns zeroed aligned state
+// and all workspace. Recovery validates every ordinary physical plan against
+// current allocation/identity before any home replay writes.
+#[cfg(not(test))]
+#[no_mangle]
+pub extern "C" fn rntfs_redo_state_size()->usize { size_of::<redo::State>() }
+
+#[cfg(not(test))]
+#[no_mangle]
+pub extern "C" fn rntfs_redo_workspace_size()->usize { core::cmp::max(JOURNAL_WORK,redo::WORK) }
+
+#[cfg(not(test))]
+#[no_mangle]
+pub unsafe extern "C" fn rntfs_redo_attach(ctx:*mut c_void,state:*const c_void,table:*const u8,
+    dir:*mut u8,file:*mut u8,work:*mut u8,aux:*mut u8,block:*mut u8,storage:*mut c_void,
+    initialize:u8,number:*mut u64)->i32 {
+    if ctx.is_null() || table.is_null() || dir.is_null() || file.is_null() ||
+        work.is_null() || aux.is_null() || block.is_null() || storage.is_null() ||
+        number.is_null() || initialize>1 {return EINVAL;}
+    let Some(v)=(unsafe{state.cast::<Volume>().as_ref()}) else{return EINVAL;};
+    // SAFETY: C allocates separate workspaces, zero-filled valid integer-only
+    // State aligned storage, held exclusively during mount setup.
+    let t=unsafe{slice::from_raw_parts(table,UPCASE_BYTES)};
+    let d=unsafe{slice::from_raw_parts_mut(dir,MAX_RECORD)};
+    let f=unsafe{slice::from_raw_parts_mut(file,MAX_RECORD)};
+    let w=unsafe{slice::from_raw_parts_mut(work,rntfs_redo_workspace_size())};
+    let a=unsafe{slice::from_raw_parts_mut(aux,MAX_RECORD)};
+    let b=unsafe{slice::from_raw_parts_mut(block,redo::BLOCK)};
+    let Some(j)=(unsafe{storage.cast::<redo::State>().as_mut()})else{return EINVAL;};
+    let mut attach=||->Res<u64>{
+        let (n,i)=journal_find(v,ctx,t,d,f,w.get_mut(..INDEX_WORK).ok_or(EINVAL)?)?.ok_or(ENOENT)?;
+        if i.directory!=0{return Err(EUCLEAN);}
+        let map=FileMapping::new(v,ctx,n,i.sequence,f,a)?;
+        if map.size!=redo::BYTES || map.initialized!=map.size || map.resident_len.is_some() || map.runs.count!=1 {
+            return Err(EOPNOTSUPP);
+        }
+        let r=*map.runs.values.first().ok_or(EIO)?;
+        if r.logical!=0 || r.disk==SPARSE || r.bytes!=redo::BYTES{return Err(EOPNOTSUPP);}
+        check_volume_info(v.record(ctx,3,d)?)?;
+        verify_write_mapping(v,ctx,n,i.sequence,&map,d,a)?;
+        namespace::metadata_audit::prove(v,ctx,None,d,f,a)?;
+        let desc=redo::Desc{base:r.disk,volume_bytes:v.geometry.volume_bytes,
+            serial:v.geometry.serial,number:n,sequence:i.sequence};
+        let mut io=KernelJournalIo{ctx,limit:v.geometry.volume_bytes};
+        j.open(&mut io,desc,initialize!=0,b)?;
+        // Fixed DATA mappings do not change while replayable records exist.
+        // Recompute each pending logical->physical plan, not trust disk list.
+        for record in j.pending()?{
+            let target=FileMapping::new(v,ctx,record.owner,record.owner_seq,f,a)?;
+            verify_write_mapping(v,ctx,record.owner,record.owner_seq,&target,d,a)?;
+            let mut plan=[0u64;redo::MAX];
+            let p=plan.get_mut(..record.count).ok_or(EIO)?;
+            plan_overwrite(v,record.owner,&target,record.off,
+                usize::try_from(record.len).map_err(|_|OVERFLOW)?,p)?;
+            if p!=record.plan()?{return Err(EUCLEAN);}
+        }
+        j.checkpoint_all(&mut io,w,b)?;
+        check_volume_info(v.record(ctx,3,d)?)?;
+        Ok(n)
+    };
+    match attach(){Ok(n)=>{unsafe{number.write(n);}0},Err(e)=>e}
+}
+
+#[cfg(not(test))]
+#[no_mangle]
+pub unsafe extern "C" fn rntfs_redo_transact(ctx:*mut c_void,state:*const c_void,
+    file_state:*const c_void,storage:*mut c_void,number:u64,seq:u16,off:u64,len:usize,
+    caller_plan:*const u64,slots:usize,new_data:*const u8,scratch:*mut u8)->i32{
+    if ctx.is_null() || storage.is_null() || caller_plan.is_null() || new_data.is_null() ||
+        scratch.is_null() || slots==0 || slots>redo::MAX{return EINVAL;}
+    let Some(v)=(unsafe{state.cast::<Volume>().as_ref()})else{return EINVAL;};
+    let f=match unsafe{cached_mapping(file_state)}{Ok(f)=>f,Err(e)=>return e};
+    let Some(j)=(unsafe{storage.cast::<redo::State>().as_mut()})else{return EINVAL;};
+    if j.count()!=0{return EUCLEAN;}
+    let caller=unsafe{slice::from_raw_parts(caller_plan,slots)};
+    let mut plan=[0u64;redo::MAX];
+    let Some(p)=plan.get_mut(..slots)else{return EINVAL;};
+    if let Err(e)=plan_overwrite(v,number,&f,off,len,p){return e;}
+    if p!=caller{return EUCLEAN;}
+    let Some(bytes)=slots.checked_mul(redo::BLOCK)else{return OVERFLOW;};
+    let new=unsafe{slice::from_raw_parts(new_data,bytes)};
+    let b=unsafe{slice::from_raw_parts_mut(scratch,redo::BLOCK)};
+    let mut io=KernelJournalIo{ctx,limit:v.geometry.volume_bytes};
+    // M2 deliberately synchronous checkpoint. Later off-thread ack path
+    // requires coherent overlay, lifecycle and separate recovery proofs.
+    match j.append(&mut io,number,seq,off,len as u64,p,new,b)
+        .and_then(|_|j.checkpoint_one(&mut io,new,b)){Ok(())=>0,Err(e)=>e}
 }
 
 #[cfg(not(test))]
