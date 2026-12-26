@@ -22,12 +22,17 @@
 #else
 #define BATCH_OPTIONS ""
 #endif
-#if defined(M4_FENCE) && defined(M4_COALESCE)
-#define ASYNC_OPTIONS "experimental_redo_async,experimental_redo_commit_fence,experimental_redo_coalesce_checkpoint" BATCH_OPTIONS
-#elif defined(M4_FENCE)
-#define ASYNC_OPTIONS "experimental_redo_async,experimental_redo_commit_fence" BATCH_OPTIONS
+#ifdef M9_BORROW
+#define BORROW_OPTIONS ",experimental_redo_overlap_checkpoint,experimental_redo_merge_checkpoint,experimental_redo_borrow_input"
 #else
-#define ASYNC_OPTIONS "experimental_redo_async" BATCH_OPTIONS
+#define BORROW_OPTIONS ""
+#endif
+#if defined(M4_FENCE) && defined(M4_COALESCE)
+#define ASYNC_OPTIONS "experimental_redo_async,experimental_redo_commit_fence,experimental_redo_coalesce_checkpoint" BATCH_OPTIONS BORROW_OPTIONS
+#elif defined(M4_FENCE)
+#define ASYNC_OPTIONS "experimental_redo_async,experimental_redo_commit_fence" BATCH_OPTIONS BORROW_OPTIONS
+#else
+#define ASYNC_OPTIONS "experimental_redo_async" BATCH_OPTIONS BORROW_OPTIONS
 #endif
 static unsigned char expected[255123],actual[255123],buf[3*BLK] __attribute__((unused));
 static void stop(int good){printf("REDO_M3_GUEST=%s\n",good?"PASS":"FAIL");fflush(stdout);sync();reboot(LINUX_REBOOT_CMD_POWER_OFF);for(;;)pause();}
@@ -68,6 +73,10 @@ int main(void){
  ck(mount("/dev/vda","/other","rustntfs",0,"experimental_redo_coalesce_checkpoint")<0,"standalone coalesce refused");
  ck(mount("/dev/vda","/other","rustntfs",0,"experimental_redo_commit_fence")<0,"standalone fence refused");
 #endif
+#ifdef M9_BORROW
+ ck(mount("/dev/vda","/other","rustntfs",0,"experimental_redo_borrow_input")<0&&errno==EINVAL,"borrow requires async redo");
+ ck(mount("/dev/vda","/other","rustntfs",0,"experimental_redo_async,experimental_redo_commit_fence,experimental_redo_coalesce_checkpoint,experimental_redo_batch_payload,experimental_redo_overlap_checkpoint,experimental_redo_merge_checkpoint")<0&&errno==EBUSY,"same live SB may not switch borrow off");
+#endif
  ck(!mount("/dev/vda","/other","rustntfs",0,ASYNC_OPTIONS),"matching async shared reference");
  ck(!umount("/other"),"release second reference");
  verify();
@@ -88,15 +97,25 @@ int main(void){
    memset(expected,0x80+i,sizeof(burst));
  }
 #endif
+#ifdef M9_BORROW
+ patch(fd,sizeof(expected)-17,17,0x55); /* final partial cluster raw slack */
+#endif
  ck(!fsync(fd),"fsync durable WAL fence");ck(!syncfs(fd),"syncfs durable WAL fence");
  close(fd);verify();
  ck(!umount("/mnt"),"clean async unmount drains worker");
 #ifdef M4_COALESCE
  int kfd=open("/dev/kmsg",O_RDONLY|O_NONBLOCK);ck(kfd>=0,"read worker diagnostics");
- char line[2048];ssize_t a;unsigned long long skipped=0;
+ char line[2048];ssize_t a;unsigned long long skipped=0,full=0,partial=0,scratch=0;int found=0;
  while((a=read(kfd,line,sizeof(line)-1))>0){line[a]=0;char *p=strstr(line,"RNTFS_REDO_CHECKPOINT skipped=");
-   if(p)sscanf(p,"RNTFS_REDO_CHECKPOINT skipped=%llu",&skipped);}
+   if(p)sscanf(p,"RNTFS_REDO_CHECKPOINT skipped=%llu",&skipped);
+   p=strstr(line,"RNTFS_REDO_BORROW full=");if(p){ck(sscanf(p,"RNTFS_REDO_BORROW full=%llu partial=%llu scratch=%llu",&full,&partial,&scratch)==3,"actual borrowed writer workspace counters");found++;}}
  close(kfd);printf("REDO_COALESCED_RECORDS=%llu\n",skipped);
+#ifdef M9_BORROW
+ ck(found==1&&full==16&&partial==25&&scratch==40,"actual aligned borrowed inputs, partial work and warmed scratch");
+#else
+ ck(found==0,"ordinary mode no borrowed writer summary");
+#endif
+ printf("BORROW_FULL=%llu\nBORROW_PARTIAL=%llu\nBORROW_SCRATCH=%llu\n",full,partial,scratch);
  ck(skipped>0,"actual whole superseded home records skipped");
 #endif
  mounted("experimental_redo");verify();ck(!umount("/mnt"),"sync redo sees async clean image");

@@ -18,7 +18,9 @@
 #define SIZE (32*B)
 #define HALF (SIZE/2)
 #ifdef GC_REDO
-#ifdef GC_REDO_MERGE
+#ifdef GC_REDO_BORROW
+#define REDO_OVERLAP_OPTIONS ",experimental_redo_overlap_checkpoint,experimental_redo_merge_checkpoint,experimental_redo_borrow_input"
+#elif defined(GC_REDO_MERGE)
 #define REDO_OVERLAP_OPTIONS ",experimental_redo_overlap_checkpoint,experimental_redo_merge_checkpoint"
 #elif defined(GC_REDO_OVERLAP)
 #define REDO_OVERLAP_OPTIONS ",experimental_redo_overlap_checkpoint"
@@ -116,18 +118,23 @@ static void __attribute__((unused)) stats(void){
 #endif
  printf("GROUP_PAIRS=%llu\nGROUP_ATTEMPTED=%llu\nGROUP_COMMITTED=%llu\nGROUP_UNMERGED=%llu\nGROUP_SOLO=%llu\nADAPTIVE_DIRECT=%llu\nADAPTIVE_LEARNED=%llu\nADAPTIVE_HINT=%llu\n",pairs,attempted,committed,unmerged,solo_n,direct,learned,hint);
 #ifdef GC_REDO
- unsigned long long appends=0,acks=0,prefixes=0,suffix=0,waits=0,omitted=0,batches=0;
+ unsigned long long appends=0,acks=0,prefixes=0,suffix=0,waits=0,omitted=0,batches=0,full=0,partial=0,scratch=0;
 #ifdef GC_REDO_OVERLAP
- int ofd=open("/dev/kmsg",O_RDONLY|O_NONBLOCK);ck(ofd>=0,"read actual overlap counters");char ol[4096];ssize_t on;int ofound=0,merged=0;
- while((on=read(ofd,ol,sizeof(ol)-1))>0){ol[on]=0;char *p=strstr(ol,"RNTFS_REDO_OVERLAP appends=");if(p){ck(sscanf(p,"RNTFS_REDO_OVERLAP appends=%llu home_acks=%llu prefixes=%llu suffix=%llu waits=%llu",&appends,&acks,&prefixes,&suffix,&waits)==5,"exact overlap stats");ofound++;}p=strstr(ol,"RNTFS_REDO_MERGED omitted=");if(p){ck(sscanf(p,"RNTFS_REDO_MERGED omitted=%llu batches=%llu",&omitted,&batches)==2,"exact durable merged stats");merged++;}}
+ int ofd=open("/dev/kmsg",O_RDONLY|O_NONBLOCK);ck(ofd>=0,"read actual overlap counters");char ol[4096];ssize_t on;int ofound=0,merged=0,borrowed=0;
+ while((on=read(ofd,ol,sizeof(ol)-1))>0){ol[on]=0;char *p=strstr(ol,"RNTFS_REDO_OVERLAP appends=");if(p){ck(sscanf(p,"RNTFS_REDO_OVERLAP appends=%llu home_acks=%llu prefixes=%llu suffix=%llu waits=%llu",&appends,&acks,&prefixes,&suffix,&waits)==5,"exact overlap stats");ofound++;}p=strstr(ol,"RNTFS_REDO_MERGED omitted=");if(p){ck(sscanf(p,"RNTFS_REDO_MERGED omitted=%llu batches=%llu",&omitted,&batches)==2,"exact durable merged stats");merged++;}p=strstr(ol,"RNTFS_REDO_BORROW full=");if(p){ck(sscanf(p,"RNTFS_REDO_BORROW full=%llu partial=%llu scratch=%llu",&full,&partial,&scratch)==3,"exact borrowed writer stats");borrowed++;}}
  ck(on<0&&(errno==EAGAIN||errno==EWOULDBLOCK)&&ofound==1&&appends>=acks,"one overlap summary");close(ofd);
 #ifdef GC_REDO_MERGE
  ck(merged==1&&batches>0,"one actual merged summary");
 #else
  ck(merged==0,"no merged summary");
 #endif
+#ifdef GC_REDO_BORROW
+ ck(borrowed==1&&full>0,"one borrowed writer summary");
+#else
+ ck(borrowed==0,"no borrowed writer summary");
 #endif
- printf("OVERLAP_APPENDS=%llu\nOVERLAP_HOME_ACKS=%llu\nOVERLAP_PREFIXES=%llu\nOVERLAP_SUFFIX=%llu\nOVERLAP_WAITS=%llu\nMERGED_OMITTED=%llu\nMERGED_BATCHES=%llu\n",appends,acks,prefixes,suffix,waits,omitted,batches);
+#endif
+ printf("OVERLAP_APPENDS=%llu\nOVERLAP_HOME_ACKS=%llu\nOVERLAP_PREFIXES=%llu\nOVERLAP_SUFFIX=%llu\nOVERLAP_WAITS=%llu\nMERGED_OMITTED=%llu\nMERGED_BATCHES=%llu\nBORROW_FULL=%llu\nBORROW_PARTIAL=%llu\nBORROW_SCRATCH=%llu\n",appends,acks,prefixes,suffix,waits,omitted,batches,full,partial,scratch);
 #endif
 }
 int main(void){

@@ -832,6 +832,28 @@ impl Snapshot {
             total=total.checked_add(r.count).ok_or(OVERFLOW)?;
         }
         if total==0 || total>FINAL_MAX {return Err(EUCLEAN);}
+        // Hot-prefix fast path: when the newest entire record covers all
+        // earlier targets, its exact verified plan and immutable source
+        // order already suffice. No packing or sorting needed; existing
+        // write_blocks sorts BH locks independently and preserves sources.
+        let newest=records.last().ok_or(EUCLEAN)?;
+        let newest_plan=newest.plan()?;
+        let mut all_covered=true;
+        for r in records.iter().take(records.len()-1) {
+            for target in r.plan()? {
+                if !newest_plan.contains(target) {all_covered=false;break;}
+            }
+            if !all_covered {break;}
+        }
+        if all_covered {
+            io.write_blocks(newest_plan,self.state.cached_data(newest,owned)?)?;
+            io.flush()?;
+            self.skipped=(records.len()-1) as u64;
+            self.omitted=(total-newest.count) as u64;
+            self.batches=1;
+            self.complete=true;
+            return Ok(());
+        }
         let mut n=0usize;let mut skipped=0u64;
         for r in records.iter().rev() {
             let base=slot(r.seq)?.checked_mul(WORK).ok_or(OVERFLOW)?;
@@ -1399,7 +1421,7 @@ mod tests {
         fn write(&mut self,off:u64,buf:&[u8])->Res<()>{self.io.write(off,buf)}
         fn flush(&mut self)->Res<()>{self.io.flush()}
         fn write_blocks(&mut self,plan:&[u64],buf:&[u8])->Res<()>{
-            assert!(plan.len()<=MAX && plan.windows(2).all(|p|p[0]<p[1]));
+            assert!(plan.len()<=MAX && plan.iter().enumerate().all(|(i,t)|!plan[..i].contains(t)));
             assert_eq!(buf.len(),plan.len()*BLOCK);self.batches.push(plan.to_vec());
             for (&target,bytes) in plan.iter().zip(buf.chunks_exact(BLOCK)) {self.io.write(target,bytes)?;}
             Ok(())
@@ -1459,6 +1481,20 @@ mod tests {
         assert_eq!(snap.write_home_merged(&mut io,&owned,&mut work),Err(EUCLEAN));
         assert_eq!(io.step,before);assert_eq!(live.count(),2);
         assert_eq!(settle(io).block(A),vec![10;BLOCK]);
+    }
+
+    #[test]
+    fn redo_merged_direct_newest_covers_all_without_packing() {
+        let mut io=seed();let mut live=open(&mut io);let mut cache=vec![0;CACHE];
+        let mut owned=vec![0;CACHE];let mut work=vec![0x99;WORK];
+        cached(&mut live,&mut io,&mut cache,&[A],1);
+        cached(&mut live,&mut io,&mut cache,&[B,A],2);
+        let mut snap=Snapshot::empty(desc());snap.capture(&live,&cache,&mut owned).unwrap();
+        {let mut counted=CountBatches{io:&mut io,batches:vec![]};snap.write_home_merged(&mut counted,&owned,&mut work).unwrap();
+         assert_eq!(counted.batches,vec![vec![B,A]]);}
+        assert_eq!(work,vec![0x99;WORK]);assert_eq!(snap.merged_omitted(),1);assert_eq!(snap.merged_batches(),1);
+        snap.retire(&mut live,&mut io,&mut vec![0;BLOCK]).unwrap();
+        assert_eq!(live.skipped(),1);want(&io,2,2,0);
     }
 
 }
