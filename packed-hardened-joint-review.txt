@@ -1,0 +1,16 @@
+independent phase sectors [392, 16] [0, 0]
+cut tail 8 new cert True prior HOME blocks 24 native exact
+independent phase sectors [392, 16] [0, 0]
+multi-cut tail 8 new cert True prior HOME blocks 24 native exact
+home-fail tail 0 new cert False prior HOME blocks 23 native exact
+payload-fail tail 0 new cert False prior HOME blocks 24 native exact
+independent phase sectors [392] [-5]
+firstflush-fail tail 0 new cert False prior HOME blocks 24 native exact
+tail-fail tail 0 new cert True prior HOME blocks 24 native exact
+cert-fail tail 8 new cert False prior HOME blocks 24 native exact
+independent phase sectors [392, 16] [0, -5]
+secondflush-fail tail 8 new cert True prior HOME blocks 24 native exact
+warm selected frontier stable before home
+independent phase sectors [2048, 8, 2064, 8] [0, 0, 0, 0]
+max nofit exact full256 partial postimages and 4 ordered barriers/native
+INDEPENDENT_HARDENED_JOINT_MAX_PASS
