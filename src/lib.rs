@@ -98,6 +98,13 @@ impl Buffered {
     }
     pub fn open<D: Io>(io: &mut D, c: Config) -> Res<Self> {
         let core = State::open(io, c.layout, c.mapper.clone())?;
+        // A warm reopen after ambiguous marker-flush failure may observe
+        // complete but still volatile certificate bytes. Stabilize the
+        // whole independently verified pending prefix BEFORE exposing a
+        // durable frontier or permitting any subsequent home replay.
+        if core.pending_records() != 0 {
+            io.flush()?;
+        }
         Ok(Self::new(core, c))
     }
     fn new(core: State, c: Config) -> Self {
@@ -623,6 +630,49 @@ mod tests {
         r.close_clean(&mut io).unwrap();
         check_raw(&io, &c, &visible, g);
         assert_eq!(r.read_block(&mut io, 1, 0), Err(Error::Latched));
+    }
+
+    #[test]
+    fn warm_reopen_stabilizes_verified_certificate_before_exposing_or_replay() {
+        let (c, mut io, mut s, old, g) = fixture(8, 8, 8 * B, false);
+        let qs = accepted_batch();
+        let mut next = old.clone();
+        apply(&mut next, &qs);
+        stage(&mut s, &mut io, &qs);
+        let mut control = io.clone();
+        let mut ref_state = Buffered::open(&mut control, c.clone()).unwrap();
+        assert_eq!(control.flushes, 0); // clean open is unchanged
+        stage(&mut ref_state, &mut control, &qs);
+        ref_state.syncfs(&mut control).unwrap();
+        // Final fence failed before persisting a fully visible certificate.
+        io.arm(control.step, Cut::Before);
+        assert_eq!(s.syncfs(&mut io), Err(Error::Io));
+        assert_eq!(io.dirty.len(), 1);
+        check_raw(&io, &c, &old, g);
+        // Warm reopen observes that complete certificate but its first
+        // persistence barrier can fail; then no home mutation/frontier.
+        let mut failed = io.clone();
+        failed.reset();
+        failed.arm(1, Cut::Before);
+        assert!(matches!(Buffered::open(&mut failed, c.clone()), Err(Error::Io)));
+        assert_eq!((failed.writes, failed.flushes), (0, 1));
+        check_raw(&failed, &c, &old, g);
+        let mut failed = failed.crash();
+        let r = Buffered::open(&mut failed, c.clone()).unwrap();
+        assert_eq!(r.durable(), 0);
+        check_visible(&r, &mut failed, &c, &old, g);
+        // Successful warm guard makes the full pending epoch genuinely
+        // durable even if a second power cut occurs before home writes.
+        io.reset();
+        let r = Buffered::open(&mut io, c.clone()).unwrap();
+        assert_eq!((r.durable(), r.retired(), io.writes, io.flushes), (3, 0, 0, 1));
+        check_raw(&io, &c, &old, g);
+        check_visible(&r, &mut io, &c, &next, g);
+        let mut io = io.crash();
+        let mut r = Buffered::open(&mut io, c.clone()).unwrap();
+        assert_eq!(r.fsync(&mut io, 1).unwrap(), 3);
+        r.close_clean(&mut io).unwrap();
+        check_raw(&io, &c, &next, g);
     }
 
     #[test]

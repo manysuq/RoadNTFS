@@ -152,3 +152,5 @@ write but not strict ACK floor, requires separate native bootstrap/map
 ownership proof, and is poor for small writes. Explicit buffered mode
 may improve normal workload significantly without pretending ordinary
 write return is durable; strict requests retain existing guarantee.
+
+**Warm-reopen correction:** `Buffered::open` now stabilizes the independently verified nonempty committed prefix with a recovery-only flush before exposing its durable frontier or permitting home replay. A failed prior certificate flush may leave a complete but volatile marker visible to a warm reader. A new deterministic test proves failed guard returns EIO with no home writes and cold OLD, successful guard makes complete NEW survive another cut before home. No extra flush on empty clean reopen. All 10 tests pass, original 312 cuts and exact operation counts unchanged. This mirrors the discrete actual kernel recovery guard, not new deployment work.
