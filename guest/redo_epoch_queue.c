@@ -13,6 +13,11 @@
 #include <sys/syscall.h>
 #include <unistd.h>
 #define B 4096
+#ifdef Q_MAX
+#define SIZE (128*B)
+#define PART (32*B)
+#define ROUNDS 1
+#else
 #define SIZE (32*B)
 #ifdef Q_LARGE
 #define PART (4*B)
@@ -21,9 +26,15 @@
 #define PART B
 #define ROUNDS 16
 #endif
+#endif
 #define USERS 8
 #define PRESSURE 24
-#define COMMON ",experimental_redo_epoch,experimental_redo_coalesce_checkpoint,experimental_redo_commit_fence,experimental_redo_batch_payload,experimental_redo_overlap_checkpoint,experimental_redo_merge_checkpoint,experimental_group_commit,experimental_redo_epoch_bundle"
+#define COMMON_BASE ",experimental_redo_epoch,experimental_redo_coalesce_checkpoint,experimental_redo_commit_fence,experimental_redo_batch_payload,experimental_redo_overlap_checkpoint,experimental_redo_merge_checkpoint,experimental_group_commit"
+#ifdef Q_MULTIBIO
+#define COMMON COMMON_BASE ",experimental_redo_log_bio,experimental_redo_log_bio_multi"
+#else
+#define COMMON COMMON_BASE ",experimental_redo_epoch_bundle"
+#endif
 #ifdef Q_MULTI
 #define MULTI ",experimental_redo_epoch_multiowner"
 #else
@@ -75,7 +86,12 @@ static void __attribute__((unused)) launch(int n,int step){pthread_t ts[PRESSURE
 }
 static void __attribute__((unused)) ack_all(int n){for(int i=0;i<n;i++)ck(qs[i].rc==PART&&!qs[i].fs&&!qs[i].sync,"original pwrite and both durable fences ACK");printf("QUEUE_ALL_ACK=%d\n",n);}
 static void __attribute__((unused)) eio_all(int n){for(int i=0;i<n;i++)ck(qs[i].rc<0&&qs[i].err==EIO,"original caller EIO, no split fallback");printf("QUEUE_ALL_EIO=%d\n",n);}
-static void __attribute__((unused)) stats(void){ck(has_kmsg("RNTFS_REDO_EPOCH_QUEUE h1="),"actual queue histogram and bounded ticket stats");ck(has_kmsg("RNTFS_REDO_EPOCH groups="),"actual durable group counters");ck(has_kmsg("RNTFS_REDO_EPOCH_BUNDLE bundles="),"actual bundle counters");
+static void __attribute__((unused)) stats(void){ck(has_kmsg("RNTFS_REDO_EPOCH_QUEUE h1="),"actual queue histogram and bounded ticket stats");ck(has_kmsg("RNTFS_REDO_EPOCH groups="),"actual durable group counters");
+#ifdef Q_MULTIBIO
+ ck(has_kmsg("RNTFS_REDO_MULTI_BIO epochs="),"actual multi-span direct completion counters");ck(!has_kmsg("RNTFS_REDO_EPOCH_BUNDLE bundles="),"no legacy bounded bundle");
+#else
+ ck(has_kmsg("RNTFS_REDO_EPOCH_BUNDLE bundles="),"actual bundle counters");
+#endif
 #ifdef Q_MULTI
  ck(has_kmsg("RNTFS_REDO_EPOCH_MULTIOWNER groups="),"actual distinct-owner groups");
 #endif
@@ -86,7 +102,14 @@ static void trace_start(void){mkdir("/trace",0700);ck(!mount("tracefs","/trace",
 static void trace_end(void){trace_write("/trace/tracing_on","0");int fd=open("/trace/trace",O_RDONLY);ck(fd>=0,"read actual guest block trace");puts("QUEUE_TRACE_BEGIN");char b[8192];ssize_t n;while((n=read(fd,b,sizeof(b)))>0)fwrite(b,1,(size_t)n,stdout);ck(n==0,"read complete trace");close(fd);puts("QUEUE_TRACE_END");}
 #endif
 int main(void){setvbuf(stdout,NULL,_IONBF,0);setvbuf(stderr,NULL,_IONBF,0);if(getpid()!=1)return 125;
- mkdir("/dev",0755);mkdir("/mnt",0755);mkdir("/mnt2",0755);ck(!mount("devtmpfs","/dev","devtmpfs",0,NULL)||errno==EBUSY,"guest devtmpfs");module("/rust_ntfs.ko");baseline();
+ mkdir("/dev",0755);mkdir("/mnt",0755);mkdir("/mnt2",0755);ck(!mount("devtmpfs","/dev","devtmpfs",0,NULL)||errno==EBUSY,"guest devtmpfs");baseline();
+#ifdef Q_MAX_PREP
+ module("/ntfs3.ko");ck(!mount("/dev/vda","/mnt","ntfs3",0,"iocharset=utf8"),"native private max-span prep");
+ for(int i=0;i<2;i++) {int fd=open(names[i],O_RDWR);ck(fd>=0,"open native prep owner");
+   ck(!ftruncate(fd,SIZE)&&pwrite(fd,expected[i],SIZE,0)==SIZE&&!fsync(fd)&&!syncfs(fd),"initialize 512KiB exact owner");verify_fd(fd,i);close(fd);}
+ ck(!umount("/mnt"),"native prep clean");ck(!syscall(SYS_delete_module,"ntfs3",0),"native prep unload");stop(1);
+#endif
+ module("/rust_ntfs.ko");
 #if defined(Q_RECOVER_NEW) || defined(Q_RECOVER_OLD)
 #ifdef Q_RECOVER_NEW
  pattern(USERS,0);apply_expected(USERS);
@@ -96,7 +119,14 @@ int main(void){setvbuf(stdout,NULL,_IONBF,0);setvbuf(stderr,NULL,_IONBF,0);if(ge
  ck(mount("/dev/vda","/mnt","rustntfs",0,"experimental_redo_async_init,experimental_group_commit" QUEUE)<0&&errno==EINVAL,"queue requires epoch");
  ck(mount("/dev/vda","/mnt","rustntfs",0,"experimental_redo_async_init,experimental_redo_epoch" QUEUE)<0&&errno==EINVAL,"queue requires static group");
  ck(mount("/dev/vda","/mnt","rustntfs",0,"experimental_redo_async_init,experimental_redo_epoch,experimental_group_adaptive" QUEUE)<0&&errno==EINVAL,"queue not adaptive pair policy");
+#ifdef Q_MULTIBIO
+ ck(mount("/dev/vda","/mnt","rustntfs",0,"experimental_redo_async_init" COMMON_BASE ",experimental_redo_log_bio_multi" QUEUE)<0&&errno==EINVAL,"vector requires direct log BIO");
+ ck(mount("/dev/vda","/mnt","rustntfs",0,INIT ",experimental_redo_epoch_bundle")<0&&errno==EINVAL,"vector excludes bounded bundle");
+#endif
  ck(!mount("/dev/vda","/mnt","rustntfs",0,INIT),"explicit queue init");
+#ifdef Q_MULTIBIO
+ ck(mount("/dev/vda","/mnt2","rustntfs",0,"experimental_redo_async" COMMON_BASE ",experimental_redo_log_bio" MULTI QUEUE)<0&&errno==EBUSY,"same SB requires matching vector option");
+#endif
  ck(mount("/dev/vda","/mnt2","rustntfs",0,"experimental_redo_async" COMMON MULTI)<0&&errno==EBUSY,"live queue option mismatch refused");
  ck(!mount("/dev/vda","/mnt2","rustntfs",0,LIVE),"identical queue reattach");ck(!umount("/mnt2"),"second mount clean");
  ck(mount(NULL,"/mnt",NULL,MS_REMOUNT,LIVE)<0,"queue online reconfigure refused");verify_paths();ck(!umount("/mnt"),"clean option seed");native();stop(1);
@@ -136,14 +166,33 @@ int main(void){setvbuf(stdout,NULL,_IONBF,0);setvbuf(stderr,NULL,_IONBF,0);if(ge
 #ifdef Q_POSTFLUSH_FAIL
  trace_end();
 #endif
- eio_all(USERS);ck(has_kmsg("RNTFS_TEST_EPOCH_QUEUE_DELAY")&&has_kmsg("RNTFS_EPOCH_QUEUE_FAILED members=8"),"actual full eight member group failed");
+ eio_all(USERS);
+#ifdef Q_MULTIBIO
+# ifdef Q_PAYLOAD_FAIL
+ ck(has_kmsg("RNTFS_REDO_MULTI_BIO_FAILED spans=8 blocks=16"),"actual whole multi-span completion error");
+# else
+ ck(has_kmsg("RNTFS_REDO_MULTI_BIO_COMPLETED spans=8 blocks=16"),"all eight direct payload spans completed before certificate failure");
+# endif
+#endif
+ ck(has_kmsg("RNTFS_TEST_EPOCH_QUEUE_DELAY")&&has_kmsg("RNTFS_EPOCH_QUEUE_FAILED members=8"),"actual full eight member group failed");
  ck(fsync(qs[0].fd)<0&&errno==EIO&&syncfs(qs[0].fd)<0&&errno==EIO,"terminal fences latch");ck(pread(qs[0].fd,actual,B,0)<0&&errno==EIO,"terminal read latch");cut();
 #elif defined(Q_WORKER_FAIL) || defined(Q_TAIL_FAIL)
  open_set(USERS);launch(USERS,0);ack_all(USERS);ck(has_kmsg("RNTFS_EPOCH_QUEUE_COMMITTED members=8"),"actual eight-member durable group");
+#ifdef Q_MULTIBIO
+ ck(has_kmsg("RNTFS_REDO_MULTI_BIO_COMPLETED spans=8 blocks=16"),"eight actual direct log spans");
+#endif
  int failed=0;for(int i=0;i<100;i++){usleep(20000);if(fsync(qs[0].fd)<0){failed=errno==EIO;break;}}
  ck(failed,"background failure after all ACK");ck(syncfs(qs[0].fd)<0&&errno==EIO,"terminal mount fence");cut();
 #else
- open_set(USERS);launch(USERS,0);ack_all(USERS);ck(has_kmsg("RNTFS_TEST_EPOCH_QUEUE_DELAY")&&has_kmsg("RNTFS_EPOCH_QUEUE_COMMITTED members=8"),"actual eight-member durable cert before home delay");apply_expected(USERS);verify_paths();cut();
+ open_set(USERS);launch(USERS,0);ack_all(USERS);ck(has_kmsg("RNTFS_TEST_EPOCH_QUEUE_DELAY")&&has_kmsg("RNTFS_EPOCH_QUEUE_COMMITTED members=8"),"actual eight-member durable cert before home delay");
+#ifdef Q_MULTIBIO
+# ifdef Q_MAX
+ ck(has_kmsg("RNTFS_REDO_MULTI_BIO_COMPLETED spans=8 blocks=264"),"eight actual maximum33-page log spans");
+# else
+ ck(has_kmsg("RNTFS_REDO_MULTI_BIO_COMPLETED spans=8 blocks=16"),"eight actual direct log spans");
+# endif
+#endif
+ apply_expected(USERS);verify_paths();cut();
 #endif
 #endif
 }

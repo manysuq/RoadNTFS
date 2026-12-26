@@ -674,6 +674,27 @@ fn immutable_item(kind:u32, count:usize, argument:u64, i: usize) -> Res<bool> {
     }
 }
 
+/// Immutable descriptor + postimage view, valid through one completed
+/// payload phase only. Marker/tail writes are never members.
+#[derive(Clone, Copy)]
+pub(crate) struct RedoSpan<'a> {
+    pub off:u64, pub descriptor:&'a [u8], pub payload:&'a [u8],
+}
+impl RedoSpan<'_> {
+    pub(crate) fn end(&self)->Res<u64>{
+        if self.descriptor.len()!=BLOCK || self.payload.is_empty() || self.payload.len()%BLOCK!=0 ||
+            self.payload.len()>MAX_BLOCKS*BLOCK || self.off%BLOCK as u64!=0{return Err(EINVAL);}
+        self.off.checked_add(BLOCK as u64).and_then(|v|v.checked_add(self.payload.len() as u64)).ok_or(OVERFLOW)
+    }
+}
+pub(crate) fn verify_redo_spans(spans:&[RedoSpan<'_>])->Res<()> {
+    if !(2..=8).contains(&spans.len()){return Err(EINVAL);}
+    for (i,s) in spans.iter().enumerate(){
+        let end=s.end()?;
+        for p in spans.get(..i).ok_or(EINVAL)? {if s.off<p.end()?&&p.off<end{return Err(EINVAL);}}
+    }
+    Ok(())
+}
 pub(crate) trait Io {
     fn read(&mut self, off: u64, buf: &mut [u8]) -> Res<()>;
     /// Exact old DATA blocks. On any failure contents are not usable and
@@ -715,6 +736,16 @@ pub(crate) trait Io {
         payload_off.checked_add(payload.len() as u64).ok_or(OVERFLOW)?;
         self.write(off,descriptor)?;
         self.write_run(payload_off,payload)
+    }
+    /// Optional multi-span completion; all ranges are checked before I/O,
+    /// the default sequential adapter preserves existing behaviour.
+    /// An implementation may submit all spans before any wait, but never
+    /// acknowledges durability; separate payload/certificate flushes remain.
+    fn multi_redo_spans(&self)->bool {false}
+    fn write_redo_spans(&mut self,spans:&[RedoSpan<'_>])->Res<()> {
+        verify_redo_spans(spans)?;
+        for s in spans {self.write_record(s.off,s.descriptor,s.payload)?;}
+        Ok(())
     }
     /// Submit distinct complete targets in one batch. No ordering within
     /// this batch is promised. On failure, PREPARED retains every old image.

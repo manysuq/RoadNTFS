@@ -63,6 +63,25 @@ struct rntfs_redo_log_work {
     struct bio *bio;
     struct page *pages[RNTFS_REDO_PAYLOAD_PAGES];
 };
+/* All vector pages, BIOs, refs and completions owned by this mount.
+ * No stack sized by the aggregate 264-block bound. */
+struct rntfs_redo_span_abi { u64 off; const u8 *descriptor, *payload; size_t len; };
+#if BITS_PER_LONG == 64
+static_assert(sizeof(struct rntfs_redo_span_abi)==32);
+static_assert(offsetof(struct rntfs_redo_span_abi,descriptor)==8);
+static_assert(offsetof(struct rntfs_redo_span_abi,payload)==16);
+static_assert(offsetof(struct rntfs_redo_span_abi,len)==24);
+#endif
+struct rntfs_redo_span_io {
+    struct bio *bio;
+    struct page *pages[RNTFS_REDO_PAYLOAD_PAGES];
+    struct buffer_head *bhs[RNTFS_REDO_PAYLOAD_PAGES];
+    struct completion done;
+    blk_status_t status;
+    size_t n, refs, locked;
+    bool initialized;
+};
+struct rntfs_redo_multi_work { struct rntfs_redo_span_io span[RNTFS_REDO_SLOTS]; };
 struct rntfs_inode_times {
 	struct timespec64 birth;
 	u8 valid_mask;
@@ -141,7 +160,10 @@ struct rntfs_sb {
     bool redo_borrow;
     bool redo_marker_fua;
     bool redo_log_bio_enabled;
+    bool redo_log_bio_multi;
     struct rntfs_redo_log_work *redo_log_work;
+    struct rntfs_redo_multi_work *redo_multi_work;
+    u64 redo_multi_epochs,redo_multi_spans,redo_multi_blocks,redo_multi_fallback,redo_multi_failed;
     u64 redo_log_spans, redo_log_blocks, redo_log_fallbacks, redo_log_failures;
     bool redo_epoch; /* incompatible v3 group-certificate anchor */
     bool redo_epoch_multiowner; /* A2 explicit cross-inode admission */
@@ -199,6 +221,7 @@ struct rntfs_context {
     bool redo_borrow;
     bool redo_marker_fua;
     bool redo_log_bio_enabled;
+    bool redo_log_bio_multi;
     bool redo_epoch;
     bool redo_epoch_bundle;
     bool redo_epoch_multiowner;
@@ -295,7 +318,7 @@ extern int rntfs_redo_append_cached(void *, const void *, const void *, void *, 
 extern int rntfs_redo_append_epoch_pair(void *, const void *, void *,
                                        const void *, u64, u16, u64, size_t, const u64 *, size_t, const u8 *,
                                        const void *, u64, u16, u64, size_t, const u64 *, size_t, const u8 *,
-                                       u8 *, u8 *, u8, u8 *);
+                                       u8 *, u8 *, u8, u8 *, u8);
 /* A3 vector ABI: each original request owns its immutable buffers until
  * durable completion. No arbitrary N inode locks or pointer lifetime beyond
  * this synchronous checked append. x86_64 layout is checked on both sides. */
@@ -323,7 +346,7 @@ static_assert(offsetof(struct rntfs_epoch_member, reserved32) == 60);
 #endif
 extern size_t rntfs_redo_epoch_vector_abi_size(void);
 extern int rntfs_redo_append_epoch_vector(void *, const void *, void *,
-          const struct rntfs_epoch_member *, size_t, size_t, u8 *, u8 *, u8, u8 *);
+          const struct rntfs_epoch_member *, size_t, size_t, u8 *, u8 *, u8, u8 *, u8);
 extern int rntfs_redo_anchor_info(const void *, u64 *, u64 *, u16 *);
 extern int rntfs_redo_checkpoint_cached(void *, void *, const u8 *, u8 *, u8);
 extern size_t rntfs_redo_snapshot_size(void);
@@ -380,6 +403,7 @@ extern int rntfs_hardlink_change(void *, const void *, void *, const u8 *, u64, 
 extern int rntfs_namespace_move(void *, const void *, void *, const u8 *, u64, u16, u64, u16, u64, u16, const u8 *, size_t, u64, u8 *, u8 *, u8 *);
 int rntfs_write_disk_raw(void *, u64, const u8 *, size_t);
 int rntfs_write_redo_record(void *, u64, const u8 *, const u8 *, size_t);
+int rntfs_write_redo_spans(void *, const struct rntfs_redo_span_abi *, size_t, size_t);
 int rntfs_write_redo_marker_fua(void *, u64, const u8 *, size_t);
 int rntfs_write_disk_run(void *, u64, const u8 *, size_t);
 int rntfs_write_disk_blocks(void *, const u64 *, size_t, const u8 *);
@@ -419,6 +443,8 @@ int rntfs_read_disk(void *ctx, u64 off, u8 *dst, size_t count)
 	}
 	return 0;
 }
+
+
 
 /*
  * Synchronous exact old-DATA capture for an already checked, distinct,
@@ -1590,19 +1616,13 @@ int rntfs_write_disk_blocks(void *ctx, const u64 *plan, size_t count,
  * individually-bread buffer-only cache geometry initially required:
  * don't trust a stale uptodate folio to recreate an invalid BH.
  */
-static int rntfs_write_redo_payload_bio(struct super_block *sb, u64 off,
-                                       const u8 *descriptor, const u8 *payload,
-                                       size_t len, bool *submitted)
+static int rntfs_validate_redo_span(struct super_block *sb, u64 off,
+                                   const u8 *descriptor, const u8 *payload,
+                                   size_t len)
 {
-    struct rntfs_sb *mnt = sb->s_fs_info;
-    struct rntfs_redo_log_work *work;
-    struct buffer_head *bhs[RNTFS_REDO_PAYLOAD_PAGES];
-    struct bio *bio;
-    size_t i, n, refs = 0, locked = 0;
+    struct rntfs_sb *mnt=sb->s_fs_info;
     u64 base, seq, expected, end, marker, journal_end, slot;
     u32 count;
-    int rc = -EIO;
-    *submitted = false;
     if (!mnt || !mnt->redo || !mnt->redo_async || !mnt->redo_batch_payload ||
         !mnt->redo_log_bio_enabled || !mnt->experimental_overwrite ||
         mnt->write_failed || mnt->redo_closing || sb_rdonly(sb) ||
@@ -1638,7 +1658,24 @@ static int rntfs_write_redo_payload_bio(struct super_block *sb, u64 off,
         end > marker || end > journal_end || end > bdev_nr_bytes(sb->s_bdev) ||
         (u64)(sector_t)(off >> SECTOR_SHIFT) != (off >> SECTOR_SHIFT))
         return -EINVAL;
-    n = 1 + count;
+    return 0;
+}
+
+static int rntfs_write_redo_payload_bio(struct super_block *sb, u64 off,
+                                       const u8 *descriptor, const u8 *payload,
+                                       size_t len, bool *submitted)
+{
+    struct rntfs_sb *mnt = sb->s_fs_info;
+    struct rntfs_redo_log_work *work;
+    struct buffer_head *bhs[RNTFS_REDO_PAYLOAD_PAGES];
+    struct bio *bio;
+    size_t i, n, refs = 0, locked = 0;
+    int rc = -EIO;
+    *submitted = false;
+    rc=rntfs_validate_redo_span(sb,off,descriptor,payload,len);
+    if(rc)return rc;
+    rc=-EIO;
+    n = 1 + len / RNTFS_SCRATCH;
     work = mnt->redo_log_work;
     if (!work || !work->bio || n > ARRAY_SIZE(work->pages))
         return -EIO;
@@ -1735,6 +1772,123 @@ int rntfs_write_redo_record(void *ctx, u64 off, const u8 *descriptor,
     }
     return rntfs_write_disk_batch(ctx, off, NULL, 1 + len / RNTFS_SCRATCH,
                                   payload, descriptor);
+}
+
+/* Whole multi-span payload completion only. All validated sources are
+ * private, immutable, and held until every split BIO completes. */
+static void rntfs_redo_span_endio(struct bio *bio)
+{
+    struct rntfs_redo_span_io *w=bio->bi_private;
+    w->status=bio->bi_status;
+    complete(&w->done);
+}
+int rntfs_write_redo_spans(void *ctx,const struct rntfs_redo_span_abi *input,
+                          size_t n,size_t item_size)
+{
+    struct super_block *sb=ctx;
+    struct rntfs_sb *mnt=sb?sb->s_fs_info:NULL;
+    struct rntfs_redo_multi_work *work;
+    struct blk_plug plug;
+    u8 order[RNTFS_REDO_SLOTS];
+    size_t i,j,k,total=0;
+    u64 seq,first,end,prior_end=0;
+    int rc=-EIO;
+    bool submitted=false;
+    if (!mnt || !mnt->redo_log_bio_multi || !mnt->redo_epoch ||
+        !input || !IS_ALIGNED((unsigned long)input,__alignof__(*input)) || n<2 || n>RNTFS_REDO_SLOTS || item_size!=sizeof(*input) ||
+        !mnt->redo_multi_work || !mnt->redo_log_bio_enabled)
+        return -EINVAL;
+    lockdep_assert_held(&mnt->write_lock);
+    work=mnt->redo_multi_work;
+    /* Every span's complete exact identity and range before any I/O. */
+    first=0;
+    for (i=0;i<n;i++) {
+        const struct rntfs_redo_span_abi *s=&input[i];
+        rc=rntfs_validate_redo_span(sb,s->off,s->descriptor,s->payload,s->len);
+        if(rc)return rc;
+        if (!i) first=get_unaligned_le64(s->descriptor+64);
+        if (check_add_overflow(first,(u64)i,&seq) ||
+            get_unaligned_le64(s->descriptor+64)!=seq ||
+            get_unaligned_le64(s->descriptor+108)!=first ||
+            get_unaligned_le16(s->descriptor+116)!=i ||
+            get_unaligned_le16(s->descriptor+118)!=n)
+            return -EINVAL;
+        j=i;while(j && input[order[j-1]].off>s->off){order[j]=order[j-1];j--;}
+        order[j]=i;
+    }
+    for(i=0;i<n;i++) {
+        const struct rntfs_redo_span_abi *s=&input[order[i]];
+        if (check_add_overflow(s->off,(u64)RNTFS_SCRATCH+s->len,&end) ||
+            (i && prior_end>s->off))return -EINVAL;
+        prior_end=end;
+    }
+    rc=-EIO;
+    /* Reset all selected runtime fields before any possible setup exit. */
+    for(i=0;i<n;i++){
+        struct rntfs_redo_span_io *w=&work->span[i];
+        if(WARN_ON(w->refs||w->locked||w->initialized))return -EIO;
+        w->n=w->refs=w->locked=0;w->initialized=false;
+    }
+    /* Init all vectors before any buffer locking. */
+    for(i=0;i<n;i++) {
+        const struct rntfs_redo_span_abi *s=&input[i];struct rntfs_redo_span_io *w=&work->span[i];
+        w->n=1+s->len/RNTFS_SCRATCH;w->refs=w->locked=0;w->initialized=false;
+        if(!w->bio||w->n>ARRAY_SIZE(w->pages))goto out;
+        bio_init_inline(w->bio,sb->s_bdev,RNTFS_REDO_PAYLOAD_PAGES,REQ_OP_WRITE|REQ_SYNC);
+        w->initialized=true;w->bio->bi_iter.bi_sector=s->off>>SECTOR_SHIFT;
+        init_completion(&w->done);w->status=BLK_STS_OK;
+        w->bio->bi_private=w;w->bio->bi_end_io=rntfs_redo_span_endio;
+        for(j=0;j<w->n;j++) {
+            const u8 *src=j?s->payload+(j-1)*RNTFS_SCRATCH:s->descriptor;void *p;
+            if(!w->pages[j])goto out;
+            p=kmap_local_page(w->pages[j]);memcpy(p,src,RNTFS_SCRATCH);kunmap_local(p);
+            if(bio_add_page(w->bio,w->pages[j],RNTFS_SCRATCH,0)!=RNTFS_SCRATCH){rc=-EOPNOTSUPP;goto out;}
+        }
+        if(w->bio->bi_iter.bi_size!=w->n*RNTFS_SCRATCH)goto out;
+        total+=w->n;
+    }
+    for(i=0;i<n;i++) {
+        struct rntfs_redo_span_io *w;
+        k=order[i];w=&work->span[k];
+        for(j=0;j<w->n;j++) {
+            w->bhs[j]=sb_getblk(sb,(input[k].off+j*RNTFS_SCRATCH)>>sb->s_blocksize_bits);
+            if(!w->bhs[j]){rc=-ENOMEM;goto out;}w->refs++;
+        }
+    }
+    for(i=0;i<n;i++) {
+        struct rntfs_redo_span_io *w=&work->span[order[i]];
+        for(j=0;j<w->n;j++) {
+            struct buffer_head *bh=w->bhs[j];lock_buffer(bh);w->locked++;
+            if(buffer_dirty(bh))goto out;
+            if(folio_size(bh->b_folio)!=PAGE_SIZE||folio_test_uptodate(bh->b_folio)){rc=-EOPNOTSUPP;goto out;}
+        }
+    }
+    for(i=0;i<n;i++) {struct rntfs_redo_span_io *w=&work->span[i];for(j=0;j<w->n;j++)clear_buffer_uptodate(w->bhs[j]);}
+    submitted=true;
+    blk_start_plug(&plug);
+    for(i=0;i<n;i++)submit_bio(work->span[i].bio);
+    blk_finish_plug(&plug);
+    rc=0;
+    for(i=0;i<n;i++){struct rntfs_redo_span_io *w=&work->span[i];wait_for_completion(&w->done);if(w->status!=BLK_STS_OK)rc=-EIO;}
+    if(!rc){
+        for(i=0;i<n;i++){struct rntfs_redo_span_io *w=&work->span[i];for(j=0;j<w->n;j++){
+            const u8 *src=j?input[i].payload+(j-1)*RNTFS_SCRATCH:input[i].descriptor;
+            memcpy(w->bhs[j]->b_data,src,RNTFS_SCRATCH);clear_buffer_write_io_error(w->bhs[j]);set_buffer_uptodate(w->bhs[j]);}}
+        mnt->redo_multi_epochs++;mnt->redo_multi_spans+=n;mnt->redo_multi_blocks+=total;
+        if(mnt->redo_multi_epochs==1)pr_info("RNTFS_REDO_MULTI_BIO_COMPLETED spans=%zu blocks=%zu\n",n,total);
+    }else{
+        /* Every selected BH remains invalid, even completed members. */
+        mnt->redo_multi_failed++;pr_err("RNTFS_REDO_MULTI_BIO_FAILED spans=%zu blocks=%zu\n",n,total);
+    }
+out:
+    for(i=n;i>0;i--){struct rntfs_redo_span_io *w=&work->span[order[i-1]];while(w->locked)unlock_buffer(w->bhs[--w->locked]);while(w->refs)brelse(w->bhs[--w->refs]);}
+    for(i=0;i<n;i++){struct rntfs_redo_span_io *w=&work->span[i];if(w->initialized){bio_uninit(w->bio);w->initialized=false;}}
+    if(rc==-EOPNOTSUPP&&!submitted){
+        mnt->redo_multi_fallback++;
+        for(i=0;i<n;i++){rc=rntfs_write_redo_record(ctx,input[i].off,input[i].descriptor,input[i].payload,input[i].len);if(rc)return rc;}
+        return 0;
+    }
+    return rc;
 }
 
 /* Only the exact private redo marker, after all payload completions.
@@ -3337,7 +3491,7 @@ recheck:
     rc=rntfs_redo_append_epoch_pair(sb,mnt->parser,mnt->redo,
             da->parser,ia->i_ino,ia->i_generation,a->pos,a->count,plan_a,na,a->input,
             db->parser,ib->i_ino,ib->i_generation,b->pos,b->count,plan_b,nb,b->input,
-            mnt->redo_scratch,mnt->redo_cache,mnt->redo_batch_payload,mnt->redo_epoch_bundle_work);
+            mnt->redo_scratch,mnt->redo_cache,mnt->redo_batch_payload,mnt->redo_epoch_bundle_work,mnt->redo_log_bio_multi);
     if(rc){
         rntfs_latch_write_failed_locked(mnt);
         mapping_set_error(ma,rc);
@@ -3622,7 +3776,7 @@ recheck:
     *unmerged = false; /* Never split/retry after entering durable protocol. */
     rc = rntfs_redo_append_epoch_vector(sb, mnt->parser, mnt->redo, items, n,
             sizeof(items[0]), mnt->redo_scratch, mnt->redo_cache,
-            mnt->redo_batch_payload, mnt->redo_epoch_bundle_work);
+            mnt->redo_batch_payload, mnt->redo_epoch_bundle_work, mnt->redo_log_bio_multi);
     if (rc) {
         rntfs_latch_write_failed_locked(mnt);
         for (i = 0; i < n; i++)
@@ -4819,6 +4973,19 @@ static int rntfs_redo_alloc_log_work(struct rntfs_sb *mnt)
     }
     return 0;
 }
+static int rntfs_redo_alloc_multi_work(struct rntfs_sb *mnt)
+{
+    size_t i,j;struct rntfs_redo_multi_work *w=kvzalloc(sizeof(*w),GFP_NOFS);
+    if(!w)return -ENOMEM;
+    mnt->redo_multi_work=w;
+    for(i=0;i<ARRAY_SIZE(w->span);i++){
+        struct rntfs_redo_span_io *s=&w->span[i];
+        s->bio=bio_kmalloc(RNTFS_REDO_PAYLOAD_PAGES,GFP_NOFS);if(!s->bio)return -ENOMEM;
+        for(j=0;j<ARRAY_SIZE(s->pages);j++){
+            s->pages[j]=alloc_page(GFP_NOFS|__GFP_ZERO);if(!s->pages[j])return -ENOMEM;
+        }
+    }return 0;
+}
 static void rntfs_redo_free_resources(struct rntfs_sb *mnt)
 {
     if (mnt->redo_wq) {
@@ -4827,6 +4994,13 @@ static void rntfs_redo_free_resources(struct rntfs_sb *mnt)
         mnt->redo_wq = NULL;
     }
     kvfree(mnt->redo_epoch_bundle_work); mnt->redo_epoch_bundle_work = NULL;
+    if(mnt->redo_multi_work){
+        size_t i,j;for(i=0;i<ARRAY_SIZE(mnt->redo_multi_work->span);i++){
+            struct rntfs_redo_span_io *w=&mnt->redo_multi_work->span[i];
+            WARN_ON(w->refs||w->locked||w->initialized);
+            kfree(w->bio);for(j=0;j<ARRAY_SIZE(w->pages);j++)if(w->pages[j])__free_page(w->pages[j]);
+        }kvfree(mnt->redo_multi_work);mnt->redo_multi_work=NULL;
+    }
     if (mnt->redo_log_work) {
         size_t i;
         /* All synchronous BIO completions waited before caller exit;
@@ -5029,6 +5203,11 @@ static void rntfs_redo_kill_sb(struct super_block *sb)
                     (unsigned long long)mnt->redo_borrow_scratch);
         if (mnt->redo_marker_fua)
             pr_info("RNTFS_REDO_FUA_MARKERS count=%llu\n", (unsigned long long)mnt->redo_fua_markers);
+        if (mnt->redo_log_bio_multi)
+            pr_info("RNTFS_REDO_MULTI_BIO epochs=%llu spans=%llu blocks=%llu fallback=%llu failed=%llu\n",
+                    (unsigned long long)mnt->redo_multi_epochs,(unsigned long long)mnt->redo_multi_spans,
+                    (unsigned long long)mnt->redo_multi_blocks,(unsigned long long)mnt->redo_multi_fallback,
+                    (unsigned long long)mnt->redo_multi_failed);
         if (mnt->redo_log_bio_enabled)
             pr_info("RNTFS_REDO_LOG_BIO spans=%llu blocks=%llu fallback=%llu failed=%llu\n",
                     (unsigned long long)mnt->redo_log_spans,
@@ -5085,7 +5264,7 @@ static int rntfs_setup_journal(struct super_block *sb, struct rntfs_sb *mnt,
             if (cache_size != RNTFS_REDO_SLOTS * RNTFS_BATCH) { rc = -EINVAL; goto out; }
             mnt->redo_cache = kvzalloc(cache_size, GFP_NOFS);
             mnt->redo_scratch = kzalloc(RNTFS_SCRATCH, GFP_NOFS);
-            if (mnt->redo_epoch_bundle) {
+            if (mnt->redo_epoch_bundle || mnt->redo_log_bio_multi) {
                 mnt->redo_epoch_bundle_work = kvzalloc(RNTFS_BATCH, GFP_NOFS);
                 if (!mnt->redo_epoch_bundle_work)
                     goto out;
@@ -5118,6 +5297,7 @@ static int rntfs_setup_journal(struct super_block *sb, struct rntfs_sb *mnt,
                 if (rc)
                     goto out;
             }
+            if(mnt->redo_log_bio_multi){rc=rntfs_redo_alloc_multi_work(mnt);if(rc)goto out;}
         }
         rc = rntfs_redo_attach(sb, mnt->parser, mnt->upcase, dir, file, work,
                               aux, block, mnt->redo, opt->initialize_redo, mnt->redo_epoch,
@@ -5178,6 +5358,8 @@ static int rntfs_fill_super(struct super_block *sb, struct fs_context *fc)
     if ((opt->redo_marker_fua || opt->redo_log_bio_enabled) && PAGE_SIZE != RNTFS_SCRATCH)
         return -EOPNOTSUPP;
     if (opt->redo_log_bio_enabled && (!opt->redo_async || !opt->redo_batch_payload || opt->redo_epoch_bundle))
+        return -EINVAL;
+    if (opt->redo_log_bio_multi && (!opt->redo_log_bio_enabled || !opt->redo_epoch || !opt->group_commit || opt->group_adaptive || BITS_PER_LONG!=64))
         return -EINVAL;
     /* A1 uses only default ordered group-certificate publication. v2-only
      * marker BIO guard and borrow counters are not reinterpreted. */
@@ -5271,6 +5453,7 @@ static int rntfs_fill_super(struct super_block *sb, struct fs_context *fc)
     mount->redo_borrow = opt->redo_borrow;
     mount->redo_marker_fua = opt->redo_marker_fua;
     mount->redo_log_bio_enabled = opt->redo_log_bio_enabled;
+    mount->redo_log_bio_multi = opt->redo_log_bio_multi;
     mount->redo_epoch = opt->redo_epoch;
     mount->redo_epoch_bundle = opt->redo_epoch_bundle;
     mount->redo_epoch_multiowner = opt->redo_epoch_multiowner;
@@ -5362,6 +5545,8 @@ static int rntfs_get_tree(struct fs_context *fc)
         return -EOPNOTSUPP;
     if (opt->redo_log_bio_enabled && (!opt->redo_async || !opt->redo_batch_payload || opt->redo_epoch_bundle))
         return -EINVAL;
+    if (opt->redo_log_bio_multi && (!opt->redo_log_bio_enabled || !opt->redo_epoch || !opt->group_commit || opt->group_adaptive || BITS_PER_LONG!=64))
+        return -EINVAL;
     /* A1 uses only default ordered group-certificate publication. v2-only
      * marker BIO guard and borrow counters are not reinterpreted. */
     if (opt->redo_epoch && (!opt->redo_async || opt->redo_marker_fua || opt->redo_borrow))
@@ -5406,6 +5591,7 @@ static int rntfs_get_tree(struct fs_context *fc)
          mnt->redo_borrow != opt->redo_borrow ||
          mnt->redo_marker_fua != opt->redo_marker_fua ||
          mnt->redo_log_bio_enabled != opt->redo_log_bio_enabled ||
+         mnt->redo_log_bio_multi != opt->redo_log_bio_multi ||
          mnt->redo_epoch != opt->redo_epoch ||
          mnt->redo_epoch_bundle != opt->redo_epoch_bundle ||
          mnt->redo_epoch_multiowner != opt->redo_epoch_multiowner ||
@@ -5437,6 +5623,7 @@ static int rntfs_reconfigure(struct fs_context *fc)
         ((struct rntfs_context *)fc->fs_private)->redo_borrow ||
         ((struct rntfs_context *)fc->fs_private)->redo_marker_fua ||
         ((struct rntfs_context *)fc->fs_private)->redo_log_bio_enabled ||
+        ((struct rntfs_context *)fc->fs_private)->redo_log_bio_multi ||
         ((struct rntfs_context *)fc->fs_private)->redo_epoch ||
         ((struct rntfs_context *)fc->fs_private)->redo_epoch_bundle ||
         ((struct rntfs_context *)fc->fs_private)->redo_epoch_multiowner ||
@@ -5471,6 +5658,10 @@ static int rntfs_parse_param(struct fs_context *fc, struct fs_parameter *p)
         if(p->type!=fs_value_is_flag)return -EINVAL;
         opt->redo_epoch=true;
         return 0;
+    }
+    if (!strcmp(p->key,"experimental_redo_log_bio_multi")){
+        if(p->type!=fs_value_is_flag)return -EINVAL;
+        opt->redo_log_bio_multi=true;return 0;
     }
     if (!strcmp(p->key, "experimental_redo_log_bio")) {
         if(p->type!=fs_value_is_flag)return -EINVAL;
