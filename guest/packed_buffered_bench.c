@@ -54,7 +54,7 @@ static void stop(int good){printf("PACKED_BUFFERED_BENCH_GUEST=%s\n",good?"PASS"
 static void ck(int x,const char*what){if(!x){fprintf(stderr,"FAIL: %s errno=%d\n",what,errno);stop(0);}printf("PASS: %s\n",what);}
 static void module(const char*p){int fd=open(p,O_RDONLY);ck(fd>=0&&!syscall(SYS_finit_module,fd,"",0),p);close(fd);}
 static int owner(int i){return FILES==2?i/(N/2):0;}
-static off_t offset(int i,int step){(void)step;
+static off_t offset(int i,int step){(void)step;(void)i;
 #ifdef BB_WALK
  return (step%32)*B;
 #elif defined(BB_PARTIAL)
@@ -78,16 +78,18 @@ static int cmp(const void*a,const void*b){uint64_t x=*(const uint64_t*)a,y=*(con
 static void lat(const char*p,uint64_t*v,size_t n){qsort(v,n,sizeof(*v),cmp);printf("%s_PWRITE_P50_NS=%llu\n%s_PWRITE_P95_NS=%llu\n%s_PWRITE_MAX_NS=%llu\n",p,(unsigned long long)((v[(n-1)/2]+v[n/2])/2),p,(unsigned long long)v[(95*n+99)/100-1],p,(unsigned long long)v[n-1]);}
 static uint64_t launch(int*fds,int first,int steps,uint64_t*latency){pthread_t ts[N];struct req q[N];pthread_barrier_t bar;ck(!pthread_barrier_init(&bar,NULL,N+1),"init persistent phase barrier");for(int i=0;i<N;i++)q[i]=(struct req){.fd=fds[i],.index=i,.first=first,.steps=steps,.lat=latency+i*steps,.bar=&bar};for(int k=0;k<N;k++){int i=first&1?N-1-k:k;if(pthread_create(&ts[i],NULL,writer,&q[i]))stop(0);}uint64_t start=now();int r=pthread_barrier_wait(&bar);if(r!=0&&r!=PTHREAD_BARRIER_SERIAL_THREAD)stop(0);for(int i=0;i<N;i++)if(pthread_join(ts[i],NULL))stop(0);uint64_t end=now();pthread_barrier_destroy(&bar);for(int i=0;i<N;i++)if(q[i].bad){fprintf(stderr,"FAIL: caller%d rc%zd errno%d\n",i,q[i].bad,q[i].err);stop(0);}return end-start;}
 static void phase(int*fds,int t,const char*p){uint64_t v[N];struct io_stats a=iostats();uint64_t wall=launch(fds,t,1,v);struct io_stats b=iostats();printf("%s_WRITE_NS=%llu\n",p,(unsigned long long)wall);io(p,a,b);lat(p,v,N);apply_expected(t,1);verify_paths();}
-static void stats(void){unsigned long long ep=0,hdr=0,pl=0,ret=0,pe=0,pm=0,pp=0,groups=0,members=0;int found=0,gfound=0;int fd=open("/dev/kmsg",O_RDONLY|O_NONBLOCK);ck(fd>=0,"read actual private log stats");char line[4096];ssize_t k;while((k=read(fd,line,sizeof(line)-1))>0){line[k]=0;char*p=strstr(line,"RNTFS_REDO_PACKED peak_epochs=");if(p){ck(sscanf(p,"RNTFS_REDO_PACKED peak_epochs=%llu peak_members=%llu peak_payload=%llu epochs=%llu headers=%llu payload=%llu retires=%llu",&pe,&pm,&pp,&ep,&hdr,&pl,&ret)==7,"packed accounting");found++;}p=strstr(line,"RNTFS_REDO_EPOCH groups=");if(p){ck(sscanf(p,"RNTFS_REDO_EPOCH groups=%llu members=%llu",&groups,&members)==2,"actual epoch group accounting");gfound++;}}close(fd);
+static void stats(void){unsigned long long ep=0,hdr=0,pl=0,ret=0,pe=0,pm=0,pp=0,groups=0,members=0;unsigned long long calls=0,bytes=0,we=0,wm=0,wp=0,err=0,mp=0,mm=0;int found=0,gfound=0,wfound=0;int fd=open("/dev/kmsg",O_RDONLY|O_NONBLOCK);ck(fd>=0,"read actual private log stats");char line[4096];ssize_t k;while((k=read(fd,line,sizeof(line)-1))>0){line[k]=0;char*p=strstr(line,"RNTFS_REDO_PACKED peak_epochs=");if(p){ck(sscanf(p,"RNTFS_REDO_PACKED peak_epochs=%llu peak_members=%llu peak_payload=%llu epochs=%llu headers=%llu payload=%llu retires=%llu",&pe,&pm,&pp,&ep,&hdr,&pl,&ret)==7,"packed accounting");found++;}p=strstr(line,"RNTFS_REDO_EPOCH groups=");if(p){ck(sscanf(p,"RNTFS_REDO_EPOCH groups=%llu members=%llu",&groups,&members)==2,"actual epoch group accounting");gfound++;}p=strstr(line,"RNTFS_BUFFERED calls=");if(p){ck(sscanf(p,"RNTFS_BUFFERED calls=%llu bytes=%llu wb_epochs=%llu wb_members=%llu wb_pages=%llu errors=%llu max_pages=%llu max_members=%llu",&calls,&bytes,&we,&wm,&wp,&err,&mp,&mm)==8,"actual buffered writeback accounting");wfound++;}}close(fd);
 #ifdef BB_NATIVE
- ck(!found&&!gfound&&!ep&&!groups&&!members,"native no private log stats");
+ ck(!found&&!gfound&&!ep&&!groups&&!members&&!wfound,"native no private log stats");
 #else
  ck(found==1&&gfound==1&&ep>0&&pe>0&&pe<=14&&pm<=112&&pp<=258&&hdr>=ep&&ret>0&&ret<=ep,"bounded packed log accounting");
 #ifdef BB_STRICT
- ck(ep==(unsigned long long)STEPS*N&&!groups&&!members&&pl==hdr+(unsigned long long)STEPS*N*ROUND_BLOCKS,"ordinary strict writes still each commit durably");
+ ck(ep==(unsigned long long)STEPS*N&&!groups&&!members&&pl==hdr+(unsigned long long)STEPS*N*ROUND_BLOCKS&&!wfound,"ordinary strict writes still each commit durably");
+#else
+ ck(wfound==1&&calls==(unsigned long long)STEPS*N&&bytes==calls*PART&&we==ep&&wm>=ep&&wp>=wm&&pl==hdr+wp&&!err&&mp>0&&mp<=32&&mm>0&&mm<=8&&!groups&&!members,"buffered accepts exact requests and independent bounded WB units");
 #endif
 #endif
- printf("PACK_EPOCHS=%llu\nPACK_HEADERS=%llu\nPACK_PAYLOAD=%llu\nPACK_RETIRES=%llu\nPACK_PEAK_EPOCHS=%llu\nPACK_PEAK_MEMBERS=%llu\nPACK_PEAK_PAYLOAD=%llu\nEPOCH_GROUPS=%llu\nEPOCH_MEMBERS=%llu\n",ep,hdr,pl,ret,pe,pm,pp,groups,members);}
+ printf("PACK_EPOCHS=%llu\nPACK_HEADERS=%llu\nPACK_PAYLOAD=%llu\nPACK_RETIRES=%llu\nPACK_PEAK_EPOCHS=%llu\nPACK_PEAK_MEMBERS=%llu\nPACK_PEAK_PAYLOAD=%llu\nEPOCH_GROUPS=%llu\nEPOCH_MEMBERS=%llu\n",ep,hdr,pl,ret,pe,pm,pp,groups,members);printf("WB_CALLS=%llu\nWB_BYTES=%llu\nWB_EPOCHS=%llu\nWB_MEMBERS=%llu\nWB_PAGES=%llu\nWB_ERRORS=%llu\nWB_MAX_PAGES=%llu\nWB_MAX_MEMBERS=%llu\n",calls,bytes,we,wm,wp,err,mp,mm);}
 int main(void){setvbuf(stdout,NULL,_IONBF,0);setvbuf(stderr,NULL,_IONBF,0);if(getpid()!=1)return 125;mkdir("/dev",0755);mkdir("/proc",0755);mkdir("/mnt",0755);ck(!mount("devtmpfs","/dev","devtmpfs",0,NULL)||errno==EBUSY,"guest devtmpfs");ck(!mount("proc","/proc","proc",0,NULL),"guest proc");init_patterns();
 #ifdef BB_NATIVE
  module("/ntfs3.ko");ck(!mount("/dev/vda","/mnt","ntfs3",0,"iocharset=utf8"),"stock native ordinary buffered writer");

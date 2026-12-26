@@ -7,10 +7,10 @@ import run as vm
 def load(name):
     p=pathlib.Path(__file__).with_name(name+'.py');spec=importlib.util.spec_from_file_location(name,p);m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m);return m
 a=load('redo-epoch-multiowner-test');q=load('redo-epoch-queue-test');pck=load('redo-packed-test');m2=a.m2;frag=a.frag;B=m2.B
-MODES=('strict','native');WORKS=('small','wide8','partial','serial','walk','multi');REPEAT=128;STEPS=REPEAT+2
+MODES=('strict','buffered','native');WORKS=('small','wide8','partial','serial','walk','multi');REPEAT=128;STEPS=REPEAT+2
 WORK_INFO={'small':(8,B,False),'wide8':(8,4*B,False),'partial':(8,B+17,False),'serial':(1,32*B,False),'walk':(1,B,False),'multi':(8,B,True)}
 IO=('READ_IOS','WRITE_IOS','WRITE_SECTORS','FLUSH_IOS');LAT=('PWRITE_P50_NS','PWRITE_P95_NS','PWRITE_MAX_NS')
-FIELDS=('ORDINARY_FLAGS','CALLS','ACCEPTED_BYTES','FIRST_WRITE_NS','WARM_WRITE_NS','SUSTAIN_WRITE_NS','FENCE_NS','DRAIN_NS','SUSTAIN_TOTAL_NS')+tuple(f'{p}_{k}' for p in ('FIRST','WARM','SUSTAIN_WRITE','FENCE','DRAIN','SUSTAIN') for k in IO)+tuple(f'{p}_{k}' for p in ('FIRST','WARM','SUSTAIN') for k in LAT)+('PACK_EPOCHS','PACK_HEADERS','PACK_PAYLOAD','PACK_RETIRES','PACK_PEAK_EPOCHS','PACK_PEAK_MEMBERS','PACK_PEAK_PAYLOAD','EPOCH_GROUPS','EPOCH_MEMBERS')
+FIELDS=('ORDINARY_FLAGS','CALLS','ACCEPTED_BYTES','FIRST_WRITE_NS','WARM_WRITE_NS','SUSTAIN_WRITE_NS','FENCE_NS','DRAIN_NS','SUSTAIN_TOTAL_NS')+tuple(f'{p}_{k}' for p in ('FIRST','WARM','SUSTAIN_WRITE','FENCE','DRAIN','SUSTAIN') for k in IO)+tuple(f'{p}_{k}' for p in ('FIRST','WARM','SUSTAIN') for k in LAT)+('PACK_EPOCHS','PACK_HEADERS','PACK_PAYLOAD','PACK_RETIRES','PACK_PEAK_EPOCHS','PACK_PEAK_MEMBERS','PACK_PEAK_PAYLOAD','EPOCH_GROUPS','EPOCH_MEMBERS','WB_CALLS','WB_BYTES','WB_EPOCHS','WB_MEMBERS','WB_PAGES','WB_ERRORS','WB_MAX_PAGES','WB_MAX_MEMBERS')
 BASE=pathlib.Path.home()/'projects';SOURCES={False:BASE/'rust-ntfs-kernel-redo/tmp/redo-bench-suite-2r3xgr9j',True:BASE/'rust-ntfs-kernel-epoch-multiowner/tmp/redo-multiowner-suite-r2skah6q'}
 HASHES={False:{1:'d5de620a1a875105d0ff4407c05342da74276f3d27c266ef37a9ca5b272103b8',32:'3ece80993a7f427064e2cad6c4e40665cb492d5afef63316c21302629d648961'},True:{1:'ff28db6a036c3b956ac49aadbb9c4f5739b6a492f33ac113826b8f5ce9d8b027',32:'45d9857a8eb72517ad7af3a618ac019e5688a2f2d754b8707c0c29e31203866e'}}
 PINNED=vm.TMP/'binaries'/'strict-v1-control.ko';PINNED_SHA='231d05cebe07f0052ae1c02e9077b1e90750b4859749e3350cb2ced63c044632'
@@ -32,10 +32,13 @@ def verify_row(row,mode,work,n,part):
         vals=[row[f'{phase}_{k}'] for k in LAT];assert 0<vals[0]<=vals[1]<=vals[2]<=row[phase+'_WRITE_NS']
     for k in IO:assert row['SUSTAIN_'+k]==sum(row[p+'_'+k] for p in ('SUSTAIN_WRITE','FENCE','DRAIN'))
     ep=row['PACK_EPOCHS'];hdr=row['PACK_HEADERS'];pl=row['PACK_PAYLOAD'];ret=row['PACK_RETIRES'];pe=row['PACK_PEAK_EPOCHS'];pm=row['PACK_PEAK_MEMBERS'];pp=row['PACK_PEAK_PAYLOAD'];g=row['EPOCH_GROUPS'];members=row['EPOCH_MEMBERS']
-    if mode=='native':assert not any((ep,hdr,pl,ret,pe,pm,pp,g,members));return
+    wb=tuple(row['WB_'+k] for k in ('CALLS','BYTES','EPOCHS','MEMBERS','PAGES','ERRORS','MAX_PAGES','MAX_MEMBERS'))
+    if mode=='native':assert not any((ep,hdr,pl,ret,pe,pm,pp,g,members,*wb));return
     assert 0<pe<=14 and 0<pm<=112 and 0<pp<=258 and hdr>=ep>0 and 0<ret<=ep
     if mode=='strict':
-        rounded=3 if work=='partial' else part//B;assert ep==STEPS*n and not g and not members and pl==hdr+STEPS*n*rounded
+        rounded=3 if work=='partial' else part//B;assert ep==STEPS*n and not g and not members and pl==hdr+STEPS*n*rounded and not any(wb)
+    else:
+        calls,bytes_,epochs,nm,pages,errors,mp,mm=wb;assert calls==STEPS*n and bytes_==STEPS*n*part and epochs==ep and not errors and not g and not members and 0<mp<=32 and 0<mm<=8 and nm>=ep and pages>=nm and pl==hdr+pages
 
 def entropy(i,step,part):
     mask=(1<<64)-1;x=(0xd6e8feb86659fd93^((step+1)*0x9e3779b97f4a7c15)^((i+1)*0xa0761d6478bd642f))&mask;out=bytearray()
@@ -83,6 +86,7 @@ def main():
                 else:
                     a.exact_data(seed,raw,base,owners,want);tail=pck.tail(raw,base);assert tail[2]>0
                     if mode=='strict':assert tail[2]==n*STEPS
+                    else:assert tail[2]==row['WB_MEMBERS']
                     for name,owner in owners.items():assert a.owner(img,name)==owner
                 assert m2.mapping(img,m2.JNAME)==[(0,base,m2.JLEN)] and vm.sha(src)==HASHES[multi][layout] and vm.sha(vm.ROOT/'rust_ntfs.ko')==module and vm.sha(PINNED)==PINNED_SHA
                 print('PACKED_BUFFERED_MATCHED_EXACT',r,layout,work,mode,flush=True);writer.writerow(dict(round=r,runs=layout,workload=work,mode=mode,**row));out.flush();shutil.rmtree(img.parent)
