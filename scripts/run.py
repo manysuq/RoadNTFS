@@ -182,7 +182,7 @@ def initramfs(kind, guest, old_module=None):
         source="packed_adaptive_bench"
         mode,work=kind.removeprefix("packed-adaptive-bench-").split("-")
         extra.extend(["-DQB_"+mode.upper()+"=1","-DQB_"+work.upper()+"=1"])
-    if kind in tuple("redo-bank-"+m for m in ("init","clean","cut","partial-cut","payload-fail","marker-fail","preflush-fail","postflush-fail","warm","home-fail","clean-marker-fail","clean-flush-fail","warm-clean","recover-old","recover-prior","recover-new","recover-partial","reject","old-reject")):
+    if kind in tuple("redo-bank-"+m for m in ("init","clean","cut","partial-cut","payload-fail","marker-fail","preflush-fail","postflush-fail","warm","home-fail","clean-marker-fail","clean-flush-fail","warm-clean","recover-old","recover-prior","recover-new","recover-partial","reject","old-reject","old-prep","native-rewrite","recover-step3")):
         source="redo_bank";extra.append("-DBANK_"+kind.removeprefix("redo-bank-").replace("-","_").upper()+"=1")
     if kind in tuple("packed-final-dsync-bench-"+m+"-"+w for m in ("single","static","adaptive","fusedadaptive","native") for w in ("small","wide8","partial","serial","serial4k")):
         source="packed_adaptive_bench"
@@ -556,12 +556,12 @@ def initramfs(kind, guest, old_module=None):
             shutil.copyfile(old_module,root/"rust_ntfs.ko")
         elif kind in tuple(f"group-commit-bench-staticprior-{w}-{i}" for w in ("pair","solo","nonadj","different","sync") for i in (1,4,16,32)) and old_module.name=="static-group-baseline.ko":
             shutil.copyfile(old_module,root/"rust_ntfs.ko")
-        elif kind=="redo-bank-old-reject" and old_module.name=="bank-old-v1.ko" and sha(old_module)=="231d05cebe07f0052ae1c02e9077b1e90750b4859749e3350cb2ced63c044632":
+        elif kind in ("redo-bank-old-reject","redo-bank-old-prep") and old_module.name=="bank-old-v1.ko" and sha(old_module)=="231d05cebe07f0052ae1c02e9077b1e90750b4859749e3350cb2ced63c044632":
             shutil.copyfile(old_module,root/"rust_ntfs.ko")
         elif kind in tuple("packed-bench-fixed-"+w for w in ("small","wide4","wide8","multi","serial")) and old_module.name=="packed-fixed-baseline.ko" and sha(old_module)=="2b3b1a699beb8ad50969fbe6a114367997a9207888d7f14f86595d46a70a8b3c":
             shutil.copyfile(old_module,root/"rust_ntfs.ko")
         else:raise RuntimeError("Prior module only for explicit synthetic comparison")
-    elif kind=="redo-bank-old-reject":
+    elif kind in ("redo-bank-old-reject","redo-bank-old-prep"):
         raise RuntimeError("Exact prior build required")
     elif kind in tuple("packed-bench-fixed-"+w for w in ("small","wide4","wide8","multi","serial")):
         raise RuntimeError("Exact fixed redo build required")
@@ -639,7 +639,7 @@ def initramfs(kind, guest, old_module=None):
         get_native(root/"ntfs3.ko")
     if kind in tuple("packed-adaptive-bench-"+m+"-"+w for m in ("single","static","adaptive","fusedadaptive","native") for w in ("small","wide8","partial","serial","serial4k")):
         get_native(root/"ntfs3.ko")
-    if kind in tuple("redo-bank-"+m for m in ("init","clean","warm","warm-clean","recover-old","recover-prior","recover-new","recover-partial")):
+    if kind in tuple("redo-bank-"+m for m in ("init","clean","warm","warm-clean","recover-old","recover-prior","recover-new","recover-partial","old-prep","native-rewrite","recover-step3")):
         get_native(root/"ntfs3.ko")
     if kind in tuple("packed-final-dsync-bench-"+m+"-"+w for m in ("single","static","adaptive","fusedadaptive","native") for w in ("small","wide8","partial","serial","serial4k")):
         get_native(root/"ntfs3.ko")
@@ -768,7 +768,7 @@ def qemu(archive, paths, log, writable=False, fault_config=None, cut_marker=None
     expected.update({f"redo-packed-{mode}.cpio.gz":1 for mode in ("options","clean","large","multi-clean","control","serial","cut","multi-cut","payload-fail","marker-fail","postflush-fail","worker-fail","tail-fail","pressure","recover-new","recover-old","recover-multi-new")})
     unlink_faults+=tuple(f"redo-packed-{mode}.cpio.gz" for mode in ("payload-fail","marker-fail","postflush-fail","worker-fail","tail-fail","pressure"))
     expected.update({f"packed-adaptive-bench-{m}-{w}.cpio.gz":1 for m in ("single","static","adaptive","fusedadaptive","native") for w in ("small","wide8","partial","serial","serial4k")})
-    expected.update({f"redo-bank-{m}.cpio.gz":1 for m in ("init","clean","cut","partial-cut","payload-fail","marker-fail","preflush-fail","postflush-fail","warm","home-fail","clean-marker-fail","clean-flush-fail","warm-clean","recover-old","recover-prior","recover-new","recover-partial","reject","old-reject")})
+    expected.update({f"redo-bank-{m}.cpio.gz":1 for m in ("init","clean","cut","partial-cut","payload-fail","marker-fail","preflush-fail","postflush-fail","warm","home-fail","clean-marker-fail","clean-flush-fail","warm-clean","recover-old","recover-prior","recover-new","recover-partial","reject","old-reject","old-prep","native-rewrite","recover-step3")})
     unlink_faults+=tuple(f"redo-bank-{m}.cpio.gz" for m in ("payload-fail","marker-fail","preflush-fail","postflush-fail","warm","home-fail","clean-marker-fail","clean-flush-fail","warm-clean"))
     expected.update({f"packed-final-dsync-bench-{m}-{w}.cpio.gz":1 for m in ("single","static","adaptive","fusedadaptive","native") for w in ("small","wide8","partial","serial","serial4k")})
     expected.update({f"redo-packed-adaptive-{mode}.cpio.gz":1 for mode in ("options","clean","aligned","multi-clean","control","adapt-serial")})

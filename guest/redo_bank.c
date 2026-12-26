@@ -19,7 +19,9 @@
 #define BANK ",experimental_redo_epoch,experimental_redo_packed,experimental_redo_bank,experimental_redo_commit_fence,experimental_redo_batch_payload"
 #define INIT "experimental_redo_async_init" BANK
 #define LIVE "experimental_redo_async" BANK
-#define OLD_PACK "experimental_redo_async,experimental_redo_epoch,experimental_redo_packed,experimental_redo_commit_fence,experimental_redo_batch_payload,experimental_redo_overlap_checkpoint,experimental_redo_coalesce_checkpoint,experimental_redo_merge_checkpoint"
+#define OLD_OPTS ",experimental_redo_epoch,experimental_redo_packed,experimental_redo_commit_fence,experimental_redo_batch_payload,experimental_redo_overlap_checkpoint,experimental_redo_coalesce_checkpoint,experimental_redo_merge_checkpoint"
+#define OLD_PACK "experimental_redo_async" OLD_OPTS
+#define OLD_INIT "experimental_redo_async_init" OLD_OPTS
 static unsigned char expected[SIZE],actual[SIZE],data[SIZE];
 static void stop(int good){printf("REDO_BANK_GUEST=%s\n",good?"PASS":"FAIL");fflush(stdout);sync();reboot(LINUX_REBOOT_CMD_POWER_OFF);for(;;)pause();}
 static void ck(int x,const char*what){if(!x){fprintf(stderr,"FAIL: %s errno=%d\n",what,errno);stop(0);}printf("PASS: %s\n",what);}
@@ -47,19 +49,27 @@ int main(void){
 #if defined(BANK_REJECT)
  ck(mount("/dev/vda","/mnt","rustntfs",0,LIVE)<0,"invalid bank recover mount refused");ck(mount("/dev/vda","/mnt","rustntfs",0,INIT)<0,"nonzero private anchor reinit refused");stop(1);
 #elif defined(BANK_OLD_REJECT)
- ck(mount("/dev/vda","/mnt","rustntfs",0,OLD_PACK)<0,"old packed binary refuses nonzero bank format");ck(mount("/dev/vda","/mnt","rustntfs",0,OLD_PACK ",experimental_redo_async_init")<0,"old packed no incompatible reinit");stop(1);
+ ck(mount("/dev/vda","/mnt","rustntfs",0,OLD_PACK)<0,"old packed binary refuses nonzero bank format");ck(mount("/dev/vda","/mnt","rustntfs",0,OLD_INIT)<0,"old packed no incompatible reinit");stop(1);
+#elif defined(BANK_OLD_PREP)
+ ck(!mount("/dev/vda","/mnt","rustntfs",0,OLD_INIT),"old packed control initializes zero anchor");
+ verify();ck(!umount("/mnt"),"old clean private format");native();
+#elif defined(BANK_NATIVE_REWRITE)
+ want(2);ck(!syscall(SYS_delete_module,"rust_ntfs",0),"release private module before native write");
+ module("/ntfs3.ko");ck(!mount("/dev/vda","/mnt","ntfs3",0,"iocharset=utf8"),"native clean writable handoff");int fd=open_writer();verify_fd(fd);full(fd,3);ck(!fsync(fd)&&!close(fd)&&!umount("/mnt"),"native write and clean handoff");ck(!syscall(SYS_delete_module,"ntfs3",0),"native unload");stop(1);
 #elif defined(BANK_INIT)
  ck(mount("/dev/vda","/mnt","rustntfs",0,"experimental_redo_bank")<0,"bare bank refused");ck(mount("/dev/vda","/mnt","rustntfs",0,OLD_PACK)<0,"old packed option refused");ck(mount("/dev/vda","/mnt","rustntfs",0,INIT ",experimental_group_commit")<0,"group conflict refused");
  ck(!mount("/dev/vda","/mnt","rustntfs",0,INIT),"explicit zero-anchor bank init");
  ck(mount("/dev/vda","/other","rustntfs",0,OLD_PACK)<0,"mismatched format rejected");ck(!mount("/dev/vda","/other","rustntfs",0,LIVE),"exact matching reattach");ck(!umount("/other"),"second reference clean");ck(mount(NULL,"/mnt",NULL,MS_REMOUNT,LIVE)<0,"online policy change refused");
  int fd=open_writer();verify_fd(fd);errno=0;ck(pwrite(fd,data,17,7)<0&&errno==EOPNOTSUPP,"initial partial binding refused");ck(ftruncate(fd,SIZE+1)<0&&pwrite(fd,data,1,SIZE)<0,"resize/growth refused");ck(mmap(NULL,B,PROT_READ,MAP_PRIVATE,fd,0)==MAP_FAILED,"mmap refused");close(fd);ck(!umount("/mnt"),"clean init no write");native();
-#elif defined(BANK_RECOVER_OLD)||defined(BANK_RECOVER_PRIOR)||defined(BANK_RECOVER_NEW)||defined(BANK_RECOVER_PARTIAL)
+#elif defined(BANK_RECOVER_OLD)||defined(BANK_RECOVER_PRIOR)||defined(BANK_RECOVER_NEW)||defined(BANK_RECOVER_PARTIAL)||defined(BANK_RECOVER_STEP3)
 #ifdef BANK_RECOVER_PRIOR
  want(1);
 #elif defined(BANK_RECOVER_NEW)
  want(2);
 #elif defined(BANK_RECOVER_PARTIAL)
  want(1);partial_want();
+#elif defined(BANK_RECOVER_STEP3)
+ want(3);
 #endif
  ck(!mount("/dev/vda","/mnt","rustntfs",0,LIVE),"explicit bank replay mount");verify();ck(!umount("/mnt"),"clean replay drain");native();
 #else
