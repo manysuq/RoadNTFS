@@ -2448,7 +2448,7 @@ static ssize_t rntfs_write_iter_internal(struct kiocb *iocb, struct iov_iter *fr
     /* A truncate or conversion may have happened while callers joined.
      * Their original independent calls can still use the supported
      * per-request path, but never combine a growth or resident write. */
-    if (combined && (!mnt->journal || resident ||
+    if (combined && ((!mnt->journal && !mnt->redo_async) || resident ||
                      end > i_size_read(inode))) {
         rc = -EOPNOTSUPP;
         goto unlock;
@@ -2670,7 +2670,8 @@ static bool rntfs_group_eligible(struct kiocb *iocb, size_t count)
     u64 end;
     const int allowed = IOCB_DSYNC | IOCB_SYNC | IOCB_WRITE;
 
-    return mnt->group_commit && mnt->journal && mnt->experimental_overwrite &&
+    return mnt->group_commit && (mnt->journal || mnt->redo_async) &&
+        mnt->experimental_overwrite &&
         !sb_rdonly(sb) && inode->i_ino != mnt->journal_number &&
         is_sync_kiocb(iocb) && !(iocb->ki_flags & ~allowed) &&
         (iocb->ki_flags & (IOCB_DSYNC | IOCB_SYNC)) &&
@@ -3993,19 +3994,19 @@ static int rntfs_fill_super(struct super_block *sb, struct fs_context *fc)
         return -EINVAL;
     if (opt->experimental_redo && (sb_rdonly(sb) || opt->experimental_journal ||
         opt->batch_alloc || opt->batch_data || opt->batch_old_data ||
-        opt->group_commit || opt->group_adaptive)) {
+        (!opt->redo_async && (opt->group_commit || opt->group_adaptive)))) {
         return -EINVAL;
     }
 	if (((struct rntfs_context *)fc->fs_private)->group_commit &&
 	    ((struct rntfs_context *)fc->fs_private)->group_adaptive)
 		return -EINVAL;
-	if ((((struct rntfs_context *)fc->fs_private)->batch_alloc ||
-	     ((struct rntfs_context *)fc->fs_private)->batch_data ||
-	     ((struct rntfs_context *)fc->fs_private)->batch_old_data ||
-	     ((struct rntfs_context *)fc->fs_private)->group_commit ||
-        ((struct rntfs_context *)fc->fs_private)->group_adaptive) &&
-	    (sb_rdonly(sb) || !((struct rntfs_context *)fc->fs_private)->experimental_journal))
-		return -EINVAL;
+    if ((opt->batch_alloc || opt->batch_data || opt->batch_old_data) &&
+        (sb_rdonly(sb) || !opt->experimental_journal))
+        return -EINVAL;
+    if ((opt->group_commit || opt->group_adaptive) &&
+        (sb_rdonly(sb) || (!opt->experimental_journal && !opt->redo_async))) {
+        return -EINVAL;
+    }
 	if (!sb_rdonly(sb) && !((struct rntfs_context *)fc->fs_private)->experimental_overwrite)
 		return -EROFS;
 	if (!sb_min_blocksize(sb, 4096))
@@ -4142,7 +4143,10 @@ static int rntfs_get_tree(struct fs_context *fc)
         return -EROFS;
     if (opt->experimental_redo && ((fc->sb_flags & SB_RDONLY) ||
         opt->experimental_journal || opt->batch_alloc || opt->batch_data ||
-        opt->batch_old_data || opt->group_commit || opt->group_adaptive))
+        opt->batch_old_data ||
+        (!opt->redo_async && (opt->group_commit || opt->group_adaptive))))
+        return -EINVAL;
+    if (opt->group_commit && opt->group_adaptive)
         return -EINVAL;
     opt->filled_super = false;
     rc = get_tree_bdev(fc, rntfs_fill_super);
@@ -4160,6 +4164,8 @@ static int rntfs_get_tree(struct fs_context *fc)
          mnt->redo_coalesce != opt->redo_coalesce ||
          mnt->redo_commit_fence != opt->redo_commit_fence ||
          mnt->redo_batch_payload != opt->redo_batch_payload ||
+         mnt->group_commit != (opt->group_commit || opt->group_adaptive) ||
+         mnt->group_adaptive != opt->group_adaptive ||
          !!mnt->journal != opt->experimental_journal ||
          (opt->initialize_redo && !opt->filled_super))) {
         dput(fc->root);

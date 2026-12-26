@@ -17,7 +17,12 @@
 #define B 4096
 #define SIZE (32*B)
 #define HALF (SIZE/2)
+#ifdef GC_REDO
+#define REDO_LIVE_OPTIONS "experimental_redo_async,experimental_redo_coalesce_checkpoint,experimental_redo_commit_fence,experimental_redo_batch_payload"
+#define BASE_OPTIONS "experimental_redo_async_init,experimental_redo_coalesce_checkpoint,experimental_redo_commit_fence,experimental_redo_batch_payload"
+#else
 #define BASE_OPTIONS "experimental_journal,experimental_batch_data,experimental_batch_old_data"
+#endif
 #ifdef GC_ADAPTIVE
 #define OPTIONS BASE_OPTIONS ",experimental_adaptive_group_commit"
 #elif defined(GC_GROUPED)
@@ -28,8 +33,9 @@
 static const char *path="/mnt/frag-write.bin";
 static unsigned char expected[SIZE],buf[SIZE],first[SIZE],last[SIZE];
 static unsigned char wanted[SIZE] __attribute__((unused));
+static int quiet;
 static void stop(int good){printf("GROUP_COMMIT_GUEST=%s\n",good?"PASS":"FAIL");fflush(stdout);sync();reboot(LINUX_REBOOT_CMD_POWER_OFF);for(;;)pause();}
-static void ck(int x,const char *label){if(!x){fprintf(stderr,"FAIL: %s errno=%d\n",label,errno);stop(0);}printf("PASS: %s\n",label);}
+static void ck(int x,const char *label){if(!x){fprintf(stderr,"FAIL: %s errno=%d\n",label,errno);stop(0);}if(!quiet)printf("PASS: %s\n",label);}
 static void module(const char *p){int fd=open(p,O_RDONLY);ck(fd>=0&&!syscall(SYS_finit_module,fd,"",0),p);close(fd);}
 static void __attribute__((unused)) cut(void){puts("JOURNAL_POWER_CUT_READY");fflush(stdout);for(;;)pause();}
 static void baseline(void){for(size_t i=0;i<SIZE;i++){expected[i]=(unsigned char)((i*17+9)%251+1);first[i]=(unsigned char)((i*29+17)%251+1);last[i]=(unsigned char)((i*37+41)%251+1);}}
@@ -46,7 +52,7 @@ static void *worker(void *opaque){
  struct request *r=opaque;int q=pthread_barrier_wait(r->barrier);
  if(q!=0&&q!=PTHREAD_BARRIER_SERIAL_THREAD){r->err=EIO;r->result=-1;return NULL;}
  r->start=now();r->result=pwrite(r->fd,r->data+r->off,r->n,(off_t)r->off);r->err=r->result<0?errno:0;r->write_end=now();
-#ifndef GC_SUCCESS_CUT
+#if !defined(GC_SUCCESS_CUT) || defined(GC_REDO)
  if(r->result==(ssize_t)r->n){r->fsync_rc=fsync(r->fd);r->syncfs_rc=syncfs(r->fd);}
 #endif
  r->end=now();return NULL;
@@ -69,7 +75,7 @@ static void __attribute__((unused)) pair(int fd,int fd2,const char *phase,const 
  unsigned long long start=r[0].start<r[1].start?r[0].start:r[1].start;
  unsigned long long end=r[0].end>r[1].end?r[0].end:r[1].end;
  ck(io1.r>=io0.r&&io1.w>=io0.w&&io1.sectors>=io0.sectors&&io1.flush>=io0.flush,"monotonic block stats");
- printf("%s_TOTAL_NS=%llu\n%s_A_PWRITE_NS=%llu\n%s_B_PWRITE_NS=%llu\n%s_A_TOTAL_NS=%llu\n%s_B_TOTAL_NS=%llu\n%s_READ_IOS=%llu\n%s_WRITE_IOS=%llu\n%s_WRITE_SECTORS=%llu\n%s_FLUSH_IOS=%llu\n",
+ if(!quiet)printf("%s_TOTAL_NS=%llu\n%s_A_PWRITE_NS=%llu\n%s_B_PWRITE_NS=%llu\n%s_A_TOTAL_NS=%llu\n%s_B_TOTAL_NS=%llu\n%s_READ_IOS=%llu\n%s_WRITE_IOS=%llu\n%s_WRITE_SECTORS=%llu\n%s_FLUSH_IOS=%llu\n",
    phase,end-start,phase,r[0].write_end-r[0].start,phase,r[1].write_end-r[1].start,phase,r[0].end-r[0].start,phase,r[1].end-r[1].start,
    phase,io1.r-io0.r,phase,io1.w-io0.w,phase,io1.sectors-io0.sectors,phase,io1.flush-io0.flush);
 }
@@ -107,13 +113,29 @@ int main(void){
  setvbuf(stdout,NULL,_IONBF,0);setvbuf(stderr,NULL,_IONBF,0);if(getpid()!=1)return 125;
  mkdir("/dev",0755);mkdir("/mnt",0755);mkdir("/proc",0755);ck(!mount("proc","/proc","proc",0,NULL),"proc");ck(!mount("devtmpfs","/dev","devtmpfs",0,NULL)||errno==EBUSY,"devtmpfs");baseline();
 #if defined(GC_RECOVER_OLD) || defined(GC_RECOVER_NEW)
- module("/rust_ntfs.ko");ck(!mount("/dev/vda","/mnt","rustntfs",0,"experimental_journal"),"original exact prior module serial journal mount");
+ module("/rust_ntfs.ko");
+#ifdef GC_REDO
+ ck(!mount("/dev/vda","/mnt","rustntfs",0,"experimental_redo"),"independent synchronous redo recovery");
+#else
+ ck(!mount("/dev/vda","/mnt","rustntfs",0,"experimental_journal"),"original exact prior module serial journal mount");
+#endif
 #ifdef GC_RECOVER_NEW
  const unsigned char *want=first;
 #else
  const unsigned char *want=expected;
 #endif
  int fd=open(path,O_RDONLY);ck(fd>=0,"open recovered file");verify_fd(fd,want);close(fd);ck(!umount("/mnt"),"old module clean unmount");ck(!syscall(SYS_delete_module,"rust_ntfs",0),"unload prior module");native(want);stop(1);
+#elif defined(GC_REDO_OPTIONS)
+ module("/rust_ntfs.ko");mkdir("/mnt2",0755);
+ ck(mount("/dev/vda","/mnt","rustntfs",0,"experimental_redo_init,experimental_group_commit")<0&&errno==EINVAL,"synchronous redo grouping refused");
+ ck(mount("/dev/vda","/mnt","rustntfs",0,BASE_OPTIONS ",experimental_group_commit,experimental_adaptive_group_commit")<0&&errno==EINVAL,"mutually exclusive redo grouping refused");
+ ck(mount("/dev/vda","/mnt","rustntfs",0,BASE_OPTIONS ",experimental_group_commit,experimental_batch_data")<0&&errno==EINVAL,"old batch flags refused in redo mode");
+ ck(!mount("/dev/vda","/mnt","rustntfs",0,BASE_OPTIONS ",experimental_group_commit"),"explicit asynchronous redo group mount");
+ ck(mount("/dev/vda","/mnt2","rustntfs",0,REDO_LIVE_OPTIONS)<0&&errno==EBUSY,"same live SB may not switch off grouping");
+ ck(mount("/dev/vda","/mnt2","rustntfs",0,REDO_LIVE_OPTIONS ",experimental_adaptive_group_commit")<0&&errno==EBUSY,"same live SB may not switch group policy");
+ ck(!mount("/dev/vda","/mnt2","rustntfs",0,REDO_LIVE_OPTIONS ",experimental_group_commit"),"same live SB identical policy allowed");
+ ck(!umount("/mnt2"),"detach second identical mount");
+ int fd=open(path,O_RDONLY);ck(fd>=0,"unchanged target");verify_fd(fd,expected);close(fd);ck(!umount("/mnt"),"group options clean unmount");stats();ck(!syscall(SYS_delete_module,"rust_ntfs",0),"unload Rust");native(expected);stop(1);
 #elif defined(GC_ADAPTIVE_OPTIONS)
  module("/rust_ntfs.ko");
  ck(mount("/dev/vda","/mnt","rustntfs",0,"experimental_adaptive_group_commit")<0&&(errno==EINVAL||errno==EROFS),"adaptive requires journal");
@@ -162,10 +184,14 @@ int main(void){
  pair(fd,fd,"FAIL",first,0,HALF,HALF,HALF,1);failed_pair_ring();
  ck(pwrite(fd,first,1,0)<0&&errno==EIO,"original write failure latch");cut();
 #elif defined(GC_SUCCESS_CUT)
- /* O_DSYNC alone: cut after both pwrite successes, before unmount or
-  * explicit fsync/syncfs. On-disk generation proves actual group. */
+ /* Legacy cuts use O_DSYNC alone; redo cuts additionally complete
+  * both explicit durability fences. Raw markers prove actual group. */
  pair(fd,fd,"COMMITTED",first,0,HALF,HALF,HALF,0);
- puts("BOTH_SYNCHRONOUS_PWRITE_SUCCEEDED");cut();
+ puts("BOTH_SYNCHRONOUS_PWRITE_SUCCEEDED");
+#ifdef GC_REDO
+ verify_fd(fd,first);puts("BOTH_REDO_FENCES_AND_OVERLAY_SUCCEEDED");
+#endif
+ cut();
 #elif defined(GC_PRIME)
  /* Independent serial reference: same two old-byte writes as adaptive
   * cold priming, generation advances but nonjournal image unchanged. */
@@ -210,7 +236,20 @@ int main(void){
  pair(fd,fd,"FIRST",first,0,HALF,HALF,HALF,0);verify_fd(fd,first);
  pair(fd,fd,"WARM",last,0,HALF,HALF,HALF,0);verify_fd(fd,last);memcpy(wanted,last,SIZE);
 #endif
- close(fd);ck(!umount("/mnt"),"clean writer unmount");stats();
+#ifdef GC_REDO_SUSTAIN
+ /* Actual repeated adjacent requests with identical per-call fences.
+  * Wall time includes thread launch/join and final durable unmount. */
+ struct io_stats before=iostats();unsigned long long start=now();quiet=1;
+ for(int i=0;i<16;i++)pair(fd,fd,"SUSTAIN_PAIR",(i&1)?last:first,0,HALF,HALF,HALF,0);
+ unsigned long long written=now();int close_rc=close(fd),umount_rc=umount("/mnt");
+ unsigned long long end=now();quiet=0;struct io_stats after=iostats();
+ ck(!close_rc&&!umount_rc,"full sustained clean drain");
+ ck(after.w>=before.w&&after.sectors>=before.sectors&&after.flush>=before.flush,"sustained monotonic stats");
+ printf("SUSTAIN_WRITE_NS=%llu\nDRAIN_NS=%llu\nSUSTAIN_TOTAL_NS=%llu\nSUSTAIN_WRITE_IOS=%llu\nSUSTAIN_WRITE_SECTORS=%llu\nSUSTAIN_FLUSH_IOS=%llu\n",written-start,end-written,end-start,after.w-before.w,after.sectors-before.sectors,after.flush-before.flush);
+#else
+ close(fd);ck(!umount("/mnt"),"clean writer unmount");
+#endif
+ stats();
 #ifdef GC_NATIVE
  ck(!syscall(SYS_delete_module,"ntfs3",0),"unload native writer");
 #else
