@@ -62,6 +62,8 @@ extern "C" {
         buf: *const u8,
     ) -> i32;
     #[cfg(not(test))]
+    fn rntfs_write_packed_pool(ctx:*mut c_void,base:u64,pool:usize,start:u64,count:usize,cache:*const u8,cache_len:usize)->i32;
+    #[cfg(not(test))]
     fn rntfs_write_disk_run(ctx: *mut c_void, offset: u64, buf: *const u8, len: usize) -> i32;
     #[cfg(not(test))]
     fn rntfs_write_disk_raw(ctx: *mut c_void, offset: u64, buf: *const u8, len: usize) -> i32;
@@ -4103,6 +4105,13 @@ impl journal::Io for KernelJournalIo {
             Err(if rc < 0 { rc } else { EIO })
         }
     }
+    fn write_packed_pool(&mut self,base:u64,pool:usize,start:u64,count:usize,cache:&[u8])->Res<()> {
+        if pool!=redo::POOL||count<=journal::MAX_BLOCKS||count>pool||cache.len()!=redo::CACHE||base%journal::BLOCK as u64!=0||base.checked_add(cache.len()as u64).ok_or(OVERFLOW)?>self.limit||start.checked_add(count as u64).is_none(){return Err(EINVAL);}
+        // The C helper additionally checks trusted mounted anchor, first
+        // header fields and exact old-free modulo window; no marker/HOME.
+        let rc=unsafe{rntfs_write_packed_pool(self.ctx,base,pool,start,count,cache.as_ptr(),cache.len())};
+        if rc==0{Ok(())}else{Err(if rc<0{rc}else{EIO})}
+    }
     fn write_run(&mut self, off: u64, buf: &[u8]) -> Res<()> {
         if buf.is_empty()
             || buf.len() % journal::BLOCK != 0
@@ -4593,7 +4602,7 @@ pub unsafe extern "C" fn rntfs_redo_append_cached(ctx:*mut c_void,state:*const c
     caller_plan:*const u64,slots:usize,new_data:*const u8,scratch:*mut u8,cache:*mut u8,batch:u8,marker_fua:u8,
     snap:*mut c_void,owned:*mut u8,merge_work:*mut u8)->i32{
     if ctx.is_null() || storage.is_null() || caller_plan.is_null() || new_data.is_null() ||
-        scratch.is_null() || cache.is_null() || batch!=1 || marker_fua!=0 || slots==0 || slots>redo::MAX{return EINVAL;}
+        scratch.is_null() || cache.is_null() || !(1..=2).contains(&batch) || marker_fua!=0 || slots==0 || slots>redo::MAX{return EINVAL;}
     let Some(v)=(unsafe{state.cast::<Volume>().as_ref()})else{return EINVAL;};
     let f=match unsafe{cached_mapping(file_state)}{Ok(f)=>f,Err(e)=>return e};
     let Some(j)=(unsafe{storage.cast::<redo::State>().as_mut()})else{return EINVAL;};
@@ -4608,7 +4617,7 @@ pub unsafe extern "C" fn rntfs_redo_append_cached(ctx:*mut c_void,state:*const c
     let c=unsafe{slice::from_raw_parts_mut(cache,redo::CACHE)};
     let mut io=KernelJournalIo{ctx,limit:v.geometry.volume_bytes};
     let fusion=match unsafe{packed_fusion_arg(storage,cache,scratch,snap,owned,merge_work)}{Ok(f)=>f,Err(e)=>return e};
-    match j.append_cached(&mut io,number,seq,off,len as u64,p,new,b,c,fusion){Ok(())=>0,Err(e)=>e}
+    match j.append_cached(&mut io,number,seq,off,len as u64,p,new,b,c,batch==2,fusion){Ok(())=>0,Err(e)=>e}
 }
 
 // A1/A2: two original disjoint aligned complete requests. The C
@@ -4626,10 +4635,10 @@ pub unsafe extern "C" fn rntfs_redo_append_epoch_pair(ctx:*mut c_void,state:*con
     off_b:u64,len_b:usize,caller_b:*const u64,slots_b:usize,data_b:*const u8,
     scratch:*mut u8,cache:*mut u8,batch:u8,bundle:*mut u8,multi_bio:u8,
     snap:*mut c_void,owned:*mut u8,merge_work:*mut u8)->i32{
-    if multi_bio!=0 || batch!=1 || !bundle.is_null() {return EINVAL;}
+    if multi_bio!=0 || !(1..=2).contains(&batch) || !bundle.is_null() {return EINVAL;}
     if ctx.is_null() || storage.is_null() || caller_a.is_null() || caller_b.is_null() ||
         data_a.is_null() || data_b.is_null() || scratch.is_null() || cache.is_null() ||
-        batch>1 || (!bundle.is_null() && (batch==0 || bundle==scratch || bundle==cache)) ||
+        batch>2 || (!bundle.is_null() && (batch==0 || bundle==scratch || bundle==cache)) ||
         slots_a==0 || slots_a>redo::MAX || slots_b==0 || slots_b>redo::MAX ||
         off_a%redo::BLOCK as u64!=0 || off_b%redo::BLOCK as u64!=0 {return EINVAL;}
     let Some(v)=(unsafe{state.cast::<Volume>().as_ref()})else{return EINVAL;};
@@ -4660,7 +4669,7 @@ pub unsafe extern "C" fn rntfs_redo_append_epoch_pair(ctx:*mut c_void,state:*con
     // under the writer serializer; not used by the checkpoint worker.
     let packed=None;
     let fusion=match unsafe{packed_fusion_arg(storage,cache,scratch,snap,owned,merge_work)}{Ok(f)=>f,Err(e)=>return e};
-    match j.append_epoch_cached_fused(&mut io,&members,work,c,packed,fusion){Ok(())=>0,Err(e)=>e}
+    match j.append_epoch_cached_fused(&mut io,&members,work,c,packed,batch==2,fusion){Ok(())=>0,Err(e)=>e}
 }
 
 // A3: repr(C) original-caller vector, exact fixed-mapping proofs repeated
@@ -4702,10 +4711,10 @@ pub unsafe extern "C" fn rntfs_redo_append_epoch_vector(ctx:*mut c_void,state:*c
     storage:*mut c_void,raw:*const EpochVectorAbi,n:usize,item_size:usize,
     scratch:*mut u8,cache:*mut u8,batch:u8,bundle:*mut u8,multi_bio:u8,partial:u8,
     snap:*mut c_void,owned:*mut u8,merge_work:*mut u8)->i32{
-    if multi_bio!=0 || batch!=1 || !bundle.is_null() {return EINVAL;}
+    if multi_bio!=0 || !(1..=2).contains(&batch) || !bundle.is_null() {return EINVAL;}
     if ctx.is_null() || storage.is_null() || raw.is_null() || !raw.is_aligned() ||
         n<2 || n>redo::EPOCH_MAX || item_size!=core::mem::size_of::<EpochVectorAbi>() ||
-        scratch.is_null() || cache.is_null() || scratch==cache || batch>1 || partial>1 ||
+        scratch.is_null() || cache.is_null() || scratch==cache || batch>2 || partial>1 ||
         (!bundle.is_null() && (batch==0 || bundle==scratch || bundle==cache)){return EINVAL;}
     let Some(v)=(unsafe{state.cast::<Volume>().as_ref()})else{return EINVAL;};
     let Some(j)=(unsafe{storage.cast::<redo::State>().as_mut()})else{return EINVAL;};
@@ -4740,7 +4749,7 @@ pub unsafe extern "C" fn rntfs_redo_append_epoch_vector(ctx:*mut c_void,state:*c
     let packed=None;
     let mut io=KernelJournalIo{ctx,limit:v.geometry.volume_bytes};
     let fusion=match unsafe{packed_fusion_arg(storage,cache,scratch,snap,owned,merge_work)}{Ok(f)=>f,Err(e)=>return e};
-    match j.append_epoch_cached_fused(&mut io,m,work,c,packed,fusion){Ok(())=>0,Err(e)=>e}
+    match j.append_epoch_cached_fused(&mut io,m,work,c,packed,batch==2,fusion){Ok(())=>0,Err(e)=>e}
 }
 
 #[cfg(not(test))]

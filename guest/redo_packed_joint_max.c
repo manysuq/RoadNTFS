@@ -36,8 +36,13 @@
 #define ADAPT ""
 #endif
 #define QUEUE ",experimental_redo_epoch_queue,experimental_redo_epoch_queue_partial" ADAPT
-#define INIT "experimental_redo_async_init" COMMON MULTI QUEUE ",experimental_redo_packed_fuse"
-#define LIVE "experimental_redo_async" COMMON MULTI QUEUE ",experimental_redo_packed_fuse"
+#ifdef Q_POOL_BATCH
+#define POOL ",experimental_redo_packed_payload_batch"
+#else
+#define POOL ""
+#endif
+#define INIT "experimental_redo_async_init" COMMON MULTI QUEUE POOL ",experimental_redo_packed_fuse"
+#define LIVE "experimental_redo_async" COMMON MULTI QUEUE POOL ",experimental_redo_packed_fuse"
 #define NO_FUSE "experimental_redo_async" COMMON MULTI QUEUE
 static const char *names[2]={"/mnt/frag-write.bin","/mnt/second-write.bin"};
 static unsigned char expected[2][SIZE],actual[SIZE],bytes[PRESSURE][FULL];
@@ -108,6 +113,9 @@ ck(!has_kmsg("RNTFS_TEST_PACKED_FUSION"),"no test-only fuse trigger");native();s
  launch(NREQ,0);ack_all(NREQ);apply_expected(NREQ,0);verify_paths();
  printf("FUSE_PRIOR_ACK=%d\n",NREQ);
  if(NREQ==USERS)ck(has_kmsg("RNTFS_EPOCH_QUEUE_COMMITTED members=8"),"exact old eight-member cert");
+#ifdef Q_POOL_BATCH
+ ck(has_kmsg("RNTFS_REDO_PACKED_POOL_BATCH_FIRST blocks=258 wrap=0"),"actual previous full-pool completion");
+#endif
  trace_start();launch(NREQ,1);trace_end("FUSE_TRACE");
  #if defined(Q_FUSE_FAIL) || defined(Q_FUSE_WARM)
  eio_all(NREQ);ck(has_kmsg("RNTFS_TEST_PACKED_FUSION"),"actual attempted fused checkpoint and append");

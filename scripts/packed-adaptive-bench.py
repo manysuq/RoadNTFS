@@ -5,10 +5,10 @@ import run as vm
 def load(name):
     p=pathlib.Path(__file__).with_name(name+'.py');spec=importlib.util.spec_from_file_location(name,p);m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m);return m
 a=load('redo-epoch-multiowner-test');q=load('redo-epoch-queue-test');pck=load('redo-packed-test');e=load('epoch-bench');m2=a.m2;frag=a.frag;B=m2.B
-MODES=('single','static','adaptive','fusedadaptive','native');WORKS=('small','wide8','partial','serial','serial4k')
+MODES=('single','static','adaptive','fusedadaptive','poolbatch','native');WORKS=('small','wide8','partial','serial','serial4k')
 WORK_INFO={'small':(8,B,False),'wide8':(8,4*B,False),'partial':(8,B+17,False),'serial':(1,32*B,False),'serial4k':(1,B,False)}
 PHASE=('TOTAL_NS','READ_IOS','WRITE_IOS','WRITE_SECTORS','FLUSH_IOS','ACK_P50_NS','ACK_P95_NS','ACK_MAX_NS','PWRITE_P50_NS','PWRITE_P95_NS','PWRITE_MAX_NS')
-FIELDS=tuple(p+'_'+k for p in ('FIRST','WARM') for k in PHASE)+('SUSTAIN_WRITE_NS','DRAIN_NS','SUSTAIN_TOTAL_NS','SUSTAIN_WRITE_IOS','SUSTAIN_WRITE_SECTORS','SUSTAIN_FLUSH_IOS','SUSTAIN_ACK_P50_NS','SUSTAIN_ACK_P95_NS','SUSTAIN_ACK_MAX_NS','SUSTAIN_PWRITE_P50_NS','SUSTAIN_PWRITE_P95_NS','SUSTAIN_PWRITE_MAX_NS','EPOCH_GROUPS','EPOCH_MEMBERS')+tuple(f'QH{i}' for i in range(1,9))+('QUEUE_FALLBACK','QUEUE_TERMINAL','MAX_READY','MAX_ACTIVE','TICKET_WAITS','PACK_PEAK_EPOCHS','PACK_PEAK_MEMBERS','PACK_PEAK_PAYLOAD','PACK_EPOCHS','PACK_HEADERS','PACK_PAYLOAD','PACK_RETIRES','PARTIAL_MEMBERS','RMW_BLOCKS','ADAPT_DIRECT','ADAPT_GATHER','ADAPT_HINT','PACK_HIGHWATER','PACK_DIR_TRIGGER','PACK_PAYLOAD_TRIGGER','PACK_FUSIONS','DSYNC_ONLY')
+FIELDS=tuple(p+'_'+k for p in ('FIRST','WARM') for k in PHASE)+('SUSTAIN_WRITE_NS','DRAIN_NS','SUSTAIN_TOTAL_NS','SUSTAIN_WRITE_IOS','SUSTAIN_WRITE_SECTORS','SUSTAIN_FLUSH_IOS','SUSTAIN_ACK_P50_NS','SUSTAIN_ACK_P95_NS','SUSTAIN_ACK_MAX_NS','SUSTAIN_PWRITE_P50_NS','SUSTAIN_PWRITE_P95_NS','SUSTAIN_PWRITE_MAX_NS','EPOCH_GROUPS','EPOCH_MEMBERS')+tuple(f'QH{i}' for i in range(1,9))+('QUEUE_FALLBACK','QUEUE_TERMINAL','MAX_READY','MAX_ACTIVE','TICKET_WAITS','PACK_PEAK_EPOCHS','PACK_PEAK_MEMBERS','PACK_PEAK_PAYLOAD','PACK_EPOCHS','PACK_HEADERS','PACK_PAYLOAD','PACK_RETIRES','PARTIAL_MEMBERS','RMW_BLOCKS','ADAPT_DIRECT','ADAPT_GATHER','ADAPT_HINT','PACK_HIGHWATER','PACK_DIR_TRIGGER','PACK_PAYLOAD_TRIGGER','PACK_FUSIONS','PACK_POOL_CALLS','PACK_POOL_BLOCKS','PACK_POOL_WRAPS','PACK_POOL_FAILED','DSYNC_ONLY')
 BASE=pathlib.Path.home()/"projects"
 SOURCES={False:BASE/'rust-ntfs-kernel-redo/tmp/redo-bench-suite-2r3xgr9j',True:BASE/'rust-ntfs-kernel-epoch-multiowner/tmp/redo-multiowner-suite-r2skah6q'}
 HASHES={False:{1:'d5de620a1a875105d0ff4407c05342da74276f3d27c266ef37a9ca5b272103b8',32:'3ece80993a7f427064e2cad6c4e40665cb492d5afef63316c21302629d648961'},True:{1:'ff28db6a036c3b956ac49aadbb9c4f5739b6a492f33ac113826b8f5ce9d8b027',32:'45d9857a8eb72517ad7af3a618ac019e5688a2f2d754b8707c0c29e31203866e'}}
@@ -38,10 +38,16 @@ def verify_row(row,mode,work,n,part,multi):
     rounded=3 if work=='partial' else part//B;assert 0<pe<=14 and 0<pm<=112 and 0<pp<=258 and headers==ep and payload==headers+count*rounded and 0<retires<=ep
     assert (row['PACK_HIGHWATER'],row['PACK_DIR_TRIGGER'],row['PACK_PAYLOAD_TRIGGER'])==(1,12,193)
     assert 0<=row['PACK_FUSIONS']<=retires and (mode=='fusedadaptive' or row['PACK_FUSIONS']==0)
+    calls,blocks,wraps,failed=(row['PACK_POOL_'+k] for k in ('CALLS','BLOCKS','WRAPS','FAILED'))
+    if mode=='poolbatch':
+        expected=count if work=='serial' else hist[7] if work=='wide8' else 0
+        assert calls==expected and blocks==33*expected and wraps<=calls and not failed
+        if work=='serial':assert wraps==2
+    else:assert not any((calls,blocks,wraps,failed))
     if mode=='single':assert ep==count and seen==g==members==0
     else:assert seen==count and ep==sum(hist) and g==sum(hist[1:]) and members==sum((i+1)*v for i,v in enumerate(hist) if i>0) and row['MAX_READY']<=16 and row['MAX_ACTIVE']<=16 and not row['QUEUE_FALLBACK'] and not row['QUEUE_TERMINAL']
     assert (row['PARTIAL_MEMBERS'],row['RMW_BLOCKS'])==((members,2*members) if work=='partial' else (0,0))
-    if mode in ('adaptive','fusedadaptive'):
+    if mode in ('adaptive','fusedadaptive','poolbatch'):
         assert row['ADAPT_DIRECT']+row['ADAPT_GATHER']==ep and row['ADAPT_HINT']<=row['ADAPT_GATHER']
         if n==1:assert (row['ADAPT_DIRECT'],row['ADAPT_GATHER'],row['ADAPT_HINT'])==(18,0,0)
     else:assert not any(row[k] for k in ('ADAPT_DIRECT','ADAPT_GATHER','ADAPT_HINT'))

@@ -90,15 +90,16 @@ static int cmp(const void*a,const void*b){unsigned long long x=*(const unsigned 
 static void lat(const char*phase,const char*kind,unsigned long long *v,size_t n){qsort(v,n,sizeof(v[0]),cmp);printf("%s_%s_P50_NS=%llu\n%s_%s_P95_NS=%llu\n%s_%s_MAX_NS=%llu\n",phase,kind,(v[(n-1)/2]+v[n/2])/2,phase,kind,v[(95*n+99)/100-1],phase,kind,v[n-1]);}
 static void timed(int*fds,int step,const char*phase){struct io_stats before=iostats();struct sample q=launch(fds,step);struct io_stats after=iostats();ck(monotonic(before,after),"monotonic block stats");printf("%s_TOTAL_NS=%llu\n%s_READ_IOS=%llu\n%s_WRITE_IOS=%llu\n%s_WRITE_SECTORS=%llu\n%s_FLUSH_IOS=%llu\n",phase,q.wall,phase,after.r-before.r,phase,after.w-before.w,phase,after.sectors-before.sectors,phase,after.flush-before.flush);lat(phase,"ACK",q.ack,N);lat(phase,"PWRITE",q.write,N);apply_expected();verify_paths();}
 static void stats(void){
- unsigned long long groups=0,members=0,h[8]={0},fallback=0,terminal=0,waits=0,pe=0,pm=0,pp=0,ep=0,hdr=0,pl=0,ret=0,partial=0,rmw=0,direct=0,gather=0,hint=0;unsigned max_ready=0,max_active=0,highwater=0,dirtrigger=0,pooltrigger=0;unsigned long long fusions=0;
- int pfound=0,qfound=0,gfound=0,afound=0,rfound=0,hfound=0,ffound=0;int fd=open("/dev/kmsg",O_RDONLY|O_NONBLOCK);ck(fd>=0,"read actual guest counters");char line[4096];ssize_t k;
+ unsigned long long groups=0,members=0,h[8]={0},fallback=0,terminal=0,waits=0,pe=0,pm=0,pp=0,ep=0,hdr=0,pl=0,ret=0,partial=0,rmw=0,direct=0,gather=0,hint=0;unsigned max_ready=0,max_active=0,highwater=0,dirtrigger=0,pooltrigger=0;unsigned long long fusions=0,bcalls=0,bblocks=0,bwraps=0,bfailed=0;
+ int bfound=0;int pfound=0,qfound=0,gfound=0,afound=0,rfound=0,hfound=0,ffound=0;int fd=open("/dev/kmsg",O_RDONLY|O_NONBLOCK);ck(fd>=0,"read actual guest counters");char line[4096];ssize_t k;
  while((k=read(fd,line,sizeof(line)-1))>0){line[k]=0;char*p=strstr(line,"RNTFS_REDO_EPOCH groups=");if(p){ck(sscanf(p,"RNTFS_REDO_EPOCH groups=%llu members=%llu",&groups,&members)==2,"actual durable groups");gfound++;}
  p=strstr(line,"RNTFS_REDO_EPOCH_QUEUE h1=");if(p){ck(sscanf(p,"RNTFS_REDO_EPOCH_QUEUE h1=%llu h2=%llu h3=%llu h4=%llu h5=%llu h6=%llu h7=%llu h8=%llu fallback=%llu terminal=%llu max_ready=%u max_active=%u ticket_waits=%llu",&h[0],&h[1],&h[2],&h[3],&h[4],&h[5],&h[6],&h[7],&fallback,&terminal,&max_ready,&max_active,&waits)==13,"actual queue histogram");qfound++;}
  p=strstr(line,"RNTFS_REDO_PACKED peak_epochs=");if(p){ck(sscanf(p,"RNTFS_REDO_PACKED peak_epochs=%llu peak_members=%llu peak_payload=%llu epochs=%llu headers=%llu payload=%llu retires=%llu",&pe,&pm,&pp,&ep,&hdr,&pl,&ret)==7,"actual packed log stats");pfound++;}
  p=strstr(line,"RNTFS_REDO_EPOCH_PARTIAL members=");if(p){ck(sscanf(p,"RNTFS_REDO_EPOCH_PARTIAL members=%llu rmw_blocks=%llu",&partial,&rmw)==2,"actual grouped boundary RMW");rfound++;}
  p=strstr(line,"RNTFS_REDO_EPOCH_ADAPTIVE direct=");if(p){ck(sscanf(p,"RNTFS_REDO_EPOCH_ADAPTIVE direct=%llu gathered=%llu hint=%llu",&direct,&gather,&hint)==3,"actual adaptive decisions");afound++;}
  p=strstr(line,"RNTFS_REDO_PACKED_POLICY highwater=");if(p){ck(sscanf(p,"RNTFS_REDO_PACKED_POLICY highwater=%u dir_trigger=%u payload_trigger=%u",&highwater,&dirtrigger,&pooltrigger)==3,"actual occupancy policy");hfound++;}
- p=strstr(line,"RNTFS_REDO_PACKED_FUSION fusions=");if(p){ck(sscanf(p,"RNTFS_REDO_PACKED_FUSION fusions=%llu",&fusions)==1,"actual shared-barrier retirements");ffound++;}}
+ p=strstr(line,"RNTFS_REDO_PACKED_FUSION fusions=");if(p){ck(sscanf(p,"RNTFS_REDO_PACKED_FUSION fusions=%llu",&fusions)==1,"actual shared-barrier retirements");ffound++;}
+ p=strstr(line,"RNTFS_REDO_PACKED_POOL_BATCH calls=");if(p){ck(sscanf(p,"RNTFS_REDO_PACKED_POOL_BATCH calls=%llu blocks=%llu wraps=%llu failed=%llu",&bcalls,&bblocks,&bwraps,&bfailed)==4,"actual full-pool completion stats");bfound++;}}
  close(fd);unsigned long long seen=0,ng=0,nm=0,nh=0;for(int i=0;i<8;i++){seen+=(i+1)*h[i];nh+=h[i];if(i){ng+=h[i];nm+=(i+1)*h[i];}}
 #ifdef QB_NATIVE
  ck(!pfound&&!qfound&&!gfound&&!afound&&!rfound&&!hfound&&!ffound&&!ep&&!seen&&!ng&&!nm&&!nh,"native no private stats");
@@ -119,7 +120,7 @@ static void stats(void){
 #else
  ck(!partial&&!rmw,"aligned control no edge reads");
 #endif
-#if defined(QB_ADAPTIVE)||defined(QB_FUSEDADAPTIVE)
+#if defined(QB_ADAPTIVE)||defined(QB_FUSEDADAPTIVE)||defined(QB_POOLBATCH)
  ck(afound==1&&direct+gather==nh&&hint<=gather,"adaptive decisions exact");
 #if defined(QB_SERIAL)||defined(QB_SERIAL4K)
  ck(direct==REPEAT+2&&!gather&&!hint&&!groups,"fresh solitary stream no gather delay");
@@ -129,6 +130,19 @@ static void stats(void){
 #endif
 #endif
 #endif
+#ifdef QB_POOLBATCH
+ ck(bfound==1&&!bfailed&&bwraps<=bcalls,"explicit pool-only stats, no attempted errors");
+ #ifdef QB_SERIAL
+ ck(bcalls==REPEAT+2&&bblocks==33*(REPEAT+2)&&bwraps==2,"exact serial33 completion and wrap");
+ #elif defined(QB_WIDE8)
+ ck(bcalls==h[7]&&bblocks==33*h[7],"exact full8×16KiB payload33 completion count");
+ #else
+ ck(!bcalls&&!bblocks&&!bwraps,"smaller epochs retain original completion path");
+ #endif
+#else
+ ck(!bfound&&!bcalls&&!bblocks&&!bwraps&&!bfailed,"no pool batch in control");
+#endif
+ printf("PACK_POOL_CALLS=%llu\nPACK_POOL_BLOCKS=%llu\nPACK_POOL_WRAPS=%llu\nPACK_POOL_FAILED=%llu\n",bcalls,bblocks,bwraps,bfailed);
  printf("EPOCH_GROUPS=%llu\nEPOCH_MEMBERS=%llu\n",groups,members);for(int i=0;i<8;i++)printf("QH%d=%llu\n",i+1,h[i]);
  printf("QUEUE_FALLBACK=%llu\nQUEUE_TERMINAL=%llu\nMAX_READY=%u\nMAX_ACTIVE=%u\nTICKET_WAITS=%llu\n",fallback,terminal,max_ready,max_active,waits);
  printf("PACK_PEAK_EPOCHS=%llu\nPACK_PEAK_MEMBERS=%llu\nPACK_PEAK_PAYLOAD=%llu\nPACK_EPOCHS=%llu\nPACK_HEADERS=%llu\nPACK_PAYLOAD=%llu\nPACK_RETIRES=%llu\n",pe,pm,pp,ep,hdr,pl,ret);
@@ -150,6 +164,8 @@ int main(void){setvbuf(stdout,NULL,_IONBF,0);setvbuf(stderr,NULL,_IONBF,0);if(ge
  ck(!mount("/dev/vda","/mnt","rustntfs",0,BASE),"packed strict singleton control");
 #elif defined(QB_FUSEDADAPTIVE)
  ck(!mount("/dev/vda","/mnt","rustntfs",0,BASE QUEUE ",experimental_redo_epoch_queue_adaptive,experimental_redo_packed_fuse"),"packed highwater adaptive fused rounded-disjoint queue");
+#elif defined(QB_POOLBATCH)
+ ck(!mount("/dev/vda","/mnt","rustntfs",0,BASE QUEUE ",experimental_redo_epoch_queue_adaptive,experimental_redo_packed_payload_batch"),"packed adaptive highwater full-pool completion queue");
 #elif defined(QB_ADAPTIVE)
  ck(!mount("/dev/vda","/mnt","rustntfs",0,BASE QUEUE ",experimental_redo_epoch_queue_adaptive"),"packed adaptive rounded-disjoint queue");
 #else

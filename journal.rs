@@ -753,6 +753,16 @@ pub(crate) trait Io {
         for s in spans {self.write_record(s.off,s.descriptor,s.payload)?;}
         Ok(())
     }
+    /// One packed private payload completion phase, including modulo wrap.
+    /// No marker, tail or HOME, and no claim of durability. Default model
+    /// keeps bounded sequential writes; kernel can submit the whole pool.
+    fn write_packed_pool(&mut self,base:u64,pool:usize,start:u64,count:usize,cache:&[u8])->Res<()> {
+        if pool!=258||count<=MAX_BLOCKS||count>pool||base%BLOCK as u64!=0||cache.len()!=pool.checked_mul(BLOCK).ok_or(OVERFLOW)?{return Err(EINVAL);}
+        let end=start.checked_add(count as u64).ok_or(OVERFLOW)?;
+        let mut cursor=start;
+        while cursor<end{let idx=(cursor%pool as u64)as usize;let n=((end-cursor)as usize).min(MAX_BLOCKS).min(pool-idx);if n==0{return Err(EUCLEAN);}let off=base.checked_add((idx*BLOCK)as u64).ok_or(OVERFLOW)?;self.write_run(off,cache.get(idx*BLOCK..(idx+n)*BLOCK).ok_or(EINVAL)?)?;cursor=cursor.checked_add(n as u64).ok_or(OVERFLOW)?;}
+        Ok(())
+    }
     /// Submit distinct complete targets in one batch. No ordering within
     /// this batch is promised. On failure, PREPARED retains every old image.
     fn write_blocks(&mut self, plan: &[u64], buf: &[u8]) -> Res<()> {
