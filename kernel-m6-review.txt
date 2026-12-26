@@ -1,0 +1,5 @@
+M6 actual opt-in/mode guard, exact unchanged data and clean native read
+M6 actual two adjacent 64KiB callers/fences ACK; one 32-postimage marker on all independent scattered targets; raw home old, native exact new
+M6 actual group merged 33-segment payload failure: both callers EIO, no marker, old raw exact, native clean recovery
+M6 actual nonadjacent, different open FDs, adaptive singleton no groups; exact independent raw final bytes, correct retirement counts
+4/4 M6 actual-kernel grouped evidence groups PASS; reviewer did not mount or mutate anything
