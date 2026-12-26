@@ -823,3 +823,231 @@ fn concurrent_cross_block_spans_preserve_disjoint_bytes() {
     assert_eq!(stopped.stats.committed, 2);
     settle(stopped.device, l, &want);
 }
+
+use roadntfs_redo_model::group_commit::{Ack, GroupWal};
+use std::sync::mpsc::{self, Receiver, Sender};
+
+struct Gate {
+    sim: Sim,
+    first: bool,
+    started: Sender<()>,
+    release: Receiver<()>,
+}
+impl Device for Gate {
+    fn blocks(&self) -> u64 {
+        self.sim.blocks()
+    }
+    fn read(&mut self, at: u64, out: &mut Block) -> Result<()> {
+        self.sim.read(at, out)
+    }
+    fn write(&mut self, at: u64, b: &Block) -> Result<()> {
+        if self.first {
+            self.first = false;
+            self.started.send(()).map_err(|_| Error::Io)?;
+            self.release
+                .recv_timeout(Duration::from_secs(5))
+                .map_err(|_| Error::Io)?;
+        }
+        self.sim.write(at, b)
+    }
+    fn flush(&mut self) -> Result<()> {
+        self.sim.flush()
+    }
+}
+fn gated(l: Layout, sim: Sim) -> (GroupWal<Gate>, Receiver<()>, Sender<()>) {
+    let (a, b) = mpsc::channel();
+    let (c, d) = mpsc::channel();
+    let w = Wal::open(
+        Gate {
+            sim,
+            first: true,
+            started: a,
+            release: d,
+        },
+        l,
+    )
+    .unwrap();
+    let worker = AsyncWal::start(
+        w,
+        Policy {
+            batch: l.capacity(),
+            max_delay: Duration::from_secs(60),
+        },
+    )
+    .unwrap();
+    (GroupWal::new(worker), b, c)
+}
+fn wait_queue(w: &GroupWal<Gate>, n: usize) {
+    let until = Instant::now() + Duration::from_secs(3);
+    while w.group_stats().unwrap().queued != n {
+        assert!(Instant::now() < until, "queue handshake timed out for {n}");
+        std::thread::yield_now();
+    }
+}
+
+#[test]
+fn actual_queued_pair_commits_once_no_wait_for_first_single() {
+    let l = layout(4);
+    let seed = format(l);
+    let mut want = seed.view(l);
+    let (w, started, release) = gated(l, seed);
+    let (a, b, c) = std::thread::scope(|s| {
+        let w = &w;
+        let a = s.spawn(move || w.commit(tx(11, &[(0, 1)])));
+        started.recv_timeout(Duration::from_secs(3)).unwrap();
+        let b = s.spawn(move || w.commit(tx(12, &[(1, 2), (2, 3)])));
+        wait_queue(w, 1);
+        let c = s.spawn(move || w.commit(tx(12, &[(3, 4), (4, 5)])));
+        wait_queue(w, 2);
+        release.send(()).unwrap();
+        (
+            a.join().unwrap().unwrap(),
+            b.join().unwrap().unwrap(),
+            c.join().unwrap().unwrap(),
+        )
+    });
+    assert_eq!(
+        a,
+        Ack {
+            seq: 1,
+            grouped: false
+        }
+    );
+    assert_eq!(
+        b,
+        Ack {
+            seq: 2,
+            grouped: true
+        }
+    );
+    assert_eq!(c, b);
+    let stats = w.group_stats().unwrap();
+    assert_eq!(
+        (
+            stats.admitted,
+            stats.solo,
+            stats.pairs_attempted,
+            stats.pairs_committed
+        ),
+        (3, 1, 1, 1)
+    );
+    for (i, p) in [(0, 1), (1, 2), (2, 3), (3, 4), (4, 5)] {
+        want[i].fill(p);
+    }
+    for (i, b) in want.iter().enumerate() {
+        let mut got = [0; BLOCK];
+        w.read_visible(i as u64, &mut got).unwrap();
+        assert_eq!(&got, b.as_ref());
+    }
+    assert_eq!(w.sync_ack(), Ok(2));
+    let stopped = w.finish().unwrap();
+    assert_eq!(stopped.status, Ok(()));
+    assert_eq!(stopped.stats.committed, 2);
+    assert_eq!(stopped.stats.retired, 2);
+    assert_eq!(stopped.device.sim.flushes, 6); // two tx + one checkpoint
+    settle(stopped.device.sim, l, &want);
+}
+#[test]
+fn queued_fifo_never_skips_incompatible_or_groups_overlap() {
+    let l = layout(4);
+    let seed = format(l);
+    let mut want = seed.view(l);
+    let (w, started, release) = gated(l, seed);
+    let acks = std::thread::scope(|s| {
+        let w = &w;
+        let a = s.spawn(move || w.commit(tx(11, &[(0, 1)])));
+        started.recv_timeout(Duration::from_secs(3)).unwrap();
+        // This malformed candidate doesn't enter the FIFO or hurt a valid caller.
+        assert_eq!(w.commit(tx(12, &[(2, 3), (2, 4)])), Err(Error::Invalid));
+        let b = s.spawn(move || w.commit(tx(12, &[(1, 2)])));
+        wait_queue(w, 1);
+        let c = s.spawn(move || w.commit(tx(13, &[(2, 3)])));
+        wait_queue(w, 2);
+        let d = s.spawn(move || w.commit(tx(12, &[(1, 4)])));
+        wait_queue(w, 3);
+        let e = s.spawn(move || w.commit(tx(12, &[(1, 5)])));
+        wait_queue(w, 4);
+        release.send(()).unwrap();
+        [a, b, c, d, e].map(|h| h.join().unwrap().unwrap())
+    });
+    for (i, ack) in acks.into_iter().enumerate() {
+        assert_eq!(
+            ack,
+            Ack {
+                seq: (i + 1) as u64,
+                grouped: false
+            }
+        );
+    }
+    let stats = w.group_stats().unwrap();
+    assert_eq!(stats.admitted, 5);
+    assert_eq!(stats.solo, 5);
+    assert_eq!(stats.pairs_attempted, 0);
+    assert_eq!(stats.max_queue, 4);
+    want[0].fill(1);
+    want[1].fill(5);
+    want[2].fill(3);
+    let stopped = w.finish().unwrap();
+    assert_eq!(stopped.status, Ok(()));
+    settle(stopped.device.sim, l, &want);
+}
+#[test]
+fn actual_combined_error_no_split_retry_prior_ack_and_ambiguous_marker_live() {
+    let l = layout(4);
+    for (cut, committed_pair) in [
+        (
+            Cut {
+                step: 7,
+                after: false,
+                persist: Persist::None,
+            },
+            false,
+        ),
+        (
+            Cut {
+                step: 11,
+                after: true,
+                persist: Persist::All,
+            },
+            true,
+        ),
+    ] {
+        let seed = format(l);
+        let mut want = seed.view(l);
+        let (w, started, release) = gated(l, seed.arm(cut));
+        let (a, b, c) = std::thread::scope(|s| {
+            let w = &w;
+            let a = s.spawn(move || w.commit(tx(11, &[(0, 1)])));
+            started.recv_timeout(Duration::from_secs(3)).unwrap();
+            let b = s.spawn(move || w.commit(tx(12, &[(1, 2)])));
+            wait_queue(w, 1);
+            let c = s.spawn(move || w.commit(tx(12, &[(2, 3)])));
+            wait_queue(w, 2);
+            release.send(()).unwrap();
+            (a.join().unwrap(), b.join().unwrap(), c.join().unwrap())
+        });
+        assert_eq!(
+            a,
+            Ok(Ack {
+                seq: 1,
+                grouped: false
+            }),
+            "{cut:?}"
+        );
+        assert_eq!(b, Err(Error::Io));
+        assert_eq!(c, Err(Error::Io));
+        let st = w.group_stats().unwrap();
+        assert_eq!(st.pairs_attempted, 1);
+        assert_eq!(st.pairs_committed, 0);
+        assert_eq!(st.terminal, Some(Error::Io));
+        assert_eq!(w.commit(tx(1, &[(3, 4)])), Err(Error::Io));
+        let stopped = w.finish().unwrap();
+        assert_eq!(stopped.status, Err(Error::Io));
+        want[0].fill(1);
+        if committed_pair {
+            want[1].fill(2);
+            want[2].fill(3);
+        }
+        settle(stopped.device.sim, l, &want);
+    }
+}

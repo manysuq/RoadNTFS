@@ -2,7 +2,7 @@
 //! All commit, read, and checkpoint I/O still serialize on one mutex. The
 //! worker shifts home persistence out of individual acknowledgements;
 //! it does not claim parallel I/O or native NTFS integration.
-use crate::{BLOCK, Block, Device, Error, Image, Result, Transaction, Wal};
+use crate::{BLOCK, Block, Device, Error, Image, Layout, Result, Transaction, Wal};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
@@ -70,6 +70,7 @@ struct Shared<D: Device> {
     wake: Condvar,
     policy: Policy,
     capacity: usize,
+    layout: Layout,
 }
 /// Normal checkpoint worker errors are surfaced to every later operation.
 /// The device remains recoverable even after an already acknowledged commit.
@@ -139,7 +140,8 @@ impl<D: Device + Send + 'static> AsyncWal<D> {
     /// Mount analogue: callers must explicitly recover/checkpoint any pending
     /// previous committed prefix before starting fresh worker service.
     pub fn start(wal: Wal<D>, policy: Policy) -> Result<Self> {
-        let capacity = wal.layout.capacity();
+        let layout = wal.layout;
+        let capacity = layout.capacity();
         if wal.pending() != 0
             || wal.latched()
             || policy.batch == 0
@@ -163,6 +165,7 @@ impl<D: Device + Send + 'static> AsyncWal<D> {
             wake: Condvar::new(),
             policy,
             capacity,
+            layout,
         });
         let copy = Arc::clone(&shared);
         let worker = thread::Builder::new()
@@ -173,6 +176,9 @@ impl<D: Device + Send + 'static> AsyncWal<D> {
             shared,
             worker: Some(worker),
         })
+    }
+    pub(crate) fn layout(&self) -> Layout {
+        self.shared.layout
     }
     fn lock(&self) -> Result<MutexGuard<'_, State<D>>> {
         self.shared.state.lock().map_err(|_| Error::Io)
