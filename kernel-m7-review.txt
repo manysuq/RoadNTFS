@@ -1,0 +1,5 @@
+M7 clean actual clean: 80 ACK exact raw/native, home-phase concurrent ACK 9, suffix sum 29, prefixes 20, waits 0
+M7 clean actual coalesce: 80 ACK exact raw/native, home-phase concurrent ACK 3, suffix sum 20, prefixes 20, waits 0
+M7 concurrent cut: 5 ACK, durable prefix 4, retained suffix 1; each pending postimage exact, every raw home at least retired version; full native recovery
+M7 actual post-ACK snapshot worker WRITE EIO exact sector, fence/read/write errors, old tail and exact complete new recovery
+3/3 M7 actual-kernel evidence groups PASS; no mount or mutation by reviewer
