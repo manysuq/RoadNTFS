@@ -226,9 +226,7 @@ impl<D: Device + Send + 'static> AsyncWal<D> {
         let state = self.admit()?;
         self.commit_locked(state, tx)
     }
-    /// Ordinary one-block partial update: read latest committed image,
-    /// merge and commit under the *same* admitted writer lock. No lost
-    /// update between two independent patches to the same block.
+    /// One-block convenience guard, retaining the same strict atomicity.
     pub fn commit_patch(
         &self,
         owner: u64,
@@ -237,25 +235,71 @@ impl<D: Device + Send + 'static> AsyncWal<D> {
         offset: usize,
         bytes: &[u8],
     ) -> Result<u64> {
-        if owner == 0
-            || owner_sequence == 0
-            || bytes.is_empty()
-            || offset
-                .checked_add(bytes.len())
-                .is_none_or(|end| end > BLOCK)
+        if offset
+            .checked_add(bytes.len())
+            .is_none_or(|end| end > BLOCK)
         {
             return Err(Error::Invalid);
         }
+        self.commit_span(owner, owner_sequence, &[home], offset, bytes)
+    }
+    /// Atomic ordinary byte span over an ordered synthetic home plan.
+    /// The caller must independently prove this plan corresponds to its
+    /// logical file range; no actual NTFS mapping/ownership checks here.
+    /// All edge RMW and the single commit occur under the *same* admitted
+    /// writer lock; fully overwritten blocks do not require a raw read.
+    /// Refuse oversized/non-exact plans, never split into multiple commits.
+    pub fn commit_span(
+        &self,
+        owner: u64,
+        owner_sequence: u64,
+        plan: &[u64],
+        first_offset: usize,
+        bytes: &[u8],
+    ) -> Result<u64> {
+        if owner == 0 || owner_sequence == 0 || bytes.is_empty() || first_offset >= BLOCK {
+            return Err(Error::Invalid);
+        }
+        let span = first_offset
+            .checked_add(bytes.len())
+            .ok_or(Error::Invalid)?;
+        if span.div_ceil(BLOCK) != plan.len() {
+            return Err(Error::Invalid);
+        }
         let mut state = self.admit()?;
-        let mut data = Box::new([0; BLOCK]);
-        state.wal_mut().read_visible(home, &mut data)?;
-        data[offset..offset + bytes.len()].copy_from_slice(bytes);
-        let tx = Transaction {
-            owner,
-            owner_sequence,
-            images: vec![Image { home, data }],
-        };
-        self.commit_locked(state, tx)
+        let layout = state.wal().layout;
+        if plan.is_empty() || plan.len() > layout.max_images() {
+            return Err(Error::Invalid);
+        }
+        // Validate every planned home before any edge RMW or transaction.
+        for (i, &home) in plan.iter().enumerate() {
+            layout.home(home)?;
+            if plan[..i].contains(&home) {
+                return Err(Error::Invalid);
+            }
+        }
+        let mut cursor = 0usize;
+        let mut images = Vec::with_capacity(plan.len());
+        for (i, &home) in plan.iter().enumerate() {
+            let at = if i == 0 { first_offset } else { 0 };
+            let n = (bytes.len() - cursor).min(BLOCK - at);
+            let mut data = Box::new([0; BLOCK]);
+            if at != 0 || n != BLOCK {
+                state.wal_mut().read_visible(home, &mut data)?;
+            }
+            data[at..at + n].copy_from_slice(&bytes[cursor..cursor + n]);
+            cursor += n;
+            images.push(Image { home, data });
+        }
+        debug_assert_eq!(cursor, bytes.len());
+        self.commit_locked(
+            state,
+            Transaction {
+                owner,
+                owner_sequence,
+                images,
+            },
+        )
     }
     pub fn read_visible(&self, home: u64, out: &mut Block) -> Result<()> {
         let mut state = self.lock()?;

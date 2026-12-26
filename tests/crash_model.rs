@@ -674,3 +674,152 @@ fn worker_start_refuses_pending_recovery_and_commit_error_latches_all() {
     want[2].fill(0x99);
     settle(stopped.device, l, &want);
 }
+
+#[test]
+fn span_fragmented_edges_and_full_middle_atomic_without_old_full_read() {
+    let l = layout(4);
+    let mut base = format(l);
+    let mut want = base.view(l);
+    // Full block in the middle must not be read for this ordinary overwrite.
+    base.read_error = Some(l.home(1).unwrap());
+    let service = AsyncWal::start(
+        Wal::open(base, l).unwrap(),
+        Policy {
+            batch: 4,
+            max_delay: Duration::from_secs(60),
+        },
+    )
+    .unwrap();
+    let mut bytes = vec![0; 6 + BLOCK + 17];
+    for (i, b) in bytes.iter_mut().enumerate() {
+        *b = (i * 17 % 251) as u8;
+    }
+    assert_eq!(
+        service.commit_span(11, 7, &[5, 1, 7], BLOCK - 6, &bytes),
+        Ok(1)
+    );
+    want[5][BLOCK - 6..].copy_from_slice(&bytes[..6]);
+    want[1].copy_from_slice(&bytes[6..6 + BLOCK]);
+    want[7][..17].copy_from_slice(&bytes[6 + BLOCK..]);
+    for &home in &[5, 1, 7] {
+        let mut got = [0; BLOCK];
+        service.read_visible(home, &mut got).unwrap();
+        assert_eq!(&got, want[home as usize].as_ref());
+    }
+    let stopped = service.finish().unwrap();
+    assert_eq!(stopped.status, Ok(()));
+    assert_eq!(stopped.stats.committed, 1);
+    settle(stopped.device, l, &want);
+}
+#[test]
+fn span_invalid_complete_plan_and_partial_read_error_no_commit() {
+    let l = layout(4);
+    let mut base = format(l);
+    let want = base.view(l);
+    base.read_error = Some(l.home(5).unwrap());
+    let service = AsyncWal::start(
+        Wal::open(base, l).unwrap(),
+        Policy {
+            batch: 4,
+            max_delay: Duration::from_secs(60),
+        },
+    )
+    .unwrap();
+    let bytes = vec![0xaa; BLOCK + 1];
+    // Even though first home read would fail, validate complete plan first.
+    assert_eq!(
+        service.commit_span(1, 1, &[5, 5], 1, &bytes),
+        Err(Error::Invalid)
+    );
+    assert_eq!(
+        service.commit_span(1, 1, &[5, 9], 1, &bytes),
+        Err(Error::Invalid)
+    );
+    assert_eq!(
+        service.commit_span(1, 1, &[5], 1, &bytes),
+        Err(Error::Invalid)
+    );
+    assert_eq!(
+        service.commit_span(1, 1, &[5, 1], BLOCK, &bytes),
+        Err(Error::Invalid)
+    );
+    assert_eq!(
+        service.commit_span(1, 1, &[5, 1], 1, &bytes),
+        Err(Error::Io)
+    );
+    assert_eq!(service.sync_ack(), Ok(0));
+    let stopped = service.finish().unwrap();
+    assert_eq!(stopped.status, Ok(()));
+    assert_eq!(stopped.stats.committed, 0);
+    assert_eq!(stopped.device.writes, 0);
+    assert_eq!(stopped.device.flushes, 0);
+    settle(stopped.device, l, &want);
+}
+#[test]
+fn span_maximum_32_blocks_one_transaction_and_exact_slack() {
+    let l = Layout::new(*b"redo-model-tests", 2, 32, 40).unwrap();
+    let base = format(l);
+    let mut want = base.view(l);
+    let service = AsyncWal::start(
+        Wal::open(base, l).unwrap(),
+        Policy {
+            batch: 2,
+            max_delay: Duration::from_secs(60),
+        },
+    )
+    .unwrap();
+    let plan: Vec<_> = (0..32u64).map(|i| (i * 7) % 37).collect();
+    let mut bytes = vec![0; 32 * BLOCK - 2];
+    for (i, b) in bytes.iter_mut().enumerate() {
+        *b = ((i * 19 + i / 127) % 251) as u8;
+    }
+    assert_eq!(service.commit_span(1, 1, &plan, 1, &bytes), Ok(1));
+    for (i, &home) in plan.iter().enumerate() {
+        let a = if i == 0 { 1 } else { 0 };
+        let b = if i == 31 { BLOCK - 1 } else { BLOCK };
+        let lo = i * BLOCK + a - 1;
+        let hi = lo + b - a;
+        want[home as usize][a..b].copy_from_slice(&bytes[lo..hi]);
+    }
+    let stopped = service.finish().unwrap();
+    assert_eq!(stopped.status, Ok(()));
+    assert_eq!(stopped.stats.committed, 1);
+    settle(stopped.device, l, &want);
+}
+#[test]
+fn concurrent_cross_block_spans_preserve_disjoint_bytes() {
+    let l = layout(4);
+    let base = format(l);
+    let mut want = base.view(l);
+    let service = AsyncWal::start(
+        Wal::open(base, l).unwrap(),
+        Policy {
+            batch: 4,
+            max_delay: Duration::from_secs(60),
+        },
+    )
+    .unwrap();
+    let barrier = Barrier::new(2);
+    std::thread::scope(|s| {
+        let w = &service;
+        let b = &barrier;
+        s.spawn(move || {
+            b.wait();
+            w.commit_span(1, 1, &[5, 1], BLOCK - 64, &[0x91; 128])
+                .unwrap();
+        });
+        s.spawn(move || {
+            b.wait();
+            w.commit_span(1, 1, &[1, 6], BLOCK - 64, &[0x92; 128])
+                .unwrap();
+        });
+    });
+    want[5][BLOCK - 64..].fill(0x91);
+    want[1][..64].fill(0x91);
+    want[1][BLOCK - 64..].fill(0x92);
+    want[6][..64].fill(0x92);
+    let stopped = service.finish().unwrap();
+    assert_eq!(stopped.status, Ok(()));
+    assert_eq!(stopped.stats.committed, 2);
+    settle(stopped.device, l, &want);
+}
