@@ -6384,6 +6384,7 @@ pub unsafe extern "C" fn rntfs_file_read(
 
 #[cfg(test)]
 mod tests {
+    mod cow_native_preview;
     use super::*;
     use std::{fs, vec, vec::Vec};
 
