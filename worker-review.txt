@@ -1,0 +1,14 @@
+Btrfs private regular-file, same strict redo protocol; varied-byte full postimages, disjoint targets.
+Throughput includes final durable drain. Report medians of separate run percentiles, not pooled.
+threads mode logical_MiB/s pair_groups median_flushes median_checkpoints ack_p50_ms ack_p95_ms ack_p99_ms
+1 direct 7.094 0.000 1088.000 32.000 6.023 38.606 55.538
+1 group 7.742 0.000 1090.000 33.000 6.035 37.993 55.696
+threads=1 paired median speedup 1.000, range [0.661,1.784], faster rounds=3/6; paired median p99 ratio 1.000, summed actual pair groups 0
+2 direct 5.555 0.000 1088.000 32.000 6.036 70.737 103.644
+2 group 9.556 169.500 801.000 58.000 7.559 49.819 101.842
+threads=2 paired median speedup 1.729, range [0.643,2.355], faster rounds=4/6; paired median p99 ratio 0.973, summed actual pair groups 1017
+4 direct 8.200 0.000 1088.000 32.000 6.034 43.925 429.082
+4 group 15.340 255.000 639.000 62.500 14.279 19.980 21.660
+threads=4 paired median speedup 1.605, range [0.723,2.700], faster rounds=5/6; paired median p99 ratio 0.054, summed actual pair groups 1530
+Not NTFS/ntfs3, not physical bandwidth or hardware power-failure proof.
+0433ad26885220c32fc00a274a432130ed95b1fd876aec6d52b4559116b409b5  ../roadntfs-redo-model/test-results/worker-matrix.csv
