@@ -59,3 +59,39 @@ small8×4K, wide8×16K, real rounded partial8×(4K+17), serial128K, disjoint 4K
 walk. Complete final HOME drain included, actual CRC/retire/fusion/group counters
 and all rows retained; no broader native allocation/metadata parity or silent
 weaker guarantee claim.
+
+## Qualified combined CPU tuning: 360 exact rows
+
+`tmp/packed-tuned-dsync-bench-suite-mh5juznv/matrix.csv`, SHA256
+`5c77c47fe0a6bb399306b39f19bafbc7362009b15bd59f70eb9f6615127453e0`.
+360/360 exact, six independently randomized rounds × two physical layouts ×
+five high-entropy workloads × six modes. Same normal candidate/module and
+pinned old v2 reference SHA; actual candidate kernel CRC flag0 in this default
+emulated guest (separate optimized correctness CPU was not timed). Full drain,
+old/new wire, raw/bitmap/native data exact. Retained all samples, no cropping.
+
+| Work/runs | Old adaptive ms | Tuned adaptive ms | Tuned shadow ms | Tuned shadowfuse ms | Native ms | Paired tuned/old adaptive | Paired tuned/old shadowfuse |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| small/1 |166.753|171.184|172.531|173.712|127.519|1.027|.993|
+| small/32 |173.976|169.930|170.710|175.919|126.758|.983|1.013|
+| wide8/1 |191.701|179.850|206.333|205.698|132.550|.939|1.027|
+| wide8/32 |186.033|190.200|212.409|201.535|150.925|1.034|.995|
+| partial/1 |188.087|189.080|196.883|193.205|132.329|1.019|.972|
+| partial/32 |187.975|193.040|201.533|195.901|145.325|1.031|1.053|
+| serial128K/1 |124.853|127.495|138.386|134.724|57.845|1.010|1.005|
+| serial128K/32 |131.204|130.827|140.296|137.400|74.899|.999|1.002|
+| walk disjoint/1 |103.066|102.681|105.528|106.294|51.887|1.005|1.016|
+| walk disjoint/32 |105.115|103.340|106.765|107.067|52.690|.995|1.014|
+
+**No robust general elapsed win** from combined CPU changes despite exact
+same checksum and mathematically equivalent bounded coverage. Standalone
+shadow/adaptive paired sustained wide1.129/1.101, serial1.085/1.075, physical
+sectors still reduced (wide5176/5184→4688/4696; serial5144→4640; serial FF
+38→37/35). Disjoint zero actual shadow. Adaptive/native paired sustained
+small1.298/1.358, wide1.357/1.307, partial1.414/1.338, serial2.223/1.762,
+walk1.997/1.976. Native strict return matched but not full old/new DATA
+atomicity. No parity or promotion; kernel CRC dispatch and frontier preserved
+as independently proofed, optional research. Remaining structural opportunity:
+move shadow coverage/material validation outside writer mutex in pinned,
+immutable complete payload snapshot; only publish exact witnessed tail after
+relocking and validating captured prefix+suffix, without weakening checks.
