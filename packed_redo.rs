@@ -261,4 +261,39 @@ fn fuse_group(j:&mut State,io:&mut impl Io,cache:&mut[u8],n:usize,counts:&[usize
 #[test]fn packed_kernel_fused_warm_each_lone_publication(){let(mut io,mut j,mut c)=fixture();let sizes=[1;8];for i in 0..7{group(&mut j,&mut io,&mut c,8,&sizes,10+i).unwrap();}let base=io.crash();for reverse in [false,true]{let mut t=base.clone();let mut z=reopen(&mut t).unwrap();let mut cache=live_cache(&t);t.reverse=reverse;t.arm(20,Cut::Before);assert_eq!(fuse_group(&mut z,&mut t,&mut cache,8,&sizes,55),Err(EIO));let mut f=t.clone();let mut r=reopen(&mut f).unwrap();f.arm(1,Cut::Before);assert_eq!(r.recover_all(&mut f,&mut vec![0;WORK],&mut vec![0;BLOCK]),Err(EIO));verify(&settle(f.crash()),8,&sizes,16);let mut r=reopen(&mut t).unwrap();assert_eq!((r.tail.member,r.tail.member+r.count as u64),if reverse{(0,64)}else{(56,56)});t.step=0;t.fail=None;r.recover_all(&mut t,&mut vec![0;WORK],&mut vec![0;BLOCK]).unwrap();verify(&t,8,&sizes,if reverse{55}else{16});group(&mut r,&mut t,&mut vec![0;CACHE],8,&sizes,88).unwrap();verify(&settle(t.crash()),8,&sizes,88);}}
 #[test]fn packed_kernel_fusion_cannot_spend_retiring_slots(){let(mut io,mut j,mut c)=fixture();let sizes=[1;8];for i in 0..14{group(&mut j,&mut io,&mut c,8,&sizes,10+i).unwrap();}io.step=0;assert_eq!(fuse_group(&mut j,&mut io,&mut c,8,&sizes,55),Err(EINVAL));assert_eq!(io.step,0);assert_eq!((j.count,j.epoch_count),(112,14));verify(&settle(io.crash()),8,&sizes,23);}
 #[test]fn packed_kernel_warm_empty_tail_guard_before_reuse(){let(mut io,mut j,mut cache)=fixture();group(&mut j,&mut io,&mut cache,8,&[32;8],7).unwrap();let mut s=Snapshot::empty(desc());let mut owned=vec![0;CACHE];s.capture(&j,&cache,&mut owned).unwrap();s.write_home_merged(&mut io,&owned,&mut vec![0;WORK]).unwrap();io.arm(2,Cut::Before);assert_eq!(s.retire(&mut j,&mut io,&mut vec![0;BLOCK]),Err(EIO));let mut z=reopen(&mut io).unwrap();assert_eq!(z.count(),0);io.arm(1,Cut::Before);assert_eq!(z.recover_all(&mut io,&mut vec![0;WORK],&mut vec![0;BLOCK]),Err(EIO));let old=io.clone().crash();let r=settle(old);verify(&r,8,&[32;8],7);io.step=0;io.fail=None;z.recover_all(&mut io,&mut vec![0;WORK],&mut vec![0;BLOCK]).unwrap();io.arm(1,Cut::After);assert_eq!(group(&mut z,&mut io,&mut vec![0;CACHE],1,&[1;8],55),Err(EIO));let r=settle(io.crash());verify(&r,8,&[32;8],7);}
+#[test]
+fn packed_partial_wrapped_suffix_and_exact_boundary_bytes(){
+    let(mut io,mut j,mut cache)=fixture();
+    group(&mut j,&mut io,&mut cache,8,&[32,32,32,32,32,32,32,24],3).unwrap();
+    j.checkpoint_cached(&mut io,&cache,&mut vec![0;BLOCK],true).unwrap();
+    assert_eq!(j.tail.payload,250);
+    let plans=[[home(0,0),home(0,1),home(0,2)],[home(0,4),home(0,5),home(0,6)]];
+    let old=[vec![0x71;3*BLOCK],vec![0x42;3*BLOCK]];
+    let full=[EpochMember{owner:90,owner_seq:1,off:0,len:3*BLOCK as u64,plan:&plans[0],new_data:&old[0]},EpochMember{owner:90,owner_seq:1,off:4*BLOCK as u64,len:3*BLOCK as u64,plan:&plans[1],new_data:&old[1]}];
+    j.append_epoch_cached_bundled(&mut io,&full,&mut vec![0;BLOCK],&mut cache,None).unwrap();
+    assert_eq!(j.next().unwrap().2,257);
+    let mut snap=Snapshot::empty(desc());let mut owned=vec![0;CACHE];snap.capture(&j,&cache,&mut owned).unwrap();
+    let mut patched=[vec![0;3*BLOCK],vec![0;3*BLOCK]];
+    for i in 0..2 {for k in 0..3{j.read_visible(&mut io,&cache,plans[i][k],&mut patched[i][k*BLOCK..(k+1)*BLOCK]).unwrap();}assert_eq!(patched[i],old[i]);patched[i][BLOCK-7..2*BLOCK+10].fill(0x99+i as u8);}
+    let partial=[EpochMember{owner:90,owner_seq:1,off:(BLOCK-7)as u64,len:(BLOCK+17)as u64,plan:&plans[0],new_data:&patched[0]},EpochMember{owner:90,owner_seq:1,off:(5*BLOCK-7)as u64,len:(BLOCK+17)as u64,plan:&plans[1],new_data:&patched[1]}];
+    // All ordinary failure cuts in the wrapped seven-block payload and two
+    // ordered barriers with an already durable older full-image epoch.
+    let base=io.clone().crash();let mut cuts=0;
+    for eager in [false,true] {let mut probe=base.clone();let mut live=reopen(&mut probe).unwrap();probe.step=0;probe.eager=eager;live.append_epoch_cached_bundled(&mut probe,&partial,&mut vec![0;BLOCK],&mut cache.clone(),None).unwrap();assert_eq!(probe.step,10);
+      for cutpoint in 1..=probe.step{for cut in [Cut::Before,Cut::After,Cut::Torn]{cuts+=1;let mut t=base.clone();let mut live=reopen(&mut t).unwrap();t.eager=eager;t.arm(cutpoint,cut);assert_eq!(live.append_epoch_cached_bundled(&mut t,&partial,&mut vec![0;BLOCK],&mut cache.clone(),None),Err(EIO));let mut t=t.crash();let z=reopen(&mut t).unwrap();assert!(z.count()==2||z.count()==4);let wanted=if z.count()==2{&old}else{&patched};let r=settle(t);for i in 0..2{for k in 0..3{assert_eq!(r.block(plans[i][k]),wanted[i][k*BLOCK..(k+1)*BLOCK]);}}}}}
+    std::println!("packed partial wrapped append cuts={cuts}");
+    j.append_epoch_cached_bundled(&mut io,&partial,&mut vec![0;BLOCK],&mut cache,None).unwrap();assert_eq!(j.next().unwrap().2,264);
+    snap.write_home_merged(&mut io,&owned,&mut vec![0;WORK]).unwrap();
+    for i in 0..2{for k in 0..3{assert_eq!(io.block(plans[i][k]),old[i][k*BLOCK..(k+1)*BLOCK]);let mut b=vec![0;BLOCK];j.read_visible(&mut io,&cache,plans[i][k],&mut b).unwrap();assert_eq!(b,patched[i][k*BLOCK..(k+1)*BLOCK]);}}
+    snap.retire(&mut j,&mut io,&mut vec![0;BLOCK]).unwrap();assert_eq!(j.count(),2);let r=settle(io.crash());for i in 0..2{for k in 0..3{assert_eq!(r.block(plans[i][k]),patched[i][k*BLOCK..(k+1)*BLOCK]);}}
+}
+#[test]
+fn packed_partial_rounded_conflict_and_crossowner_alias_rejected_pre_io(){
+    let(mut io,mut j,mut cache)=fixture();let p=[home(0,0)];let q=[home(0,1)];let a=vec![0x11;BLOCK];let b=vec![0x22;BLOCK];
+    for (owner,off,other) in [(90,111,&q),(91,7,&p)] {
+      let m=[EpochMember{owner:90,owner_seq:1,off:7,len:17,plan:&p,new_data:&a},EpochMember{owner,owner_seq:1,off,len:17,plan:other,new_data:&b}];
+      assert_eq!(j.append_epoch_cached_bundled(&mut io,&m,&mut vec![0;BLOCK],&mut cache,None),Err(EUCLEAN));assert_eq!((io.step,j.count()),(0,0));
+    }
+}
+
 }
