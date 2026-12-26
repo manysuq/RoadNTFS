@@ -8,7 +8,14 @@ def load(name):
 a=load("redo-epoch-multiowner-test");e=load("epoch-bench")
 m2=a.m2;frag=a.frag;gc=e.gc
 MODES=("v3","group","bundle","native")
-FIELDS=e.FIELDS+("MULTIOWNER_GROUPS","BUNDLE_GROUPS","BUNDLE_LARGE")
+FIELDS=tuple(p+"_"+k for p in ("FIRST","WARM") for k in (
+    "TOTAL_NS","A_PWRITE_NS","B_PWRITE_NS","A_TOTAL_NS","B_TOTAL_NS",
+    "READ_IOS","WRITE_IOS","WRITE_SECTORS","FLUSH_IOS"))+(
+    "SUSTAIN_WRITE_NS","DRAIN_NS","SUSTAIN_TOTAL_NS","SUSTAIN_WRITE_IOS",
+    "SUSTAIN_WRITE_SECTORS","SUSTAIN_FLUSH_IOS","SUSTAIN_ACK_P50_NS",
+    "SUSTAIN_ACK_P95_NS","SUSTAIN_ACK_MAX_NS","EPOCH_GROUPS","EPOCH_MEMBERS",
+    "GROUP_PAIRS","GROUP_ATTEMPTED","GROUP_COMMITTED","GROUP_UNMERGED","GROUP_SOLO",
+    "MULTIOWNER_GROUPS","BUNDLE_GROUPS","BUNDLE_LARGE")
 SOURCE=pathlib.Path.home()/"projects/rust-ntfs-kernel-epoch-multiowner/tmp/redo-multiowner-suite-r2skah6q"
 HASHES={1:"ff28db6a036c3b956ac49aadbb9c4f5739b6a492f33ac113826b8f5ce9d8b027",32:"45d9857a8eb72517ad7af3a618ac019e5688a2f2d754b8707c0c29e31203866e"}
 
@@ -37,14 +44,15 @@ def main():
         for name in a.NAMES:assert a.raw_data(raw,owners[name])==a.OLD[name]
         jr=m2.mapping(src,m2.JNAME);base=jr[0][1]
         assert jr==[(0,base,m2.JLEN)] and not any(raw[base:base+m2.JLEN])
-        seeds[n]=(src,raw,base,owners)
+        original_volume,_,_,_=frag.layout_info(src,a.OLD[a.A])
+        seeds[n]=(src,raw,base,owners,original_volume)
     rng=random.Random(92082);output=root/"matrix.csv";want=a.contents(17)
     with output.open("x",newline="") as out:
         writer=csv.DictWriter(out,fieldnames=("round","runs","mode")+FIELDS);writer.writeheader()
         for r in range(1,o.rounds+1):
             order=[(n,m) for n in o.layouts for m in o.modes];rng.shuffle(order)
             for n,m in order:
-                src,seed,base,owners=seeds[n];img=m2.clone(root,f"bench-{r}-{n}-{m}",src)
+                src,seed,base,owners,original_volume=seeds[n];img=m2.clone(root,f"bench-{r}-{n}-{m}",src)
                 s=guest(m,img);row=gc.values(s,FIELDS)
                 for phase in ("FIRST","WARM"):
                     for who in ("A","B"):
@@ -66,6 +74,9 @@ def main():
                     assert a.maps_of(img)==owners
                     for name in a.NAMES:assert a.raw_data(raw,owners[name])==want[name]
                     assert raw[base:base+m2.JLEN]==seed[base:base+m2.JLEN]
+                    native_volume,_,_,_=frag.layout_info(img,want[a.A])
+                    assert original_volume.total==native_volume.total
+                    assert all(original_volume.bit(i)==native_volume.bit(i) for i in range(native_volume.total))
                 else:a.verify_image(seed,img,base,owners,want,36)
                 assert m2.mapping(img,m2.JNAME)==[(0,base,m2.JLEN)]
                 assert vm.sha(vm.ROOT/"rust_ntfs.ko")==module and vm.sha(src)==HASHES[n]
