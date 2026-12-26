@@ -30,6 +30,10 @@ SHADOW_MODES=("options","multi-options","clean","clean-fused","clean-wide","clea
 SHADOW_CUTS=("stand-cut","stand-tail-fail","stand-flush-fail","fused-cut","fused-multi-cut","fused-partial-cut","fused-multi-partial-cut","fused-payload-fail","fused-firstflush-fail","fused-tail-fail","fused-cert-fail","fused-secondflush-fail","wrap")
 SHADOW_FAULTS=("stand-tail-fail","stand-flush-fail","stand-warm","fused-payload-fail","fused-firstflush-fail","fused-tail-fail","fused-cert-fail","fused-secondflush-fail","fused-warm")
 SHADOW_NATIVE=("options","multi-options","clean","clean-fused","clean-wide","clean-partial","disjoint","stand-warm","fused-warm","recover-two","recover-three","recover-multi-three","recover-partial-three","recover-multi-partial-three","recover-wrap")
+SHADOW_MODES+=("async-options","async-clean","async-clean-wide","async-clean-partial","async-cut","async-tail-fail","async-warm","async-disjoint")
+SHADOW_CUTS+=("async-cut","async-tail-fail")
+SHADOW_FAULTS+=("async-tail-fail","async-warm")
+SHADOW_NATIVE+=("async-options","async-clean","async-clean-wide","async-clean-partial","async-warm","async-disjoint")
 SHADOW_BENCH_MODES=("adaptive","shadow","shadowfuse","native")
 SHADOW_BENCH_WORKS=("small","wide8","partial","serial","walk")
 SHADOW_BENCH_KINDS=tuple(prefix+m+"-"+w for prefix in ("packed-shadow-bench-","packed-shadow-dsync-") for m in SHADOW_BENCH_MODES for w in SHADOW_BENCH_WORKS)
@@ -226,6 +230,8 @@ def initramfs(kind, guest, old_module=None):
         source="redo_packed_shadow";extra.extend(["-DQ_FUSED=1","-DQ_PARTIAL=1","-DQ_CRC_CPU=1"])
     if kind in tuple("redo-packed-shadow-"+m for m in SHADOW_MODES):
         source="redo_packed_shadow";mode=kind.removeprefix("redo-packed-shadow-")
+        if mode.startswith("async-"):
+            extra.append("-DQ_ASYNC_PROOF=1");mode=mode.removeprefix("async-")
         if "multi" in mode:extra.append("-DQ_MULTI=1")
         if "partial" in mode:extra.append("-DQ_PARTIAL=1")
         if "wide" in mode or mode=="clean-fused":extra.append("-DQ_WIDE=1")

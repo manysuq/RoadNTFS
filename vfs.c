@@ -176,6 +176,7 @@ struct rntfs_sb {
     bool redo_packed_shadow_format;
     bool redo_packed_shadow_retire;
     bool redo_packed_shadow_fuse;
+    bool redo_packed_shadow_async;
     bool redo_epoch_multiowner; /* A2 explicit cross-inode admission */
     bool redo_epoch_bundle;
     bool redo_epoch_queue;
@@ -203,6 +204,7 @@ struct rntfs_sb {
     bool redo_closing;
     bool redo_checkpointing;
     bool redo_home_inflight;
+    bool redo_shadow_proof_inflight;
     wait_queue_head_t redo_wait;
     void *redo_snapshot;
     u8 *redo_snapshot_cache;
@@ -216,6 +218,8 @@ struct rntfs_sb {
     u64 redo_packed_pool_calls, redo_packed_pool_blocks, redo_packed_pool_wraps, redo_packed_pool_failed;
     u64 redo_overlap_appends, redo_overlap_home_acks, redo_overlap_prefixes;
     u64 redo_overlap_suffix, redo_overlap_waits, redo_progress_epoch;
+    u64 redo_shadow_async_captures, redo_shadow_async_retires;
+    u64 redo_shadow_async_fallbacks, redo_shadow_async_proof_acks;
     struct super_block *redo_sb;
     struct workqueue_struct *redo_wq;
     struct delayed_work redo_work;
@@ -251,6 +255,7 @@ struct rntfs_context {
     bool redo_packed_shadow_format;
     bool redo_packed_shadow_retire;
     bool redo_packed_shadow_fuse;
+    bool redo_packed_shadow_async;
     bool redo_epoch_bundle;
     bool redo_epoch_multiowner;
     bool redo_epoch_queue;
@@ -348,6 +353,9 @@ extern int rntfs_redo_can_admit(const void *, size_t, size_t);
 extern int rntfs_redo_should_checkpoint(const void *,u8);
 extern u64 rntfs_redo_packed_stat(const void *,size_t);
 extern int rntfs_redo_shadow_retire(void *,void *,const u8 *,u8 *,size_t,size_t);
+extern int rntfs_redo_capture_snapshot_shadow(const void *,const u8 *,void *,u8 *);
+extern int rntfs_redo_snapshot_shadow_prepare(void *,const u8 *);
+extern int rntfs_redo_snapshot_shadow_retire(void *,void *,void *,u8 *);
 extern int rntfs_redo_append_cached(void *, const void *, const void *, void *, u64, u16, u64, size_t, const u64 *, size_t, const u8 *, u8 *, u8 *, u8, u8, void *, u8 *, u8 *, u8);
 extern int rntfs_redo_append_epoch_pair(void *, const void *, void *,
                                        const void *, u64, u16, u64, size_t, const u64 *, size_t, const u8 *,
@@ -3142,66 +3150,117 @@ static int rntfs_redo_make_space_locked(struct rntfs_sb *mnt,size_t members,size
     if(rc>0)return 0;
     return rntfs_redo_checkpoint_locked(mnt);
 }
+/* Proof uses only an owned immutable snapshot outside write_lock. Count
+ * acknowledged epochs while proof is OUTSTANDING, not as HOME I/O ACKs. */
+static void rntfs_redo_note_shadow_ack_locked(struct rntfs_sb *mnt)
+{
+    lockdep_assert_held(&mnt->write_lock);
+    if (READ_ONCE(mnt->redo_shadow_proof_inflight)) {
+        if (!mnt->redo_shadow_async_proof_acks)
+            pr_info("RNTFS_REDO_PACKED_SHADOW_ASYNC_FIRST_ACK pending=%zu\n",rntfs_redo_pending(mnt->redo));
+        mnt->redo_shadow_async_proof_acks++;
+    }
+}
 static void rntfs_redo_worker(struct work_struct *work)
 {
     struct rntfs_sb *mnt = container_of(to_delayed_work(work), struct rntfs_sb, redo_work);
     int rc;
     size_t pending;
+    bool shadow=false, fallback=false;
     mutex_lock(&mnt->write_lock);
     if (mnt->redo_closing || mnt->write_failed || !rntfs_redo_pending(mnt->redo))
         goto unlock;
-    rc=rntfs_shadow_retire_locked(mnt,0,0);
-    if(rc<0)goto unlock;
-    if(rc>0)goto rearm; /* retained complete suffix remains visible */
+    if (!mnt->redo_packed_shadow_async) {
+        rc=rntfs_shadow_retire_locked(mnt,0,0);
+        if(rc<0)goto unlock;
+        if(rc>0)goto rearm; /* retained complete suffix remains visible */
+    }
     if (!mnt->redo_overlap) {
         rntfs_redo_checkpoint_locked(mnt);
         goto unlock;
     }
-    /* Capture separately allocated immutable prefix. Live records stay in
-     * the overlay and ring; append cannot reuse any prefix slot until a
-     * successfully flushed tail. The worker borrows no live Rust memory. */
-    rc = rntfs_redo_capture_snapshot(mnt->redo, mnt->redo_cache,
-                                     mnt->redo_snapshot, mnt->redo_snapshot_cache);
+    /* Full shadow capture includes headers+all payloads and the covering
+     * suffix. Pinned old live pool/dir cannot be reused until tail stable.
+     * Worker holds no reference to live Rust memory after unlocking. */
+    if (mnt->redo_packed_shadow_async)
+        rc=rntfs_redo_capture_snapshot_shadow(mnt->redo,mnt->redo_cache,
+                                              mnt->redo_snapshot,mnt->redo_snapshot_cache);
+    else
+        rc=rntfs_redo_capture_snapshot(mnt->redo,mnt->redo_cache,
+                                       mnt->redo_snapshot,mnt->redo_snapshot_cache);
     if (rc) {
         rntfs_redo_checkpoint_error_locked(mnt, rc);
         goto unlock;
     }
     WRITE_ONCE(mnt->redo_checkpointing, true);
-    WRITE_ONCE(mnt->redo_home_inflight, true);
+    if (mnt->redo_packed_shadow_async) {
+        mnt->redo_shadow_async_captures++;
+        WRITE_ONCE(mnt->redo_shadow_proof_inflight,true);
+    } else {
+        WRITE_ONCE(mnt->redo_home_inflight,true);
+    }
     mutex_unlock(&mnt->write_lock);
 #ifdef RNTFS_TEST_SNAPSHOT_DELAY
-    /* Dedicated correctness-only guest binary: hold an immutable prefix
-     * outstanding long enough to deterministically fill the free slots.
-     * This code and marker are absent from ordinary and timed builds. */
     pr_info("RNTFS_REDO_TEST_SNAPSHOT_DELAY\n");
     msleep(150);
 #endif
-    rc = rntfs_redo_snapshot_apply(mnt);
-    WRITE_ONCE(mnt->redo_home_inflight, false);
+#ifdef RNTFS_TEST_PACKED_SHADOW_ASYNC
+    if (mnt->redo_packed_shadow_async) {
+        pr_info("RNTFS_TEST_PACKED_SHADOW_ASYNC_CAPTURE\n");
+        msleep(1500);
+    }
+#endif
+    if (mnt->redo_packed_shadow_async) {
+        rc=rntfs_redo_snapshot_shadow_prepare(mnt->redo_snapshot,mnt->redo_snapshot_cache);
+        if (rc==1) {
+            shadow=true;rc=0;
+        } else if (!rc) {
+            /* No coverage: same captured prefix goes through ordinary HOME.
+             * Distinct flags: never count actual HOME as shadow proof. */
+            fallback=true;
+            WRITE_ONCE(mnt->redo_shadow_proof_inflight,false);
+            WRITE_ONCE(mnt->redo_home_inflight,true);
+            rc=rntfs_redo_snapshot_apply(mnt);
+            WRITE_ONCE(mnt->redo_home_inflight,false);
+        } else if (rc>0) {
+            rc=-EUCLEAN;
+        }
+    } else {
+        rc=rntfs_redo_snapshot_apply(mnt);
+        WRITE_ONCE(mnt->redo_home_inflight,false);
+    }
     mutex_lock(&mnt->write_lock);
-    /* A concurrent append may have failed ambiguously. Retain the log
-     * even if home I/O finished; no false clean tail on a failed mount. */
+    WRITE_ONCE(mnt->redo_shadow_proof_inflight,false);
+    if(fallback)mnt->redo_shadow_async_fallbacks++;
+    /* Concurrent append failure latches and retains ALL log records.
+     * Snapshot retire revalidates exact captured prefix AND covering suffix,
+     * allowing only a new appended suffix. No proof/draft shared live state. */
     if (!rc && !mnt->write_failed) {
-        rc = rntfs_redo_snapshot_retire(mnt->redo_sb, mnt->redo, mnt->redo_snapshot,
-                                        mnt->redo_scratch);
-        if (!rc) {
-            mnt->redo_overlap_prefixes++;
-            mnt->redo_overlap_suffix += rntfs_redo_pending(mnt->redo);
-            rntfs_redo_snapshot_account_locked(mnt);
+        if (shadow) {
+            rc=rntfs_redo_snapshot_shadow_retire(mnt->redo_sb,mnt->redo,mnt->redo_snapshot,mnt->redo_scratch);
+            if(!rc){
+                mnt->redo_shadow_async_retires++;
+                if(mnt->redo_shadow_async_retires==1)
+                    pr_info("RNTFS_REDO_PACKED_SHADOW_ASYNC_FIRST_RETIRE pending=%zu\n",rntfs_redo_pending(mnt->redo));
+            }
+        } else {
+            rc=rntfs_redo_snapshot_retire(mnt->redo_sb,mnt->redo,mnt->redo_snapshot,mnt->redo_scratch);
+            if (!rc) {
+                mnt->redo_overlap_prefixes++;
+                mnt->redo_overlap_suffix += rntfs_redo_pending(mnt->redo);
+                rntfs_redo_snapshot_account_locked(mnt);
+            }
         }
     } else if (!rc) {
-        rc = -EIO;
+        rc=-EIO;
     }
-    if (rc)
-        rntfs_redo_checkpoint_error_locked(mnt, rc);
-    WRITE_ONCE(mnt->redo_checkpointing, false);
-    WRITE_ONCE(mnt->redo_progress_epoch, mnt->redo_progress_epoch + 1);
+    if (rc)rntfs_redo_checkpoint_error_locked(mnt,rc);
+    WRITE_ONCE(mnt->redo_checkpointing,false);
+    WRITE_ONCE(mnt->redo_progress_epoch,mnt->redo_progress_epoch+1);
     wake_up_all(&mnt->redo_wait);
-    /* New suffix can have 1..3 records even after a busy worker drained
-     * its prefix: explicitly rearm a finite timer, never lose that suffix. */
 rearm:
-    pending = rntfs_redo_pending(mnt->redo);
-    if (!mnt->redo_closing && !mnt->write_failed && pending) {
+    pending=rntfs_redo_pending(mnt->redo);
+    if (!mnt->redo_closing&&!mnt->write_failed&&pending) {
         int trigger=rntfs_redo_policy_trigger(mnt);
         if(trigger<0)rntfs_redo_checkpoint_error_locked(mnt,trigger);
         else mod_delayed_work(mnt->redo_wq,&mnt->redo_work,(trigger&&!mnt->redo_packed_fuse&&!mnt->redo_packed_shadow_fuse)?0:msecs_to_jiffies(rntfs_fuse_delay_ms(mnt)));
@@ -3526,6 +3585,7 @@ static ssize_t rntfs_write_iter_internal(struct kiocb *iocb, struct iov_iter *fr
                 }
                 if (mnt->redo_checkpointing) {
                     mnt->redo_overlap_appends++;
+                    rntfs_redo_note_shadow_ack_locked(mnt);
                     if (READ_ONCE(mnt->redo_home_inflight)) {
                         if (!mnt->redo_overlap_home_acks)
                             pr_info("RNTFS_REDO_OVERLAP_FIRST_ACK pending=%zu\n", rntfs_redo_pending(mnt->redo));
@@ -3820,6 +3880,7 @@ recheck:
         }
         if(mnt->redo_checkpointing){
             mnt->redo_overlap_appends++;
+                    rntfs_redo_note_shadow_ack_locked(mnt);
             if(READ_ONCE(mnt->redo_home_inflight))mnt->redo_overlap_home_acks++;
         }
         rntfs_redo_schedule_locked(mnt);
@@ -4151,6 +4212,7 @@ failed:
         }
         if (mnt->redo_checkpointing) {
             mnt->redo_overlap_appends++;
+                    rntfs_redo_note_shadow_ack_locked(mnt);
             if (READ_ONCE(mnt->redo_home_inflight)) mnt->redo_overlap_home_acks++;
         }
         rntfs_redo_schedule_locked(mnt);
@@ -5611,6 +5673,12 @@ static void rntfs_redo_kill_sb(struct super_block *sb)
             pr_info("RNTFS_REDO_PACKED_POOL_BATCH calls=%llu blocks=%llu wraps=%llu failed=%llu\n",
                     (unsigned long long)mnt->redo_packed_pool_calls,(unsigned long long)mnt->redo_packed_pool_blocks,
                     (unsigned long long)mnt->redo_packed_pool_wraps,(unsigned long long)mnt->redo_packed_pool_failed);
+        if (mnt->redo_packed_shadow_async)
+            pr_info("RNTFS_REDO_PACKED_SHADOW_ASYNC captures=%llu retires=%llu fallbacks=%llu proof_acks=%llu\n",
+                    (unsigned long long)mnt->redo_shadow_async_captures,
+                    (unsigned long long)mnt->redo_shadow_async_retires,
+                    (unsigned long long)mnt->redo_shadow_async_fallbacks,
+                    (unsigned long long)mnt->redo_shadow_async_proof_acks);
         if (mnt->redo_packed_shadow_format)
             pr_info("RNTFS_REDO_PACKED_SHADOW retires=%llu blocks=%llu fusions=%llu\n",
                     (unsigned long long)rntfs_redo_packed_stat(mnt->redo,7),
@@ -5786,6 +5854,9 @@ static int rntfs_fill_super(struct super_block *sb, struct fs_context *fc)
     if ((opt->redo_packed_shadow_retire && !opt->redo_packed_shadow_format) ||
         (opt->redo_packed_shadow_fuse && (!opt->redo_packed_shadow_retire || opt->redo_packed_fuse)))
         return -EINVAL;
+    if (opt->redo_packed_shadow_async &&
+        (!opt->redo_packed_shadow_retire||!opt->redo_overlap||opt->redo_packed_shadow_fuse||opt->redo_packed_fuse))
+        return -EINVAL;
     if((opt->redo_packed_highwater||opt->redo_packed_fuse||opt->redo_packed_pool_batch)&&!opt->redo_packed)return -EINVAL;
     if (opt->redo_packed && (!opt->experimental_redo || !opt->redo_epoch || !opt->redo_async ||
         !opt->redo_overlap || !opt->redo_merge || !opt->redo_coalesce || !opt->redo_commit_fence || !opt->redo_batch_payload ||
@@ -5894,6 +5965,7 @@ static int rntfs_fill_super(struct super_block *sb, struct fs_context *fc)
     mount->redo_packed_shadow_format = opt->redo_packed_shadow_format;
     mount->redo_packed_shadow_retire = opt->redo_packed_shadow_retire;
     mount->redo_packed_shadow_fuse = opt->redo_packed_shadow_fuse;
+    mount->redo_packed_shadow_async = opt->redo_packed_shadow_async;
     mount->redo_epoch_bundle = opt->redo_epoch_bundle;
     mount->redo_epoch_multiowner = opt->redo_epoch_multiowner;
     mount->redo_epoch_queue = opt->redo_epoch_queue;
@@ -5999,6 +6071,9 @@ static int rntfs_get_tree(struct fs_context *fc)
     if ((opt->redo_packed_shadow_retire && !opt->redo_packed_shadow_format) ||
         (opt->redo_packed_shadow_fuse && (!opt->redo_packed_shadow_retire || opt->redo_packed_fuse)))
         return -EINVAL;
+    if (opt->redo_packed_shadow_async &&
+        (!opt->redo_packed_shadow_retire||!opt->redo_overlap||opt->redo_packed_shadow_fuse||opt->redo_packed_fuse))
+        return -EINVAL;
     if((opt->redo_packed_highwater||opt->redo_packed_fuse||opt->redo_packed_pool_batch)&&!opt->redo_packed)return -EINVAL;
     if (opt->redo_packed && (!opt->experimental_redo || !opt->redo_epoch || !opt->redo_async ||
         !opt->redo_overlap || !opt->redo_merge || !opt->redo_coalesce || !opt->redo_commit_fence || !opt->redo_batch_payload ||
@@ -6059,6 +6134,7 @@ static int rntfs_get_tree(struct fs_context *fc)
          mnt->redo_packed_shadow_format != opt->redo_packed_shadow_format ||
          mnt->redo_packed_shadow_retire != opt->redo_packed_shadow_retire ||
          mnt->redo_packed_shadow_fuse != opt->redo_packed_shadow_fuse ||
+         mnt->redo_packed_shadow_async != opt->redo_packed_shadow_async ||
          mnt->redo_epoch_bundle != opt->redo_epoch_bundle ||
          mnt->redo_epoch_multiowner != opt->redo_epoch_multiowner ||
          mnt->redo_epoch_queue != opt->redo_epoch_queue ||
@@ -6100,6 +6176,7 @@ static int rntfs_reconfigure(struct fs_context *fc)
         ((struct rntfs_context *)fc->fs_private)->redo_packed_shadow_format ||
         ((struct rntfs_context *)fc->fs_private)->redo_packed_shadow_retire ||
         ((struct rntfs_context *)fc->fs_private)->redo_packed_shadow_fuse ||
+        ((struct rntfs_context *)fc->fs_private)->redo_packed_shadow_async ||
         ((struct rntfs_context *)fc->fs_private)->redo_epoch_bundle ||
         ((struct rntfs_context *)fc->fs_private)->redo_epoch_multiowner ||
         ((struct rntfs_context *)fc->fs_private)->redo_epoch_queue ||
@@ -6148,6 +6225,10 @@ static int rntfs_parse_param(struct fs_context *fc, struct fs_parameter *p)
     if (!strcmp(p->key,"experimental_redo_packed_shadow_retire")){
         if(p->type!=fs_value_is_flag)return -EINVAL;
         opt->redo_packed_shadow_retire=true;return 0;
+    }
+    if (!strcmp(p->key,"experimental_redo_packed_shadow_async")){
+        if(p->type!=fs_value_is_flag)return -EINVAL;
+        opt->redo_packed_shadow_async=true;return 0;
     }
     if (!strcmp(p->key,"experimental_redo_packed_shadow_fuse")){
         if(p->type!=fs_value_is_flag)return -EINVAL;
