@@ -702,6 +702,20 @@ pub(crate) trait Io {
         }
         Ok(())
     }
+    /// Redo-only descriptor + contiguous postimages in the same payload
+    /// completion phase. Default preserves separate ordered calls; a
+    /// kernel opt-in can batch them, but the caller must still flush
+    /// all payload bytes before separately publishing a commit marker.
+    fn write_record(&mut self, off:u64, descriptor:&[u8], payload:&[u8])->Res<()>{
+        if descriptor.len()!=BLOCK || payload.is_empty() || payload.len()%BLOCK!=0 ||
+            payload.len()>MAX_BLOCKS*BLOCK || off%BLOCK as u64!=0 {
+            return Err(EINVAL);
+        }
+        let payload_off=off.checked_add(BLOCK as u64).ok_or(OVERFLOW)?;
+        payload_off.checked_add(payload.len() as u64).ok_or(OVERFLOW)?;
+        self.write(off,descriptor)?;
+        self.write_run(payload_off,payload)
+    }
     /// Submit distinct complete targets in one batch. No ordering within
     /// this batch is promised. On failure, PREPARED retains every old image.
     fn write_blocks(&mut self, plan: &[u64], buf: &[u8]) -> Res<()> {

@@ -506,8 +506,7 @@ impl State {
             desc_crc: u32_at(scratch, CRC_AT)?,
         };
         // Payload/descriptor fully durable before separate marker publication.
-        io.write(self.desc.desc_at(seq)?, scratch)?;
-        io.write_run(self.desc.payload_at(seq)?, new_data)?;
+        io.write_record(self.desc.desc_at(seq)?, scratch, new_data)?;
         io.flush()?;
         marker_encode(&self.desc, c, scratch)?;
         io.write(self.desc.marker_at(slot(seq)?)?, scratch)?;
@@ -1056,5 +1055,61 @@ mod tests {
         want(&io, 6, 6, 0);
         assert_eq!(j.skipped(), 2);
         assert_eq!(io.step, 5);
+    }
+    struct PartialBatch<'a> {
+        sim: &'a mut Sim,
+        mask: u64,
+    }
+    impl Io for PartialBatch<'_> {
+        fn read(&mut self, off: u64, b: &mut [u8]) -> Res<()> {
+            self.sim.read(off, b)
+        }
+        fn write(&mut self, off: u64, b: &[u8]) -> Res<()> {
+            self.sim.write(off, b)
+        }
+        fn flush(&mut self) -> Res<()> {
+            self.sim.flush()
+        }
+        fn write_record(&mut self, off: u64, desc: &[u8], data: &[u8]) -> Res<()> {
+            for (i, chunk) in core::iter::once(desc)
+                .chain(data.chunks_exact(BLOCK))
+                .enumerate()
+            {
+                if self.mask & (1 << i) != 0 {
+                    let at = off + i as u64 * BLOCK as u64;
+                    self.sim.live.insert(at, chunk.to_vec());
+                    self.sim.durable.insert(at, chunk.to_vec());
+                }
+            }
+            Err(EIO)
+        }
+    }
+    #[test]
+    fn redo_batched_payload_nonprefix_completion_never_publishes_marker() {
+        let mut io = seed();
+        let mut j = open(&mut io);
+        append(&mut j, &mut io, &[A, B], 1).unwrap();
+        let base = io.crash();
+        for mask in 0..8u64 {
+            let mut d = base.clone();
+            let mut j = open(&mut d);
+            let mut batch = PartialBatch { sim: &mut d, mask };
+            assert_eq!(
+                j.append(
+                    &mut batch,
+                    90,
+                    1,
+                    0,
+                    2 * BLOCK as u64,
+                    &[B, C],
+                    &vec![2; 2 * BLOCK],
+                    &mut vec![0; BLOCK]
+                ),
+                Err(EIO)
+            );
+            want(&d, 0, 0, 0);
+            let out = settle(d);
+            want(&out, 1, 1, 0);
+        }
     }
 }

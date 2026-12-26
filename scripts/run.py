@@ -137,9 +137,14 @@ def initramfs(kind, guest, old_module=None):
     if kind=="streams-rw":extra.append("-DSTREAMS_RW=1")
     if kind=="large-runs-rw":extra.append("-DLARGE_RUNS_RW=1")
     if kind=="dirlist-rw-refuse":extra.append("-DDIRLIST_RW_REFUSE=1")
-    if kind in ("redo-bench-prep","redo-bench-sync","redo-bench-async","redo-bench-native","redo-bench-coalesce","redo-bench-fence","redo-bench-both"):
+    if kind in ("redo-bench-prep","redo-bench-sync","redo-bench-async","redo-bench-native","redo-bench-coalesce","redo-bench-fence","redo-bench-both","redo-bench-batch"):
         source="redo_bench"
         extra.append("-DRB_"+kind.removeprefix("redo-bench-").upper()+"=1")
+    if kind in ("redo-m5-max-cut","redo-m5-payload-fail","redo-m5-recover-max"):
+        source="redo_m3"
+        extra.append("-DM5_"+kind.removeprefix("redo-m5-").replace("-","_").upper()+"=1")
+        if kind!="redo-m5-recover-max":
+            extra.extend(["-DM5_BATCH=1","-DM4_FENCE=1","-DM4_COALESCE=1"])
     if kind in ("redo-m4-fence-cut","redo-m4-worker-fail","redo-m4-clean"):
         source="redo_m3"
         extra.append("-DM4_FENCE=1")
@@ -437,7 +442,9 @@ def initramfs(kind, guest, old_module=None):
         get_native(root/"ntfs3.ko")
     elif kind in tuple(f"unlink-large-{mode}-{n}-{pattern}" for mode in ("success","reuse","recover-old","recover-new","refuse-wide","refuse-cap","native-prep") for n in range(4,13) for pattern in (0,1,2)):
         get_native(root/"ntfs3.ko")
-    if kind in ("redo-bench-prep","redo-bench-sync","redo-bench-async","redo-bench-native","redo-bench-coalesce","redo-bench-fence","redo-bench-both"):
+    if kind in ("redo-bench-prep","redo-bench-sync","redo-bench-async","redo-bench-native","redo-bench-coalesce","redo-bench-fence","redo-bench-both","redo-bench-batch"):
+        get_native(root/"ntfs3.ko")
+    if kind=="redo-m5-recover-max":
         get_native(root/"ntfs3.ko")
     if kind=="redo-m4-clean":
         get_native(root/"ntfs3.ko")
@@ -525,7 +532,9 @@ def qemu(archive, paths, log, writable=False, fault_config=None, cut_marker=None
     expected.update({f"unlink-large-native-prep-{n}-2.cpio.gz":1 for n in range(4,12)})
     expected.update({f"unlink-large-refuse-cap-12-{pattern}.cpio.gz":1 for pattern in (0,1,2)})
     unlink_faults+=tuple(f"unlink-large-{mode}-{n}-{pattern}.cpio.gz" for mode in ("fail","recovery-fail") for n in range(4,12) for pattern in (0,1,2))
-    expected.update({f"redo-bench-{mode}.cpio.gz":1 for mode in ("prep","sync","async","native","coalesce","fence","both")})
+    expected.update({f"redo-bench-{mode}.cpio.gz":1 for mode in ("prep","sync","async","native","coalesce","fence","both","batch")})
+    expected.update({f"redo-m5-{mode}.cpio.gz":1 for mode in ("max-cut","payload-fail","recover-max")})
+    unlink_faults+=("redo-m5-max-cut.cpio.gz","redo-m5-payload-fail.cpio.gz")
     expected.update({f"redo-m4-{mode}.cpio.gz":1 for mode in ("fence-cut","worker-fail","clean")})
     unlink_faults+=("redo-m4-fence-cut.cpio.gz","redo-m4-worker-fail.cpio.gz")
     expected.update({f"redo-m3-{mode}.cpio.gz":1 for mode in ("clean","success-cut","worker-fail","recover-success","recover-worker")})

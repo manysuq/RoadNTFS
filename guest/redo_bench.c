@@ -62,7 +62,9 @@ int main(void){setvbuf(stdout,NULL,_IONBF,0);setvbuf(stderr,NULL,_IONBF,0);if(ge
  module("/ntfs3.ko");ck(!mount("/dev/vda","/mnt","ntfs3",0,"iocharset=utf8"),"stock native RW");
 #else
  module("/rust_ntfs.ko");
-#if defined(RB_BOTH)
+#if defined(RB_BATCH)
+ ck(!mount("/dev/vda","/mnt","rustntfs",0,"experimental_redo_async_init,experimental_redo_coalesce_checkpoint,experimental_redo_commit_fence,experimental_redo_batch_payload"),"actual async redo with batched descriptor/payload");
+#elif defined(RB_BOTH)
  ck(!mount("/dev/vda","/mnt","rustntfs",0,"experimental_redo_async_init,experimental_redo_coalesce_checkpoint,experimental_redo_commit_fence"),"actual async redo with both opt-ins");
 #elif defined(RB_COALESCE)
  ck(!mount("/dev/vda","/mnt","rustntfs",0,"experimental_redo_async_init,experimental_redo_coalesce_checkpoint"),"actual async redo with coalescing");

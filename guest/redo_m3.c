@@ -17,12 +17,17 @@
 #include <unistd.h>
 #define BLK 4096
 #define PATH "/mnt/large.bin"
-#if defined(M4_FENCE) && defined(M4_COALESCE)
-#define ASYNC_OPTIONS "experimental_redo_async,experimental_redo_commit_fence,experimental_redo_coalesce_checkpoint"
-#elif defined(M4_FENCE)
-#define ASYNC_OPTIONS "experimental_redo_async,experimental_redo_commit_fence"
+#ifdef M5_BATCH
+#define BATCH_OPTIONS ",experimental_redo_batch_payload"
 #else
-#define ASYNC_OPTIONS "experimental_redo_async"
+#define BATCH_OPTIONS ""
+#endif
+#if defined(M4_FENCE) && defined(M4_COALESCE)
+#define ASYNC_OPTIONS "experimental_redo_async,experimental_redo_commit_fence,experimental_redo_coalesce_checkpoint" BATCH_OPTIONS
+#elif defined(M4_FENCE)
+#define ASYNC_OPTIONS "experimental_redo_async,experimental_redo_commit_fence" BATCH_OPTIONS
+#else
+#define ASYNC_OPTIONS "experimental_redo_async" BATCH_OPTIONS
 #endif
 static unsigned char expected[255123],actual[255123],buf[3*BLK] __attribute__((unused));
 static void stop(int good){printf("REDO_M3_GUEST=%s\n",good?"PASS":"FAIL");fflush(stdout);sync();reboot(LINUX_REBOOT_CMD_POWER_OFF);for(;;)pause();}
@@ -96,6 +101,23 @@ int main(void){
 #endif
  mounted("experimental_redo");verify();ck(!umount("/mnt"),"sync redo sees async clean image");
  native();stop(1);
+#elif defined(M5_MAX_CUT) || defined(M5_PAYLOAD_FAIL)
+ mounted(ASYNC_OPTIONS);verify();
+ int fd=open(PATH,O_RDWR|O_DSYNC);ck(fd>=0,"open maximum payload target");
+ static unsigned char large[128*1024];memset(large,0xd5,sizeof(large));
+#ifdef M5_PAYLOAD_FAIL
+ ck(pwrite(fd,large,sizeof(large),0)<0&&errno==EIO,"actual merged descriptor/payload error before marker");
+ ck(fsync(fd)<0&&errno==EIO,"fsync error latch");
+ ck(pread(fd,actual,BLK,0)<0&&errno==EIO,"read refused after failed batch");
+#else
+ ck(pwrite(fd,large,sizeof(large),0)==sizeof(large),"maximum 32 data blocks + descriptor durable ACK");
+ ck(!fsync(fd)&&!syncfs(fd),"durable ACK fences");
+ ck(pread(fd,actual,BLK,0)==BLK&&!memcmp(actual,large,BLK),"overlay read after maximum batch");
+#endif
+ cut();
+#elif defined(M5_RECOVER_MAX)
+ memset(expected,0xd5,128*1024);mounted("experimental_redo");verify();
+ ck(!umount("/mnt"),"maximum batch clean recovery");native();stop(1);
 #elif defined(M3_SUCCESS_CUT)
  mounted(ASYNC_OPTIONS);verify();
  int fd=open(PATH,O_RDWR|O_DSYNC);ck(fd>=0,"open target");

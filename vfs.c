@@ -118,6 +118,7 @@ struct rntfs_sb {
     bool redo_async;
     bool redo_coalesce;
     bool redo_commit_fence;
+    bool redo_batch_payload;
     bool redo_closing;
     struct super_block *redo_sb;
     struct workqueue_struct *redo_wq;
@@ -139,6 +140,7 @@ struct rntfs_context {
 	bool redo_async;
     bool redo_coalesce;
     bool redo_commit_fence;
+    bool redo_batch_payload;
 	bool filled_super;
 	bool batch_alloc;
 	bool batch_data;
@@ -227,7 +229,7 @@ extern size_t rntfs_redo_state_size(void);
 extern size_t rntfs_redo_workspace_size(void);
 extern size_t rntfs_redo_cache_size(void);
 extern size_t rntfs_redo_pending(const void *);
-extern int rntfs_redo_append_cached(void *, const void *, const void *, void *, u64, u16, u64, size_t, const u64 *, size_t, const u8 *, u8 *, u8 *);
+extern int rntfs_redo_append_cached(void *, const void *, const void *, void *, u64, u16, u64, size_t, const u64 *, size_t, const u8 *, u8 *, u8 *, u8);
 extern int rntfs_redo_checkpoint_cached(void *, void *, const u8 *, u8 *, u8);
 extern u64 rntfs_redo_skipped(const void *);
 extern int rntfs_redo_read_visible(void *, const void *, const u8 *, u64, u8 *, size_t);
@@ -275,6 +277,7 @@ extern int rntfs_index_nr_unlink(void *, const void *, void *, const u8 *, void 
 extern int rntfs_hardlink_change(void *, const void *, void *, const u8 *, u64, u16, u64, u16, const u8 *, size_t, u64, u8, u8 *, u8 *, u8 *);
 extern int rntfs_namespace_move(void *, const void *, void *, const u8 *, u64, u16, u64, u16, u64, u16, const u8 *, size_t, u64, u8 *, u8 *, u8 *);
 int rntfs_write_disk_raw(void *, u64, const u8 *, size_t);
+int rntfs_write_redo_record(void *, u64, const u8 *, const u8 *, size_t);
 int rntfs_write_disk_run(void *, u64, const u8 *, size_t);
 int rntfs_write_disk_blocks(void *, const u64 *, size_t, const u8 *);
 int rntfs_flush_disk(void *);
@@ -1365,13 +1368,13 @@ int rntfs_write_disk_raw(void *ctx, u64 off, const u8 *src, size_t len)
  * (including failures) before returning. PREPARED covers arbitrary partial
  * completion; do not use this path for ordinary short-write semantics. */
 static int rntfs_write_disk_batch(void *ctx, u64 base, const u64 *plan,
-                                  size_t n, const u8 *src)
+                                  size_t n, const u8 *src, const u8 *descriptor)
 {
     struct super_block *sb = ctx;
     const struct rntfs_sb *mnt = sb->s_fs_info;
-    struct buffer_head *bhs[RNTFS_BATCH / RNTFS_SCRATCH];
-    u64 offsets[RNTFS_BATCH / RNTFS_SCRATCH];
-    u8 order[RNTFS_BATCH / RNTFS_SCRATCH];
+    struct buffer_head *bhs[RNTFS_BATCH / RNTFS_SCRATCH + 1];
+    u64 offsets[RNTFS_BATCH / RNTFS_SCRATCH + 1];
+    u8 order[RNTFS_BATCH / RNTFS_SCRATCH + 1];
     struct blk_plug plug;
     size_t i, j, refs = 0, locked = 0;
     u64 end;
@@ -1380,6 +1383,14 @@ static int rntfs_write_disk_batch(void *ctx, u64 base, const u64 *plan,
         bdev_read_only(sb->s_bdev) || sb->s_blocksize != RNTFS_SCRATCH ||
         !src || !n || n > ARRAY_SIZE(bhs))
         return -EIO;
+    if (descriptor) {
+        /* Redo-only descriptor + contiguous payload, before any marker.
+         * Old ordinary block batches retain the original limit. */
+        if (!mnt->redo_async || !mnt->redo_batch_payload || plan || n < 2)
+            return -EINVAL;
+    } else if (n > RNTFS_BATCH / RNTFS_SCRATCH) {
+        return -EIO;
+    }
     /* Validate every physical target and sort lock order first. Plan order
      * is preserved for source bytes, never used as a durability promise. */
     for (i = 0; i < n; i++) {
@@ -1415,7 +1426,10 @@ static int rntfs_write_disk_batch(void *ctx, u64 base, const u64 *plan,
             goto out;
     }
     for (i = 0; i < n; i++) {
-        memcpy(bhs[i]->b_data, src + i * RNTFS_SCRATCH, RNTFS_SCRATCH);
+        const u8 *bytes = descriptor ?
+            (i ? src + (i - 1) * RNTFS_SCRATCH : descriptor) :
+            src + i * RNTFS_SCRATCH;
+        memcpy(bhs[i]->b_data, bytes, RNTFS_SCRATCH);
         clear_buffer_write_io_error(bhs[i]);
         set_buffer_uptodate(bhs[i]);
         mark_buffer_dirty(bhs[i]);
@@ -1449,7 +1463,7 @@ int rntfs_write_disk_run(void *ctx, u64 off, const u8 *src, size_t len)
 {
     if (!len || len > RNTFS_BATCH || !IS_ALIGNED(len, RNTFS_SCRATCH))
         return -EIO;
-    return rntfs_write_disk_batch(ctx, off, NULL, len / RNTFS_SCRATCH, src);
+    return rntfs_write_disk_batch(ctx, off, NULL, len / RNTFS_SCRATCH, src, NULL);
 }
 
 int rntfs_write_disk_blocks(void *ctx, const u64 *plan, size_t count,
@@ -1457,7 +1471,20 @@ int rntfs_write_disk_blocks(void *ctx, const u64 *plan, size_t count,
 {
     if (!plan)
         return -EINVAL;
-    return rntfs_write_disk_batch(ctx, 0, plan, count, src);
+    return rntfs_write_disk_batch(ctx, 0, plan, count, src, NULL);
+}
+
+/* Only new ordinary redo descriptor+payload completion batch. Rust
+ * computes exact contiguous private slot bounds, marker excluded; C
+ * validates count, alignment, device bounds, buffers, waits EVERY I/O. */
+int rntfs_write_redo_record(void *ctx, u64 off, const u8 *descriptor,
+                            const u8 *payload, size_t len)
+{
+    if (!descriptor || !payload || !len || len > RNTFS_BATCH ||
+        !IS_ALIGNED(len, RNTFS_SCRATCH))
+        return -EINVAL;
+    return rntfs_write_disk_batch(ctx, off, NULL, 1 + len / RNTFS_SCRATCH,
+                                  payload, descriptor);
 }
 
 int rntfs_flush_disk(void *ctx)
@@ -2537,7 +2564,8 @@ static ssize_t rntfs_write_iter_internal(struct kiocb *iocb, struct iov_iter *fr
         if (mnt->redo_async)
             rc = rntfs_redo_append_cached(sb, mnt->parser, data->parser, mnt->redo,
                                           inode->i_ino, inode->i_generation, pos, count, plan,
-                                          plan_len / RNTFS_SCRATCH, new_blocks, scratch, mnt->redo_cache);
+                                          plan_len / RNTFS_SCRATCH, new_blocks, scratch, mnt->redo_cache,
+                                          mnt->redo_batch_payload);
         else if (mnt->redo)
             rc = rntfs_redo_transact(sb, mnt->parser, data->parser, mnt->redo,
                                      inode->i_ino, inode->i_generation, pos, count, plan,
@@ -3961,7 +3989,7 @@ static int rntfs_fill_super(struct super_block *sb, struct fs_context *fc)
     struct rntfs_context *opt = fc->fs_private;
     opt->filled_super = true;
 	sb->s_flags |= SB_NOATIME;
-    if ((opt->redo_coalesce || opt->redo_commit_fence) && !opt->redo_async)
+    if ((opt->redo_coalesce || opt->redo_commit_fence || opt->redo_batch_payload) && !opt->redo_async)
         return -EINVAL;
     if (opt->experimental_redo && (sb_rdonly(sb) || opt->experimental_journal ||
         opt->batch_alloc || opt->batch_data || opt->batch_old_data ||
@@ -4035,6 +4063,7 @@ static int rntfs_fill_super(struct super_block *sb, struct fs_context *fc)
     mount->redo_async = opt->redo_async;
     mount->redo_coalesce = opt->redo_coalesce;
     mount->redo_commit_fence = opt->redo_commit_fence;
+    mount->redo_batch_payload = opt->redo_batch_payload;
 	mount->batch_alloc = ((struct rntfs_context *)fc->fs_private)->batch_alloc;
 	mount->batch_data = ((struct rntfs_context *)fc->fs_private)->batch_data;
 	mount->batch_old_data = ((struct rntfs_context *)fc->fs_private)->batch_old_data;
@@ -4107,7 +4136,7 @@ static int rntfs_get_tree(struct fs_context *fc)
     struct super_block *sb;
     const struct rntfs_sb *mnt;
     int rc;
-    if ((opt->redo_coalesce || opt->redo_commit_fence) && !opt->redo_async)
+    if ((opt->redo_coalesce || opt->redo_commit_fence || opt->redo_batch_payload) && !opt->redo_async)
         return -EINVAL;
     if (!(fc->sb_flags & SB_RDONLY) && !opt->experimental_overwrite)
         return -EROFS;
@@ -4130,6 +4159,7 @@ static int rntfs_get_tree(struct fs_context *fc)
          mnt->redo_async != opt->redo_async ||
          mnt->redo_coalesce != opt->redo_coalesce ||
          mnt->redo_commit_fence != opt->redo_commit_fence ||
+         mnt->redo_batch_payload != opt->redo_batch_payload ||
          !!mnt->journal != opt->experimental_journal ||
          (opt->initialize_redo && !opt->filled_super))) {
         dput(fc->root);
@@ -4149,6 +4179,7 @@ static int rntfs_reconfigure(struct fs_context *fc)
         ((struct rntfs_context *)fc->fs_private)->experimental_redo ||
         ((struct rntfs_context *)fc->fs_private)->redo_coalesce ||
         ((struct rntfs_context *)fc->fs_private)->redo_commit_fence ||
+        ((struct rntfs_context *)fc->fs_private)->redo_batch_payload ||
 	    ((struct rntfs_context *)fc->fs_private)->batch_data ||
 	    ((struct rntfs_context *)fc->fs_private)->batch_old_data ||
 	    ((struct rntfs_context *)fc->fs_private)->group_commit ||
@@ -4160,6 +4191,12 @@ static int rntfs_reconfigure(struct fs_context *fc)
 static int rntfs_parse_param(struct fs_context *fc, struct fs_parameter *p)
 {
 	struct rntfs_context *opt = fc->fs_private;
+    if (!strcmp(p->key, "experimental_redo_batch_payload")) {
+        if (p->type != fs_value_is_flag)
+            return -EINVAL;
+        opt->redo_batch_payload = true;
+        return 0;
+    }
     if (!strcmp(p->key, "experimental_redo_coalesce_checkpoint") ||
         !strcmp(p->key, "experimental_redo_commit_fence")) {
         if (p->type != fs_value_is_flag)

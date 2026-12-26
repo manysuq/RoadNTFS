@@ -56,7 +56,7 @@ def main():
     if os.geteuid()==0:raise RuntimeError("No host root tests")
     p=argparse.ArgumentParser();p.add_argument("--rounds",type=int,default=6)
     p.add_argument("--prep-only",action="store_true");p.add_argument("--seed-dir",type=pathlib.Path)
-    p.add_argument("--variants",nargs="+",choices=("sync","async","native","coalesce","fence","both"),default=("sync","async","native"))
+    p.add_argument("--variants",nargs="+",choices=("sync","async","native","coalesce","fence","both","batch"),default=("sync","async","native"))
     args=p.parse_args()
     if args.rounds<1 or args.rounds>8:raise RuntimeError("bounded rounds")
     os.chdir(vm.ROOT);guard()
