@@ -143,6 +143,9 @@ def initramfs(kind, guest, old_module=None):
     if kind in tuple("epoch-bench-"+m for m in ("v2","v3","group","native","bundle")):
         source="epoch_bench"
         extra.append("-DEB_"+kind.removeprefix("epoch-bench-").upper()+"=1")
+    if kind in ("redo-tail-warm","redo-tail-empty-fail","redo-tail-empty-recover"):
+        source="redo_tail_guard"
+        extra.append("-DTG_"+kind.removeprefix("redo-tail-").replace("-","_").upper()+"=1")
     if kind in ("redo-replay-warm","redo-replay-warm-home-fail","redo-replay-recover-flush-fail"):
         source="redo_replay_guard"
         extra.append("-DRG_"+kind.removeprefix("redo-replay-").replace("-","_").upper()+"=1")
@@ -556,6 +559,8 @@ def initramfs(kind, guest, old_module=None):
         get_native(root/"ntfs3.ko")
     if kind=="redo-replay-warm":
         get_native(root/"ntfs3.ko")
+    if kind in ("redo-tail-warm","redo-tail-empty-recover"):
+        get_native(root/"ntfs3.ko")
     if kind in tuple("epoch-queue-bench-"+m+"-"+w for m in ("v3","pair","queue","queuebio","queuemulti","native") for w in ("small","wide4","wide8","multi","serial")):
         get_native(root/"ntfs3.ko")
     if kind in tuple("redo-epoch-queue-"+m for m in ("options","clean","large","multi-clean","control","serial","recover-new","recover-old","recover-multi-new")):
@@ -662,6 +667,8 @@ def qemu(archive, paths, log, writable=False, fault_config=None, cut_marker=None
     expected.update({f"multiowner-bench-{mode}.cpio.gz":1 for mode in ("v3","group","bundle","native")})
     expected.update({f"epoch-bench-{mode}.cpio.gz":1 for mode in ("v2","v3","group","native","bundle")})
     expected.update({f"redo-replay-{mode}.cpio.gz":1 for mode in ("warm","warm-home-fail","recover-flush-fail")})
+    expected.update({f"redo-tail-{mode}.cpio.gz":1 for mode in ("warm","empty-fail","empty-recover")})
+    unlink_faults+=("redo-tail-warm.cpio.gz","redo-tail-empty-fail.cpio.gz")
     unlink_faults+=tuple(f"redo-replay-{mode}.cpio.gz" for mode in ("warm","warm-home-fail","recover-flush-fail"))
     expected.update({f"epoch-queue-bench-{m}-{w}.cpio.gz":1 for m in ("v3","pair","queue","queuebio","queuemulti","native") for w in ("small","wide4","wide8","multi","serial")})
     expected.update({f"redo-epoch-queue-{mode}.cpio.gz":1 for mode in ("options","clean","large","multi-clean","control","serial","cut","multi-cut","payload-fail","marker-fail","postflush-fail","worker-fail","tail-fail","pressure","recover-new","recover-old","recover-multi-new")})
