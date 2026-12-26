@@ -57,6 +57,8 @@ int main(void){setvbuf(stdout,NULL,_IONBF,0);setvbuf(stderr,NULL,_IONBF,0);if(ge
  module("/rust_ntfs.ko");
 #if defined(MB_V3)
  ck(!mount("/dev/vda","/mnt","rustntfs",0,BASE ",experimental_redo_epoch"),"v3 singleton control");
+#elif defined(MB_BIO)
+ ck(!mount("/dev/vda","/mnt","rustntfs",0,BASE ",experimental_redo_epoch,experimental_group_commit,experimental_redo_epoch_multiowner,experimental_redo_log_bio"),"A2 actual cross-owner direct log BIO");
 #elif defined(MB_BUNDLE)
  ck(!mount("/dev/vda","/mnt","rustntfs",0,BASE ",experimental_redo_epoch,experimental_group_commit,experimental_redo_epoch_multiowner,experimental_redo_epoch_bundle"),"A2 actual cross-owner bundled epoch");
 #else
@@ -73,7 +75,15 @@ int main(void){setvbuf(stdout,NULL,_IONBF,0);setvbuf(stderr,NULL,_IONBF,0);if(ge
  unsigned long long groups=0,members=0,pairs=0,attempted=0,committed=0,unmerged=0,solo=0,multi=0,bundles=0,large=0;int found=0,gfound=0,mfound=0,bfound=0;int fd=open("/dev/kmsg",O_RDONLY|O_NONBLOCK);ck(fd>=0,"read actual guest counters");char line[4096];ssize_t k;
  while((k=read(fd,line,sizeof(line)-1))>0){line[k]=0;char*p=strstr(line,"RNTFS_REDO_EPOCH groups=");if(p){ck(sscanf(p,"RNTFS_REDO_EPOCH groups=%llu members=%llu",&groups,&members)==2,"actual epoch counters");found++;}p=strstr(line,"RNTFS_GROUP pairs=");if(p){ck(sscanf(p,"RNTFS_GROUP pairs=%llu attempted=%llu committed=%llu unmerged=%llu solo=%llu",&pairs,&attempted,&committed,&unmerged,&solo)==5,"actual writer group counters");gfound++;}p=strstr(line,"RNTFS_REDO_EPOCH_MULTIOWNER groups=");if(p){ck(sscanf(p,"RNTFS_REDO_EPOCH_MULTIOWNER groups=%llu",&multi)==1,"actual multiowner count");mfound++;}p=strstr(line,"RNTFS_REDO_EPOCH_BUNDLE bundles=");if(p){ck(sscanf(p,"RNTFS_REDO_EPOCH_BUNDLE bundles=%llu large=%llu",&bundles,&large)==2,"actual bundle count");bfound++;}}
  close(fd);
-#if defined(MB_GROUP)||defined(MB_BUNDLE)
+ unsigned long long spans=0,blocks=0,fallback=0,failed=0;int lfound=0;fd=open("/dev/kmsg",O_RDONLY|O_NONBLOCK);ck(fd>=0,"read actual log BIO counters");
+ while((k=read(fd,line,sizeof(line)-1))>0){line[k]=0;char*p=strstr(line,"RNTFS_REDO_LOG_BIO spans=");if(p){ck(sscanf(p,"RNTFS_REDO_LOG_BIO spans=%llu blocks=%llu fallback=%llu failed=%llu",&spans,&blocks,&fallback,&failed)==4,"actual direct log BIO counts");lfound++;}}close(fd);
+#ifdef MB_BIO
+ ck(lfound==1&&spans+fallback==36&&blocks==9*spans&&!failed,"all original member payload completions accounted");
+#else
+ ck(!lfound&&!spans&&!blocks&&!fallback&&!failed,"no direct log BIO in control");
+#endif
+ printf("LOG_BIO_SPANS=%llu\nLOG_BIO_BLOCKS=%llu\nLOG_BIO_FALLBACK=%llu\nLOG_BIO_FAILED=%llu\n",spans,blocks,fallback,failed);
+#if defined(MB_GROUP)||defined(MB_BUNDLE)||defined(MB_BIO)
  ck(found==1&&gfound==1&&mfound==1&&multi==groups&&groups==committed&&members==2*groups&&groups<=18&&attempted==committed&&pairs==attempted+unmerged,"actual cross-owner grouping consistent (no assumed count)");
 # ifdef MB_BUNDLE
  ck(bfound==1&&bundles==groups&&large==0,"actual bounded payload bundle count");

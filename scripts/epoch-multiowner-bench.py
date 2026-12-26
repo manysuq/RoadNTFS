@@ -7,7 +7,7 @@ def load(name):
     p=pathlib.Path(__file__).with_name(name+".py");spec=importlib.util.spec_from_file_location(name,p);m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m);return m
 a=load("redo-epoch-multiowner-test");e=load("epoch-bench")
 m2=a.m2;frag=a.frag;gc=e.gc
-MODES=("v3","group","bundle","native")
+MODES=("v3","group","bundle","bio","native")
 FIELDS=tuple(p+"_"+k for p in ("FIRST","WARM") for k in (
     "TOTAL_NS","A_PWRITE_NS","B_PWRITE_NS","A_TOTAL_NS","B_TOTAL_NS",
     "READ_IOS","WRITE_IOS","WRITE_SECTORS","FLUSH_IOS"))+(
@@ -15,7 +15,8 @@ FIELDS=tuple(p+"_"+k for p in ("FIRST","WARM") for k in (
     "SUSTAIN_WRITE_SECTORS","SUSTAIN_FLUSH_IOS","SUSTAIN_ACK_P50_NS",
     "SUSTAIN_ACK_P95_NS","SUSTAIN_ACK_MAX_NS","EPOCH_GROUPS","EPOCH_MEMBERS",
     "GROUP_PAIRS","GROUP_ATTEMPTED","GROUP_COMMITTED","GROUP_UNMERGED","GROUP_SOLO",
-    "MULTIOWNER_GROUPS","BUNDLE_GROUPS","BUNDLE_LARGE")
+    "MULTIOWNER_GROUPS","BUNDLE_GROUPS","BUNDLE_LARGE",
+    "LOG_BIO_SPANS","LOG_BIO_BLOCKS","LOG_BIO_FALLBACK","LOG_BIO_FAILED")
 SOURCE=pathlib.Path.home()/"projects/rust-ntfs-kernel-epoch-multiowner/tmp/redo-multiowner-suite-r2skah6q"
 HASHES={1:"ff28db6a036c3b956ac49aadbb9c4f5739b6a492f33ac113826b8f5ce9d8b027",32:"45d9857a8eb72517ad7af3a618ac019e5688a2f2d754b8707c0c29e31203866e"}
 
@@ -59,7 +60,7 @@ def main():
                         assert 0<row[phase+"_"+who+"_PWRITE_NS"]<=row[phase+"_"+who+"_TOTAL_NS"]<=row[phase+"_TOTAL_NS"]
                 assert row["SUSTAIN_TOTAL_NS"]==row["SUSTAIN_WRITE_NS"]+row["DRAIN_NS"]
                 assert 0<row["SUSTAIN_ACK_P50_NS"]<=row["SUSTAIN_ACK_P95_NS"]<=row["SUSTAIN_ACK_MAX_NS"]
-                if m in ("group","bundle"):
+                if m in ("group","bundle","bio"):
                     assert row["EPOCH_GROUPS"]==row["GROUP_COMMITTED"]==row["MULTIOWNER_GROUPS"]<=18
                     assert row["EPOCH_MEMBERS"]==2*row["EPOCH_GROUPS"]
                     assert row["GROUP_PAIRS"]==row["GROUP_ATTEMPTED"]+row["GROUP_UNMERGED"]
@@ -67,6 +68,10 @@ def main():
                     assert row["BUNDLE_GROUPS"]==(row["EPOCH_GROUPS"] if m=="bundle" else 0)
                     assert row["BUNDLE_LARGE"]==0
                 else: assert not any(row[k] for k in FIELDS if k.startswith(("EPOCH_","GROUP_","MULTIOWNER_","BUNDLE_")))
+                if m=="bio":
+                    assert row["LOG_BIO_SPANS"]+row["LOG_BIO_FALLBACK"]==36
+                    assert row["LOG_BIO_BLOCKS"]==9*row["LOG_BIO_SPANS"] and row["LOG_BIO_FAILED"]==0
+                else: assert not any(row[k] for k in FIELDS if k.startswith("LOG_BIO_"))
                 raw=img.read_bytes()
                 if m=="native":
                     # Native timestamp/metadata writes allowed; exact maps,
