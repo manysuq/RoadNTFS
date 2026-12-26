@@ -1,0 +1,19 @@
+[package]
+name = "roadntfs-redo-independent-review"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+roadntfs-redo-model = { path = "../roadntfs-redo-model" }
+
+[[test]]
+name = "abstract_oracle"
+path = "review.rs"
+
+[[test]]
+name = "peer_crosscheck"
+path = "peer.rs"
+
+[profile.release]
+overflow-checks = true
