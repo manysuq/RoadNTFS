@@ -1,0 +1,32 @@
+72/72 exact chronological distinct guest PASS rows, all actual log metrics, normal module SHA, full drain and native reopens
+seed 1: original prep SHA verified
+seed 32: original prep SHA verified
+1 overlap warm 5.804 sustain 131.247 sectors 5672.0 writeio 84.0 omitted 0.0
+1 merge warm 5.836 sustain 130.786 sectors 5672.0 writeio 84.0 omitted 416.0
+1 native warm 3.726 sustain 55.227 sectors 4352.0 writeio 97.0 omitted 0.0
+1 mixoverlap warm 5.906 sustain 463.603 sectors 5968.0 writeio 365.0 omitted 0.0
+1 mixmerge warm 5.788 sustain 456.443 sectors 5776.0 writeio 332.0 omitted 63.0
+1 mixnative warm 3.545 sustain 203.91 sectors 3328.0 writeio 385.0 omitted 0.0
+1 merge overlap WARM_TOTAL_NS paired median= 1.013 range= [0.965, 1.048] faster= 3 /6
+1 merge overlap SUSTAIN_TOTAL_NS paired median= 0.997 range= [0.898, 1.038] faster= 3 /6
+1 merge native WARM_TOTAL_NS paired median= 1.582 range= [1.493, 1.642] faster= 0 /6
+1 merge native SUSTAIN_TOTAL_NS paired median= 2.382 range= [2.304, 2.464] faster= 0 /6
+1 mixmerge mixoverlap WARM_TOTAL_NS paired median= 0.984 range= [0.945, 1.013] faster= 4 /6
+1 mixmerge mixoverlap SUSTAIN_TOTAL_NS paired median= 0.986 range= [0.966, 1.004] faster= 5 /6
+1 mixmerge mixnative WARM_TOTAL_NS paired median= 1.628 range= [1.526, 1.671] faster= 0 /6
+1 mixmerge mixnative SUSTAIN_TOTAL_NS paired median= 2.252 range= [2.115, 2.351] faster= 0 /6
+32 overlap warm 5.898 sustain 132.268 sectors 5672.0 writeio 239.0 omitted 0.0
+32 merge warm 5.909 sustain 132.048 sectors 5672.0 writeio 239.0 omitted 416.0
+32 native warm 4.516 sustain 71.921 sectors 4352.0 writeio 593.0 omitted 0.0
+32 mixoverlap warm 5.921 sustain 453.395 sectors 5968.0 writeio 620.0 omitted 0.0
+32 mixmerge warm 5.932 sustain 453.485 sectors 5776.0 writeio 596.0 omitted 63.0
+32 mixnative warm 4.595 sustain 209.969 sectors 3328.0 writeio 609.0 omitted 0.0
+32 merge overlap WARM_TOTAL_NS paired median= 1.001 range= [0.981, 1.074] faster= 2 /6
+32 merge overlap SUSTAIN_TOTAL_NS paired median= 1.015 range= [0.941, 1.063] faster= 3 /6
+32 merge native WARM_TOTAL_NS paired median= 1.306 range= [1.209, 1.39] faster= 0 /6
+32 merge native SUSTAIN_TOTAL_NS paired median= 1.848 range= [1.745, 1.94] faster= 0 /6
+32 mixmerge mixoverlap WARM_TOTAL_NS paired median= 1.002 range= [0.862, 1.028] faster= 3 /6
+32 mixmerge mixoverlap SUSTAIN_TOTAL_NS paired median= 0.996 range= [0.151, 1.053] faster= 4 /6
+32 mixmerge mixnative WARM_TOTAL_NS paired median= 1.293 range= [1.102, 1.376] faster= 0 /6
+32 mixmerge mixnative SUSTAIN_TOTAL_NS paired median= 2.179 range= [2.077, 2.252] faster= 0 /6
+Reduced physical mixed write IO and sectors; no robust sustained parity or broad speedup. Different native pre-ACK crash guarantee; all outliers retained.
