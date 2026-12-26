@@ -5,7 +5,7 @@ import run as vm
 def load(name):
     p=pathlib.Path(__file__).with_name(name+".py");spec=importlib.util.spec_from_file_location(name,p);m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m);return m
 m2=load("redo-m2-test");frag=load("fragment-write-bench")
-B=m2.B;FIELDS=frag.FIELDS+("SUSTAIN_WRITE_NS","DRAIN_NS","SUSTAIN_TOTAL_NS","SUSTAIN_WRITE_IOS","SUSTAIN_WRITE_SECTORS","SUSTAIN_FLUSH_IOS")
+B=m2.B;FIELDS=frag.FIELDS+("SUSTAIN_WRITE_NS","DRAIN_NS","SUSTAIN_TOTAL_NS","SUSTAIN_WRITE_IOS","SUSTAIN_WRITE_SECTORS","SUSTAIN_FLUSH_IOS","SKIPPED")
 def guard():
     if shutil.disk_usage(vm.TMP).free<10*1024**3:raise RuntimeError("10GiB disk reserve")
 def guest(kind,img):
@@ -56,6 +56,7 @@ def main():
     if os.geteuid()==0:raise RuntimeError("No host root tests")
     p=argparse.ArgumentParser();p.add_argument("--rounds",type=int,default=6)
     p.add_argument("--prep-only",action="store_true");p.add_argument("--seed-dir",type=pathlib.Path)
+    p.add_argument("--variants",nargs="+",choices=("sync","async","native","coalesce","fence","both"),default=("sync","async","native"))
     args=p.parse_args()
     if args.rounds<1 or args.rounds>8:raise RuntimeError("bounded rounds")
     os.chdir(vm.ROOT);guard()
@@ -74,7 +75,7 @@ def main():
     with output.open("x",newline="") as out:
         writer=csv.DictWriter(out,fieldnames=("round","runs","mode")+FIELDS);writer.writeheader()
         for r in range(1,args.rounds+1):
-            order=[(n,m) for n in (1,32) for m in ("sync","async","native")];rng.shuffle(order)
+            order=[(n,m) for n in (1,32) for m in args.variants];rng.shuffle(order)
             for n,m in order:
                 row=sample(root,*prepared[n],n,m,r);writer.writerow(row);out.flush()
     print("REDO_BENCH_MATRIX",output,flush=True)

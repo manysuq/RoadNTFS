@@ -62,7 +62,13 @@ int main(void){setvbuf(stdout,NULL,_IONBF,0);setvbuf(stderr,NULL,_IONBF,0);if(ge
  module("/ntfs3.ko");ck(!mount("/dev/vda","/mnt","ntfs3",0,"iocharset=utf8"),"stock native RW");
 #else
  module("/rust_ntfs.ko");
-#ifdef RB_ASYNC
+#if defined(RB_BOTH)
+ ck(!mount("/dev/vda","/mnt","rustntfs",0,"experimental_redo_async_init,experimental_redo_coalesce_checkpoint,experimental_redo_commit_fence"),"actual async redo with both opt-ins");
+#elif defined(RB_COALESCE)
+ ck(!mount("/dev/vda","/mnt","rustntfs",0,"experimental_redo_async_init,experimental_redo_coalesce_checkpoint"),"actual async redo with coalescing");
+#elif defined(RB_FENCE)
+ ck(!mount("/dev/vda","/mnt","rustntfs",0,"experimental_redo_async_init,experimental_redo_commit_fence"),"actual async redo with ACK fence");
+#elif defined(RB_ASYNC)
  ck(!mount("/dev/vda","/mnt","rustntfs",0,"experimental_redo_async_init"),"actual async redo RW");
 #else
  ck(!mount("/dev/vda","/mnt","rustntfs",0,"experimental_redo_init"),"actual synchronous redo RW");
@@ -84,6 +90,10 @@ int main(void){setvbuf(stdout,NULL,_IONBF,0);setvbuf(stderr,NULL,_IONBF,0);if(ge
  unsigned long long end=now();struct io_stats after=iostats();
  ck(!closed&&!unmounted,"durable clean writer unmount / final drain");
  printf("SUSTAIN_WRITE_NS=%llu\nDRAIN_NS=%llu\nSUSTAIN_TOTAL_NS=%llu\nSUSTAIN_WRITE_IOS=%llu\nSUSTAIN_WRITE_SECTORS=%llu\nSUSTAIN_FLUSH_IOS=%llu\n",written-start,end-drain_start,written-start+end-drain_start,after.w-before.w,after.sectors-before.sectors,after.flush-before.flush);
+ unsigned long long skipped=0;
+ int kfd=open("/dev/kmsg",O_RDONLY|O_NONBLOCK);
+ if(kfd>=0){char line[2048];ssize_t a;while((a=read(kfd,line,sizeof(line)-1))>0){line[a]=0;char*p=strstr(line,"RNTFS_REDO_CHECKPOINT skipped=");if(p)sscanf(p,"RNTFS_REDO_CHECKPOINT skipped=%llu",&skipped);}close(kfd);}
+ printf("SKIPPED=%llu\n",skipped);
 #ifdef RB_NATIVE
  ck(!syscall(SYS_delete_module,"ntfs3",0),"unload native writer");
 #else

@@ -4528,6 +4528,12 @@ pub unsafe extern "C" fn rntfs_redo_pending(storage:*const c_void)->usize {
 
 #[cfg(not(test))]
 #[no_mangle]
+pub unsafe extern "C" fn rntfs_redo_skipped(storage:*const c_void)->u64{
+    unsafe{storage.cast::<redo::State>().as_ref()}.map_or(0,redo::State::skipped)
+}
+
+#[cfg(not(test))]
+#[no_mangle]
 pub unsafe extern "C" fn rntfs_redo_append_cached(ctx:*mut c_void,state:*const c_void,
     file_state:*const c_void,storage:*mut c_void,number:u64,seq:u16,off:u64,len:usize,
     caller_plan:*const u64,slots:usize,new_data:*const u8,scratch:*mut u8,cache:*mut u8)->i32{
@@ -4552,13 +4558,13 @@ pub unsafe extern "C" fn rntfs_redo_append_cached(ctx:*mut c_void,state:*const c
 #[cfg(not(test))]
 #[no_mangle]
 pub unsafe extern "C" fn rntfs_redo_checkpoint_cached(ctx:*mut c_void,storage:*mut c_void,
-    cache:*const u8,scratch:*mut u8)->i32{
-    if ctx.is_null() || storage.is_null() || cache.is_null() || scratch.is_null(){return EINVAL;}
+    cache:*const u8,scratch:*mut u8,coalesce:u8)->i32{
+    if ctx.is_null() || storage.is_null() || cache.is_null() || scratch.is_null() || coalesce>1{return EINVAL;}
     let Some(j)=(unsafe{storage.cast::<redo::State>().as_mut()})else{return EINVAL;};
     let c=unsafe{slice::from_raw_parts(cache,redo::CACHE)};
     let b=unsafe{slice::from_raw_parts_mut(scratch,redo::BLOCK)};
     let mut io=KernelJournalIo{ctx,limit:j.desc.volume_bytes};
-    match j.checkpoint_cached(&mut io,c,b){Ok(())=>0,Err(e)=>e}
+    match j.checkpoint_cached(&mut io,c,b,coalesce!=0){Ok(())=>0,Err(e)=>e}
 }
 
 #[cfg(not(test))]

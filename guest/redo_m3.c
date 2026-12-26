@@ -17,6 +17,13 @@
 #include <unistd.h>
 #define BLK 4096
 #define PATH "/mnt/large.bin"
+#if defined(M4_FENCE) && defined(M4_COALESCE)
+#define ASYNC_OPTIONS "experimental_redo_async,experimental_redo_commit_fence,experimental_redo_coalesce_checkpoint"
+#elif defined(M4_FENCE)
+#define ASYNC_OPTIONS "experimental_redo_async,experimental_redo_commit_fence"
+#else
+#define ASYNC_OPTIONS "experimental_redo_async"
+#endif
 static unsigned char expected[255123],actual[255123],buf[3*BLK] __attribute__((unused));
 static void stop(int good){printf("REDO_M3_GUEST=%s\n",good?"PASS":"FAIL");fflush(stdout);sync();reboot(LINUX_REBOOT_CMD_POWER_OFF);for(;;)pause();}
 static void ck(int x,const char *label){if(!x){fprintf(stderr,"FAIL: %s errno=%d\n",label,errno);stop(0);}printf("PASS: %s\n",label);}
@@ -49,9 +56,14 @@ int main(void){
  ck(!mount("devtmpfs","/dev","devtmpfs",0,NULL)||errno==EBUSY,"devtmpfs");
  module("/rust_ntfs.ko");baseline();
 #ifdef M3_CLEAN
- mounted("experimental_redo_async");
+ mounted(ASYNC_OPTIONS);
  ck(mount("/dev/vda","/other","rustntfs",0,"experimental_redo")<0,"shared sync/async mode mismatch refused");
- ck(!mount("/dev/vda","/other","rustntfs",0,"experimental_redo_async"),"matching async shared reference");
+#ifdef M4_COALESCE
+ ck(mount("/dev/vda","/other","rustntfs",0,"experimental_redo_async")<0,"shared checkpoint/fence mismatch refused");
+ ck(mount("/dev/vda","/other","rustntfs",0,"experimental_redo_coalesce_checkpoint")<0,"standalone coalesce refused");
+ ck(mount("/dev/vda","/other","rustntfs",0,"experimental_redo_commit_fence")<0,"standalone fence refused");
+#endif
+ ck(!mount("/dev/vda","/other","rustntfs",0,ASYNC_OPTIONS),"matching async shared reference");
  ck(!umount("/other"),"release second reference");
  verify();
  int fd=open(PATH,O_RDWR|O_DSYNC);ck(fd>=0,"open data");
@@ -62,19 +74,40 @@ int main(void){
  for(size_t i=0;i<24;i++){
    patch(fd,BLK-13+(i%4)*19,BLK+27,(unsigned char)(0x40+i));
  }
+#ifdef M4_COALESCE
+ static unsigned char burst[128*1024];
+ for (unsigned i=0;i<16;i++){
+   memset(burst,0x80+i,sizeof(burst));
+   ck(pwrite(fd,burst,sizeof(burst),0)==sizeof(burst),"full repeated 128KiB ACK");
+   ck(!fsync(fd)&&!syncfs(fd),"repeated durable fences");
+   memset(expected,0x80+i,sizeof(burst));
+ }
+#endif
  ck(!fsync(fd),"fsync durable WAL fence");ck(!syncfs(fd),"syncfs durable WAL fence");
  close(fd);verify();
  ck(!umount("/mnt"),"clean async unmount drains worker");
+#ifdef M4_COALESCE
+ int kfd=open("/dev/kmsg",O_RDONLY|O_NONBLOCK);ck(kfd>=0,"read worker diagnostics");
+ char line[2048];ssize_t a;unsigned long long skipped=0;
+ while((a=read(kfd,line,sizeof(line)-1))>0){line[a]=0;char *p=strstr(line,"RNTFS_REDO_CHECKPOINT skipped=");
+   if(p)sscanf(p,"RNTFS_REDO_CHECKPOINT skipped=%llu",&skipped);}
+ close(kfd);printf("REDO_COALESCED_RECORDS=%llu\n",skipped);
+ ck(skipped>0,"actual whole superseded home records skipped");
+#endif
  mounted("experimental_redo");verify();ck(!umount("/mnt"),"sync redo sees async clean image");
  native();stop(1);
 #elif defined(M3_SUCCESS_CUT)
- mounted("experimental_redo_async");verify();
+ mounted(ASYNC_OPTIONS);verify();
  int fd=open(PATH,O_RDWR|O_DSYNC);ck(fd>=0,"open target");
  patch(fd,BLK-7,BLK+17,0xa1);patch(fd,BLK+3,19,0xb2);
  ck(pread(fd,actual,BLK+17,BLK-7)==BLK+17&&!memcmp(actual,expected+BLK-7,BLK+17),"overlapping partial RMW exact pre-checkpoint");
+#ifdef M4_FENCE
+ ck(!fsync(fd),"already durable ACK fsync fence");
+ ck(!syncfs(fd),"already durable ACK syncfs fence");
+#endif
  cut();
 #elif defined(M3_WORKER_FAIL)
- mounted("experimental_redo_async");verify();
+ mounted(ASYNC_OPTIONS);verify();
  int fd=open(PATH,O_RDWR|O_DSYNC);ck(fd>=0,"open target");
  patch(fd,0,3*BLK,0xc3);
  int failed=0;

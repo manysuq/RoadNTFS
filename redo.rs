@@ -314,6 +314,7 @@ pub(crate) struct State {
     tail: Tail,
     tail_slot: usize,
     count: usize,
+    skipped: u64,
     records: [Record; SLOTS],
 }
 impl State {
@@ -327,6 +328,7 @@ impl State {
             },
             tail_slot: 0,
             count: 0,
+            skipped: 0,
             records: [EMPTY; SLOTS],
         }
     }
@@ -336,6 +338,10 @@ impl State {
     pub(crate) fn count(&self) -> usize {
         self.count
     }
+    pub(crate) fn skipped(&self) -> u64 {
+        self.skipped
+    }
+
     pub(crate) fn open(
         &mut self,
         io: &mut impl Io,
@@ -349,6 +355,7 @@ impl State {
         }
         self.desc = d;
         self.count = 0;
+        self.skipped = 0;
         for r in &mut self.records {
             *r = EMPTY;
         }
@@ -605,6 +612,7 @@ impl State {
         io: &mut impl Io,
         cache: &[u8],
         scratch: &mut [u8],
+        coalesce: bool,
     ) -> Res<()> {
         if cache.len() != CACHE || scratch.len() != BLOCK {
             return Err(EINVAL);
@@ -612,13 +620,46 @@ impl State {
         if self.count == 0 {
             return Ok(());
         }
-        for r in self.pending()? {
+        let mut skipped = 0u64;
+        let records = self.pending()?;
+        // Fail before even a first home write if any committed cached
+        // postimage no longer matches its record. All durable log records
+        // remain available independently until durable tail publication.
+        for r in records {
+            r.validate_data(self.cached_data(r, cache)?)?;
+        }
+        for (i, r) in records.iter().enumerate() {
+            let mut covered = coalesce;
+            if covered {
+                // A whole older record may omit home I/O only if EVERY
+                // distinct target has a newer complete postimage in this
+                // same durable prefix. Partially shadowed records remain
+                // ordered and fully written. No metadata or mapping change.
+                for target in r.plan()? {
+                    let mut newer = false;
+                    for later in records.get(i + 1..).ok_or(EUCLEAN)? {
+                        if later.plan()?.contains(target) {
+                            newer = true;
+                            break;
+                        }
+                    }
+                    if !newer {
+                        covered = false;
+                        break;
+                    }
+                }
+            }
+            if covered {
+                skipped = skipped.saturating_add(1);
+                continue;
+            }
             let data = self.cached_data(r, cache)?;
-            r.validate_data(data)?;
             io.write_blocks(r.plan()?, data)?;
         }
         io.flush()?;
-        self.retire_all(io, scratch)
+        self.retire_all(io, scratch)?;
+        self.skipped = self.skipped.saturating_add(skipped);
+        Ok(())
     }
 
     fn retire_all(&mut self, io: &mut impl Io, scratch: &mut [u8]) -> Res<()> {
@@ -942,8 +983,78 @@ mod tests {
         j.read_visible(&mut io, &cache, 32 * 1024, &mut out)
             .unwrap();
         assert_eq!(out, vec![0; 33]);
-        j.checkpoint_cached(&mut io, &cache, &mut scratch).unwrap();
+        j.checkpoint_cached(&mut io, &cache, &mut scratch, false)
+            .unwrap();
         want(&io, 1, 2, 2);
         assert_eq!(j.count(), 0);
+    }
+    #[test]
+    fn redo_checkpoint_coalesces_only_wholly_shadowed_and_all_cuts() {
+        let mut io = seed();
+        let mut j = open(&mut io);
+        let mut cache = vec![0; CACHE];
+        let mut scratch = vec![0; BLOCK];
+        for (plan, v) in [(&[A, B][..], 1), (&[A, B][..], 2), (&[B, C][..], 3)] {
+            j.append_cached(
+                &mut io,
+                90,
+                1,
+                0,
+                2 * BLOCK as u64,
+                plan,
+                &vec![v; 2 * BLOCK],
+                &mut scratch,
+                &mut cache,
+            )
+            .unwrap();
+        }
+        // Only first record wholly superseded; second still owns A.
+        let base = io.clone().crash();
+        let mut completed = base.clone();
+        let mut tested = open(&mut completed);
+        tested
+            .checkpoint_cached(&mut completed, &cache, &mut scratch, true)
+            .unwrap();
+        want(&completed, 2, 3, 3);
+        assert_eq!(tested.skipped(), 1);
+        assert_eq!(completed.step, 7); // 4 whole home + flush + tail + flush
+        for step in 1..=completed.step {
+            for cut in [Cut::Before, Cut::After, Cut::Torn] {
+                let mut d = base.clone();
+                d.fail = Some((step, cut));
+                let mut t = open(&mut d);
+                assert!(t
+                    .checkpoint_cached(&mut d, &cache, &mut scratch, true)
+                    .is_err());
+                assert_eq!(t.skipped(), 0);
+                let out = settle(d);
+                want(&out, 2, 3, 3);
+            }
+        }
+        // All earlier images for identical span skipped, final full image.
+        let mut io = seed();
+        let mut j = open(&mut io);
+        let mut cache = vec![0; CACHE];
+        for v in [4, 5, 6] {
+            j.append_cached(
+                &mut io,
+                90,
+                1,
+                0,
+                2 * BLOCK as u64,
+                &[A, B],
+                &vec![v; 2 * BLOCK],
+                &mut scratch,
+                &mut cache,
+            )
+            .unwrap();
+        }
+        let mut io = io.crash();
+        let mut j = open(&mut io);
+        j.checkpoint_cached(&mut io, &cache, &mut scratch, true)
+            .unwrap();
+        want(&io, 6, 6, 0);
+        assert_eq!(j.skipped(), 2);
+        assert_eq!(io.step, 5);
     }
 }

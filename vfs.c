@@ -116,6 +116,8 @@ struct rntfs_sb {
 	void *journal;
 	void *redo; /* separate DATA-only redo ring */
     bool redo_async;
+    bool redo_coalesce;
+    bool redo_commit_fence;
     bool redo_closing;
     struct super_block *redo_sb;
     struct workqueue_struct *redo_wq;
@@ -135,6 +137,8 @@ struct rntfs_context {
 	bool experimental_redo;
 	bool initialize_redo;
 	bool redo_async;
+    bool redo_coalesce;
+    bool redo_commit_fence;
 	bool filled_super;
 	bool batch_alloc;
 	bool batch_data;
@@ -224,7 +228,8 @@ extern size_t rntfs_redo_workspace_size(void);
 extern size_t rntfs_redo_cache_size(void);
 extern size_t rntfs_redo_pending(const void *);
 extern int rntfs_redo_append_cached(void *, const void *, const void *, void *, u64, u16, u64, size_t, const u64 *, size_t, const u8 *, u8 *, u8 *);
-extern int rntfs_redo_checkpoint_cached(void *, void *, const u8 *, u8 *);
+extern int rntfs_redo_checkpoint_cached(void *, void *, const u8 *, u8 *, u8);
+extern u64 rntfs_redo_skipped(const void *);
 extern int rntfs_redo_read_visible(void *, const void *, const u8 *, u64, u8 *, size_t);
 extern int rntfs_redo_cached_read(void *, const void *, const void *, const u8 *, const void *, const u8 *, u64, u8 *, size_t);
 extern int rntfs_redo_attach(void *, const void *, const u8 *, u8 *, u8 *, u8 *, u8 *, u8 *, void *, u8, u64 *);
@@ -2302,7 +2307,7 @@ static int rntfs_redo_checkpoint_locked(struct rntfs_sb *mnt)
     if (mnt->write_failed)
         return -EIO;
     rc = rntfs_redo_checkpoint_cached(mnt->redo_sb, mnt->redo,
-                                     mnt->redo_cache, mnt->redo_scratch);
+                                     mnt->redo_cache, mnt->redo_scratch, mnt->redo_coalesce);
     if (rc) {
         WRITE_ONCE(mnt->write_failed, true);
         errseq_set(&mnt->redo_sb->s_wb_err, rc);
@@ -2894,7 +2899,7 @@ static int rntfs_fsync(struct file *file, loff_t start, loff_t end, int datasync
 	mutex_lock(&mnt->write_lock);
 	if (mnt->write_failed)
 		rc = -EIO;
-	else {
+    else if (!mnt->redo_async || !mnt->redo_commit_fence) {
 		rc = blkdev_issue_flush(sb->s_bdev);
 		if (rc)
 			mnt->write_failed = true;
@@ -3825,7 +3830,7 @@ static int rntfs_redo_sync_fs(struct super_block *sb, int wait)
     mutex_lock(&mnt->write_lock);
     if (mnt->write_failed)
         rc = -EIO;
-    else if (wait) {
+    else if (wait && !mnt->redo_commit_fence) {
         /* Marker is already durable on each successful write; sync does
          * not need final home checkpoint. Clean native handoff at unmount. */
         rc = blkdev_issue_flush(sb->s_bdev);
@@ -3859,6 +3864,8 @@ static void rntfs_redo_kill_sb(struct super_block *sb)
         mutex_unlock(&mnt->write_lock);
         if (rc)
             pr_err("rustntfs: redo unmount not clean (%d); explicit recovery required\n", rc);
+        pr_info("RNTFS_REDO_CHECKPOINT skipped=%llu\n",
+                (unsigned long long)rntfs_redo_skipped(mnt->redo));
         destroy_workqueue(mnt->redo_wq);
         mnt->redo_wq = NULL;
     }
@@ -3954,6 +3961,8 @@ static int rntfs_fill_super(struct super_block *sb, struct fs_context *fc)
     struct rntfs_context *opt = fc->fs_private;
     opt->filled_super = true;
 	sb->s_flags |= SB_NOATIME;
+    if ((opt->redo_coalesce || opt->redo_commit_fence) && !opt->redo_async)
+        return -EINVAL;
     if (opt->experimental_redo && (sb_rdonly(sb) || opt->experimental_journal ||
         opt->batch_alloc || opt->batch_data || opt->batch_old_data ||
         opt->group_commit || opt->group_adaptive)) {
@@ -4024,6 +4033,8 @@ static int rntfs_fill_super(struct super_block *sb, struct fs_context *fc)
 	mount->upcase = table;
 	mount->experimental_overwrite = !sb_rdonly(sb);
     mount->redo_async = opt->redo_async;
+    mount->redo_coalesce = opt->redo_coalesce;
+    mount->redo_commit_fence = opt->redo_commit_fence;
 	mount->batch_alloc = ((struct rntfs_context *)fc->fs_private)->batch_alloc;
 	mount->batch_data = ((struct rntfs_context *)fc->fs_private)->batch_data;
 	mount->batch_old_data = ((struct rntfs_context *)fc->fs_private)->batch_old_data;
@@ -4096,6 +4107,8 @@ static int rntfs_get_tree(struct fs_context *fc)
     struct super_block *sb;
     const struct rntfs_sb *mnt;
     int rc;
+    if ((opt->redo_coalesce || opt->redo_commit_fence) && !opt->redo_async)
+        return -EINVAL;
     if (!(fc->sb_flags & SB_RDONLY) && !opt->experimental_overwrite)
         return -EROFS;
     if (opt->experimental_redo && ((fc->sb_flags & SB_RDONLY) ||
@@ -4115,6 +4128,8 @@ static int rntfs_get_tree(struct fs_context *fc)
         (((fc->sb_flags ^ sb->s_flags) & SB_RDONLY) ||
          !!mnt->redo != opt->experimental_redo ||
          mnt->redo_async != opt->redo_async ||
+         mnt->redo_coalesce != opt->redo_coalesce ||
+         mnt->redo_commit_fence != opt->redo_commit_fence ||
          !!mnt->journal != opt->experimental_journal ||
          (opt->initialize_redo && !opt->filled_super))) {
         dput(fc->root);
@@ -4132,6 +4147,8 @@ static int rntfs_reconfigure(struct fs_context *fc)
 		return -EROFS;
 	if (((struct rntfs_context *)fc->fs_private)->experimental_overwrite ||
         ((struct rntfs_context *)fc->fs_private)->experimental_redo ||
+        ((struct rntfs_context *)fc->fs_private)->redo_coalesce ||
+        ((struct rntfs_context *)fc->fs_private)->redo_commit_fence ||
 	    ((struct rntfs_context *)fc->fs_private)->batch_data ||
 	    ((struct rntfs_context *)fc->fs_private)->batch_old_data ||
 	    ((struct rntfs_context *)fc->fs_private)->group_commit ||
@@ -4143,6 +4160,16 @@ static int rntfs_reconfigure(struct fs_context *fc)
 static int rntfs_parse_param(struct fs_context *fc, struct fs_parameter *p)
 {
 	struct rntfs_context *opt = fc->fs_private;
+    if (!strcmp(p->key, "experimental_redo_coalesce_checkpoint") ||
+        !strcmp(p->key, "experimental_redo_commit_fence")) {
+        if (p->type != fs_value_is_flag)
+            return -EINVAL;
+        if (!strcmp(p->key, "experimental_redo_coalesce_checkpoint"))
+            opt->redo_coalesce = true;
+        else
+            opt->redo_commit_fence = true;
+        return 0;
+    }
     if (!strcmp(p->key, "experimental_redo_async") ||
         !strcmp(p->key, "experimental_redo_async_init")) {
         if (p->type != fs_value_is_flag)
