@@ -1,0 +1,26 @@
+36/36 complete CSV rows exactly matched distinct successful guest transcripts
+seed 1: original prep SHA verified
+seed 32: original prep SHA verified
+Actual matched experimental kernel redo and stock ntfs3 in private same-seed QEMU guest.
+FIRST is first verified write on an already read/warmed open file. SUSTAIN repeats same 128KiB region 16 times, includes close+final drain/unmount. Six independent rounds; medians, not p99.
+runs mode first_total_ms warm_ack_ms warm_total_ms sustain_write_ms final_drain_ms sustain_total_ms sustain_logical_MiB/s sustained_flushes
+1 sync 19.759 10.737 11.159 195.574 7.196 202.842 9.860 80.0
+1 async 13.676 5.798 6.227 134.216 14.411 148.533 13.466 75.0
+1 native 12.954 3.349 3.716 51.066 5.795 56.725 35.258 49.0
+runs=1 async/native WARM_PWRITE_NS: median paired ratio=1.731 range=[1.632,1.778] async faster 0/6
+runs=1 async/native WARM_TOTAL_NS: median paired ratio=1.682 range=[1.597,1.773] async faster 0/6
+runs=1 async/native SUSTAIN_TOTAL_NS: median paired ratio=2.619 range=[2.573,2.722] async faster 0/6
+runs=1 async/sync WARM_PWRITE_NS: median paired ratio=0.537 range=[0.529,0.586] async faster 6/6
+runs=1 async/sync WARM_TOTAL_NS: median paired ratio=0.553 range=[0.545,0.609] async faster 6/6
+runs=1 async/sync SUSTAIN_TOTAL_NS: median paired ratio=0.743 range=[0.716,0.760] async faster 6/6
+32 sync 22.447 11.223 11.691 199.033 7.450 207.249 9.650 80.0
+32 async 13.822 5.836 6.579 143.752 15.723 159.654 12.529 75.0
+32 native 14.017 4.277 4.647 67.166 6.234 73.510 27.207 49.0
+runs=32 async/native WARM_PWRITE_NS: median paired ratio=1.346 range=[1.272,2.640] async faster 0/6
+runs=32 async/native WARM_TOTAL_NS: median paired ratio=1.434 range=[1.245,2.541] async faster 0/6
+runs=32 async/native SUSTAIN_TOTAL_NS: median paired ratio=2.168 range=[2.078,2.294] async faster 0/6
+runs=32 async/sync WARM_PWRITE_NS: median paired ratio=0.527 range=[0.463,1.006] async faster 5/6
+runs=32 async/sync WARM_TOTAL_NS: median paired ratio=0.571 range=[0.478,0.988] async faster 6/6
+runs=32 async/sync SUSTAIN_TOTAL_NS: median paired ratio=0.770 range=[0.726,0.819] async faster 6/6
+Native and private full-data redo have differing crash-before-ACK and metadata semantics. No broad driver parity claim outside measured profile.
+5f91713d9ab732d5b0920fb28208884a8fd1c56430ac689ba05dc55ef5c2b300  ../rust-ntfs-kernel-redo/tmp/redo-bench-suite-uq268gqd/matrix.csv
