@@ -4649,6 +4649,79 @@ pub unsafe extern "C" fn rntfs_redo_append_epoch_pair(ctx:*mut c_void,state:*con
     match j.append_epoch_cached_bundled(&mut io,&members,work,c,packed){Ok(())=>0,Err(e)=>e}
 }
 
+// A3: repr(C) original-caller vector, exact fixed-mapping proofs repeated
+// before any log I/O. The C queue retains every file/parser/input/plan
+// reference until completion; no member or borrowed pointer escapes here.
+#[cfg(not(test))]
+#[repr(C)]
+pub struct EpochVectorAbi {
+    file_state:*const c_void,
+    owner:u64,
+    off:u64,
+    len:usize,
+    caller_plan:*const u64,
+    slots:usize,
+    input:*const u8,
+    owner_seq:u16,
+    reserved16:u16,
+    reserved32:u32,
+}
+#[cfg(all(not(test),target_pointer_width="64"))]
+const _: () = {
+    assert!(core::mem::size_of::<EpochVectorAbi>()==64);
+    assert!(core::mem::offset_of!(EpochVectorAbi,owner)==8);
+    assert!(core::mem::offset_of!(EpochVectorAbi,off)==16);
+    assert!(core::mem::offset_of!(EpochVectorAbi,len)==24);
+    assert!(core::mem::offset_of!(EpochVectorAbi,caller_plan)==32);
+    assert!(core::mem::offset_of!(EpochVectorAbi,slots)==40);
+    assert!(core::mem::offset_of!(EpochVectorAbi,input)==48);
+    assert!(core::mem::offset_of!(EpochVectorAbi,owner_seq)==56);
+    assert!(core::mem::offset_of!(EpochVectorAbi,reserved16)==58);
+    assert!(core::mem::offset_of!(EpochVectorAbi,reserved32)==60);
+};
+#[cfg(not(test))]
+#[no_mangle]
+pub extern "C" fn rntfs_redo_epoch_vector_abi_size()->usize {core::mem::size_of::<EpochVectorAbi>()}
+#[cfg(not(test))]
+#[no_mangle]
+pub unsafe extern "C" fn rntfs_redo_append_epoch_vector(ctx:*mut c_void,state:*const c_void,
+    storage:*mut c_void,raw:*const EpochVectorAbi,n:usize,item_size:usize,
+    scratch:*mut u8,cache:*mut u8,batch:u8,bundle:*mut u8)->i32{
+    if ctx.is_null() || storage.is_null() || raw.is_null() || !raw.is_aligned() ||
+        n<2 || n>redo::EPOCH_MAX || item_size!=core::mem::size_of::<EpochVectorAbi>() ||
+        scratch.is_null() || cache.is_null() || scratch==cache || batch>1 ||
+        (!bundle.is_null() && (batch==0 || bundle==scratch || bundle==cache)){return EINVAL;}
+    let Some(v)=(unsafe{state.cast::<Volume>().as_ref()})else{return EINVAL;};
+    let Some(j)=(unsafe{storage.cast::<redo::State>().as_mut()})else{return EINVAL;};
+    let caller=unsafe{slice::from_raw_parts(raw,n)};
+    let mut members:[redo::EpochMember<'_>;redo::EPOCH_MAX]=[const {redo::EpochMember{
+        owner:0,owner_seq:0,off:0,len:0,plan:&[],new_data:&[]}};redo::EPOCH_MAX];
+    let mut computed=[0u64;redo::MAX];
+    for (i,m) in caller.iter().enumerate(){
+        if m.file_state.is_null() || m.caller_plan.is_null() || !m.caller_plan.is_aligned() || m.input.is_null() ||
+            m.reserved16!=0 || m.reserved32!=0 || m.owner_seq==0 || m.slots==0 || m.slots>redo::MAX ||
+            m.off%redo::BLOCK as u64!=0{return EINVAL;}
+        let Some(bytes)=m.slots.checked_mul(redo::BLOCK)else{return OVERFLOW;};
+        if bytes!=m.len{return EINVAL;}
+        let f=match unsafe{cached_mapping(m.file_state)}{Ok(f)=>f,Err(e)=>return e};
+        let plan=unsafe{slice::from_raw_parts(m.caller_plan,m.slots)};
+        let Some(p)=computed.get_mut(..m.slots)else{return EINVAL;};
+        if let Err(e)=plan_overwrite(v,m.owner,&f,m.off,m.len,p){return e;}
+        if p!=plan{return EUCLEAN;}
+        let Some(out)=members.get_mut(i)else{return EINVAL;};
+        *out=redo::EpochMember{owner:m.owner,owner_seq:m.owner_seq,off:m.off,len:m.len as u64,
+                              plan,new_data:unsafe{slice::from_raw_parts(m.input,bytes)}};
+    }
+    let Some(m)=members.get(..n)else{return EINVAL;};
+    // Distinct mount-owned initialized buffers. Rust additionally checks
+    // exact group shape, all cross-member physical aliases and capacity.
+    let work=unsafe{slice::from_raw_parts_mut(scratch,redo::BLOCK)};
+    let c=unsafe{slice::from_raw_parts_mut(cache,redo::CACHE)};
+    let packed=if bundle.is_null(){None}else{Some(unsafe{slice::from_raw_parts_mut(bundle,redo::WORK)})};
+    let mut io=KernelRedoIo{base:KernelJournalIo{ctx,limit:v.geometry.volume_bytes},batch:batch!=0,marker_fua:false};
+    match j.append_epoch_cached_bundled(&mut io,m,work,c,packed){Ok(())=>0,Err(e)=>e}
+}
+
 #[cfg(not(test))]
 #[no_mangle]
 pub unsafe extern "C" fn rntfs_redo_checkpoint_cached(ctx:*mut c_void,storage:*mut c_void,

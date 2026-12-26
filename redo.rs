@@ -2063,4 +2063,55 @@ mod tests {
         epoch_distinct_owner_pair(&mut j,&mut io,&mut cache).unwrap();
         let io=epoch_settle(io);want(&io,51,0,73);
     }
+
+    #[test]
+    fn redo_epoch_vector_eight_member_bundle_all_persistence_cuts(){
+        let mut base=epoch_seed();let mut j=epoch_open(&mut base).unwrap();let mut cache=vec![0;CACHE];
+        cached(&mut j,&mut base,&mut cache,&[B],3);j.checkpoint_cached(&mut base,&cache,&mut vec![0;BLOCK],true).unwrap();let base=base.crash();
+        let plans:Vec<Vec<u64>>=(0..8).map(|i|vec![256*1024+i*BLOCK as u64]).collect();
+        let data:Vec<Vec<u8>>=(0..8).map(|i|vec![i as u8+10;BLOCK]).collect();
+        let m:Vec<_>=(0..8).map(|i|EpochMember{owner:90+i as u64,owner_seq:1,off:0,len:BLOCK as u64,plan:&plans[i],new_data:&data[i]}).collect();
+        for reverse in [false,true]{
+            let mut io=base.clone();let mut j=epoch_open(&mut io).unwrap();io.step=0;
+            {let mut q=EpochBundleIo{io:&mut io,batches:0,records:0,reverse,last:vec![]};
+             j.append_epoch_cached_bundled(&mut q,&m,&mut vec![0;BLOCK],&mut vec![0;CACHE],Some(&mut vec![0;WORK])).unwrap();
+             assert_eq!((q.batches,q.records,q.last.len()),(1,0,16));}
+            assert_eq!(j.count(),8);assert_eq!(&j.group_end,&[false,false,false,false,false,false,false,true]);assert_eq!(io.step,19);
+            let cert=EpochCertificate::decode(&desc(),&io.block(desc().marker_at(1).unwrap())).unwrap().unwrap();assert_eq!((cert.first,cert.members),(2,8));
+            for i in 0..8{assert_eq!(io.block(plans[i][0]),vec![0;BLOCK]);}
+            let step=io.step;assert!(j.retire_prefix(&mut io,&mut vec![0;BLOCK],7).is_err());assert_eq!(io.step,step);
+            let settled=epoch_settle(io);for i in 0..8{assert_eq!(settled.block(plans[i][0]),data[i]);}assert_eq!(settled.block(B),vec![3;BLOCK]);
+            let mut ambiguity=0;
+            for step in 1..=19{for cut in [Cut::Before,Cut::After,Cut::Torn]{
+                let mut io=base.clone();let mut j=epoch_open(&mut io).unwrap();io.step=0;io.fail=Some((step,cut));
+                {let mut q=EpochBundleIo{io:&mut io,batches:0,records:0,reverse,last:vec![]};
+                 assert_eq!(j.append_epoch_cached_bundled(&mut q,&m,&mut vec![0;BLOCK],&mut vec![0;CACHE],Some(&mut vec![0;WORK])),Err(EIO));
+                 assert_eq!((q.batches,q.records),(1,0));}
+                assert_eq!(j.count(),0);let mut crash=io.crash();let count=epoch_open(&mut crash).unwrap().count();assert!(count==0||count==8);
+                let settled=epoch_settle(crash);assert_eq!(settled.block(B),vec![3;BLOCK]);
+                for i in 0..8{assert_eq!(settled.block(plans[i][0]),if count==8{data[i].clone()}else{vec![0;BLOCK]});}
+                ambiguity+=usize::from(count==8);
+            }}assert!(ambiguity>0);
+        }
+    }
+    #[test]
+    fn redo_epoch_vector_maximum_eight_times_thirty_two_preflight_fallback(){
+        let mut io=epoch_seed();let mut j=epoch_open(&mut io).unwrap();let mut cache=vec![0;CACHE];
+        for i in 0..7{cached(&mut j,&mut io,&mut cache,&[B],i+1);}
+        let plans:Vec<Vec<u64>>=(0..8).map(|i|(0..MAX).map(|k|256*1024+(i*MAX+k) as u64*BLOCK as u64).collect()).collect();
+        let data:Vec<Vec<u8>>=(0..8).map(|i|vec![i as u8+10;WORK]).collect();
+        let mut m:Vec<_>=(0..8).map(|i|EpochMember{owner:90+i as u64,owner_seq:1,off:0,len:WORK as u64,plan:&plans[i],new_data:&data[i]}).collect();
+        let step=io.step;assert!(j.append_epoch_cached_bundled(&mut io,&m,&mut vec![0;BLOCK],&mut cache,Some(&mut vec![0;WORK])).is_err());assert_eq!(io.step,step);
+        j.checkpoint_cached(&mut io,&cache,&mut vec![0;BLOCK],true).unwrap();assert_eq!(j.tail.retired,7);
+        // Last member physically aliases a distinct owner; all preflight
+        // must fail before even the first descriptor is written.
+        m[7].plan=&plans[0];let step=io.step;
+        assert!(j.append_epoch_cached_bundled(&mut io,&m,&mut vec![0;BLOCK],&mut cache,Some(&mut vec![0;WORK])).is_err());assert_eq!(io.step,step);assert_eq!(j.count(),0);
+        m[7].plan=&plans[7];
+        {let mut q=EpochBundleIo{io:&mut io,batches:0,records:0,reverse:false,last:vec![]};
+         j.append_epoch_cached_bundled(&mut q,&m,&mut vec![0;BLOCK],&mut cache,Some(&mut vec![0;WORK])).unwrap();assert_eq!((q.batches,q.records),(0,8));}
+        assert_eq!(j.count(),8);let c=EpochCertificate::decode(&desc(),&io.block(desc().marker_at(7).unwrap())).unwrap().unwrap();assert_eq!((c.first,c.members),(8,8));
+        let settled=epoch_settle(io);for i in 0..8{for p in &plans[i]{assert_eq!(settled.block(*p),vec![i as u8+10;BLOCK]);}}assert_eq!(settled.block(B),vec![7;BLOCK]);
+    }
+
 }
