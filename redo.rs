@@ -362,9 +362,10 @@ impl EpochCertificate {
         Ok(Some(c))
     }
 }
-/// A1: C has copied the caller input and independently proven the exact
-/// ordinary mapping before constructing this borrowed member. Multi-member
-/// v3 groups initially admit same-owner disjoint complete aligned blocks.
+/// C has copied each original caller input and independently proven the
+/// exact ordinary mapping before constructing this borrowed member. A2
+/// permits distinct owners but all group physical targets must be disjoint;
+/// same owner still requires identical sequence and disjoint logical range.
 pub(crate) struct EpochMember<'a> {
     pub owner:u64,pub owner_seq:u16,pub off:u64,pub len:u64,
     pub plan:&'a [u64],pub new_data:&'a [u8],
@@ -373,11 +374,14 @@ fn epoch_member_compatible(r:&Record, earlier:&[Record])->Res<()> {
     if earlier.is_empty(){return Ok(());}
     if r.off%BLOCK as u64!=0 || r.len!=r.count as u64*BLOCK as u64{return Err(EUCLEAN);}
     for p in earlier {
-        if p.owner!=r.owner || p.owner_seq!=r.owner_seq || p.off%BLOCK as u64!=0 ||
+        if (p.owner==r.owner && p.owner_seq!=r.owner_seq) || p.off%BLOCK as u64!=0 ||
             p.len!=p.count as u64*BLOCK as u64 {return Err(EUCLEAN);}
         let old_end=p.off.checked_add(p.len).ok_or(OVERFLOW)?;
         let end=r.off.checked_add(r.len).ok_or(OVERFLOW)?;
-        if p.off<end && r.off<old_end{return Err(EUCLEAN);}
+        // Distinct regular files may have equal logical offsets. Their
+        // physical ownership is independently proven at admission/replay;
+        // reject every cross-member physical alias regardless of owner.
+        if p.owner==r.owner && p.off<end && r.off<old_end{return Err(EUCLEAN);}
         for t in r.plan()? {if p.plan()?.contains(t){return Err(EUCLEAN);}}
     }
     Ok(())
@@ -1881,5 +1885,61 @@ mod tests {
             assert_eq!(clean.step,step);
         }
         std::println!("warm recovery recuts={cuts}");
+    }
+
+    fn epoch_distinct_owner_pair(j:&mut State,io:&mut impl Io,cache:&mut [u8])->Res<()> {
+        let pa=[A];let pb=[C];
+        let a=vec![51;BLOCK];let b=vec![73;BLOCK];
+        let members=[
+            EpochMember{owner:90,owner_seq:1,off:0,len:BLOCK as u64,plan:&pa,new_data:&a},
+            EpochMember{owner:91,owner_seq:7,off:0,len:BLOCK as u64,plan:&pb,new_data:&b},
+        ];
+        j.append_epoch_cached(io,&members,&mut vec![0;BLOCK],cache)
+    }
+
+    #[test]
+    fn redo_epoch_distinct_owners_same_logical_range_exact_certificate_and_cuts() {
+        let mut io=epoch_seed();let mut j=epoch_open(&mut io).unwrap();
+        let mut cache=vec![0;CACHE];
+        cached(&mut j,&mut io,&mut cache,&[B],3);
+        let base=io.crash();
+        let mut complete=base.clone();let mut j=epoch_open(&mut complete).unwrap();
+        complete.step=0;epoch_distinct_owner_pair(&mut j,&mut complete,&mut vec![0;CACHE]).unwrap();
+        let steps=complete.step;
+        assert_eq!(j.count(),3);
+        assert_eq!((j.pending().unwrap()[1].owner,j.pending().unwrap()[1].owner_seq),(90,1));
+        assert_eq!((j.pending().unwrap()[2].owner,j.pending().unwrap()[2].owner_seq),(91,7));
+        assert_eq!(j.pending().unwrap()[1].off,j.pending().unwrap()[2].off);
+        let mut io=complete.crash();let mut j=epoch_open(&mut io).unwrap();
+        assert_eq!(j.count(),3);
+        j.recover_all(&mut io,&mut vec![0;WORK],&mut vec![0;BLOCK]).unwrap();
+        want(&io,51,3,73);
+        let mut cuts=0;
+        for step in 1..=steps {for cut in [Cut::Before,Cut::After,Cut::Torn]{
+            cuts+=1;let mut io=base.clone();let mut j=epoch_open(&mut io).unwrap();
+            io.step=0;io.fail=Some((step,cut));
+            assert!(epoch_distinct_owner_pair(&mut j,&mut io,&mut vec![0;CACHE]).is_err());
+            let mut io=io.crash();let mut r=epoch_open(&mut io).unwrap();
+            let count=r.count();assert!(count==1||count==3);
+            r.recover_all(&mut io,&mut vec![0;WORK],&mut vec![0;BLOCK]).unwrap();
+            if count==1{want(&io,0,3,0);}else{want(&io,51,3,73);}
+        }}
+        std::println!("multiowner epoch append recuts={cuts}");
+    }
+
+    #[test]
+    fn redo_epoch_distinct_owner_alias_and_same_owner_sequence_refused_pre_io() {
+        let mut io=epoch_seed();let mut j=epoch_open(&mut io).unwrap();
+        let mut cache=vec![0;CACHE];let pa=[A];let pb=[C];let data=vec![9;BLOCK];
+        let initial=io.step;
+        let a=EpochMember{owner:90,owner_seq:1,off:0,len:BLOCK as u64,plan:&pa,new_data:&data};
+        let b=EpochMember{owner:91,owner_seq:7,off:0,len:BLOCK as u64,plan:&pa,new_data:&data};
+        assert_eq!(j.append_epoch_cached(&mut io,&[a,b],&mut vec![0;BLOCK],&mut cache),Err(EUCLEAN));
+        let a=EpochMember{owner:90,owner_seq:1,off:0,len:BLOCK as u64,plan:&pa,new_data:&data};
+        let b=EpochMember{owner:90,owner_seq:2,off:2*BLOCK as u64,len:BLOCK as u64,plan:&pb,new_data:&data};
+        assert_eq!(j.append_epoch_cached(&mut io,&[a,b],&mut vec![0;BLOCK],&mut cache),Err(EUCLEAN));
+        assert_eq!(j.count(),0);assert_eq!(io.step,initial);
+        epoch_distinct_owner_pair(&mut j,&mut io,&mut cache).unwrap();
+        let io=epoch_settle(io);want(&io,51,0,73);
     }
 }
