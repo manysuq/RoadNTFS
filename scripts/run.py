@@ -149,6 +149,11 @@ def initramfs(kind, guest, old_module=None):
     if kind in ("redo-replay-warm","redo-replay-warm-home-fail","redo-replay-recover-flush-fail"):
         source="redo_replay_guard"
         extra.append("-DRG_"+kind.removeprefix("redo-replay-").replace("-","_").upper()+"=1")
+    if kind in tuple("wide-compare-"+m+"-"+w for m in ("narrow","wide","native") for w in ("small","wide8","serial")):
+        source="wide_compare_bench"
+        mode,work=kind.removeprefix("wide-compare-").split("-")
+        extra.extend(["-DQB_"+("NATIVE" if mode=="native" else "QUEUEMULTI")+"=1","-DQB_"+work.upper()+"=1"])
+        if mode=="wide":extra.append("-DQB_WIDECAP=1")
     if kind in tuple("epoch-queue-bench-"+m+"-"+w for m in ("v3","pair","queue","queuebio","queuemulti","native") for w in ("small","wide4","wide8","multi","serial")):
         source="epoch_queue_bench"
         mode,work=kind.removeprefix("epoch-queue-bench-").split("-")
@@ -563,6 +568,8 @@ def initramfs(kind, guest, old_module=None):
         get_native(root/"ntfs3.ko")
     if kind in tuple("epoch-queue-bench-"+m+"-"+w for m in ("v3","pair","queue","queuebio","queuemulti","native") for w in ("small","wide4","wide8","multi","serial")):
         get_native(root/"ntfs3.ko")
+    if kind in tuple("wide-compare-"+m+"-"+w for m in ("narrow","wide","native") for w in ("small","wide8","serial")):
+        get_native(root/"ntfs3.ko")
     if kind in tuple("redo-epoch-queue-"+m for m in ("options","clean","large","multi-clean","control","serial","recover-new","recover-old","recover-multi-new")):
         get_native(root/"ntfs3.ko")
     if kind in tuple("redo-multibio-queue-"+m for m in ("options","clean","large","multi-clean","control","serial","recover-new","recover-old","recover-multi-new")):
@@ -670,6 +677,7 @@ def qemu(archive, paths, log, writable=False, fault_config=None, cut_marker=None
     expected.update({f"redo-tail-{mode}.cpio.gz":1 for mode in ("warm","empty-fail","empty-recover")})
     unlink_faults+=("redo-tail-warm.cpio.gz","redo-tail-empty-fail.cpio.gz")
     unlink_faults+=tuple(f"redo-replay-{mode}.cpio.gz" for mode in ("warm","warm-home-fail","recover-flush-fail"))
+    expected.update({f"wide-compare-{m}-{w}.cpio.gz":1 for m in ("narrow","wide","native") for w in ("small","wide8","serial")})
     expected.update({f"epoch-queue-bench-{m}-{w}.cpio.gz":1 for m in ("v3","pair","queue","queuebio","queuemulti","native") for w in ("small","wide4","wide8","multi","serial")})
     expected.update({f"redo-epoch-queue-{mode}.cpio.gz":1 for mode in ("options","clean","large","multi-clean","control","serial","cut","multi-cut","payload-fail","marker-fail","postflush-fail","worker-fail","tail-fail","pressure","recover-new","recover-old","recover-multi-new")})
     unlink_faults+=tuple(f"redo-epoch-queue-{mode}.cpio.gz" for mode in ("payload-fail","marker-fail","postflush-fail","worker-fail","tail-fail","pressure"))
