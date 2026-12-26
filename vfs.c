@@ -29,11 +29,16 @@
 #include <linux/unaligned.h>
 #include <linux/delayed_call.h>
 #include <linux/capability.h>
+#include <linux/workqueue.h>
+#include <linux/errseq.h>
 
 #define RNTFS_NAME "rustntfs"
 #define RNTFS_MAGIC 0x52544e46
 #define RNTFS_SCRATCH 4096
 #define RNTFS_BATCH (128 * 1024)
+#define RNTFS_REDO_SLOTS 8
+#define RNTFS_REDO_BATCH 4
+#define RNTFS_REDO_DELAY_MS 100
 #define UPCASE_BYTES 131072
 #define RNTFS_RETIRED_BYTES 8192
 #define RNTFS_LARGE_MAP_BUDGET (32UL * 1024 * 1024)
@@ -110,6 +115,13 @@ struct rntfs_sb {
     atomic64_t group_adaptive_direct, group_adaptive_learned, group_adaptive_hint;
 	void *journal;
 	void *redo; /* separate DATA-only redo ring */
+    bool redo_async;
+    bool redo_closing;
+    struct super_block *redo_sb;
+    struct workqueue_struct *redo_wq;
+    struct delayed_work redo_work;
+    u8 *redo_cache;
+    u8 *redo_scratch;
 	u64 journal_number;
 	u8 *retired; /* freed MFT slots not reused until remount */
 	struct mutex write_lock;
@@ -122,6 +134,7 @@ struct rntfs_context {
 	bool initialize_journal;
 	bool experimental_redo;
 	bool initialize_redo;
+	bool redo_async;
 	bool filled_super;
 	bool batch_alloc;
 	bool batch_data;
@@ -208,6 +221,12 @@ extern int rntfs_resident_resize_cache(void *, u64);
 extern int rntfs_namespace_change(void *, const void *, void *, const u8 *, u64, u16, u64, u16, const u8 *, size_t, u64, u8, u8 *, u8 *, u8 *);
 extern size_t rntfs_redo_state_size(void);
 extern size_t rntfs_redo_workspace_size(void);
+extern size_t rntfs_redo_cache_size(void);
+extern size_t rntfs_redo_pending(const void *);
+extern int rntfs_redo_append_cached(void *, const void *, const void *, void *, u64, u16, u64, size_t, const u64 *, size_t, const u8 *, u8 *, u8 *);
+extern int rntfs_redo_checkpoint_cached(void *, void *, const u8 *, u8 *);
+extern int rntfs_redo_read_visible(void *, const void *, const u8 *, u64, u8 *, size_t);
+extern int rntfs_redo_cached_read(void *, const void *, const void *, const u8 *, const void *, const u8 *, u64, u8 *, size_t);
 extern int rntfs_redo_attach(void *, const void *, const u8 *, u8 *, u8 *, u8 *, u8 *, u8 *, void *, u8, u64 *);
 extern int rntfs_redo_transact(void *, const void *, const void *, void *, u64, u16, u64, size_t, const u64 *, size_t, const u8 *, u8 *);
 extern size_t rntfs_journal_workspace_size(void);
@@ -1159,6 +1178,10 @@ static int rntfs_read_folio(struct file *file, struct folio *folio)
 	u64 phys, span;
 	u8 *scratch;
 	int rc;
+    if (((struct rntfs_sb *)sb->s_fs_info)->redo_async) {
+        folio_unlock(folio);
+        return -EOPNOTSUPP;
+    }
 	if (rntfs_folio_phys(folio, &phys, &span)) {
 		bio = bio_alloc(sb->s_bdev, folio_nr_pages(folio), REQ_OP_READ, GFP_NOFS);
 		if (bio) {
@@ -1226,6 +1249,11 @@ static void rntfs_readahead(struct readahead_control *rac)
 	unsigned int n = 0;
 	u64 prev_end = 0, phys, end, span;
 
+    if (((struct rntfs_sb *)sb->s_fs_info)->redo_async) {
+        while ((folio = readahead_folio(rac)) != NULL)
+            folio_unlock(folio);
+        return;
+    }
 	while ((folio = readahead_folio(rac)) != NULL) {
 		size_t len = folio_size(folio);
 		bool direct = rntfs_folio_phys(folio, &phys, &span) &&
@@ -2265,6 +2293,44 @@ out:
  * same-size nonresident DATA, checked under the original writer locks.
  * `attempted` becomes true before any journal transaction call: a caller
  * may fall back independently ONLY while it remains false. */
+/* Async redo owns the committed cache until immutable home images and
+ * the alternate tail have both completed their durable flush. Fixed maps
+ * cannot change in this mode. Worker never retains an inode/file/task. */
+static int rntfs_redo_checkpoint_locked(struct rntfs_sb *mnt)
+{
+    int rc;
+    if (mnt->write_failed)
+        return -EIO;
+    rc = rntfs_redo_checkpoint_cached(mnt->redo_sb, mnt->redo,
+                                     mnt->redo_cache, mnt->redo_scratch);
+    if (rc) {
+        WRITE_ONCE(mnt->write_failed, true);
+        errseq_set(&mnt->redo_sb->s_wb_err, rc);
+        pr_err("rustntfs: redo checkpoint failed (%d); explicit recovery required\n", rc);
+    }
+    return rc;
+}
+static void rntfs_redo_worker(struct work_struct *work)
+{
+    struct rntfs_sb *mnt = container_of(to_delayed_work(work), struct rntfs_sb, redo_work);
+    mutex_lock(&mnt->write_lock);
+    if (!mnt->redo_closing && !mnt->write_failed && rntfs_redo_pending(mnt->redo))
+        rntfs_redo_checkpoint_locked(mnt);
+    mutex_unlock(&mnt->write_lock);
+}
+static void rntfs_redo_schedule_locked(struct rntfs_sb *mnt)
+{
+    size_t pending = rntfs_redo_pending(mnt->redo);
+    if (mnt->redo_closing || mnt->write_failed || !pending)
+        return;
+    /* Threshold is a trigger, not hard upper bound or real-time promise.
+     * Low-traffic timer starts on first pending commit, not reset per write. */
+    if (pending >= RNTFS_REDO_BATCH)
+        mod_delayed_work(mnt->redo_wq, &mnt->redo_work, 0);
+    else if (pending == 1)
+        queue_delayed_work(mnt->redo_wq, &mnt->redo_work,
+                           msecs_to_jiffies(RNTFS_REDO_DELAY_MS));
+}
 static ssize_t rntfs_write_iter_internal(struct kiocb *iocb, struct iov_iter *from,
                                          bool combined, bool *attempted,
                                          const u8 *captured)
@@ -2324,6 +2390,10 @@ static ssize_t rntfs_write_iter_internal(struct kiocb *iocb, struct iov_iter *fr
 	resident = mnt->journal && data->resident;
     if (mnt->redo && (data->resident || (iocb->ki_flags & IOCB_APPEND))) {
         rc = -EOPNOTSUPP;
+        goto unlock;
+    }
+    if (mnt->redo_async && mnt->redo_closing) {
+        rc = -EIO;
         goto unlock;
     }
 	/* Append position and all range checks use the current size while
@@ -2419,8 +2489,17 @@ static ssize_t rntfs_write_iter_internal(struct kiocb *iocb, struct iov_iter *fr
                 u64 logical = aligned_pos + i * RNTFS_SCRATCH;
                 if (logical >= (u64)pos && logical + RNTFS_SCRATCH <= end)
                     continue;
-				rc = rntfs_read_disk(sb, plan[i], new_blocks + i * RNTFS_SCRATCH,
-						     RNTFS_SCRATCH);
+                if (mnt->redo_async)
+                    rc = rntfs_redo_read_visible(sb, mnt->redo, mnt->redo_cache,
+                                                 plan[i], new_blocks + i * RNTFS_SCRATCH,
+                                                 RNTFS_SCRATCH);
+                else
+                    rc = rntfs_read_disk(sb, plan[i], new_blocks + i * RNTFS_SCRATCH,
+                                         RNTFS_SCRATCH);
+                if (rc == -EUCLEAN && mnt->redo_async) {
+                    WRITE_ONCE(mnt->write_failed, true);
+                    mapping_set_error(mapping, rc);
+                }
 				if (rc)
 					goto unlock;
 			}
@@ -2439,10 +2518,22 @@ static ssize_t rntfs_write_iter_internal(struct kiocb *iocb, struct iov_iter *fr
 		rc = invalidate_inode_pages2_range(mapping, first, last);
 	if (rc)
 		goto cache_unlock;
+    if (mnt->redo_async && rntfs_redo_pending(mnt->redo) >= RNTFS_REDO_SLOTS) {
+        /* Only after successful request/map/RMW/cache preflight. Prepared
+         * postimages already used newest overlay; same writer lock keeps
+         * them correct across retirement. No worker wait under mutex. */
+        rc = rntfs_redo_checkpoint_locked(mnt);
+        if (rc)
+            goto cache_unlock;
+    }
 	if (mnt->journal || mnt->redo) {
         if (attempted)
             *attempted = true;
-        if (mnt->redo)
+        if (mnt->redo_async)
+            rc = rntfs_redo_append_cached(sb, mnt->parser, data->parser, mnt->redo,
+                                          inode->i_ino, inode->i_generation, pos, count, plan,
+                                          plan_len / RNTFS_SCRATCH, new_blocks, scratch, mnt->redo_cache);
+        else if (mnt->redo)
             rc = rntfs_redo_transact(sb, mnt->parser, data->parser, mnt->redo,
                                      inode->i_ino, inode->i_generation, pos, count, plan,
                                      plan_len / RNTFS_SCRATCH, new_blocks, scratch);
@@ -2459,6 +2550,8 @@ static ssize_t rntfs_write_iter_internal(struct kiocb *iocb, struct iov_iter *fr
 			WRITE_ONCE(mnt->write_failed, true);
 			mapping_set_error(mapping, rc);
 		} else {
+            if (mnt->redo_async)
+                rntfs_redo_schedule_locked(mnt);
 			/* No readers/mmap/splice and affected file folios invalidated:
 			 * publish same-length resident data only after durable commit. */
 			if (resident)
@@ -3497,10 +3590,78 @@ static int rntfs_release_file(struct inode *inode, struct file *file)
     return 0;
 }
 
+static ssize_t rntfs_redo_read_iter(struct kiocb *iocb, struct iov_iter *to)
+{
+    struct inode *inode = file_inode(iocb->ki_filp);
+    struct super_block *sb = inode->i_sb;
+    struct rntfs_sb *mnt = sb->s_fs_info;
+    struct rntfs_file_data *data = inode->i_private;
+    size_t count = iov_iter_count(to), done = 0;
+    loff_t pos = iocb->ki_pos;
+    u8 *buffer;
+    int rc = 0;
+    if (iocb->ki_flags & (IOCB_NOWAIT | IOCB_DIRECT | IOCB_HIPRI))
+        return -EOPNOTSUPP;
+    if (pos < 0)
+        return -EINVAL;
+    if (!count)
+        return 0;
+    buffer = kmalloc(RNTFS_SCRATCH, GFP_NOFS);
+    if (!buffer)
+        return -ENOMEM;
+    mutex_lock(&mnt->write_lock);
+    if (mnt->write_failed || mnt->redo_closing) {
+        rc = -EIO;
+        goto out;
+    }
+    while (done < count) {
+        size_t n = min_t(size_t, count - done, RNTFS_SCRATCH), copied;
+        if (data->compression_unit) {
+            /* Compressed streams can never be redo targets. Keep existing
+             * checked decompression reader under the same writer lock. */
+            mutex_lock(&data->compression_lock);
+            rc = rntfs_read_compressed(sb, mnt->parser, data->parser, pos,
+                    buffer, n, data->compression_scratch, data->compression_output,
+                    data->compression_unit, &data->compression_cached);
+            mutex_unlock(&data->compression_lock);
+        } else {
+            rc = rntfs_redo_cached_read(sb, mnt->parser, data->parser, data->resident,
+                    mnt->redo, mnt->redo_cache, pos, buffer, n);
+        }
+        if (rc <= 0) {
+            if (rc == -EUCLEAN) {
+                WRITE_ONCE(mnt->write_failed, true);
+                errseq_set(&sb->s_wb_err, rc);
+            }
+            break;
+        }
+        if (rc > n || pos > MAX_LFS_FILESIZE - rc) {
+            rc = -EIO;
+            break;
+        }
+        copied = copy_to_iter(buffer, rc, to);
+        done += copied;
+        pos += copied;
+        if (copied != rc) {
+            rc = -EFAULT;
+            break;
+        }
+        rc = 0;
+    }
+    if (done)
+        iocb->ki_pos = pos;
+out:
+    mutex_unlock(&mnt->write_lock);
+    kfree(buffer);
+    return done ? (ssize_t)done : rc;
+}
 static ssize_t rntfs_read_iter(struct kiocb *iocb, struct iov_iter *to)
 {
 	struct rntfs_sb *mnt = file_inode(iocb->ki_filp)->i_sb->s_fs_info;
 	ssize_t rc;
+    if (mnt->redo_async) {
+        return rntfs_redo_read_iter(iocb, to);
+    }
 	if (!mnt->journal && !mnt->redo)
 		return generic_file_read_iter(iocb, to);
 	/* Initial journal mode has no mmap or splice. Serial read/write
@@ -3543,6 +3704,19 @@ static const struct file_operations rntfs_file_fops = {
 	/* No creation, truncation, or metadata mutation. */
 };
 
+/* No exposed worker may survive cache/state/parser lifetime. Normal
+ * kill_sb already stops it; pre-exposure failure paths never schedule. */
+static void rntfs_redo_free_resources(struct rntfs_sb *mnt)
+{
+    if (mnt->redo_wq) {
+        cancel_delayed_work_sync(&mnt->redo_work);
+        destroy_workqueue(mnt->redo_wq);
+        mnt->redo_wq = NULL;
+    }
+    kvfree(mnt->redo_cache); mnt->redo_cache = NULL;
+    kfree(mnt->redo_scratch); mnt->redo_scratch = NULL;
+    kfree(mnt->redo); mnt->redo = NULL;
+}
 static void rntfs_put_super(struct super_block *sb)
 {
 	struct rntfs_sb *mount = sb->s_fs_info;
@@ -3559,9 +3733,10 @@ static void rntfs_put_super(struct super_block *sb)
                     atomic64_read(&mount->group_adaptive_learned),
                     atomic64_read(&mount->group_adaptive_hint));
         }
+        WARN_ON_ONCE(mount->redo_wq);
+        rntfs_redo_free_resources(mount);
 		kvfree(mount->upcase);
 		kfree(mount->journal);
-        kfree(mount->redo);
 		kfree(mount->retired);
 		kfree(mount->parser);
 		kfree(mount);
@@ -3641,9 +3816,59 @@ unlock:
     buf->f_namelen = 255;
     return 0;
 }
+static int rntfs_redo_sync_fs(struct super_block *sb, int wait)
+{
+    struct rntfs_sb *mnt = sb->s_fs_info;
+    int rc = 0;
+    if (!mnt || !mnt->redo_async)
+        return 0;
+    mutex_lock(&mnt->write_lock);
+    if (mnt->write_failed)
+        rc = -EIO;
+    else if (wait) {
+        /* Marker is already durable on each successful write; sync does
+         * not need final home checkpoint. Clean native handoff at unmount. */
+        rc = blkdev_issue_flush(sb->s_bdev);
+        if (rc) {
+            WRITE_ONCE(mnt->write_failed, true);
+            errseq_set(&sb->s_wb_err, rc);
+        }
+    }
+    mutex_unlock(&mnt->write_lock);
+    return rc;
+}
+static int rntfs_redo_freeze(struct super_block *sb)
+{
+    const struct rntfs_sb *mnt = sb->s_fs_info;
+    return mnt && mnt->redo_async ? -EOPNOTSUPP : 0;
+}
+static void rntfs_redo_kill_sb(struct super_block *sb)
+{
+    struct rntfs_sb *mnt = sb->s_fs_info;
+    if (mnt && mnt->redo_async && mnt->redo_wq) {
+        int rc = 0;
+        mutex_lock(&mnt->write_lock);
+        mnt->redo_closing = true;
+        mutex_unlock(&mnt->write_lock);
+        cancel_delayed_work_sync(&mnt->redo_work);
+        mutex_lock(&mnt->write_lock);
+        if (!mnt->write_failed)
+            rc = rntfs_redo_checkpoint_locked(mnt);
+        else
+            rc = -EIO;
+        mutex_unlock(&mnt->write_lock);
+        if (rc)
+            pr_err("rustntfs: redo unmount not clean (%d); explicit recovery required\n", rc);
+        destroy_workqueue(mnt->redo_wq);
+        mnt->redo_wq = NULL;
+    }
+    kill_block_super(sb);
+}
 static const struct super_operations rntfs_super_ops = {
 	.evict_inode = rntfs_evict_inode,
 	.put_super = rntfs_put_super,
+    .sync_fs = rntfs_redo_sync_fs,
+    .freeze_fs = rntfs_redo_freeze,
 	.statfs = rntfs_statfs,
 };
 
@@ -3669,6 +3894,17 @@ static int rntfs_setup_journal(struct super_block *sb, struct rntfs_sb *mnt,
         mnt->redo = kzalloc(state_size, GFP_NOFS);
         if (!aux || !block || !mnt->redo)
             goto out;
+        if (mnt->redo_async) {
+            size_t cache_size = rntfs_redo_cache_size();
+            if (cache_size != RNTFS_REDO_SLOTS * RNTFS_BATCH) { rc = -EINVAL; goto out; }
+            mnt->redo_cache = kvmalloc(cache_size, GFP_NOFS);
+            mnt->redo_scratch = kmalloc(RNTFS_SCRATCH, GFP_NOFS);
+            mnt->redo_sb = sb;
+            INIT_DELAYED_WORK(&mnt->redo_work, rntfs_redo_worker);
+            mnt->redo_wq = alloc_workqueue("rntfs_redo", WQ_UNBOUND | WQ_MEM_RECLAIM, 1);
+            if (!mnt->redo_cache || !mnt->redo_scratch || !mnt->redo_wq)
+                goto out;
+        }
         rc = rntfs_redo_attach(sb, mnt->parser, mnt->upcase, dir, file, work,
                               aux, block, mnt->redo, opt->initialize_redo,
                               &mnt->journal_number);
@@ -3693,8 +3929,7 @@ out:
 	if (rc) {
 		kfree(mnt->journal);
 		mnt->journal = NULL;
-        kfree(mnt->redo);
-        mnt->redo = NULL;
+        rntfs_redo_free_resources(mnt);
 		kfree(mnt->retired);
 		mnt->retired = NULL;
 	}
@@ -3788,6 +4023,7 @@ static int rntfs_fill_super(struct super_block *sb, struct fs_context *fc)
 	mount->parser = state;
 	mount->upcase = table;
 	mount->experimental_overwrite = !sb_rdonly(sb);
+    mount->redo_async = opt->redo_async;
 	mount->batch_alloc = ((struct rntfs_context *)fc->fs_private)->batch_alloc;
 	mount->batch_data = ((struct rntfs_context *)fc->fs_private)->batch_data;
 	mount->batch_old_data = ((struct rntfs_context *)fc->fs_private)->batch_old_data;
@@ -3830,20 +4066,24 @@ static int rntfs_fill_super(struct super_block *sb, struct fs_context *fc)
 	}
 	kfree(scratch);
 	pr_info("rustntfs: mounted %s, %llu MFT records\n",
-		mount->redo ? "EXPERIMENTAL redo DATA synchronous checkpoint" :
+		mount->redo_async ? "EXPERIMENTAL redo DATA asynchronous checkpoint" :
+            mount->redo ? "EXPERIMENTAL redo DATA synchronous checkpoint" :
             mount->journal ? "EXPERIMENTAL undo-journal overwrite" :
 		mount->experimental_overwrite ? "EXPERIMENTAL overwrite-only" : "read-only",
 		(unsigned long long)rntfs_record_count(state));
 	return 0;
 fail:
 	pr_info("rustntfs: mount refused (%d)\n", rc);
+    if (mount) {
+        rntfs_redo_free_resources(mount);
+    }
 	sb->s_fs_info = NULL;
 	kfree(scratch);
 	kfree(state);
 	kvfree(table);
 	if (mount) {
 		kfree(mount->journal);
-        kfree(mount->redo);
+
 		kfree(mount->retired);
 	}
 	kfree(mount);
@@ -3874,6 +4114,7 @@ static int rntfs_get_tree(struct fs_context *fc)
     if ((mnt->redo || opt->experimental_redo) &&
         (((fc->sb_flags ^ sb->s_flags) & SB_RDONLY) ||
          !!mnt->redo != opt->experimental_redo ||
+         mnt->redo_async != opt->redo_async ||
          !!mnt->journal != opt->experimental_journal ||
          (opt->initialize_redo && !opt->filled_super))) {
         dput(fc->root);
@@ -3902,6 +4143,17 @@ static int rntfs_reconfigure(struct fs_context *fc)
 static int rntfs_parse_param(struct fs_context *fc, struct fs_parameter *p)
 {
 	struct rntfs_context *opt = fc->fs_private;
+    if (!strcmp(p->key, "experimental_redo_async") ||
+        !strcmp(p->key, "experimental_redo_async_init")) {
+        if (p->type != fs_value_is_flag)
+            return -EINVAL;
+        opt->experimental_overwrite = true;
+        opt->experimental_redo = true;
+        opt->redo_async = true;
+        if (!strcmp(p->key, "experimental_redo_async_init"))
+            opt->initialize_redo = true;
+        return 0;
+    }
     if (!strcmp(p->key, "experimental_redo") || !strcmp(p->key, "experimental_redo_init")) {
         if (p->type != fs_value_is_flag)
             return -EINVAL;
@@ -3980,7 +4232,7 @@ static struct file_system_type rntfs_type = {
 	.owner = THIS_MODULE,
 	.name = RNTFS_NAME,
 	.init_fs_context = rntfs_init_context,
-	.kill_sb = kill_block_super,
+	.kill_sb = rntfs_redo_kill_sb,
 	.fs_flags = FS_REQUIRES_DEV,
 };
 

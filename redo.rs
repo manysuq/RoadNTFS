@@ -9,6 +9,7 @@ pub(crate) const SLOTS: usize = 8;
 const SLOT_BLOCKS: usize = MAX + 2;
 pub(crate) const BYTES: u64 = ((2 + SLOTS * SLOT_BLOCKS) * BLOCK) as u64;
 pub(crate) const WORK: usize = MAX * BLOCK;
+pub(crate) const CACHE: usize = SLOTS * WORK;
 const TAIL_MAGIC: &[u8; 8] = b"RNTFSR02";
 const DATA_MAGIC: &[u8; 8] = b"RNTFRD02";
 const COMMIT_MAGIC: &[u8; 8] = b"RNTFRC02";
@@ -508,6 +509,118 @@ impl State {
         self.count += 1;
         Ok(())
     }
+    /// Fixed preallocated postimage cache: one bounded WORK window per
+    /// physical log slot. Populate a not-live slot before durable append;
+    /// record publication under the mount writer lock makes it visible.
+    pub(crate) fn append_cached(
+        &mut self,
+        io: &mut impl Io,
+        owner: u64,
+        owner_seq: u16,
+        off: u64,
+        len: u64,
+        plan: &[u64],
+        new_data: &[u8],
+        scratch: &mut [u8],
+        cache: &mut [u8],
+    ) -> Res<()> {
+        if cache.len() != CACHE || self.count >= SLOTS || new_data.len() > WORK {
+            return Err(EINVAL);
+        }
+        let seq = self
+            .tail
+            .retired
+            .checked_add(self.count as u64)
+            .and_then(|n| n.checked_add(1))
+            .ok_or(OVERFLOW)?;
+        let at = slot(seq)?.checked_mul(WORK).ok_or(OVERFLOW)?;
+        let end = at.checked_add(new_data.len()).ok_or(OVERFLOW)?;
+        cache
+            .get_mut(at..end)
+            .ok_or(EINVAL)?
+            .copy_from_slice(new_data);
+        self.append(io, owner, owner_seq, off, len, plan, new_data, scratch)
+    }
+    fn cached_data<'a>(&self, r: &Record, cache: &'a [u8]) -> Res<&'a [u8]> {
+        if cache.len() != CACHE {
+            return Err(EINVAL);
+        }
+        let at = slot(r.seq)?.checked_mul(WORK).ok_or(OVERFLOW)?;
+        let len = r.count.checked_mul(BLOCK).ok_or(OVERFLOW)?;
+        cache
+            .get(at..at.checked_add(len).ok_or(OVERFLOW)?)
+            .ok_or(EIO)
+    }
+    /// Logical visible DATA bytes. Pending physical targets are exclusive
+    /// proved ordinary DATA allocations and mapping cannot mutate while
+    /// this mode is active. Raw I/O fallback never sees a changed log.
+    /// No use for metadata or recovery: those continue raw Io::read.
+    pub(crate) fn read_visible(
+        &self,
+        io: &mut impl Io,
+        cache: &[u8],
+        mut off: u64,
+        mut out: &mut [u8],
+    ) -> Res<()> {
+        if cache.len() != CACHE
+            || off.checked_add(out.len() as u64).ok_or(OVERFLOW)? > self.desc.volume_bytes
+        {
+            return Err(EINVAL);
+        }
+        while !out.is_empty() {
+            let block = off & !(BLOCK as u64 - 1);
+            let inner = usize::try_from(off - block).map_err(|_| OVERFLOW)?;
+            let n = out.len().min(BLOCK - inner);
+            let (part, rest) = out.split_at_mut(n);
+            let mut found = false;
+            for r in self.pending()?.iter().rev() {
+                if let Some(i) = r.plan()?.iter().position(|t| *t == block) {
+                    let all = self.cached_data(r, cache)?;
+                    let start = i.checked_mul(BLOCK).ok_or(OVERFLOW)?;
+                    let data = all
+                        .get(start..start.checked_add(BLOCK).ok_or(OVERFLOW)?)
+                        .ok_or(EIO)?;
+                    if crc32c(data) != *r.checks.get(i).ok_or(EUCLEAN)? {
+                        return Err(EUCLEAN);
+                    }
+                    part.copy_from_slice(data.get(inner..inner + n).ok_or(EIO)?);
+                    found = true;
+                    break;
+                }
+            }
+            if !found {
+                io.read(off, part)?;
+            }
+            out = rest;
+            off = off.checked_add(n as u64).ok_or(OVERFLOW)?;
+        }
+        Ok(())
+    }
+    /// Background checkpoint with immutable already committed RAM
+    /// postimages; each physical transaction finishes before the next,
+    /// one durable home flush for the ordered prefix, then tail publication.
+    /// If either phase fails, old durable tail and all records retained.
+    pub(crate) fn checkpoint_cached(
+        &mut self,
+        io: &mut impl Io,
+        cache: &[u8],
+        scratch: &mut [u8],
+    ) -> Res<()> {
+        if cache.len() != CACHE || scratch.len() != BLOCK {
+            return Err(EINVAL);
+        }
+        if self.count == 0 {
+            return Ok(());
+        }
+        for r in self.pending()? {
+            let data = self.cached_data(r, cache)?;
+            r.validate_data(data)?;
+            io.write_blocks(r.plan()?, data)?;
+        }
+        io.flush()?;
+        self.retire_all(io, scratch)
+    }
+
     fn retire_all(&mut self, io: &mut impl Io, scratch: &mut [u8]) -> Res<()> {
         if self.count == 0 {
             return Ok(());
@@ -789,5 +902,48 @@ mod tests {
                 want(&out, 1, 2, 2);
             }
         }
+    }
+    #[test]
+    fn redo_cached_overlay_newest_partial_and_checkpoint_order() {
+        let mut io = seed();
+        let mut j = open(&mut io);
+        let mut cache = vec![0; CACHE];
+        let mut scratch = vec![0; BLOCK];
+        j.append_cached(
+            &mut io,
+            90,
+            1,
+            0,
+            2 * BLOCK as u64,
+            &[A, B],
+            &vec![1; 2 * BLOCK],
+            &mut scratch,
+            &mut cache,
+        )
+        .unwrap();
+        j.append_cached(
+            &mut io,
+            90,
+            1,
+            0,
+            2 * BLOCK as u64,
+            &[B, C],
+            &vec![2; 2 * BLOCK],
+            &mut scratch,
+            &mut cache,
+        )
+        .unwrap();
+        want(&io, 0, 0, 0);
+        let mut out = vec![0; 33];
+        j.read_visible(&mut io, &cache, B + 5, &mut out).unwrap();
+        assert_eq!(out, vec![2; 33]);
+        j.read_visible(&mut io, &cache, A + 5, &mut out).unwrap();
+        assert_eq!(out, vec![1; 33]);
+        j.read_visible(&mut io, &cache, 32 * 1024, &mut out)
+            .unwrap();
+        assert_eq!(out, vec![0; 33]);
+        j.checkpoint_cached(&mut io, &cache, &mut scratch).unwrap();
+        want(&io, 1, 2, 2);
+        assert_eq!(j.count(), 0);
     }
 }

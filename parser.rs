@@ -4518,6 +4518,107 @@ pub unsafe extern "C" fn rntfs_redo_transact(ctx:*mut c_void,state:*const c_void
 
 #[cfg(not(test))]
 #[no_mangle]
+pub extern "C" fn rntfs_redo_cache_size()->usize { redo::CACHE }
+
+#[cfg(not(test))]
+#[no_mangle]
+pub unsafe extern "C" fn rntfs_redo_pending(storage:*const c_void)->usize {
+    unsafe{storage.cast::<redo::State>().as_ref()}.map_or(0,redo::State::count)
+}
+
+#[cfg(not(test))]
+#[no_mangle]
+pub unsafe extern "C" fn rntfs_redo_append_cached(ctx:*mut c_void,state:*const c_void,
+    file_state:*const c_void,storage:*mut c_void,number:u64,seq:u16,off:u64,len:usize,
+    caller_plan:*const u64,slots:usize,new_data:*const u8,scratch:*mut u8,cache:*mut u8)->i32{
+    if ctx.is_null() || storage.is_null() || caller_plan.is_null() || new_data.is_null() ||
+        scratch.is_null() || cache.is_null() || slots==0 || slots>redo::MAX{return EINVAL;}
+    let Some(v)=(unsafe{state.cast::<Volume>().as_ref()})else{return EINVAL;};
+    let f=match unsafe{cached_mapping(file_state)}{Ok(f)=>f,Err(e)=>return e};
+    let Some(j)=(unsafe{storage.cast::<redo::State>().as_mut()})else{return EINVAL;};
+    let caller=unsafe{slice::from_raw_parts(caller_plan,slots)};
+    let mut plan=[0u64;redo::MAX];
+    let Some(p)=plan.get_mut(..slots)else{return EINVAL;};
+    if let Err(e)=plan_overwrite(v,number,&f,off,len,p){return e;}
+    if p!=caller{return EUCLEAN;}
+    let Some(bytes)=slots.checked_mul(redo::BLOCK)else{return OVERFLOW;};
+    let new=unsafe{slice::from_raw_parts(new_data,bytes)};
+    let b=unsafe{slice::from_raw_parts_mut(scratch,redo::BLOCK)};
+    let c=unsafe{slice::from_raw_parts_mut(cache,redo::CACHE)};
+    let mut io=KernelJournalIo{ctx,limit:v.geometry.volume_bytes};
+    match j.append_cached(&mut io,number,seq,off,len as u64,p,new,b,c){Ok(())=>0,Err(e)=>e}
+}
+
+#[cfg(not(test))]
+#[no_mangle]
+pub unsafe extern "C" fn rntfs_redo_checkpoint_cached(ctx:*mut c_void,storage:*mut c_void,
+    cache:*const u8,scratch:*mut u8)->i32{
+    if ctx.is_null() || storage.is_null() || cache.is_null() || scratch.is_null(){return EINVAL;}
+    let Some(j)=(unsafe{storage.cast::<redo::State>().as_mut()})else{return EINVAL;};
+    let c=unsafe{slice::from_raw_parts(cache,redo::CACHE)};
+    let b=unsafe{slice::from_raw_parts_mut(scratch,redo::BLOCK)};
+    let mut io=KernelJournalIo{ctx,limit:j.desc.volume_bytes};
+    match j.checkpoint_cached(&mut io,c,b){Ok(())=>0,Err(e)=>e}
+}
+
+#[cfg(not(test))]
+#[no_mangle]
+pub unsafe extern "C" fn rntfs_redo_read_visible(ctx:*mut c_void,storage:*const c_void,
+    cache:*const u8,off:u64,out:*mut u8,len:usize)->i32{
+    if ctx.is_null() || cache.is_null() || out.is_null() || len>redo::WORK{return EINVAL;}
+    let Some(j)=(unsafe{storage.cast::<redo::State>().as_ref()})else{return EINVAL;};
+    let c=unsafe{slice::from_raw_parts(cache,redo::CACHE)};
+    let b=unsafe{slice::from_raw_parts_mut(out,len)};
+    let mut io=KernelJournalIo{ctx,limit:j.desc.volume_bytes};
+    match j.read_visible(&mut io,c,off,b){Ok(())=>0,Err(e)=>e}
+}
+
+/// Dedicated ordinary file-data overlay reader. The raw metadata/Rust RMW
+/// paths are not globally intercepted, and direct BIO/pagecache fast paths
+/// are explicitly disabled by the new experimental async VFS mode.
+#[cfg(not(test))]
+#[no_mangle]
+pub unsafe extern "C" fn rntfs_redo_cached_read(ctx:*mut c_void,state:*const c_void,
+    file_state:*const c_void,resident:*const u8,storage:*const c_void,cache:*const u8,
+    off:u64,out:*mut u8,len:usize)->i32{
+    if ctx.is_null() || cache.is_null() || out.is_null() || len>redo::WORK{return EINVAL;}
+    let Some(v)=(unsafe{state.cast::<Volume>().as_ref()})else{return EINVAL;};
+    let data=match unsafe{cached_mapping(file_state)}{Ok(f)=>f,Err(e)=>return e};
+    let Some(j)=(unsafe{storage.cast::<redo::State>().as_ref()})else{return EINVAL;};
+    if data.compression_unit!=0{return EOPNOTSUPP;}
+    let output=unsafe{slice::from_raw_parts_mut(out,len)};
+    let c=unsafe{slice::from_raw_parts(cache,redo::CACHE)};
+    let mut read=||->Res<usize>{
+        if data.resident_len.is_some(){
+            let r=if resident.is_null(){None}else{Some(unsafe{slice::from_raw_parts(resident,MAX_RECORD)})};
+            return data.read_mode(v,ctx,off,output,r,false);
+        }
+        let n=data.size.saturating_sub(off).min(output.len() as u64) as usize;
+        if n==0{return Ok(0);}
+        let active_len=data.initialized.saturating_sub(off).min(n as u64) as usize;
+        let (mut active,tail)=output.get_mut(..n).ok_or(EIO)?.split_at_mut(active_len);
+        tail.fill(0);
+        let mut pos=off;
+        let mut io=KernelJournalIo{ctx,limit:v.geometry.volume_bytes};
+        if active.is_empty(){return Ok(n);}
+        for r in data.runs.from_offset(pos)? {
+            if active.is_empty(){break;}
+            let end=r.logical.checked_add(r.bytes).ok_or(OVERFLOW)?;
+            if pos<r.logical || pos>=end{return Err(EIO);}
+            let take=(end-pos).min(active.len() as u64) as usize;
+            let (part,rest)=active.split_at_mut(take);
+            if r.disk==SPARSE {part.fill(0);}
+            else {j.read_visible(&mut io,c,r.disk.checked_add(pos-r.logical).ok_or(OVERFLOW)?,part)?;}
+            active=rest;pos=pos.checked_add(take as u64).ok_or(OVERFLOW)?;
+        }
+        if !active.is_empty(){return Err(EIO);}
+        Ok(n)
+    };
+    match read(){Ok(n)=>n as i32,Err(e)=>e}
+}
+
+#[cfg(not(test))]
+#[no_mangle]
 pub unsafe extern "C" fn rntfs_journal_transact(
     ctx: *mut c_void,
     state: *const c_void,

@@ -137,6 +137,12 @@ def initramfs(kind, guest, old_module=None):
     if kind=="streams-rw":extra.append("-DSTREAMS_RW=1")
     if kind=="large-runs-rw":extra.append("-DLARGE_RUNS_RW=1")
     if kind=="dirlist-rw-refuse":extra.append("-DDIRLIST_RW_REFUSE=1")
+    if kind in ("redo-bench-prep","redo-bench-sync","redo-bench-async","redo-bench-native"):
+        source="redo_bench"
+        extra.append("-DRB_"+kind.removeprefix("redo-bench-").upper()+"=1")
+    if kind in ("redo-m3-clean","redo-m3-success-cut","redo-m3-worker-fail","redo-m3-recover-success","redo-m3-recover-worker"):
+        source="redo_m3"
+        extra.append("-DM3_"+kind.removeprefix("redo-m3-").replace("-","_").upper()+"=1")
     if kind in ("redo-m2-init","redo-m2-fail","redo-m2-recover-old","redo-m2-recover-new"):
         source="redo_m2"
         extra.append("-DREDO_"+kind.removeprefix("redo-m2-").replace("-","_").upper()+"=1")
@@ -422,6 +428,10 @@ def initramfs(kind, guest, old_module=None):
         get_native(root/"ntfs3.ko")
     elif kind in tuple(f"unlink-large-{mode}-{n}-{pattern}" for mode in ("success","reuse","recover-old","recover-new","refuse-wide","refuse-cap","native-prep") for n in range(4,13) for pattern in (0,1,2)):
         get_native(root/"ntfs3.ko")
+    if kind in ("redo-bench-prep","redo-bench-sync","redo-bench-async","redo-bench-native"):
+        get_native(root/"ntfs3.ko")
+    if kind in ("redo-m3-clean","redo-m3-recover-success","redo-m3-recover-worker"):
+        get_native(root/"ntfs3.ko")
     if kind in ("redo-m2-init","redo-m2-recover-old","redo-m2-recover-new"):
         get_native(root/"ntfs3.ko")
     # Python only orchestrates cpio; no host filesystem mounts or device nodes.
@@ -504,6 +514,9 @@ def qemu(archive, paths, log, writable=False, fault_config=None, cut_marker=None
     expected.update({f"unlink-large-native-prep-{n}-2.cpio.gz":1 for n in range(4,12)})
     expected.update({f"unlink-large-refuse-cap-12-{pattern}.cpio.gz":1 for pattern in (0,1,2)})
     unlink_faults+=tuple(f"unlink-large-{mode}-{n}-{pattern}.cpio.gz" for mode in ("fail","recovery-fail") for n in range(4,12) for pattern in (0,1,2))
+    expected.update({f"redo-bench-{mode}.cpio.gz":1 for mode in ("prep","sync","async","native")})
+    expected.update({f"redo-m3-{mode}.cpio.gz":1 for mode in ("clean","success-cut","worker-fail","recover-success","recover-worker")})
+    unlink_faults+=("redo-m3-success-cut.cpio.gz","redo-m3-worker-fail.cpio.gz")
     expected.update({f"redo-m2-{mode}.cpio.gz":1 for mode in ("init","fail","recover-old","recover-new")})
     unlink_faults+=("redo-m2-fail.cpio.gz",)
     if writable and (expected.get(archive.name)!=len(paths) or

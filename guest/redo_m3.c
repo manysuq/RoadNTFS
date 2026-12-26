@@ -1,0 +1,103 @@
+/* SPDX-License-Identifier: GPL-2.0-only */
+/* Actual fixed-map redo async checkpoint correctness, guest PID 1 only. */
+#define _GNU_SOURCE
+#include <errno.h>
+#include <fcntl.h>
+#include <linux/fs.h>
+#include <linux/reboot.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/ioctl.h>
+#include <sys/mman.h>
+#include <sys/mount.h>
+#include <sys/reboot.h>
+#include <sys/stat.h>
+#include <sys/syscall.h>
+#include <unistd.h>
+#define BLK 4096
+#define PATH "/mnt/large.bin"
+static unsigned char expected[255123],actual[255123],buf[3*BLK] __attribute__((unused));
+static void stop(int good){printf("REDO_M3_GUEST=%s\n",good?"PASS":"FAIL");fflush(stdout);sync();reboot(LINUX_REBOOT_CMD_POWER_OFF);for(;;)pause();}
+static void ck(int x,const char *label){if(!x){fprintf(stderr,"FAIL: %s errno=%d\n",label,errno);stop(0);}printf("PASS: %s\n",label);}
+static void module(const char *path){int fd=open(path,O_RDONLY);ck(fd>=0&&!syscall(SYS_finit_module,fd,"",0),path);close(fd);}
+static void baseline(void){
+ for(size_t i=0;i<sizeof(expected);i++)expected[i]=(i*37+(i>>9)+13)%251;
+ for(size_t i=0;i<2*BLK;i++)expected[13+i]=(i*19+73)%251;
+}
+static void verify(void){
+ int fd=open(PATH,O_RDONLY);ck(fd>=0,"open verification file");
+ ck(pread(fd,actual,sizeof(actual),0)==sizeof(actual)&&!memcmp(actual,expected,sizeof(actual)),"entire ordinary payload correct");
+ struct stat st;ck(!fstat(fd,&st)&&st.st_size==sizeof(actual),"size preserved");
+ ck(pread(fd,actual,BLK,sizeof(expected))==0,"EOF preserved");close(fd);
+}
+static void __attribute__((unused)) native(void){
+ ck(!syscall(SYS_delete_module,"rust_ntfs",0),"unload guest rust");
+ module("/ntfs3.ko");ck(!mount("/dev/vda","/mnt","ntfs3",MS_RDONLY,"iocharset=utf8"),"independent NTFS3 reopen");
+ verify();ck(!umount("/mnt"),"native unmount");
+}
+static void mounted(const char*opt){ck(!mount("/dev/vda","/mnt","rustntfs",0,opt),"mount explicit redo");}
+static void __attribute__((unused)) cut(void){puts("REDO_M3_POWER_CUT_READY");fflush(stdout);for(;;)pause();}
+static void __attribute__((unused)) patch(int fd,size_t off,size_t len,unsigned char v){
+ memset(buf,v,len);ck(pwrite(fd,buf,len,off)==(ssize_t)len,"durable async redo write ACK");
+ memset(expected+off,v,len);
+ ck(pread(fd,actual,len,off)==(ssize_t)len&&!memcmp(actual,expected+off,len),"visible latest overlay bytes");
+}
+int main(void){
+ setvbuf(stdout,NULL,_IONBF,0);setvbuf(stderr,NULL,_IONBF,0);if(getpid()!=1)return 125;
+ mkdir("/dev",0755);mkdir("/mnt",0755);mkdir("/other",0755);
+ ck(!mount("devtmpfs","/dev","devtmpfs",0,NULL)||errno==EBUSY,"devtmpfs");
+ module("/rust_ntfs.ko");baseline();
+#ifdef M3_CLEAN
+ mounted("experimental_redo_async");
+ ck(mount("/dev/vda","/other","rustntfs",0,"experimental_redo")<0,"shared sync/async mode mismatch refused");
+ ck(!mount("/dev/vda","/other","rustntfs",0,"experimental_redo_async"),"matching async shared reference");
+ ck(!umount("/other"),"release second reference");
+ verify();
+ int fd=open(PATH,O_RDWR|O_DSYNC);ck(fd>=0,"open data");
+ if(!ioctl(fd,FIFREEZE,0)){ioctl(fd,FITHAW,0);ck(0,"async freeze should refuse");}
+ ck(errno==EOPNOTSUPP,"async freeze refused");
+ ck(mmap(NULL,BLK,PROT_READ,MAP_PRIVATE,fd,0)==MAP_FAILED,"mmap refused");
+ int small=open("/mnt/hello.txt",O_RDONLY);ck(small>=0&&read(small,actual,128)>0,"resident read preserved");close(small);
+ for(size_t i=0;i<24;i++){
+   patch(fd,BLK-13+(i%4)*19,BLK+27,(unsigned char)(0x40+i));
+ }
+ ck(!fsync(fd),"fsync durable WAL fence");ck(!syncfs(fd),"syncfs durable WAL fence");
+ close(fd);verify();
+ ck(!umount("/mnt"),"clean async unmount drains worker");
+ mounted("experimental_redo");verify();ck(!umount("/mnt"),"sync redo sees async clean image");
+ native();stop(1);
+#elif defined(M3_SUCCESS_CUT)
+ mounted("experimental_redo_async");verify();
+ int fd=open(PATH,O_RDWR|O_DSYNC);ck(fd>=0,"open target");
+ patch(fd,BLK-7,BLK+17,0xa1);patch(fd,BLK+3,19,0xb2);
+ ck(pread(fd,actual,BLK+17,BLK-7)==BLK+17&&!memcmp(actual,expected+BLK-7,BLK+17),"overlapping partial RMW exact pre-checkpoint");
+ cut();
+#elif defined(M3_WORKER_FAIL)
+ mounted("experimental_redo_async");verify();
+ int fd=open(PATH,O_RDWR|O_DSYNC);ck(fd>=0,"open target");
+ patch(fd,0,3*BLK,0xc3);
+ int failed=0;
+ for(unsigned i=0;i<300;i++){
+   if(fsync(fd)<0){ck(errno==EIO,"worker failure surfaced by fsync");failed=1;break;}
+   usleep(10000);
+ }
+ ck(failed,"actual checkpoint failure after ACK");
+ ck(syncfs(fd)<0&&errno==EIO,"syncfs reports checkpoint failure");
+ ck(pread(fd,actual,BLK,0)<0&&errno==EIO,"postfailure read refused");
+ ck(pwrite(fd,buf,BLK,4*BLK)<0&&errno==EIO,"postfailure write refused");
+ cut();
+#elif defined(M3_RECOVER_SUCCESS) || defined(M3_RECOVER_WORKER)
+#ifdef M3_RECOVER_SUCCESS
+ memset(expected+BLK-7,0xa1,BLK+17);memset(expected+BLK+3,0xb2,19);
+#else
+ memset(expected,0xc3,3*BLK);
+#endif
+ // Sync M2 code path must recover same persistent format independently
+ // of async in-memory cache. No dormant worker during mount recovery.
+ mounted("experimental_redo");verify();ck(!umount("/mnt"),"recovered clean");
+ native();stop(1);
+#else
+#error test mode required
+#endif
+}
