@@ -89,3 +89,26 @@ map generation refresh under inode/mount locks and recovery proof before
 any image mutation. Group A fixed-map kernel is lower-risk first concrete
 implementation; COW model establishes feasibility and conditions, not
 performance measurement or a production driver.
+
+## Model evidence
+
+`rustc --edition=2021 --test -O -C overflow-checks=yes cow_model.rs`.
+Synthetic 4-state persistence outcomes per outstanding block: none, full,
+first-half tear, last-half tear, independently for each incomplete flush
+window. The five-transaction scenario covers dirty enter/leave, shared
+metadata page swap, repeated target range moves, prefix checkpoint with
+live suffix and reuse of retired pool slot/ring. 48,003 persistence cuts,
+14 raw native-clean states all coherent and no lost ACK, 96 dirty torn or
+crosslinked raw states correctly recovered, 121 interrupted-recovery cuts
+from a dirty torn/crosslinked page, plus repeat recovery from a *CRC-valid*
+raw crosslink between distinct metadata pages. Acknowledged target bytes
+always exactly a permitted complete transaction prefix, unacknowledged
+complete marker may survive. Pinned pool reuse rejected before any I/O.
+Control head Entering/Leaving binds exact symbolic metadata witness;
+actual dirty transition must bind full native primary/mirror images.
+
+This confirms the *abstract protocol*, not native MFT/USA/bitmap/kernel
+implementation; COW whole-file/range mapping swap is a larger risk and
+may not lower serial strict ACK latency. Choose generalized group epoch
+fixed-map implementation first, then consider exact large-extent COW
+translation only after native metadata old-overlay + dirty guard proof.
