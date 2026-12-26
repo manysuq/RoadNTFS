@@ -2899,6 +2899,9 @@ static void rntfs_redo_worker(struct work_struct *work)
     struct rntfs_sb *mnt = container_of(to_delayed_work(work), struct rntfs_sb, redo_work);
     int rc;
     size_t pending;
+#ifdef RNTFS_TEST_PACKED_CAPACITY
+    size_t captured_pending;
+#endif
     mutex_lock(&mnt->write_lock);
     if (mnt->redo_closing || mnt->write_failed || !rntfs_redo_pending(mnt->redo))
         goto unlock;
@@ -2909,6 +2912,9 @@ static void rntfs_redo_worker(struct work_struct *work)
     /* Capture separately allocated immutable prefix. Live records stay in
      * the overlay and ring; append cannot reuse any prefix slot until a
      * successfully flushed tail. The worker borrows no live Rust memory. */
+#ifdef RNTFS_TEST_PACKED_CAPACITY
+    captured_pending=rntfs_redo_pending(mnt->redo);
+#endif
     rc = rntfs_redo_capture_snapshot(mnt->redo, mnt->redo_cache,
                                      mnt->redo_snapshot, mnt->redo_snapshot_cache);
     if (rc) {
@@ -2923,7 +2929,12 @@ static void rntfs_redo_worker(struct work_struct *work)
      * outstanding long enough to deterministically fill the free slots.
      * This code and marker are absent from ordinary and timed builds. */
     pr_info("RNTFS_REDO_TEST_SNAPSHOT_DELAY\n");
+#ifdef RNTFS_TEST_PACKED_CAPACITY
+    pr_info("RNTFS_REDO_TEST_PACKED_CAPACITY captured=%zu\n",captured_pending);
+    msleep(5000); /* bounded correctness-only deterministic saturation */
+#else
     msleep(150);
+#endif
 #endif
     rc = rntfs_redo_snapshot_apply(mnt);
     WRITE_ONCE(mnt->redo_home_inflight, false);
@@ -3785,6 +3796,9 @@ recheck:
     if (mnt->redo_overlap && mnt->redo_checkpointing && !rc) {
         u64 observed = mnt->redo_progress_epoch;
         mnt->redo_overlap_waits++;
+#ifdef RNTFS_TEST_PACKED_CAPACITY
+        pr_info("RNTFS_REDO_TEST_PACKED_CAP_WAIT members=%zu data=%zu pending=%zu peak_epochs=%llu peak_payload=%llu\n",n,blocks-n,rntfs_redo_pending(mnt->redo),(unsigned long long)rntfs_redo_packed_stat(mnt->redo,0),(unsigned long long)rntfs_redo_packed_stat(mnt->redo,2));
+#endif
         mutex_unlock(&mnt->write_lock);
         wait_event(mnt->redo_wait, READ_ONCE(mnt->redo_progress_epoch) != observed ||
                    READ_ONCE(mnt->write_failed) || READ_ONCE(mnt->redo_closing));
