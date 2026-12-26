@@ -133,27 +133,35 @@ impl State{
         self.payload_runs(io,cache,c,false)?;
         let pending_fusion=if let Some(f)=fusion {
             if old==0||old_epochs==0||f.work.len()!=WORK||f.owned.len()!=CACHE{return Err(EINVAL);}
-            let prior=*self.pending_epochs()?.last().ok_or(EUCLEAN)?;
+            // The synchronous path captures all pending. The offered
+            // asynchronous path owns an earlier immutable exact prefix:
+            // HOME completed outside the serializer, no durable tail yet;
+            // any live committed suffix must stay present and in order.
+            if f.prepared {
+                if f.snapshot.ready||f.snapshot.complete||!f.snapshot.home_done{return Err(EUCLEAN);}
+            }else{f.snapshot.capture(self,cache,f.owned)?;}
+            let (prefix_n,prefix_e)=f.snapshot.matches_prefix(self)?;
+            if prefix_n>old||prefix_e>old_epochs||(!f.prepared&&(prefix_n!=old||prefix_e!=old_epochs)){return Err(EUCLEAN);}
+            let prior=*self.pending_epochs()?.get(prefix_e-1).ok_or(EUCLEAN)?;
             let next_tail=Tail{generation:plus(self.tail.generation,1)?,epoch:prior.epoch,member:prior.last()?,payload:prior.end()?};
             next_tail.follows(self.tail)?;
             let slot=1usize.checked_sub(self.tail_slot).ok_or(EUCLEAN)?;
             let plan=[self.desc.block(slot)?,cert_off];
             if plan[0]==plan[1]||plan[0]>plan[1]{return Err(EUCLEAN);}
-            f.snapshot.capture(self,cache,f.owned)?;
             // Store a prevalidated second publication in snapshot-owned
             // header memory, distinct from both live cert and merge work.
             next_tail.encode(&self.desc,f.snapshot.state.header.get_mut(..BLOCK).ok_or(EUCLEAN)?)?;
             // Only completed raw HOME writes. NOT stable yet. Retain the
-            // old live prefix and every protected payload until FF2.
-            f.snapshot.write_home_merged_blocks(io,f.owned,f.work)?;
-            Some((f,next_tail,slot,plan))
+            // exact captured prefix, live suffix and protected payload.
+            if !f.prepared{f.snapshot.write_home_merged_blocks(io,f.owned,f.work)?;}
+            Some((f,next_tail,slot,plan,prefix_n,prefix_e))
         }else{None};
         self.payload_runs(io,cache,c,true)?;
-        if let Some((f,next_tail,slot,plan))=pending_fusion {
+        if let Some((f,next_tail,slot,plan,prefix_n,prefix_e))=pending_fusion {
             // First shared durability edge: both old HOME and new payload
             // complete, then stable. Independent old tail and new cert may
             // persist in either order; every combination is recoverable.
-            io.flush()?;f.snapshot.complete=true;
+            f.snapshot.stabilize(io)?;
             let pubbytes=f.work.get_mut(..2*BLOCK).ok_or(EUCLEAN)?;
             pubbytes.get_mut(..BLOCK).ok_or(EUCLEAN)?.copy_from_slice(f.snapshot.state.header.get(..BLOCK).ok_or(EUCLEAN)?);
             pubbytes.get_mut(BLOCK..).ok_or(EUCLEAN)?.copy_from_slice(scratch);
@@ -161,9 +169,9 @@ impl State{
             // Only after both publications' successful barrier, account
             // physical peak before retiring old; no further persistent I/O.
             self.publish_append(old,n,h,c,occupied);
-            self.apply_retired_prefix(next_tail,slot,old,old_epochs)?;
+            self.apply_retired_prefix(next_tail,slot,prefix_n,prefix_e)?;
             self.skipped=self.skipped.saturating_add(f.snapshot.skipped);
-            f.snapshot.complete=false;
+            f.snapshot.complete=false;f.snapshot.home_done=false;
         }else{
             io.publish_redo_marker(cert_off,scratch)?;
             self.publish_append(old,n,h,c,occupied);
@@ -199,27 +207,32 @@ impl State{
 #[derive(Clone,Copy)]struct HomeItem{target:u64,source:u64}
 #[cfg(test)]
 const EMPTY_HOME:HomeItem=HomeItem{target:0,source:0};
-pub(crate) struct Snapshot{state:State,ready:bool,complete:bool,skipped:u64,omitted:u64,batches:u64,final_plan:[HomeItem;FINAL_MAX]}
+pub(crate) struct Snapshot{state:State,ready:bool,home_done:bool,complete:bool,skipped:u64,omitted:u64,batches:u64,final_plan:[HomeItem;FINAL_MAX]}
 /// Mount-owned disjoint initialized buffers, no alias to live CACHE or draft.
-pub(crate) struct Fusion<'a>{pub snapshot:&'a mut Snapshot,pub owned:&'a mut[u8],pub work:&'a mut[u8]}
+pub(crate) struct Fusion<'a>{pub snapshot:&'a mut Snapshot,pub owned:&'a mut[u8],pub work:&'a mut[u8],pub prepared:bool}
 impl Snapshot{
-    #[cfg(test)]fn empty(d:Desc)->Self{Self{state:State::empty(d),ready:false,complete:false,skipped:0,omitted:0,batches:0,final_plan:[EMPTY_HOME;FINAL_MAX]}}
+    #[cfg(test)]fn empty(d:Desc)->Self{Self{state:State::empty(d),ready:false,home_done:false,complete:false,skipped:0,omitted:0,batches:0,final_plan:[EMPTY_HOME;FINAL_MAX]}}
     pub(crate) fn limit(&self)->u64{self.state.desc.volume_bytes}
     pub(crate) fn merged_omitted(&self)->u64{self.omitted}
     pub(crate) fn merged_batches(&self)->u64{self.batches}
-    pub(crate) fn capture(&mut self,live:&State,cache:&[u8],owned:&mut[u8])->Res<()>{if self.ready||self.complete||live.count==0||cache.len()!=CACHE||owned.len()!=CACHE{return Err(EINVAL);}self.state.desc=live.desc;self.state.tail=live.tail;self.state.tail_slot=live.tail_slot;self.state.count=live.count;self.state.epoch_count=live.epoch_count;self.state.records.copy_from_slice(&live.records);self.state.epochs.copy_from_slice(&live.epochs);for r in live.pending()?{let mut j=0;while j<r.count{let at=cache_at(plus(r.payload,j as u64)?);let n=(r.count-j).min((CACHE-at)/BLOCK);if n==0{return Err(EUCLEAN);}let bytes=n*BLOCK;owned.get_mut(at..at+bytes).ok_or(EUCLEAN)?.copy_from_slice(cache.get(at..at+bytes).ok_or(EUCLEAN)?);j+=n;}}self.skipped=0;self.omitted=0;self.batches=0;self.ready=true;Ok(())}
-    pub(crate) fn write_home(&mut self,io:&mut impl Io,owned:&[u8],coalesce:bool)->Res<()>{if !self.ready||self.complete{return Err(EINVAL);}self.ready=false;self.skipped=self.state.write_cached_home(io,owned,coalesce)?;self.complete=true;Ok(())}
-    pub(crate) fn write_home_merged(&mut self,io:&mut impl Io,owned:&[u8],work:&mut[u8])->Res<()>{self.write_home_merged_blocks(io,owned,work)?;io.flush()?;self.complete=true;Ok(())}
+    pub(crate) fn capture(&mut self,live:&State,cache:&[u8],owned:&mut[u8])->Res<()>{if self.ready||self.home_done||self.complete||live.count==0||cache.len()!=CACHE||owned.len()!=CACHE{return Err(EINVAL);}self.state.desc=live.desc;self.state.tail=live.tail;self.state.tail_slot=live.tail_slot;self.state.count=live.count;self.state.epoch_count=live.epoch_count;self.state.records.copy_from_slice(&live.records);self.state.epochs.copy_from_slice(&live.epochs);for r in live.pending()?{let mut j=0;while j<r.count{let at=cache_at(plus(r.payload,j as u64)?);let n=(r.count-j).min((CACHE-at)/BLOCK);if n==0{return Err(EUCLEAN);}let bytes=n*BLOCK;owned.get_mut(at..at+bytes).ok_or(EUCLEAN)?.copy_from_slice(cache.get(at..at+bytes).ok_or(EUCLEAN)?);j+=n;}}self.skipped=0;self.omitted=0;self.batches=0;self.ready=true;Ok(())}
+    pub(crate) fn write_home(&mut self,io:&mut impl Io,owned:&[u8],coalesce:bool)->Res<()>{if !self.ready||self.complete{return Err(EINVAL);}self.ready=false;self.skipped=self.state.write_cached_home(io,owned,coalesce)?;self.home_done=true;self.complete=true;Ok(())}
+    pub(crate) fn write_home_merged(&mut self,io:&mut impl Io,owned:&[u8],work:&mut[u8])->Res<()>{self.write_home_merged_blocks(io,owned,work)?;self.stabilize(io)}
     /// Completion-only phase; `complete` remains false until a successful
     /// durability barrier. Ordinary retirement never accepts this alone.
-    fn write_home_merged_blocks(&mut self,io:&mut impl Io,owned:&[u8],work:&mut[u8])->Res<()>{if !self.ready||self.complete||owned.len()!=CACHE||work.len()!=WORK{return Err(EINVAL);}self.ready=false;let records=self.state.pending()?;let mut total=0usize;for r in records{r.validate_cached(owned)?;total=total.checked_add(r.count).ok_or(OVERFLOW)?;}if total==0||total>FINAL_MAX{return Err(EUCLEAN);}let mut used=0usize;let mut skipped=0u64;for r in records.iter().rev(){let before=used;for(i,&target)in r.plan()?.iter().enumerate(){if self.final_plan.get(..used).ok_or(EUCLEAN)?.iter().any(|x|x.target==target){continue;}*self.final_plan.get_mut(used).ok_or(EUCLEAN)?=HomeItem{target,source:plus(r.payload,i as u64)?};used+=1;}if used==before{skipped+=1;}}
+    pub(crate) fn write_home_merged_blocks(&mut self,io:&mut impl Io,owned:&[u8],work:&mut[u8])->Res<()>{if !self.ready||self.home_done||self.complete||owned.len()!=CACHE||work.len()!=WORK{return Err(EINVAL);}self.ready=false;let records=self.state.pending()?;let mut total=0usize;for r in records{r.validate_cached(owned)?;total=total.checked_add(r.count).ok_or(OVERFLOW)?;}if total==0||total>FINAL_MAX{return Err(EUCLEAN);}let mut used=0usize;let mut skipped=0u64;for r in records.iter().rev(){let before=used;for(i,&target)in r.plan()?.iter().enumerate(){if self.final_plan.get(..used).ok_or(EUCLEAN)?.iter().any(|x|x.target==target){continue;}*self.final_plan.get_mut(used).ok_or(EUCLEAN)?=HomeItem{target,source:plus(r.payload,i as u64)?};used+=1;}if used==before{skipped+=1;}}
         // Independent source cursor survives pool wrap. Sort exact unique
         // home targets; bounded completion groups, snapshot-only data.
         for i in 1..used{let item=*self.final_plan.get(i).ok_or(EUCLEAN)?;let mut j=i;while j>0&&self.final_plan.get(j-1).ok_or(EUCLEAN)?.target>item.target{let before=*self.final_plan.get(j-1).ok_or(EUCLEAN)?;*self.final_plan.get_mut(j).ok_or(EUCLEAN)?=before;j-=1;}*self.final_plan.get_mut(j).ok_or(EUCLEAN)?=item;}
         let mut at=0usize;let mut plan=[0u64;MAX];while at<used{let n=(used-at).min(MAX);for i in 0..n{let item=self.final_plan.get(at+i).ok_or(EUCLEAN)?;*plan.get_mut(i).ok_or(EUCLEAN)?=item.target;work.get_mut(i*BLOCK..(i+1)*BLOCK).ok_or(EUCLEAN)?.copy_from_slice(cache_block(owned,item.source)?);}io.write_blocks(plan.get(..n).ok_or(EUCLEAN)?,work.get(..n*BLOCK).ok_or(EUCLEAN)?)?;at+=n;}
-        self.skipped=skipped;self.omitted=(total-used)as u64;self.batches=used.div_ceil(MAX)as u64;Ok(())
+        self.skipped=skipped;self.omitted=(total-used)as u64;self.batches=used.div_ceil(MAX)as u64;self.home_done=true;Ok(())
     }
-    pub(crate) fn retire(&mut self,live:&mut State,io:&mut impl Io,scratch:&mut[u8])->Res<()>{let n=self.state.count;let e=self.state.epoch_count;if self.ready||!self.complete||n==0||e==0||live.desc!=self.state.desc||live.tail!=self.state.tail||live.tail_slot!=self.state.tail_slot||live.pending()?.get(..n)!=Some(self.state.pending()?)||live.pending_epochs()?.get(..e)!=Some(self.state.pending_epochs()?){return Err(EUCLEAN);}self.complete=false;live.retire_prefix(io,scratch,e)?;live.skipped=live.skipped.saturating_add(self.skipped);Ok(())}
+    /// Only a successful barrier can promote completed HOME to durable.
+    /// A concurrent caller's unrelated successful flush is not claimed as
+    /// this phase's completion, even if it incidentally persisted HOME.
+    pub(crate) fn stabilize(&mut self,io:&mut impl Io)->Res<()>{if self.ready||!self.home_done||self.complete{return Err(EUCLEAN);}io.flush()?;self.complete=true;Ok(())}
+    fn matches_prefix(&self,live:&State)->Res<(usize,usize)>{let n=self.state.count;let e=self.state.epoch_count;if n==0||e==0||live.desc!=self.state.desc||live.tail!=self.state.tail||live.tail_slot!=self.state.tail_slot||live.pending()?.get(..n)!=Some(self.state.pending()?)||live.pending_epochs()?.get(..e)!=Some(self.state.pending_epochs()?){return Err(EUCLEAN);}Ok((n,e))}
+    pub(crate) fn retire(&mut self,live:&mut State,io:&mut impl Io,scratch:&mut[u8])->Res<()>{if self.ready||!self.complete||!self.home_done{return Err(EUCLEAN);}let(_,e)=self.matches_prefix(live)?;self.complete=false;self.home_done=false;live.retire_prefix(io,scratch,e)?;live.skipped=live.skipped.saturating_add(self.skipped);Ok(())}
 }
 
 #[cfg(test)]
@@ -254,10 +267,15 @@ fn settle(mut io:Sim)->Sim{let mut j=reopen(&mut io).unwrap();j.recover_all(&mut
 #[test]fn packed_kernel_14_epochs_and_concurrent_snapshot_suffix(){let(mut io,mut j,mut cache)=fixture();let sizes=[1;8];for i in 0..7{group(&mut j,&mut io,&mut cache,8,&sizes,10+i).unwrap();}assert_eq!((j.count(),j.epoch_count,j.occupied().unwrap()),(56,7,63));assert!(j.should_checkpoint(false).unwrap());let mut s=Snapshot::empty(desc());let mut owned=vec![0;CACHE];s.capture(&j,&cache,&mut owned).unwrap();for i in 0..7{group(&mut j,&mut io,&mut cache,8,&sizes,20+i).unwrap();}assert_eq!((j.count(),j.epoch_count,j.occupied().unwrap()),(112,14,126));assert!(!j.can_admit(1,1).unwrap());s.write_home_merged(&mut io,&owned,&mut vec![0;WORK]).unwrap();verify(&io,8,&sizes,16);assert_eq!((s.merged_omitted(),s.merged_batches()),(48,1));let mut out=vec![0;BLOCK];j.read_visible(&mut io,&cache,home(0,0),&mut out).unwrap();assert_eq!(out,vec![26;BLOCK]);s.retire(&mut j,&mut io,&mut vec![0;BLOCK]).unwrap();assert_eq!((j.count(),j.epoch_count,j.tail.epoch,j.tail.member),(56,7,7,56));let io=settle(io.crash());verify(&io,8,&sizes,26);}
 #[test]fn packed_kernel_highwater_exact_triggers(){let(mut io,mut j,mut c)=fixture();let sizes=[1;8];for i in 0..12{group(&mut j,&mut io,&mut c,8,&sizes,10+i).unwrap();assert_eq!(j.should_checkpoint(false).unwrap(),i>=6);assert_eq!(j.should_checkpoint(true).unwrap(),i>=11);}assert!(j.can_admit(8,8).unwrap());let(mut io,mut j,mut c)=fixture();group(&mut j,&mut io,&mut c,6,&[32;8],10).unwrap();assert_eq!(j.occupied().unwrap(),193);assert!(j.should_checkpoint(true).unwrap());}
 fn live_cache(io:&Sim)->Vec<u8>{let d=desc();let mut b=vec![0;CACHE];for i in 0..POOL{b[i*BLOCK..(i+1)*BLOCK].copy_from_slice(&io.block(d.payload(i as u64).unwrap()));}b}
-fn fuse_group(j:&mut State,io:&mut impl Io,cache:&mut[u8],n:usize,counts:&[usize],step:u8)->Res<()>{let mut snap=Snapshot::empty(desc());let mut owned=vec![0;CACHE];let mut work=vec![0;WORK];group_inner(j,io,cache,n,counts,step,Some(Fusion{snapshot:&mut snap,owned:&mut owned,work:&mut work}))}
+fn fuse_group(j:&mut State,io:&mut impl Io,cache:&mut[u8],n:usize,counts:&[usize],step:u8)->Res<()>{let mut snap=Snapshot::empty(desc());let mut owned=vec![0;CACHE];let mut work=vec![0;WORK];group_inner(j,io,cache,n,counts,step,Some(Fusion{snapshot:&mut snap,owned:&mut owned,work:&mut work,prepared:false}))}
 #[test]fn packed_kernel_fused_four_publication_outcomes(){let(mut io,mut j,mut c)=fixture();let sizes=[1;8];for i in 0..5{group(&mut j,&mut io,&mut c,8,&sizes,10+i).unwrap();}let base=io.crash();let mut cases=BTreeSet::new();let mut cuts=0;for eager in [false,true]{for reverse in [false,true]{let mut t=base.clone();let mut z=reopen(&mut t).unwrap();let mut cache=live_cache(&t);t.eager=eager;t.reverse=reverse;t.step=0;fuse_group(&mut z,&mut t,&mut cache,8,&sizes,55).unwrap();assert_eq!((t.step,z.tail.member,z.count,z.epoch_count,z.retire_calls),(21,40,8,1,1));verify(&t,8,&sizes,14);let mut out=vec![0;BLOCK];z.read_visible(&mut t,&cache,home(0,0),&mut out).unwrap();assert_eq!(out,vec![55;BLOCK]);verify(&settle(t.crash()),8,&sizes,55);
  for i in 1..=21{for cut in [Cut::Before,Cut::After,Cut::Torn]{cuts+=1;let mut t=base.clone();let mut z=reopen(&mut t).unwrap();let mut cache=live_cache(&t);t.eager=eager;t.reverse=reverse;t.arm(i,cut);assert_eq!(fuse_group(&mut z,&mut t,&mut cache,8,&sizes,55),Err(EIO));let mut t=t.crash();let r=reopen(&mut t).unwrap();let a=r.tail.member+r.count as u64;assert!([0,40].contains(&r.tail.member)&&[40,48].contains(&a));cases.insert((r.tail.member,a));verify(&settle(t),8,&sizes,if a==48{55}else{14});}}}}
  assert_eq!(cases,BTreeSet::from([(0,40),(0,48),(40,40),(40,48)]));std::println!("actual packed fused four outcomes, cut count={cuts}");}
+fn prepared_fixture()->(Sim,State,Vec<u8>,Snapshot,Vec<u8>,Vec<u8>){let(mut io,mut j,mut c)=fixture();let sizes=[1;8];for i in 0..3{group(&mut j,&mut io,&mut c,8,&sizes,10+i).unwrap();}let mut s=Snapshot::empty(desc());let mut owned=vec![0;CACHE];let mut work=vec![0;WORK];s.capture(&j,&c,&mut owned).unwrap();s.write_home_merged_blocks(&mut io,&owned,&mut work).unwrap();assert!(s.home_done&&!s.complete);for i in 3..5{group(&mut j,&mut io,&mut c,8,&sizes,10+i).unwrap();}assert_eq!((j.count,j.epoch_count,s.state.count,s.state.epoch_count),(40,5,24,3));(io,j,c,s,owned,work)}
+#[test]fn packed_kernel_prepared_fusion_suffix_all_cuts(){let sizes=[1;8];let mut cases=BTreeSet::new();let mut cuts=0;for eager in [false,true]{for reverse in [false,true]{let(mut t,mut z,mut cache,mut s,mut owned,mut work)=prepared_fixture();t.eager=eager;t.reverse=reverse;t.step=0;group_inner(&mut z,&mut t,&mut cache,8,&sizes,55,Some(Fusion{snapshot:&mut s,owned:&mut owned,work:&mut work,prepared:true})).unwrap();assert_eq!((t.step,z.tail.member,z.count,z.epoch_count,z.retire_calls),(13,24,24,3,1));verify(&t,8,&sizes,12);let mut out=vec![0;BLOCK];z.read_visible(&mut t,&cache,home(0,0),&mut out).unwrap();assert_eq!(out,vec![55;BLOCK]);verify(&settle(t.crash()),8,&sizes,55);
+ for i in 1..=13{for cut in [Cut::Before,Cut::After,Cut::Torn]{cuts+=1;let(mut t,mut z,mut cache,mut s,mut owned,mut work)=prepared_fixture();t.eager=eager;t.reverse=reverse;t.arm(i,cut);assert_eq!(group_inner(&mut z,&mut t,&mut cache,8,&sizes,55,Some(Fusion{snapshot:&mut s,owned:&mut owned,work:&mut work,prepared:true})),Err(EIO));let mut t=t.crash();let r=reopen(&mut t).unwrap();let a=r.tail.member+r.count as u64;assert!([0,24].contains(&r.tail.member)&&[40,48].contains(&a));cases.insert((r.tail.member,a));verify(&settle(t),8,&sizes,if a==48{55}else{14});}}}}
+ assert_eq!(cases,BTreeSet::from([(0,40),(0,48),(24,40),(24,48)]));std::println!("actual prepared prefix+suffix fusion, ordinary cuts={cuts}");}
+#[test]fn packed_kernel_prepared_fallback_no_fit_stabilize(){let(mut io,mut j,mut c,mut s,mut owned,mut work)=prepared_fixture();let sizes=[1;8];for i in 5..14{group(&mut j,&mut io,&mut c,8,&sizes,10+i).unwrap();}io.step=0;assert_eq!(group_inner(&mut j,&mut io,&mut c,8,&sizes,55,Some(Fusion{snapshot:&mut s,owned:&mut owned,work:&mut work,prepared:true})),Err(EINVAL));assert_eq!(io.step,0);assert_eq!(s.retire(&mut j,&mut io,&mut vec![0;BLOCK]),Err(EUCLEAN));assert_eq!(io.step,0);s.stabilize(&mut io).unwrap();s.retire(&mut j,&mut io,&mut vec![0;BLOCK]).unwrap();assert_eq!((j.tail.member,j.count,j.epoch_count),(24,88,11));assert_eq!(io.step,3);verify(&settle(io.crash()),8,&sizes,23);}
 #[test]fn packed_kernel_fused_warm_each_lone_publication(){let(mut io,mut j,mut c)=fixture();let sizes=[1;8];for i in 0..7{group(&mut j,&mut io,&mut c,8,&sizes,10+i).unwrap();}let base=io.crash();for reverse in [false,true]{let mut t=base.clone();let mut z=reopen(&mut t).unwrap();let mut cache=live_cache(&t);t.reverse=reverse;t.arm(20,Cut::Before);assert_eq!(fuse_group(&mut z,&mut t,&mut cache,8,&sizes,55),Err(EIO));let mut f=t.clone();let mut r=reopen(&mut f).unwrap();f.arm(1,Cut::Before);assert_eq!(r.recover_all(&mut f,&mut vec![0;WORK],&mut vec![0;BLOCK]),Err(EIO));verify(&settle(f.crash()),8,&sizes,16);let mut r=reopen(&mut t).unwrap();assert_eq!((r.tail.member,r.tail.member+r.count as u64),if reverse{(0,64)}else{(56,56)});t.step=0;t.fail=None;r.recover_all(&mut t,&mut vec![0;WORK],&mut vec![0;BLOCK]).unwrap();verify(&t,8,&sizes,if reverse{55}else{16});group(&mut r,&mut t,&mut vec![0;CACHE],8,&sizes,88).unwrap();verify(&settle(t.crash()),8,&sizes,88);}}
 #[test]fn packed_kernel_fusion_cannot_spend_retiring_slots(){let(mut io,mut j,mut c)=fixture();let sizes=[1;8];for i in 0..14{group(&mut j,&mut io,&mut c,8,&sizes,10+i).unwrap();}io.step=0;assert_eq!(fuse_group(&mut j,&mut io,&mut c,8,&sizes,55),Err(EINVAL));assert_eq!(io.step,0);assert_eq!((j.count,j.epoch_count),(112,14));verify(&settle(io.crash()),8,&sizes,23);}
 #[test]fn packed_kernel_warm_empty_tail_guard_before_reuse(){let(mut io,mut j,mut cache)=fixture();group(&mut j,&mut io,&mut cache,8,&[32;8],7).unwrap();let mut s=Snapshot::empty(desc());let mut owned=vec![0;CACHE];s.capture(&j,&cache,&mut owned).unwrap();s.write_home_merged(&mut io,&owned,&mut vec![0;WORK]).unwrap();io.arm(2,Cut::Before);assert_eq!(s.retire(&mut j,&mut io,&mut vec![0;BLOCK]),Err(EIO));let mut z=reopen(&mut io).unwrap();assert_eq!(z.count(),0);io.arm(1,Cut::Before);assert_eq!(z.recover_all(&mut io,&mut vec![0;WORK],&mut vec![0;BLOCK]),Err(EIO));let old=io.clone().crash();let r=settle(old);verify(&r,8,&[32;8],7);io.step=0;io.fail=None;z.recover_all(&mut io,&mut vec![0;WORK],&mut vec![0;BLOCK]).unwrap();io.arm(1,Cut::After);assert_eq!(group(&mut z,&mut io,&mut vec![0;CACHE],1,&[1;8],55),Err(EIO));let r=settle(io.crash());verify(&r,8,&[32;8],7);}

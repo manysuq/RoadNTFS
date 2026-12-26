@@ -88,31 +88,39 @@ static void stats(void){unsigned long long groups=0,members=0,multi=0,bundles=0,
  printf("BIO_SPANS=%llu\nBIO_BLOCKS=%llu\nBIO_FALLBACK=%llu\nBIO_FAILED=%llu\nVECTOR_EPOCHS=%llu\nVECTOR_SPANS=%llu\nVECTOR_BLOCKS=%llu\nVECTOR_FALLBACK=%llu\nVECTOR_FAILED=%llu\n",bs,bb,bf,be,ve,vs,vb,vf,verr);
  unsigned long long pe=0,pm=0,pp=0,ep=0,hdr=0,pl=0,ret=0;int pfound=0;fd=open("/dev/kmsg",O_RDONLY|O_NONBLOCK);ck(fd>=0,"read actual packed stats");
  while((k=read(fd,line,sizeof(line)-1))>0){line[k]=0;char*p=strstr(line,"RNTFS_REDO_PACKED peak_epochs=");if(p){ck(sscanf(p,"RNTFS_REDO_PACKED peak_epochs=%llu peak_members=%llu peak_payload=%llu epochs=%llu headers=%llu payload=%llu retires=%llu",&pe,&pm,&pp,&ep,&hdr,&pl,&ret)==7,"actual packed occupancy/log traffic");pfound++;}}close(fd);
-#if defined(QB_PACKED)||defined(QB_HIGHWATER)||defined(QB_FUSE)||defined(QB_HIGHFUSE)
+#if defined(QB_PACKED)||defined(QB_HIGHWATER)||defined(QB_FUSE)||defined(QB_HIGHFUSE)||defined(QB_PREPARED)||defined(QB_HIGHPREP)
  ck(pfound==1&&pe<=14&&pm<=112&&pp<=258&&ep>0&&hdr==ep&&pl==hdr+N*(REPEAT+2)*(PART/B)&&ret<=ep,"exact packed log stats and capacity");
  ck(found==1&&gfound==1&&!bfound&&qfound==1&&mfound==(FILES==2)&&terminal==0&&max_ready<=16&&max_active<=16,"packed queue counters bounded");
 #else
  ck(!pfound&&!pe&&!pm&&!pp&&!ep&&!hdr&&!pl&&!ret,"no packed log in comparison control");
 #endif
  unsigned hi=0,dt=0,pt=0;int policy=0;fd=open("/dev/kmsg",O_RDONLY|O_NONBLOCK);ck(fd>=0,"read actual policy");while((k=read(fd,line,sizeof(line)-1))>0){line[k]=0;char*p=strstr(line,"RNTFS_REDO_PACKED_POLICY highwater=");if(p){ck(sscanf(p,"RNTFS_REDO_PACKED_POLICY highwater=%u dir_trigger=%u payload_trigger=%u",&hi,&dt,&pt)==3,"actual occupancy trigger");policy++;}}close(fd);
-#if defined(QB_HIGHWATER)||defined(QB_HIGHFUSE)
+#if defined(QB_HIGHWATER)||defined(QB_HIGHFUSE)||defined(QB_HIGHPREP)
  ck(policy==1&&hi==1&&dt==12&&pt==193,"actual highwater checkpoint trigger");
-#elif defined(QB_PACKED)||defined(QB_FUSE)
+#elif defined(QB_PACKED)||defined(QB_FUSE)||defined(QB_PREPARED)
  ck(policy==1&&hi==0&&dt==7&&pt==129,"actual half occupancy checkpoint trigger");
 #else
  ck(!policy&&!hi&&!dt&&!pt,"no packed occupancy policy in control");
 #endif
  printf("PACK_HIGHWATER=%u\nPACK_DIR_TRIGGER=%u\nPACK_PAYLOAD_TRIGGER=%u\n",hi,dt,pt);
  unsigned long long fusions=0;int ff=0;fd=open("/dev/kmsg",O_RDONLY|O_NONBLOCK);ck(fd>=0,"read actual fusion count");while((k=read(fd,line,sizeof(line)-1))>0){line[k]=0;char*p=strstr(line,"RNTFS_REDO_PACKED_FUSION fusions=");if(p){ck(sscanf(p,"RNTFS_REDO_PACKED_FUSION fusions=%llu",&fusions)==1,"actual shared-barrier retirements");ff++;}}close(fd);
-#if defined(QB_FUSE)||defined(QB_HIGHFUSE)
+#if defined(QB_FUSE)||defined(QB_HIGHFUSE)||defined(QB_PREPARED)||defined(QB_HIGHPREP)
  ck(ff==1&&fusions<=ret,"explicit fused policy actual retire count");
 #else
  ck(!ff&&!fusions,"no fused policy in control");
 #endif
  printf("PACK_FUSIONS=%llu\n",fusions);
+ unsigned long long offers=0,claims=0,pf=0,declined=0;int ppf=0;fd=open("/dev/kmsg",O_RDONLY|O_NONBLOCK);ck(fd>=0,"read actual prepared count");while((k=read(fd,line,sizeof(line)-1))>0){line[k]=0;char*p=strstr(line,"RNTFS_REDO_PACKED_PREPARED offers=");if(p){ck(sscanf(p,"RNTFS_REDO_PACKED_PREPARED offers=%llu claims=%llu fused=%llu declined=%llu",&offers,&claims,&pf,&declined)==4,"actual prepared handoff stats");ppf++;}}close(fd);
+#if defined(QB_PREPARED)||defined(QB_HIGHPREP)
+ ck(ppf==1&&offers==claims+declined&&pf<=claims&&pf==fusions,"each actual offer claimed/declined, only prepared fusions");
+#else
+ ck(!ppf&&!offers&&!claims&&!pf&&!declined,"no prepared policy in control");
+#endif
+ printf("PACK_PREP_OFFERS=%llu\nPACK_PREP_CLAIMS=%llu\nPACK_PREP_FUSED=%llu\nPACK_PREP_DECLINED=%llu\n",offers,claims,pf,declined);
+
 
  printf("PACK_PEAK_EPOCHS=%llu\nPACK_PEAK_MEMBERS=%llu\nPACK_PEAK_PAYLOAD=%llu\nPACK_EPOCHS=%llu\nPACK_HEADERS=%llu\nPACK_PAYLOAD=%llu\nPACK_RETIRES=%llu\n",pe,pm,pp,ep,hdr,pl,ret);
-#if defined(QB_QUEUEBIO)||defined(QB_QUEUEMULTI)||defined(QB_PACKED)||defined(QB_HIGHWATER)||defined(QB_FUSE)||defined(QB_HIGHFUSE)
+#if defined(QB_QUEUEBIO)||defined(QB_QUEUEMULTI)||defined(QB_PACKED)||defined(QB_HIGHWATER)||defined(QB_FUSE)||defined(QB_HIGHFUSE)||defined(QB_PREPARED)||defined(QB_HIGHPREP)
  /* Already checked exact queue counters and direct/packed accounting. */
 #elif defined(QB_QUEUE)
  ck(found==1&&gfound==1&&bfound==1&&qfound==1&&mfound==(FILES==2)&&terminal==0&&max_ready<=16&&max_active<=16,"queue counters exact bounded");
@@ -134,6 +142,10 @@ int main(void){setvbuf(stdout,NULL,_IONBF,0);setvbuf(stderr,NULL,_IONBF,0);if(ge
  module("/rust_ntfs.ko");
 #ifdef QB_V3
  ck(!mount("/dev/vda","/mnt","rustntfs",0,BASE),"v3 singleton control");
+#elif defined(QB_PREPARED)
+ ck(!mount("/dev/vda","/mnt","rustntfs",0,BASE ",experimental_redo_packed,experimental_redo_packed_fuse,experimental_redo_packed_prepared_fuse,experimental_group_commit,experimental_redo_epoch_queue" MULTI),"actual packed prepared N queue");
+#elif defined(QB_HIGHPREP)
+ ck(!mount("/dev/vda","/mnt","rustntfs",0,BASE ",experimental_redo_packed,experimental_redo_packed_highwater,experimental_redo_packed_fuse,experimental_redo_packed_prepared_fuse,experimental_group_commit,experimental_redo_epoch_queue" MULTI),"actual packed highwater prepared N queue");
 #elif defined(QB_FUSE)
  ck(!mount("/dev/vda","/mnt","rustntfs",0,BASE ",experimental_redo_packed,experimental_redo_packed_fuse,experimental_group_commit,experimental_redo_epoch_queue" MULTI),"actual packed fused N queue");
 #elif defined(QB_HIGHFUSE)
