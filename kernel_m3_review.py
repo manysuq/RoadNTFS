@@ -76,7 +76,7 @@ def review(m2,m3):
     # printk can interleave with a userspace console line. Preserve actual
     # EIO evidence above; remove only known inserted worker-failure line
     # for the userspace PASS label check.
-    labels=re.sub(r"\[\s*\d+\.\d+\]\[\s*T\d+\] rustntfs: redo checkpoint failed .*?\n","",log)
+    labels=re.sub(r"\[\s*\d+\.\d+\]\[\s*[CT]\d+\] (?:rustntfs: redo checkpoint failed|Buffer I/O error).*?\n","",log)
     for part in ["worker failure surfaced by fsync","syncfs reports checkpoint failure","postfailure read refused","postfailure write refused"]:
         assert "PASS: "+part in labels,part
     prior=bytearray(raw)
