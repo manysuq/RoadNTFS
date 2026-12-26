@@ -139,14 +139,21 @@ fn cache_block(cache:&[u8],cursor:u64)->Res<&[u8]>{if cache.len()!=CACHE{return 
 fn cache_block_mut(cache:&mut[u8],cursor:u64)->Res<&mut[u8]>{if cache.len()!=CACHE{return Err(EINVAL);}let at=cache_at(cursor);cache.get_mut(at..at+BLOCK).ok_or(EUCLEAN)}
 fn encode_header(d:&Desc,c:Cert,records:&[Record],h:&mut[u8])->Res<()>{c.valid()?;if h.len()!=c.headers*BLOCK||records.len()!=c.members{return Err(EINVAL);}common(d,h,HEADER_MAGIC)?;c.fields(h)?;let mut item=BASE+c.members*MEM_BYTES;let mut seen=0;let mut cursor=plus(c.start,c.headers as u64)?;for(i,r)in records.iter().enumerate(){r.validate(d)?;if r.seq!=plus(c.first,i as u64)?||r.payload!=cursor{return Err(EUCLEAN);}let p=BASE+i*MEM_BYTES;put64(h,p,r.owner)?;put64(h,p+8,r.owner_seq as u64)?;put64(h,p+16,r.off)?;put64(h,p+24,r.len)?;put32(h,p+32,r.count as u32)?;for(j,&t)in r.plan()?.iter().enumerate(){put64(h,item,t)?;put32(h,item+8,*r.checks.get(j).ok_or(EUCLEAN)?)?;item+=ITEM_BYTES;seen+=1;}cursor=plus(cursor,r.count as u64)?;}if seen!=c.data||cursor!=c.end()?{return Err(EUCLEAN);}Ok(())}
 
+// Temporary bounded reverse frontier index, never serialized or published.
+// First encounter in reverse epoch order is the target's latest writer.
+#[derive(Clone,Copy)]
+struct CoverItem{target:u64,owner:u64,logical:u64,owner_seq:u16}
+#[cfg(test)]
+const EMPTY_COVER:CoverItem=CoverItem{target:0,owner:0,logical:0,owner_seq:0};
+
 #[derive(Clone,Copy)]
 struct ShadowPlan{tail:Tail,slot:usize,records:usize,epochs:usize,blocks:usize}
 
 /// All fields have all-zero valid representation. C allocates this state
 /// once; in production never construct it by value on the kernel stack.
-pub(crate) struct State{pub desc:Desc,tail:Tail,tail_slot:usize,count:usize,epoch_count:usize,skipped:u64,peak_epochs:u64,peak_members:u64,peak_payload:u64,total_epochs:u64,total_headers:u64,total_payload:u64,retire_calls:u64,shadow_retires:u64,shadow_blocks:u64,shadow_fusions:u64,records:[Record;RECORDS],epochs:[Cert;DIRECTORY],header:[u8;2*BLOCK]}
+pub(crate) struct State{pub desc:Desc,tail:Tail,tail_slot:usize,count:usize,epoch_count:usize,skipped:u64,peak_epochs:u64,peak_members:u64,peak_payload:u64,total_epochs:u64,total_headers:u64,total_payload:u64,retire_calls:u64,shadow_retires:u64,shadow_blocks:u64,shadow_fusions:u64,records:[Record;RECORDS],epochs:[Cert;DIRECTORY],header:[u8;2*BLOCK],coverage:[CoverItem;FINAL_MAX]}
 impl State{
-    #[cfg(test)]fn empty(d:Desc)->Self{Self{desc:d,tail:EMPTY_TAIL,tail_slot:0,count:0,epoch_count:0,skipped:0,peak_epochs:0,peak_members:0,peak_payload:0,total_epochs:0,total_headers:0,total_payload:0,retire_calls:0,shadow_retires:0,shadow_blocks:0,shadow_fusions:0,records:[EMPTY;RECORDS],epochs:[EMPTY_CERT;DIRECTORY],header:[0;2*BLOCK]}}
+    #[cfg(test)]fn empty(d:Desc)->Self{Self{desc:d,tail:EMPTY_TAIL,tail_slot:0,count:0,epoch_count:0,skipped:0,peak_epochs:0,peak_members:0,peak_payload:0,total_epochs:0,total_headers:0,total_payload:0,retire_calls:0,shadow_retires:0,shadow_blocks:0,shadow_fusions:0,records:[EMPTY;RECORDS],epochs:[EMPTY_CERT;DIRECTORY],header:[0;2*BLOCK],coverage:[EMPTY_COVER;FINAL_MAX]}}
     pub(crate) fn pending(&self)->Res<&[Record]>{self.records.get(..self.count).ok_or(EUCLEAN)}
     fn pending_epochs(&self)->Res<&[Cert]>{self.epochs.get(..self.epoch_count).ok_or(EUCLEAN)}
     pub(crate) fn count(&self)->usize{self.count}
@@ -277,6 +284,7 @@ impl State{
     // Coverage is over exact rounded physical DATA blocks, but must also
     // match original owner, sequence and logical block. A partial write's
     // postimage is a *full* block with the previous edges already merged.
+    #[cfg(test)] // prior partition oracle, kept independent of the new frontier
     fn covers(prefix:&[Record],suffix:&[Record])->Res<bool>{
         let mut all=true;
         for r in prefix{for(i,&target)in r.plan()?.iter().enumerate(){
@@ -306,14 +314,50 @@ impl State{
             at=end;
         }if at!=self.count{return Err(EUCLEAN);}Ok(())
     }
+    // For each target let L be the latest *complete epoch's* index.
+    // Retiring prefix [0,e) is safe exactly when every target has L>=e:
+    // if L<e, its last image would disappear; conversely every retired
+    // image has a retained latest image. Hence maximal e=min(L).
+    // Reverse scan observes each L on first insertion. All same-physical
+    // occurrences must bind the identical owner+sequence+rounded logical
+    // block (even if no retirement is possible). Do not use any draft.
+    // Work is bounded by 256 live data blocks, and owned by heap State.
+    fn covered_prefix(&mut self)->Res<(usize,usize)>{
+        let records=self.records.get(..self.count).ok_or(EUCLEAN)?;
+        let epochs=self.epochs.get(..self.epoch_count).ok_or(EUCLEAN)?;
+        if epochs.len()<2{return Ok((0,0));}
+        let mut end=records.len();let mut used=0usize;let mut total=0usize;
+        let mut frontier=None;
+        for (e,c) in epochs.iter().enumerate().rev(){
+            c.valid()?;
+            let start=end.checked_sub(c.members).ok_or(EUCLEAN)?;
+            let mut data=0usize;
+            for r in records.get(start..end).ok_or(EUCLEAN)?{
+                if r.count==0{return Err(EUCLEAN);}
+                data=data.checked_add(r.count).ok_or(OVERFLOW)?;
+                for (i,&target) in r.plan()?.iter().enumerate(){
+                    let logical=plus(r.off&!(BLOCK as u64-1),(i*BLOCK)as u64)?;
+                    if let Some(item)=self.coverage.get(..used).ok_or(EUCLEAN)?.iter().find(|x|x.target==target){
+                        if item.owner!=r.owner||item.owner_seq!=r.owner_seq||item.logical!=logical{return Err(EUCLEAN);}
+                    }else{
+                        *self.coverage.get_mut(used).ok_or(EUCLEAN)?=CoverItem{target,owner:r.owner,logical,owner_seq:r.owner_seq};
+                        used+=1;
+                        frontier=Some((e,start));
+                    }
+                }
+            }
+            if data!=c.data{return Err(EUCLEAN);}
+            total=total.checked_add(data).ok_or(OVERFLOW)?;
+            if total>FINAL_MAX{return Err(EUCLEAN);}
+            end=start;
+        }
+        if end!=0||used==0{return Err(EUCLEAN);}
+        frontier.ok_or(EUCLEAN)
+    }
     fn shadow_plan(&mut self,cache:&[u8])->Res<Option<ShadowPlan>>{
         if cache.len()!=CACHE{return Err(EINVAL);}if self.epoch_count<2{return Ok(None);}
-        let mut n=self.count;let mut selected=None;
-        for e in (1..self.epoch_count).rev(){let c=*self.pending_epochs()?.get(e).ok_or(EUCLEAN)?;n=n.checked_sub(c.members).ok_or(EUCLEAN)?;
-            let records=self.pending()?;if n==0||n>=self.count{return Err(EUCLEAN);}
-            if Self::covers(records.get(..n).ok_or(EUCLEAN)?,records.get(n..).ok_or(EUCLEAN)?)?{selected=Some((e,n));break;}
-        }
-        let Some((e,n))=selected else{return Ok(None);};self.validate_shadow_material(cache)?;
+        let(e,n)=self.covered_prefix()?;if e==0{return Ok(None);}if n==0||n>=self.count{return Err(EUCLEAN);}
+        self.validate_shadow_material(cache)?;
         let all=self.pending_epochs()?;let last=*all.get(e-1).ok_or(EUCLEAN)?;let req=Required::from_suffix(all.get(e..).ok_or(EUCLEAN)?)?;
         let tail=Tail{generation:plus(self.tail.generation,1)?,epoch:last.epoch,member:last.last()?,payload:last.end()?,required:req};tail.follows(self.tail)?;
         let blocks=self.pending()?.get(..n).ok_or(EUCLEAN)?.iter().try_fold(0usize,|x,r|x.checked_add(r.count).ok_or(OVERFLOW))?;
@@ -593,4 +637,105 @@ fn shadow_fused_draft_only_coverage_not_admitted_and_max_nofit(){
     assert!(j.shadow_retire_for(&mut io,&c,&mut vec![0;BLOCK],Some((8,32))).unwrap());assert_eq!(io.step,2);assert!(j.can_admit(8,32).unwrap());
 }
 
+
+// Populate only the validated-metadata shape consumed by covered_prefix.
+// This helper deliberately does NOT exercise material validation or writes;
+// all prior crash/CRC/warm tests still exercise the full shadow path.
+fn frontier_history(j:&mut State,masks:&[u32]){
+    j.count=0;j.epoch_count=masks.len();let mut cursor=0u64;
+    for (e,&mask) in masks.iter().enumerate(){
+        let first=j.count as u64+1;let mut members=0usize;
+        for target in 0..32{
+            if mask&(1u32<<target)==0{continue;}
+            let mut r=EMPTY;
+            r.seq=j.count as u64+1;r.owner=36+(target/8)as u64;r.owner_seq=1;
+            // Deliberately vary partial byte offsets and lengths while retaining
+            // the same full rounded logical block and fragmented physical map.
+            r.off=(target%8*BLOCK)as u64+(e%17)as u64;
+            r.len=(BLOCK-e%17)as u64;r.count=1;r.payload=cursor+1+members as u64;
+            r.targets[0]=0x100000+(target*2*BLOCK)as u64;
+            j.records[j.count]=r;j.count+=1;members+=1;
+        }
+        assert!((1..=8).contains(&members));
+        let c=Cert{epoch:e as u64+1,first,start:cursor,members,data:members,headers:1,total:members+1,header_crc:0,fingerprint:0};
+        j.epochs[e]=c;cursor+=c.total as u64;
+    }
+}
+fn frontier_old_oracle(j:&State)->Res<(usize,usize)>{
+    let mut n=j.count;
+    for e in (1..j.epoch_count).rev(){
+        n=n.checked_sub(j.epochs[e].members).ok_or(EUCLEAN)?;
+        if State::covers(j.pending()?.get(..n).ok_or(EUCLEAN)?,j.pending()?.get(n..).ok_or(EUCLEAN)?)?{return Ok((e,n));}
+    }Ok((0,0))
+}
+#[test]
+fn shadow_frontier_exhaustive_complete_epoch_equivalence(){
+    let mut j=State::empty(desc());let mut histories=0usize;
+    for len in 2u32..=4{
+        for seq in 0..15usize.pow(len){
+            let mut z=seq;let mut masks=[0u32;4];
+            for x in masks.iter_mut().take(len as usize){*x=(z%15+1)as u32;z/=15;}
+            frontier_history(&mut j,&masks[..len as usize]);
+            let got=j.covered_prefix().unwrap();let expected=frontier_old_oracle(&j).unwrap();
+            assert_eq!(got,expected,"masks {:?}",&masks[..len as usize]);
+            let mut independent=(0,0);
+            for e in 1..len as usize{
+                let a=masks[..e].iter().fold(0,|x,&y|x|y);
+                let b=masks[e..len as usize].iter().fold(0,|x,&y|x|y);
+                if a&!b==0{independent=(e,masks[..e].iter().map(|m|m.count_ones()as usize).sum());}
+            }
+            assert_eq!(got,independent);histories+=1;
+        }
+    }
+    assert_eq!(histories,54225);std::println!("frontier exhaustive histories={histories}");
+}
+#[test]
+fn shadow_frontier_full_directory_fragmented_random_history(){
+    let mut j=State::empty(desc());let mut rng=0x9e3779b97f4a7c15u64;
+    for iteration in 0..20000u64{
+        let mut masks=[0u32;DIRECTORY];let len=2+iteration as usize%(DIRECTORY-1);
+        for m in masks.iter_mut().take(len){
+            rng^=rng<<13;rng^=rng>>7;rng^=rng<<17;
+            let mut v=(rng as u32)|1;
+            while v.count_ones()>8{v&=v-1;}
+            *m=v;
+        }
+        // Force both long hot and disjoint histories in addition to mixed.
+        if iteration%11==0{masks[..len].fill(0x0000f00f);}
+        if iteration%13==0{for (i,m) in masks[..len].iter_mut().enumerate(){*m=1u32<<i;}}
+        frontier_history(&mut j,&masks[..len]);
+        assert_eq!(j.covered_prefix().unwrap(),frontier_old_oracle(&j).unwrap());
+    }
+    assert!(core::mem::size_of::<State>()<128*1024&&core::mem::size_of::<Snapshot>()<128*1024);
+    std::println!("frontier mixed histories=20000 state={} snapshot={}",core::mem::size_of::<State>(),core::mem::size_of::<Snapshot>());
+}
+#[test]
+fn shadow_frontier_mismatch_even_when_no_prefix_and_bounds(){
+    let mut j=State::empty(desc());
+    for mutation in 0..3{
+        frontier_history(&mut j,&[3,1,1]); // distinct target1 only in epoch0 => no prefix
+        assert_eq!(j.covered_prefix(),Ok((0,0)));
+        let r=&mut j.records[3];
+        match mutation{0=>r.owner+=1,1=>r.owner_seq+=1,_=>r.off+=BLOCK as u64}
+        assert_eq!(j.covered_prefix(),Err(EUCLEAN));
+    }
+    frontier_history(&mut j,&[3,3]);j.epochs[1].members+=1;assert_eq!(j.covered_prefix(),Err(EUCLEAN));
+    frontier_history(&mut j,&[3,3]);j.epochs[1].data+=1;j.epochs[1].total+=1;assert_eq!(j.covered_prefix(),Err(EUCLEAN));
+    // Maximal 256 live data images over two complete epochs. Each has
+    // 4 full 32-block records; last occurrence is in epoch1 for all 128.
+    j.count=8;j.epoch_count=2;
+    for e in 0..2{
+        j.epochs[e]=Cert{epoch:e as u64+1,first:(e*4+1)as u64,start:(e*129)as u64,members:4,data:128,headers:1,total:129,header_crc:0,fingerprint:0};
+        for n in 0..4{
+            let mut r=EMPTY;r.seq=(e*4+n+1)as u64;r.owner=36+n as u64;r.owner_seq=1;r.count=32;r.len=(32*BLOCK)as u64;r.payload=(e*129+1+n*32)as u64;
+            for i in 0..32{r.targets[i]=0x100000+((n*32+i)*BLOCK)as u64;}
+            j.records[e*4+n]=r;
+        }
+    }
+    assert_eq!(j.covered_prefix(),Ok((1,4)));
+    // Distinct 256 targets fill every scratch entry; no stale item reuse.
+    for r in &mut j.records[4..8]{for t in &mut r.targets{*t+=128*BLOCK as u64;}}
+    assert_eq!(j.covered_prefix(),Ok((0,0)));
+    frontier_history(&mut j,&[1,1]);assert_eq!(j.covered_prefix(),Ok((1,1)));
+}
 }
