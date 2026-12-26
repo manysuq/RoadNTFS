@@ -371,17 +371,19 @@ pub(crate) struct EpochMember<'a> {
     pub plan:&'a [u64],pub new_data:&'a [u8],
 }
 fn epoch_member_compatible(r:&Record, earlier:&[Record])->Res<()> {
-    if earlier.is_empty(){return Ok(());}
-    if r.off%BLOCK as u64!=0 || r.len!=r.count as u64*BLOCK as u64{return Err(EUCLEAN);}
+    // Compare rounded logical intervals: disjoint byte requests can
+    // still require the same complete postimage, which cannot be grouped.
+    let mask=!(BLOCK as u64-1);
+    let start=r.off&mask;
+    let end=r.off.checked_add(r.len).and_then(|v|v.checked_add(BLOCK as u64-1)).ok_or(OVERFLOW)?&mask;
     for p in earlier {
-        if (p.owner==r.owner && p.owner_seq!=r.owner_seq) || p.off%BLOCK as u64!=0 ||
-            p.len!=p.count as u64*BLOCK as u64 {return Err(EUCLEAN);}
-        let old_end=p.off.checked_add(p.len).ok_or(OVERFLOW)?;
-        let end=r.off.checked_add(r.len).ok_or(OVERFLOW)?;
+        if p.owner==r.owner && p.owner_seq!=r.owner_seq{return Err(EUCLEAN);}
+        let old_start=p.off&mask;
+        let old_end=p.off.checked_add(p.len).and_then(|v|v.checked_add(BLOCK as u64-1)).ok_or(OVERFLOW)?&mask;
         // Distinct regular files may have equal logical offsets. Their
         // physical ownership is independently proven at admission/replay;
         // reject every cross-member physical alias regardless of owner.
-        if p.owner==r.owner && p.off<end && r.off<old_end{return Err(EUCLEAN);}
+        if p.owner==r.owner && old_start<end && start<old_end{return Err(EUCLEAN);}
         for t in r.plan()? {if p.plan()?.contains(t){return Err(EUCLEAN);}}
     }
     Ok(())
@@ -2112,6 +2114,83 @@ mod tests {
          j.append_epoch_cached_bundled(&mut q,&m,&mut vec![0;BLOCK],&mut cache,Some(&mut vec![0;WORK])).unwrap();assert_eq!((q.batches,q.records),(0,8));}
         assert_eq!(j.count(),8);let c=EpochCertificate::decode(&desc(),&io.block(desc().marker_at(7).unwrap())).unwrap().unwrap();assert_eq!((c.first,c.members),(8,8));
         let settled=epoch_settle(io);for i in 0..8{for p in &plans[i]{assert_eq!(settled.block(*p),vec![i as u8+10;BLOCK]);}}assert_eq!(settled.block(B),vec![7;BLOCK]);
+    }
+
+    #[test]
+    fn redo_epoch_partial_eight_three_block_members_all_cuts_and_exact_slack(){
+        let mut base=epoch_seed();
+        let plans:Vec<Vec<u64>>=(0..8).map(|i|(0..3).map(|b|256*1024+(4*i+b) as u64*BLOCK as u64).collect()).collect();
+        let old:Vec<Vec<u8>>=(0..8).map(|i|(0..3*BLOCK).map(|x|((x*13+i*5)%251+1) as u8).collect()).collect();
+        let data:Vec<Vec<u8>>=old.iter().enumerate().map(|(i,old)|{let mut full=old.clone();
+            for (j,b) in full[BLOCK-7..2*BLOCK+10].iter_mut().enumerate(){*b=((17*j+19*i+37)%251+1) as u8;}full}).collect();
+        for i in 0..8{for k in 0..3{base.write(plans[i][k],&old[i][k*BLOCK..(k+1)*BLOCK]).unwrap();}}
+        base.flush().unwrap();let base=base.crash();
+        let members:Vec<_>=(0..8).map(|i|EpochMember{owner:90,owner_seq:1,off:(i*4*BLOCK+BLOCK-7) as u64,
+            len:(BLOCK+17) as u64,plan:&plans[i],new_data:&data[i]}).collect();
+        let mut cuts=0;
+        for reverse in [false,true] {
+            let mut good=base.clone();let mut j=epoch_open(&mut good).unwrap();good.step=0;
+            {let mut q=EpochBundleIo{io:&mut good,batches:0,records:0,reverse,last:vec![]};
+             j.append_epoch_cached_bundled(&mut q,&members,&mut vec![0;BLOCK],&mut vec![0;CACHE],Some(&mut vec![0;WORK])).unwrap();
+             assert_eq!((q.batches,q.records,q.last.len()),(1,0,MAX));}
+            assert_eq!(good.step,35);assert_eq!(j.count(),8);
+            let settled=epoch_settle(good);
+            for i in 0..8{for k in 0..3{assert_eq!(settled.block(plans[i][k]),data[i][k*BLOCK..(k+1)*BLOCK]);}}
+            let mut ambiguity=0;
+            for step in 1..=35{for cut in [Cut::Before,Cut::After,Cut::Torn]{
+                cuts+=1;let mut io=base.clone();let mut j=epoch_open(&mut io).unwrap();io.step=0;io.fail=Some((step,cut));
+                {let mut q=EpochBundleIo{io:&mut io,batches:0,records:0,reverse,last:vec![]};
+                 assert_eq!(j.append_epoch_cached_bundled(&mut q,&members,&mut vec![0;BLOCK],&mut vec![0;CACHE],Some(&mut vec![0;WORK])),Err(EIO));}
+                assert_eq!(j.count(),0);let mut crash=io.crash();let count=epoch_open(&mut crash).unwrap().count();assert!(count==0||count==8);
+                let settled=epoch_settle(crash);let expected=if count==8{ambiguity+=1;&data}else{&old};
+                for i in 0..8{for k in 0..3{assert_eq!(settled.block(plans[i][k]),expected[i][k*BLOCK..(k+1)*BLOCK]);}}
+            }}assert!(ambiguity>0);
+        }
+        assert_eq!(cuts,210);std::println!("partial epoch append cuts={cuts}");
+    }
+
+    #[test]
+    fn redo_epoch_partial_late_overlay_rmw_snapshot_suffix_and_eof_slack(){
+        let mut io=epoch_seed();let mut j=epoch_open(&mut io).unwrap();let mut cache=vec![0;CACHE];
+        // Prior committed full postimage still only in overlay; raw A is zero.
+        cached(&mut j,&mut io,&mut cache,&[A],0x41);
+        let mut snap=Snapshot::empty(desc());let mut owned=vec![0;CACHE];snap.capture(&j,&cache,&mut owned).unwrap();
+        let mut a=vec![0;BLOCK];let mut c=vec![0;BLOCK];
+        j.read_visible(&mut io,&cache,A,&mut a).unwrap();j.read_visible(&mut io,&cache,C,&mut c).unwrap();
+        assert_eq!(a,vec![0x41;BLOCK]);assert_eq!(c,vec![0;BLOCK]);
+        a[17..26].fill(0x99);c[BLOCK-23..BLOCK-6].fill(0xaa); // six preserved bytes of allocated EOF slack
+        let p=[A];let q=[C];let members=[EpochMember{owner:90,owner_seq:1,off:17,len:9,plan:&p,new_data:&a},
+            EpochMember{owner:90,owner_seq:1,off:(2*BLOCK+BLOCK-23) as u64,len:17,plan:&q,new_data:&c}];
+        j.append_epoch_cached_bundled(&mut io,&members,&mut vec![0;BLOCK],&mut cache,Some(&mut vec![0;WORK])).unwrap();
+        assert_eq!(j.count(),3);assert_eq!(io.block(A),vec![0;BLOCK]);
+        snap.write_home(&mut io,&owned,true).unwrap();snap.retire(&mut j,&mut io,&mut vec![0;BLOCK]).unwrap();
+        assert_eq!(j.count(),2);assert_eq!(io.block(A),vec![0x41;BLOCK]);
+        let mut out=vec![0;BLOCK];j.read_visible(&mut io,&cache,A,&mut out).unwrap();assert_eq!(out,a);
+        j.read_visible(&mut io,&cache,C,&mut out).unwrap();assert_eq!(out,c);
+        let mut complete=io.clone().crash();let mut opened=epoch_open(&mut complete).unwrap();opened.recover_all(&mut complete,&mut vec![0;WORK],&mut vec![0;BLOCK]).unwrap();
+        for step in 1..=complete.step{for cut in [Cut::Before,Cut::After,Cut::Torn]{
+            let mut rec=io.clone().crash();let mut opened=epoch_open(&mut rec).unwrap();rec.fail=Some((step,cut));
+            assert!(opened.recover_all(&mut rec,&mut vec![0;WORK],&mut vec![0;BLOCK]).is_err());
+            let done=epoch_settle(rec);assert_eq!(done.block(A),a);assert_eq!(done.block(C),c);
+        }}
+    }
+
+    #[test]
+    fn redo_epoch_partial_conflicting_rounded_ranges_bad_shape_and_alias_refused_before_io(){
+        let mut io=epoch_seed();let mut j=epoch_open(&mut io).unwrap();let mut cache=vec![0;CACHE];let mut work=vec![0;WORK];let mut scratch=vec![0;BLOCK];
+        let a=vec![3;BLOCK];let b=vec![5;BLOCK];let p=[A];let q=[B];let step=io.step;
+        let mut members=[EpochMember{owner:90,owner_seq:1,off:7,len:17,plan:&p,new_data:&a},
+            EpochMember{owner:90,owner_seq:1,off:111,len:17,plan:&q,new_data:&b}];
+        // Even with a forged distinct physical mapping, same rounded logical block conflicts.
+        assert_eq!(j.append_epoch_cached_bundled(&mut io,&members,&mut scratch,&mut cache,Some(&mut work)),Err(EUCLEAN));
+        members[1].owner=91;members[1].plan=&p;
+        assert_eq!(j.append_epoch_cached_bundled(&mut io,&members,&mut scratch,&mut cache,Some(&mut work)),Err(EUCLEAN));
+        members[1].plan=&q;members[1].off=(BLOCK-7) as u64;members[1].len=17;
+        assert_eq!(j.append_epoch_cached_bundled(&mut io,&members,&mut scratch,&mut cache,Some(&mut work)),Err(EUCLEAN));
+        assert_eq!(step,io.step);assert_eq!(j.count(),0);
+        members[1].off=111; // equal rounded ranges in different files are allowed only with disjoint physical plans.
+        j.append_epoch_cached_bundled(&mut io,&members,&mut scratch,&mut cache,Some(&mut work)).unwrap();
+        let done=epoch_settle(io);assert_eq!(done.block(A),a);assert_eq!(done.block(B),b);
     }
 
 }

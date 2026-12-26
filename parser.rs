@@ -4686,10 +4686,10 @@ pub extern "C" fn rntfs_redo_epoch_vector_abi_size()->usize {core::mem::size_of:
 #[no_mangle]
 pub unsafe extern "C" fn rntfs_redo_append_epoch_vector(ctx:*mut c_void,state:*const c_void,
     storage:*mut c_void,raw:*const EpochVectorAbi,n:usize,item_size:usize,
-    scratch:*mut u8,cache:*mut u8,batch:u8,bundle:*mut u8)->i32{
+    scratch:*mut u8,cache:*mut u8,batch:u8,bundle:*mut u8,partial:u8)->i32{
     if ctx.is_null() || storage.is_null() || raw.is_null() || !raw.is_aligned() ||
         n<2 || n>redo::EPOCH_MAX || item_size!=core::mem::size_of::<EpochVectorAbi>() ||
-        scratch.is_null() || cache.is_null() || scratch==cache || batch>1 ||
+        scratch.is_null() || cache.is_null() || scratch==cache || batch>1 || partial>1 ||
         (!bundle.is_null() && (batch==0 || bundle==scratch || bundle==cache)){return EINVAL;}
     let Some(v)=(unsafe{state.cast::<Volume>().as_ref()})else{return EINVAL;};
     let Some(j)=(unsafe{storage.cast::<redo::State>().as_mut()})else{return EINVAL;};
@@ -4700,9 +4700,13 @@ pub unsafe extern "C" fn rntfs_redo_append_epoch_vector(ctx:*mut c_void,state:*c
     for (i,m) in caller.iter().enumerate(){
         if m.file_state.is_null() || m.caller_plan.is_null() || !m.caller_plan.is_aligned() || m.input.is_null() ||
             m.reserved16!=0 || m.reserved32!=0 || m.owner_seq==0 || m.slots==0 || m.slots>redo::MAX ||
-            m.off%redo::BLOCK as u64!=0{return EINVAL;}
+            m.len==0 || m.len>redo::WORK{return EINVAL;}
         let Some(bytes)=m.slots.checked_mul(redo::BLOCK)else{return OVERFLOW;};
-        if bytes!=m.len{return EINVAL;}
+        if partial==0 && (m.off%redo::BLOCK as u64!=0 || bytes!=m.len){return EINVAL;}
+        let start=m.off&!(redo::BLOCK as u64-1);
+        let Some(end)=m.off.checked_add(m.len as u64).and_then(|v|v.checked_add(redo::BLOCK as u64-1))else{return OVERFLOW;};
+        let rounded=end&!(redo::BLOCK as u64-1);
+        if rounded.checked_sub(start)!=Some(bytes as u64){return EINVAL;}
         let f=match unsafe{cached_mapping(m.file_state)}{Ok(f)=>f,Err(e)=>return e};
         let plan=unsafe{slice::from_raw_parts(m.caller_plan,m.slots)};
         let Some(p)=computed.get_mut(..m.slots)else{return EINVAL;};
