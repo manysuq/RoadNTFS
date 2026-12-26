@@ -1903,6 +1903,44 @@ mod tests {
         println!("fused warm ambiguous both publications, recovery recuts={cuts}");
     }
     #[test]
+    fn fused_warm_each_lone_publication_stabilizes_before_reuse() {
+        let (l, map, mut io, mut s, old, g) = fixture();
+        for i in 1..=7 {
+            s.append(&mut io, &group(8, 1, i)).unwrap();
+        }
+        let prior = want(&map, &old, &group(8, 1, 7));
+        let q = group(8, 1, 8);
+        let new = want(&map, &old, &q);
+        let base = io.crash();
+        for reverse in [false, true] {
+            let mut t = base.clone();
+            let mut s = State::open(&mut t, l, map.clone()).unwrap();
+            let snap = s.capture(7).unwrap();
+            t.reverse = reverse;
+            t.arm(20, Cut::Before); // exactly one complete volatile publication
+            assert_eq!(s.fused_checkpoint_append(&mut t, snap, &q), Err(Error::Io));
+            let mut f = t.clone();
+            f.arm(1, Cut::Before);
+            assert!(matches!(
+                State::open(&mut f, l, map.clone()),
+                Err(Error::Io)
+            ));
+            assert_eq!((f.writes, f.flushes), (0, 1));
+            settle(l, &map, f.crash(), &prior, g);
+            t.reset();
+            let mut r = State::open(&mut t, l, map.clone()).unwrap();
+            assert_eq!(
+                (r.retired_member(), r.committed_member()),
+                if reverse { (0, 64) } else { (56, 56) }
+            );
+            r.drain(&mut t).unwrap();
+            raw(&t, if reverse { &new } else { &prior }, g);
+            r.append(&mut t, &group(8, 1, 9)).unwrap();
+            let final_data = want(&map, &old, &group(8, 1, 9));
+            settle(l, &map, t.crash(), &final_data, g);
+        }
+    }
+    #[test]
     fn fused_preflight_full_no_home_mutation_and_exact_cost() {
         let (l, map, mut io, mut s, old, g) = fixture();
         for i in 1..=14 {
