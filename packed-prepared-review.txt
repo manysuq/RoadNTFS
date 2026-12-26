@@ -1,0 +1,8 @@
+Independent actual prepared async review: normal module 99d7227c1d65f3bb8eaf546103c6b8d59aafb7886df7205da3f319039d6660aa; delayed 722aa88f55c35f33693ea56fec7c6e87f3c371cc9031a6760707d05766aed4b8. `python3 -B verify_packed_prepared.py` exit0; no kernel/harness imports, only native ntfscluster/ntfsinfo on known prior regular synthetic files plus independently verified direct raw bytes/cursors/CRC and guest trace. Normal256 exact offers5 claims0, diagnostic only (not performance proof).
+prepared independent exact trace 2 epochs, 232 sectors, [0,0,0,0]: sameowner and crossowner exact.
+prepared independent exact trace 2 epochs, 64 sectors, [0,0,0,0]: singleton partial exact.
+prepared independent exact trace 3 epochs, 312 sectors, [0,0,0,0,0,0]: acknowledged suffix retained, old prefix only retired, two live epochs replay/native exact.
+close timeout offers1 claims0 declined1 no duplicate retire.
+prepared independent exact trace 2 epochs, 232 sectors, [0,0,0,-5]: complete group unacknowledged, prior HOME exact, native recovery complete new.
+full maximum258 capacity no-fit: wait1, offer1 decline1, no fusion, exact new raw and native after safe prior retirement. Full worker actual selected HOME WRITE EIO: prior cert all256 valid, 256 changed old/0 changed-new at cut, all EIO waiters released, exact native recovery of acknowledged prior.
+INDEPENDENT_PREPARED_ASYNC_PASS
