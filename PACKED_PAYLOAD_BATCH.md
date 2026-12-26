@@ -75,3 +75,31 @@ waits between the 32-block chunks of the same protected payload phase, not
 reducing durable barriers, and not changing the caller's ACK/drain semantics.
 Subsequent qualified benchmark must retain every matched sample and exact
 byte/bitmap/counter check. Serial two-barrier latency floor remains.
+
+## Qualified matched benchmark
+
+`tmp/packed-final-dsync-bench-suite-w9m_eoj3/matrix.csv`, SHA256
+`20de670b961eded7cdb062597db385251d2d5a96728fa255ec5886c4d4fab3a0`.
+72/72 exact, six independently randomized repetitions per layout/work/mode,
+unchanged normal module above; identical high-entropy bytes, O_DSYNC-only
+actual pwrite return, final close/unmount/drain included; no extra per-call
+fsync/syncfs. Reported latencies are virtual guest/device on this host, not
+physical transfer rate. FIRST is the first exercised warmed-open write,
+not a cold cache. Native stock also checks mapping/bitmap and exact raw DATA;
+private mode does not imply full native metadata/update feature parity.
+
+| Workload/runs | Adaptive sustained ms | Batch sustained ms | ntfs3 sustained ms | Median matched batch/adaptive | Median matched batch/native |
+|---|---:|---:|---:|---:|---:|
+| wide8/1 | 207.277 | 187.257 | 140.972 | 0.944 | 1.388 |
+| wide8/32 | 194.397 | 196.571 | 157.682 | 1.002 | 1.243 |
+| serial128K/1 | 124.477 | 123.855 | 59.352 | 0.993 | 2.116 |
+| serial128K/32 | 130.346 | 127.810 | 77.619 | 0.983 | 1.647 |
+
+Batch/adaptive was faster in 5/6, 3/6, 3/6, 6/6 sustained pairs respectively.
+Warm serial medians 6.301→6.109 ms (native3.724), 6.323→6.238 ms
+(native4.602), paired ratios .974/.991. Median wide8 actual pool calls14.5/14
+(all triggered groups 33 blocks); serial exactly18 calls594 blocks2 wraps.
+Serial actual sustained completed flush counts both38 vs native17; sectors
+both5144 vs native4352. No robust substantial elapsed gain despite actual
+full completion concurrency; keep opt-in, not baseline. Every measured
+row preserved, no cross-session ratio used as matched evidence.
