@@ -17,6 +17,9 @@ def trace(s,label='BUFFER_TRACE'):
   if n==0:assert sec==0 and any(f.start()<m.start() and int(f.group(1))==err for f in fs);continue
   ws.append((m.start(),sec,n,err))
  return t,fs,ws
+def console_labels(s):
+ s=re.sub(r'\[\s*\d+\.\d+\]\s*\[\s*C\d+\] Buffer I/O error on dev vda, logical block \d+, lost sync page write\n','',s)
+ return re.sub(r'\[\s*\d+\.\d+\]\s*\[\s*T\d+\] rustntfs: (?:redo checkpoint|buffered DATA writeback) failed \(-5\); explicit recovery required\n','',s)
 def sectors(off,n=1):return set(range(off//512,off//512+8*n))
 def phase_trace(s,sets,status,label='BUFFER_TRACE'):
  t,fs,ws=trace(s,label);assert [int(f.group(1)) for f in fs]==status,t
@@ -92,7 +95,7 @@ def main():
   dsync=contents(info,'dsync');img,s=stage('dsync-cut','dsync-cut',opt,True);raw=img.read_bytes();assert 'BUFFERED_DSYNC_DURABLE_ACK' in s and pck.tail(raw,base)[1:4]==(0,0,0);assert check_certs(info,raw,[([(a.A,0,3)],dsync)])==1;a.exact_data(seed,raw,base,owners,old);phase_trace(s,phases(base,1,0,3),[0,0]);recover('dsync-recover',img,'recover-dsync',dsync,1)
   prior=contents(info,'redirty-prior');redirty=contents(info,'redirty');img,s=stage('redirty-cut','redirty-cut',opt,True);raw=img.read_bytes();assert 'overlapping ordinary writer actually waited' in s and pck.tail(raw,base)[1:4]==(0,0,0);assert check_certs(info,raw,[([(a.A,0,1)],prior), ([(a.A,0,1)],redirty)])==2;a.exact_data(seed,raw,base,owners,old);phase_trace(s,phases(base,1,0,1)+phases(base,2,2,1),[0]*4);recover('redirty-recover',img,'recover-redirty',redirty,2)
   for label,sector in (('payload',pck.payload(base,0)//512),('marker',pck.marker(base,1)//512),('postflush',0)):
-   img,s=stage(label+'-fail','fence-fail',opt,True,(label,sector));raw=img.read_bytes();t,fs,ws=trace(s);status=[int(f.group(1)) for f in fs];assert 'ordinary accepted first, actual final fsync EIO' in s and pck.tail(raw,base)[1:4]==(0,0,0);a.exact_data(seed,raw,base,owners,old)
+   img,s=stage(label+'-fail','fence-fail',opt,True,(label,sector));raw=img.read_bytes();t,fs,ws=trace(s);status=[int(f.group(1)) for f in fs];assert 'ordinary accepted first, actual final fsync EIO' in console_labels(s) and pck.tail(raw,base)[1:4]==(0,0,0);a.exact_data(seed,raw,base,owners,old)
    if label=='postflush':assert check_certs(info,raw,[(ranges,partial)])==8;phase_trace(s,phases(base,1,0,24),[0,-5]);recover(label+'-recover',img,'recover-partial',partial,8)
    else:
     assert check_certs(info,raw,[])==0 and any(sec<=sector<sec+n and err==-5 for _,sec,n,err in ws) and status==([] if label=='payload' else [0]),t
@@ -101,7 +104,7 @@ def main():
     recover(label+'-recover',img,'recover-old',old,0)
    print('actual accepted ordinary then failed fence',label,'FF',status,flush=True)
   for label,sector in (('worker',owners[a.A][2][0]//512),('tail',base//512)):
-   img,s=stage(label+'-fail',label+'-fail',opt,True,(label,sector));raw=img.read_bytes();t,fs,ws=trace(s);assert 'BUFFERED_FINAL_FENCE_ACK' in s and 'actual post-ACK checkpoint EIO' in re.sub(r'\[\s*\d+\.\d+\]\s*\[\s*T\d+\] rustntfs: redo checkpoint failed \(-5\); explicit recovery required\n','',s) and 'cached read now latches EIO' in s and 'later fsync latches EIO' in s and any(sec<=sector<sec+n and err==-5 for _,sec,n,err in ws),t
+   img,s=stage(label+'-fail',label+'-fail',opt,True,(label,sector));raw=img.read_bytes();t,fs,ws=trace(s);assert 'BUFFERED_FINAL_FENCE_ACK' in s and 'actual post-ACK checkpoint EIO' in console_labels(s) and 'cached read now latches EIO' in s and 'later fsync latches EIO' in s and any(sec<=sector<sec+n and err==-5 for _,sec,n,err in ws),t
    assert pck.tail(raw,base)[1:4]==(0,0,0) and check_certs(info,raw,[(ranges,partial)])==8
    if label=='tail':a.exact_data(seed,raw,base,owners,partial)
    else:part.mixed(info,img,partial)
