@@ -1,0 +1,4 @@
+M4 two actual durable pwrite+fsync+syncfs before home: complete persistent postimages, unchanged raw home, exact recovery/native
+M4 optimized fence still surfaces actual post-ACK worker EIO at exact sector; complete recoverable new data
+M4 40 actual writes, exactly final raw image and retirement=41; diagnostic verified 26 wholly superseded records skipped
+3/3 M4 actual-kernel evidence groups PASS; reviewer did not mount or mutate anything
