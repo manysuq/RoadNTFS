@@ -1,0 +1,10 @@
+[package]
+name = "roadntfs-buffered-model"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+roadntfs-group-redo-design = { path = "vendor/epoch" }
+
+[profile.release]
+overflow-checks = true
