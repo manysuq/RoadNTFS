@@ -66,7 +66,9 @@ int main(void){setvbuf(stdout,NULL,_IONBF,0);setvbuf(stderr,NULL,_IONBF,0);if(ge
  module("/ntfs3.ko");ck(!mount("/dev/vda","/mnt","ntfs3",0,"iocharset=utf8"),"stock native RW");
 #else
  module("/rust_ntfs.ko");
-#if defined(RB_BORROW)
+#if defined(RB_FUA)
+ ck(!mount("/dev/vda","/mnt","rustntfs",0,"experimental_redo_async_init,experimental_redo_coalesce_checkpoint,experimental_redo_commit_fence,experimental_redo_batch_payload,experimental_redo_overlap_checkpoint,experimental_redo_merge_checkpoint,experimental_redo_marker_fua"),"actual equivalent PREFLUSH/FUA marker BIO");
+#elif defined(RB_BORROW)
  ck(!mount("/dev/vda","/mnt","rustntfs",0,"experimental_redo_async_init,experimental_redo_coalesce_checkpoint,experimental_redo_commit_fence,experimental_redo_batch_payload,experimental_redo_overlap_checkpoint,experimental_redo_merge_checkpoint,experimental_redo_borrow_input"),"actual async redo borrowed writer workspace");
 #elif defined(RB_MERGE)
  ck(!mount("/dev/vda","/mnt","rustntfs",0,"experimental_redo_async_init,experimental_redo_coalesce_checkpoint,experimental_redo_commit_fence,experimental_redo_batch_payload,experimental_redo_overlap_checkpoint,experimental_redo_merge_checkpoint"),"actual async redo merged final-home checkpoint");
@@ -113,15 +115,15 @@ int main(void){setvbuf(stdout,NULL,_IONBF,0);setvbuf(stderr,NULL,_IONBF,0);if(ge
  unsigned long long end=now();struct io_stats after=iostats();
  ck(!closed&&!unmounted,"durable clean writer unmount / final drain");
  printf("SUSTAIN_WRITE_NS=%llu\nDRAIN_NS=%llu\nSUSTAIN_TOTAL_NS=%llu\nSUSTAIN_WRITE_IOS=%llu\nSUSTAIN_WRITE_SECTORS=%llu\nSUSTAIN_FLUSH_IOS=%llu\n",written-start,end-drain_start,written-start+end-drain_start,after.w-before.w,after.sectors-before.sectors,after.flush-before.flush);
- unsigned long long skipped=0,appends=0,acks=0,prefixes=0,suffix=0,waits=0,omitted=0,batches=0,full=0,partial=0,scratch=0;
- int kfd=open("/dev/kmsg",O_RDONLY|O_NONBLOCK);int found=0,merged=0,borrowed=0;
- if(kfd>=0){char line[2048];ssize_t a;while((a=read(kfd,line,sizeof(line)-1))>0){line[a]=0;char*p=strstr(line,"RNTFS_REDO_CHECKPOINT skipped=");if(p)sscanf(p,"RNTFS_REDO_CHECKPOINT skipped=%llu",&skipped);p=strstr(line,"RNTFS_REDO_OVERLAP appends=");if(p){ck(sscanf(p,"RNTFS_REDO_OVERLAP appends=%llu home_acks=%llu prefixes=%llu suffix=%llu waits=%llu",&appends,&acks,&prefixes,&suffix,&waits)==5,"actual overlap counters");found++;}p=strstr(line,"RNTFS_REDO_MERGED omitted=");if(p){ck(sscanf(p,"RNTFS_REDO_MERGED omitted=%llu batches=%llu",&omitted,&batches)==2,"actual durable merged counters");merged++;}p=strstr(line,"RNTFS_REDO_BORROW full=");if(p){ck(sscanf(p,"RNTFS_REDO_BORROW full=%llu partial=%llu scratch=%llu",&full,&partial,&scratch)==3,"actual borrowed writer counters");borrowed++;}}close(kfd);}
-#if defined(RB_OVERLAP) || defined(RB_MERGE) || defined(RB_BORROW)
+ unsigned long long skipped=0,appends=0,acks=0,prefixes=0,suffix=0,waits=0,omitted=0,batches=0,full=0,partial=0,scratch=0,fua=0;
+ int kfd=open("/dev/kmsg",O_RDONLY|O_NONBLOCK);int found=0,merged=0,borrowed=0,fua_found=0;
+ if(kfd>=0){char line[2048];ssize_t a;while((a=read(kfd,line,sizeof(line)-1))>0){line[a]=0;char*p=strstr(line,"RNTFS_REDO_CHECKPOINT skipped=");if(p)sscanf(p,"RNTFS_REDO_CHECKPOINT skipped=%llu",&skipped);p=strstr(line,"RNTFS_REDO_OVERLAP appends=");if(p){ck(sscanf(p,"RNTFS_REDO_OVERLAP appends=%llu home_acks=%llu prefixes=%llu suffix=%llu waits=%llu",&appends,&acks,&prefixes,&suffix,&waits)==5,"actual overlap counters");found++;}p=strstr(line,"RNTFS_REDO_MERGED omitted=");if(p){ck(sscanf(p,"RNTFS_REDO_MERGED omitted=%llu batches=%llu",&omitted,&batches)==2,"actual durable merged counters");merged++;}p=strstr(line,"RNTFS_REDO_BORROW full=");if(p){ck(sscanf(p,"RNTFS_REDO_BORROW full=%llu partial=%llu scratch=%llu",&full,&partial,&scratch)==3,"actual borrowed writer counters");borrowed++;}p=strstr(line,"RNTFS_REDO_FUA_MARKERS count=");if(p){ck(sscanf(p,"RNTFS_REDO_FUA_MARKERS count=%llu",&fua)==1,"actual durable FUA marker count");fua_found++;}}close(kfd);}
+#if defined(RB_OVERLAP) || defined(RB_MERGE) || defined(RB_BORROW) || defined(RB_FUA)
  ck(found==1&&appends>=acks,"one overlap summary");
 #else
  ck(found==0,"ordinary mode no overlap summary");
 #endif
-#if defined(RB_MERGE) || defined(RB_BORROW)
+#if defined(RB_MERGE) || defined(RB_BORROW) || defined(RB_FUA)
  ck(merged==1&&batches>0,"one durable merged summary");
 #else
  ck(merged==0,"ordinary mode no merged summary");
@@ -131,7 +133,12 @@ int main(void){setvbuf(stdout,NULL,_IONBF,0);setvbuf(stderr,NULL,_IONBF,0);if(ge
 #else
  ck(borrowed==0,"ordinary mode no borrowed summary");
 #endif
- printf("SKIPPED=%llu\nOVERLAP_APPENDS=%llu\nOVERLAP_HOME_ACKS=%llu\nOVERLAP_PREFIXES=%llu\nOVERLAP_SUFFIX=%llu\nOVERLAP_WAITS=%llu\nMERGED_OMITTED=%llu\nMERGED_BATCHES=%llu\nBORROW_FULL=%llu\nBORROW_PARTIAL=%llu\nBORROW_SCRATCH=%llu\n",skipped,appends,acks,prefixes,suffix,waits,omitted,batches,full,partial,scratch);
+#ifdef RB_FUA
+ ck(fua_found==1&&fua==SUSTAIN+2,"actual durable FUA marker completions for every write");
+#else
+ ck(fua_found==0,"ordinary mode no FUA marker summary");
+#endif
+ printf("SKIPPED=%llu\nOVERLAP_APPENDS=%llu\nOVERLAP_HOME_ACKS=%llu\nOVERLAP_PREFIXES=%llu\nOVERLAP_SUFFIX=%llu\nOVERLAP_WAITS=%llu\nMERGED_OMITTED=%llu\nMERGED_BATCHES=%llu\nBORROW_FULL=%llu\nBORROW_PARTIAL=%llu\nBORROW_SCRATCH=%llu\nFUA_MARKERS=%llu\n",skipped,appends,acks,prefixes,suffix,waits,omitted,batches,full,partial,scratch,fua);
 #ifdef RB_NATIVE
  ck(!syscall(SYS_delete_module,"ntfs3",0),"unload native writer");
 #else

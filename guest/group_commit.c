@@ -18,6 +18,11 @@
 #define SIZE (32*B)
 #define HALF (SIZE/2)
 #ifdef GC_REDO
+#ifdef GC_REDO_FUA
+#define REDO_FUA_OPTIONS ",experimental_redo_marker_fua"
+#else
+#define REDO_FUA_OPTIONS ""
+#endif
 #ifdef GC_REDO_BORROW
 #define REDO_OVERLAP_OPTIONS ",experimental_redo_overlap_checkpoint,experimental_redo_merge_checkpoint,experimental_redo_borrow_input"
 #elif defined(GC_REDO_MERGE)
@@ -27,8 +32,8 @@
 #else
 #define REDO_OVERLAP_OPTIONS ""
 #endif
-#define REDO_LIVE_OPTIONS "experimental_redo_async,experimental_redo_coalesce_checkpoint,experimental_redo_commit_fence,experimental_redo_batch_payload" REDO_OVERLAP_OPTIONS
-#define BASE_OPTIONS "experimental_redo_async_init,experimental_redo_coalesce_checkpoint,experimental_redo_commit_fence,experimental_redo_batch_payload" REDO_OVERLAP_OPTIONS
+#define REDO_LIVE_OPTIONS "experimental_redo_async,experimental_redo_coalesce_checkpoint,experimental_redo_commit_fence,experimental_redo_batch_payload" REDO_OVERLAP_OPTIONS REDO_FUA_OPTIONS
+#define BASE_OPTIONS "experimental_redo_async_init,experimental_redo_coalesce_checkpoint,experimental_redo_commit_fence,experimental_redo_batch_payload" REDO_OVERLAP_OPTIONS REDO_FUA_OPTIONS
 #else
 #define BASE_OPTIONS "experimental_journal,experimental_batch_data,experimental_batch_old_data"
 #endif
@@ -46,7 +51,15 @@ static int quiet;
 static void stop(int good){printf("GROUP_COMMIT_GUEST=%s\n",good?"PASS":"FAIL");fflush(stdout);sync();reboot(LINUX_REBOOT_CMD_POWER_OFF);for(;;)pause();}
 static void ck(int x,const char *label){if(!x){fprintf(stderr,"FAIL: %s errno=%d\n",label,errno);stop(0);}if(!quiet)printf("PASS: %s\n",label);}
 static void module(const char *p){int fd=open(p,O_RDONLY);ck(fd>=0&&!syscall(SYS_finit_module,fd,"",0),p);close(fd);}
-static void __attribute__((unused)) cut(void){puts("JOURNAL_POWER_CUT_READY");fflush(stdout);for(;;)pause();}
+static void __attribute__((unused)) cut(void){
+#ifdef GC_REDO_FUA
+ /* Kernel printk can split a serial userspace marker. Repeat only the
+  * observation, without any further filesystem operation. */
+ for(;;){puts("JOURNAL_POWER_CUT_READY");fflush(stdout);usleep(20000);}
+#else
+ puts("JOURNAL_POWER_CUT_READY");fflush(stdout);for(;;)pause();
+#endif
+}
 static void baseline(void){for(size_t i=0;i<SIZE;i++){expected[i]=(unsigned char)((i*17+9)%251+1);first[i]=(unsigned char)((i*29+17)%251+1);last[i]=(unsigned char)((i*37+41)%251+1);}}
 static void verify_fd(int fd,const unsigned char*want){struct stat st;ck(!fstat(fd,&st)&&st.st_size==SIZE&&st.st_blocks==SIZE/512,"same exact logical/allocated size");ck(pread(fd,buf,sizeof(buf),0)==SIZE&&!memcmp(buf,want,SIZE),"complete exact logical payload");ck(pread(fd,buf,1,SIZE)==0,"EOF exact");}
 static void __attribute__((unused)) native(const unsigned char*want){module("/ntfs3.ko");ck(!mount("/dev/vda","/mnt","ntfs3",MS_RDONLY,"iocharset=utf8"),"fresh stock native RO");int fd=open(path,O_RDONLY);ck(fd>=0,"native file open");verify_fd(fd,want);close(fd);ck(!umount("/mnt"),"native unmount");ck(!syscall(SYS_delete_module,"ntfs3",0),"native unload");}
@@ -118,10 +131,10 @@ static void __attribute__((unused)) stats(void){
 #endif
  printf("GROUP_PAIRS=%llu\nGROUP_ATTEMPTED=%llu\nGROUP_COMMITTED=%llu\nGROUP_UNMERGED=%llu\nGROUP_SOLO=%llu\nADAPTIVE_DIRECT=%llu\nADAPTIVE_LEARNED=%llu\nADAPTIVE_HINT=%llu\n",pairs,attempted,committed,unmerged,solo_n,direct,learned,hint);
 #ifdef GC_REDO
- unsigned long long appends=0,acks=0,prefixes=0,suffix=0,waits=0,omitted=0,batches=0,full=0,partial=0,scratch=0;
+ unsigned long long appends=0,acks=0,prefixes=0,suffix=0,waits=0,omitted=0,batches=0,full=0,partial=0,scratch=0,fua=0;
 #ifdef GC_REDO_OVERLAP
- int ofd=open("/dev/kmsg",O_RDONLY|O_NONBLOCK);ck(ofd>=0,"read actual overlap counters");char ol[4096];ssize_t on;int ofound=0,merged=0,borrowed=0;
- while((on=read(ofd,ol,sizeof(ol)-1))>0){ol[on]=0;char *p=strstr(ol,"RNTFS_REDO_OVERLAP appends=");if(p){ck(sscanf(p,"RNTFS_REDO_OVERLAP appends=%llu home_acks=%llu prefixes=%llu suffix=%llu waits=%llu",&appends,&acks,&prefixes,&suffix,&waits)==5,"exact overlap stats");ofound++;}p=strstr(ol,"RNTFS_REDO_MERGED omitted=");if(p){ck(sscanf(p,"RNTFS_REDO_MERGED omitted=%llu batches=%llu",&omitted,&batches)==2,"exact durable merged stats");merged++;}p=strstr(ol,"RNTFS_REDO_BORROW full=");if(p){ck(sscanf(p,"RNTFS_REDO_BORROW full=%llu partial=%llu scratch=%llu",&full,&partial,&scratch)==3,"exact borrowed writer stats");borrowed++;}}
+ int ofd=open("/dev/kmsg",O_RDONLY|O_NONBLOCK);ck(ofd>=0,"read actual overlap counters");char ol[4096];ssize_t on;int ofound=0,merged=0,borrowed=0,fua_found=0;
+ while((on=read(ofd,ol,sizeof(ol)-1))>0){ol[on]=0;char *p=strstr(ol,"RNTFS_REDO_OVERLAP appends=");if(p){ck(sscanf(p,"RNTFS_REDO_OVERLAP appends=%llu home_acks=%llu prefixes=%llu suffix=%llu waits=%llu",&appends,&acks,&prefixes,&suffix,&waits)==5,"exact overlap stats");ofound++;}p=strstr(ol,"RNTFS_REDO_MERGED omitted=");if(p){ck(sscanf(p,"RNTFS_REDO_MERGED omitted=%llu batches=%llu",&omitted,&batches)==2,"exact durable merged stats");merged++;}p=strstr(ol,"RNTFS_REDO_BORROW full=");if(p){ck(sscanf(p,"RNTFS_REDO_BORROW full=%llu partial=%llu scratch=%llu",&full,&partial,&scratch)==3,"exact borrowed writer stats");borrowed++;}p=strstr(ol,"RNTFS_REDO_FUA_MARKERS count=");if(p){ck(sscanf(p,"RNTFS_REDO_FUA_MARKERS count=%llu",&fua)==1,"exact FUA marker stats");fua_found++;}}
  ck(on<0&&(errno==EAGAIN||errno==EWOULDBLOCK)&&ofound==1&&appends>=acks,"one overlap summary");close(ofd);
 #ifdef GC_REDO_MERGE
  ck(merged==1&&batches>0,"one actual merged summary");
@@ -133,8 +146,13 @@ static void __attribute__((unused)) stats(void){
 #else
  ck(borrowed==0,"no borrowed writer summary");
 #endif
+#ifdef GC_REDO_FUA
+ ck(fua_found==1&&fua>0,"one durable FUA marker summary");
+#else
+ ck(fua_found==0,"no FUA marker summary");
 #endif
- printf("OVERLAP_APPENDS=%llu\nOVERLAP_HOME_ACKS=%llu\nOVERLAP_PREFIXES=%llu\nOVERLAP_SUFFIX=%llu\nOVERLAP_WAITS=%llu\nMERGED_OMITTED=%llu\nMERGED_BATCHES=%llu\nBORROW_FULL=%llu\nBORROW_PARTIAL=%llu\nBORROW_SCRATCH=%llu\n",appends,acks,prefixes,suffix,waits,omitted,batches,full,partial,scratch);
+#endif
+ printf("OVERLAP_APPENDS=%llu\nOVERLAP_HOME_ACKS=%llu\nOVERLAP_PREFIXES=%llu\nOVERLAP_SUFFIX=%llu\nOVERLAP_WAITS=%llu\nMERGED_OMITTED=%llu\nMERGED_BATCHES=%llu\nBORROW_FULL=%llu\nBORROW_PARTIAL=%llu\nBORROW_SCRATCH=%llu\nFUA_MARKERS=%llu\n",appends,acks,prefixes,suffix,waits,omitted,batches,full,partial,scratch,fua);
 #endif
 }
 int main(void){

@@ -41,6 +41,8 @@
 #define RNTFS_SCRATCH 4096
 #define RNTFS_BATCH (128 * 1024)
 #define RNTFS_REDO_SLOTS 8
+#define RNTFS_REDO_SLOT_BLOCKS (RNTFS_BATCH / RNTFS_SCRATCH + 2)
+#define RNTFS_REDO_LOG_BYTES ((u64)(2 + RNTFS_REDO_SLOTS * RNTFS_REDO_SLOT_BLOCKS) * RNTFS_SCRATCH)
 #define RNTFS_REDO_BATCH 4
 #define RNTFS_REDO_DELAY_MS 100
 #define UPCASE_BYTES 131072
@@ -126,6 +128,9 @@ struct rntfs_sb {
     bool redo_overlap;
     bool redo_merge;
     bool redo_borrow;
+    bool redo_marker_fua;
+    u64 redo_anchor_base, redo_anchor_limit, redo_fua_markers;
+    u16 redo_anchor_sequence;
     bool redo_closing;
     bool redo_checkpointing;
     bool redo_home_inflight;
@@ -162,6 +167,7 @@ struct rntfs_context {
     bool redo_overlap;
     bool redo_merge;
     bool redo_borrow;
+    bool redo_marker_fua;
 	bool filled_super;
 	bool batch_alloc;
 	bool batch_data;
@@ -250,7 +256,8 @@ extern size_t rntfs_redo_state_size(void);
 extern size_t rntfs_redo_workspace_size(void);
 extern size_t rntfs_redo_cache_size(void);
 extern size_t rntfs_redo_pending(const void *);
-extern int rntfs_redo_append_cached(void *, const void *, const void *, void *, u64, u16, u64, size_t, const u64 *, size_t, const u8 *, u8 *, u8 *, u8);
+extern int rntfs_redo_append_cached(void *, const void *, const void *, void *, u64, u16, u64, size_t, const u64 *, size_t, const u8 *, u8 *, u8 *, u8, u8);
+extern int rntfs_redo_anchor_info(const void *, u64 *, u64 *, u16 *);
 extern int rntfs_redo_checkpoint_cached(void *, void *, const u8 *, u8 *, u8);
 extern size_t rntfs_redo_snapshot_size(void);
 extern int rntfs_redo_capture_snapshot(const void *, const u8 *, void *, u8 *);
@@ -306,6 +313,7 @@ extern int rntfs_hardlink_change(void *, const void *, void *, const u8 *, u64, 
 extern int rntfs_namespace_move(void *, const void *, void *, const u8 *, u64, u16, u64, u16, u64, u16, const u8 *, size_t, u64, u8 *, u8 *, u8 *);
 int rntfs_write_disk_raw(void *, u64, const u8 *, size_t);
 int rntfs_write_redo_record(void *, u64, const u8 *, const u8 *, size_t);
+int rntfs_write_redo_marker_fua(void *, u64, const u8 *, size_t);
 int rntfs_write_disk_run(void *, u64, const u8 *, size_t);
 int rntfs_write_disk_blocks(void *, const u64 *, size_t, const u8 *);
 int rntfs_flush_disk(void *);
@@ -1513,6 +1521,93 @@ int rntfs_write_redo_record(void *ctx, u64 off, const u8 *descriptor,
         return -EINVAL;
     return rntfs_write_disk_batch(ctx, off, NULL, 1 + len / RNTFS_SCRATCH,
                                   payload, descriptor);
+}
+
+/* Only the exact private redo marker, after all payload completions.
+ * Linux PREFLUSH orders previously completed writes to stable storage
+ * before this BIO, FUA guarantees marker stability at successful return.
+ * Do NOT mark a bufferhead dirty before submitting PREFLUSH: an ordinary
+ * flusher could otherwise publish the marker out of order. Own a separate
+ * immutable page/BIO and hold the clean cache target lock/ref through I/O.
+ * After success update its coherent non-dirty cached image. On ambiguity
+ * invalidate it; the original Rust append caller latches all writes.
+ * No fallback/retry and no access to live Rust &mut State in this callback. */
+int rntfs_write_redo_marker_fua(void *ctx, u64 off, const u8 *src, size_t len)
+{
+    struct super_block *sb = ctx;
+    struct rntfs_sb *mnt;
+    struct buffer_head *bh = NULL;
+    struct page *page;
+    struct bio *bio = NULL;
+    void *mapped;
+    u64 base, seq, expected, end, journal_end, slot, block;
+    u32 count;
+    int rc = -EIO;
+    if (!sb || !src || len != RNTFS_SCRATCH || PAGE_SIZE != RNTFS_SCRATCH ||
+        sb->s_blocksize != RNTFS_SCRATCH || sb_rdonly(sb) || bdev_read_only(sb->s_bdev) ||
+        !IS_ALIGNED(off, RNTFS_SCRATCH) || check_add_overflow(off, (u64)RNTFS_SCRATCH, &end) ||
+        end > bdev_nr_bytes(sb->s_bdev))
+        return -EINVAL;
+    mnt = sb->s_fs_info;
+    if (!mnt || !mnt->redo || !mnt->redo_async || !mnt->redo_marker_fua ||
+        !mnt->experimental_overwrite || memcmp(src, "RNTFRC02", 8) ||
+        get_unaligned_le32(src + 8) != 1)
+        return -EINVAL;
+    lockdep_assert_held(&mnt->write_lock);
+    base = get_unaligned_le64(src + 16);
+    seq = get_unaligned_le64(src + 64);
+    count = get_unaligned_le32(src + 72);
+    if (base != mnt->redo_anchor_base || get_unaligned_le64(src + 24) != RNTFS_REDO_LOG_BYTES ||
+        get_unaligned_le64(src + 32) != mnt->redo_anchor_limit ||
+        get_unaligned_le64(src + 48) != mnt->journal_number ||
+        get_unaligned_le16(src + 56) != mnt->redo_anchor_sequence || !seq || !count ||
+        count > RNTFS_BATCH / RNTFS_SCRATCH || !IS_ALIGNED(base, RNTFS_SCRATCH) ||
+        check_add_overflow(base, RNTFS_REDO_LOG_BYTES, &journal_end) ||
+        journal_end > mnt->redo_anchor_limit || end > journal_end)
+        return -EINVAL;
+    slot = (seq - 1) % RNTFS_REDO_SLOTS;
+    block = 2 + slot * RNTFS_REDO_SLOT_BLOCKS + (RNTFS_REDO_SLOT_BLOCKS - 1);
+    if (check_add_overflow(base, block * (u64)RNTFS_SCRATCH, &expected) || expected != off ||
+        (u64)(sector_t)(off >> SECTOR_SHIFT) != (off >> SECTOR_SHIFT))
+        return -EINVAL;
+    page = alloc_page(GFP_NOFS);
+    if (!page)
+        return -ENOMEM;
+    mapped = kmap_local_page(page);
+    memcpy(mapped, src, RNTFS_SCRATCH);
+    kunmap_local(mapped);
+    bio = bio_alloc(sb->s_bdev, 1, REQ_OP_WRITE | REQ_SYNC | REQ_PREFLUSH | REQ_FUA, GFP_NOFS);
+    if (!bio) { rc = -ENOMEM; goto out; }
+    bio->bi_iter.bi_sector = off >> SECTOR_SHIFT;
+    if (bio_add_page(bio, page, RNTFS_SCRATCH, 0) != RNTFS_SCRATCH)
+        goto out;
+    bh = sb_getblk(sb, off >> sb->s_blocksize_bits);
+    if (!bh) { rc = -ENOMEM; goto out; }
+    lock_buffer(bh);
+    if (buffer_dirty(bh)) {
+        unlock_buffer(bh);
+        goto out;
+    }
+    clear_buffer_uptodate(bh);
+    rc = submit_bio_wait(bio);
+    if (!rc) {
+        memcpy(bh->b_data, src, RNTFS_SCRATCH);
+        clear_buffer_write_io_error(bh);
+        set_buffer_uptodate(bh);
+        mnt->redo_fua_markers++;
+    } else {
+        clear_buffer_uptodate(bh);
+        pr_err("RNTFS_REDO_FUA_MARKER_FAILED sector=%llu err=%d\n",
+               (unsigned long long)(off >> SECTOR_SHIFT), rc);
+    }
+    unlock_buffer(bh);
+out:
+    if (bh)
+        brelse(bh);
+    if (bio)
+        bio_put(bio);
+    __free_page(page);
+    return rc;
 }
 
 int rntfs_flush_disk(void *ctx)
@@ -2747,7 +2842,7 @@ static ssize_t rntfs_write_iter_internal(struct kiocb *iocb, struct iov_iter *fr
             rc = rntfs_redo_append_cached(sb, mnt->parser, data->parser, mnt->redo,
                                           inode->i_ino, inode->i_generation, pos, count, plan,
                                           plan_len / RNTFS_SCRATCH, new_blocks, scratch, mnt->redo_cache,
-                                          mnt->redo_batch_payload);
+                                          mnt->redo_batch_payload, mnt->redo_marker_fua);
         else if (mnt->redo)
             rc = rntfs_redo_transact(sb, mnt->parser, data->parser, mnt->redo,
                                      inode->i_ino, inode->i_generation, pos, count, plan,
@@ -4118,6 +4213,8 @@ static void rntfs_redo_kill_sb(struct super_block *sb)
                     (unsigned long long)mnt->redo_borrow_full,
                     (unsigned long long)mnt->redo_borrow_partial,
                     (unsigned long long)mnt->redo_borrow_scratch);
+        if (mnt->redo_marker_fua)
+            pr_info("RNTFS_REDO_FUA_MARKERS count=%llu\n", (unsigned long long)mnt->redo_fua_markers);
         destroy_workqueue(mnt->redo_wq);
         mnt->redo_wq = NULL;
     }
@@ -4185,6 +4282,9 @@ static int rntfs_setup_journal(struct super_block *sb, struct rntfs_sb *mnt,
         rc = rntfs_redo_attach(sb, mnt->parser, mnt->upcase, dir, file, work,
                               aux, block, mnt->redo, opt->initialize_redo,
                               &mnt->journal_number);
+        if (!rc && mnt->redo_marker_fua)
+            rc = rntfs_redo_anchor_info(mnt->redo, &mnt->redo_anchor_base,
+                                       &mnt->redo_anchor_limit, &mnt->redo_anchor_sequence);
         goto out;
     }
 	if (!opt->experimental_journal) {
@@ -4231,10 +4331,12 @@ static int rntfs_fill_super(struct super_block *sb, struct fs_context *fc)
     struct rntfs_context *opt = fc->fs_private;
     opt->filled_super = true;
 	sb->s_flags |= SB_NOATIME;
-    if ((opt->redo_coalesce || opt->redo_commit_fence || opt->redo_batch_payload || opt->redo_overlap || opt->redo_borrow) && !opt->redo_async)
+    if ((opt->redo_coalesce || opt->redo_commit_fence || opt->redo_batch_payload || opt->redo_overlap || opt->redo_borrow || opt->redo_marker_fua) && !opt->redo_async)
         return -EINVAL;
     if (opt->redo_merge && (!opt->redo_async || !opt->redo_overlap || !opt->redo_coalesce))
         return -EINVAL;
+    if (opt->redo_marker_fua && PAGE_SIZE != RNTFS_SCRATCH)
+        return -EOPNOTSUPP;
     if (opt->experimental_redo && (sb_rdonly(sb) || opt->experimental_journal ||
         opt->batch_alloc || opt->batch_data || opt->batch_old_data ||
         (!opt->redo_async && (opt->group_commit || opt->group_adaptive)))) {
@@ -4311,6 +4413,7 @@ static int rntfs_fill_super(struct super_block *sb, struct fs_context *fc)
     mount->redo_overlap = opt->redo_overlap;
     mount->redo_merge = opt->redo_merge;
     mount->redo_borrow = opt->redo_borrow;
+    mount->redo_marker_fua = opt->redo_marker_fua;
     init_waitqueue_head(&mount->redo_wait);
 	mount->batch_alloc = ((struct rntfs_context *)fc->fs_private)->batch_alloc;
 	mount->batch_data = ((struct rntfs_context *)fc->fs_private)->batch_data;
@@ -4384,10 +4487,12 @@ static int rntfs_get_tree(struct fs_context *fc)
     struct super_block *sb;
     const struct rntfs_sb *mnt;
     int rc;
-    if ((opt->redo_coalesce || opt->redo_commit_fence || opt->redo_batch_payload || opt->redo_overlap || opt->redo_borrow) && !opt->redo_async)
+    if ((opt->redo_coalesce || opt->redo_commit_fence || opt->redo_batch_payload || opt->redo_overlap || opt->redo_borrow || opt->redo_marker_fua) && !opt->redo_async)
         return -EINVAL;
     if (opt->redo_merge && (!opt->redo_async || !opt->redo_overlap || !opt->redo_coalesce))
         return -EINVAL;
+    if (opt->redo_marker_fua && PAGE_SIZE != RNTFS_SCRATCH)
+        return -EOPNOTSUPP;
     if (!(fc->sb_flags & SB_RDONLY) && !opt->experimental_overwrite)
         return -EROFS;
     if (opt->experimental_redo && ((fc->sb_flags & SB_RDONLY) ||
@@ -4416,6 +4521,7 @@ static int rntfs_get_tree(struct fs_context *fc)
          mnt->redo_overlap != opt->redo_overlap ||
          mnt->redo_merge != opt->redo_merge ||
          mnt->redo_borrow != opt->redo_borrow ||
+         mnt->redo_marker_fua != opt->redo_marker_fua ||
          mnt->group_commit != (opt->group_commit || opt->group_adaptive) ||
          mnt->group_adaptive != opt->group_adaptive ||
          !!mnt->journal != opt->experimental_journal ||
@@ -4441,6 +4547,7 @@ static int rntfs_reconfigure(struct fs_context *fc)
         ((struct rntfs_context *)fc->fs_private)->redo_overlap ||
         ((struct rntfs_context *)fc->fs_private)->redo_merge ||
         ((struct rntfs_context *)fc->fs_private)->redo_borrow ||
+        ((struct rntfs_context *)fc->fs_private)->redo_marker_fua ||
 	    ((struct rntfs_context *)fc->fs_private)->batch_data ||
 	    ((struct rntfs_context *)fc->fs_private)->batch_old_data ||
 	    ((struct rntfs_context *)fc->fs_private)->group_commit ||
@@ -4452,6 +4559,12 @@ static int rntfs_reconfigure(struct fs_context *fc)
 static int rntfs_parse_param(struct fs_context *fc, struct fs_parameter *p)
 {
 	struct rntfs_context *opt = fc->fs_private;
+    if (!strcmp(p->key, "experimental_redo_marker_fua")) {
+        if (p->type != fs_value_is_flag)
+            return -EINVAL;
+        opt->redo_marker_fua = true;
+        return 0;
+    }
     if (!strcmp(p->key, "experimental_redo_borrow_input")) {
         if (p->type != fs_value_is_flag)
             return -EINVAL;

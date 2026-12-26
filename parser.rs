@@ -60,6 +60,8 @@ extern "C" {
     #[cfg(not(test))]
     fn rntfs_write_redo_record(ctx:*mut c_void,off:u64,descriptor:*const u8,payload:*const u8,len:usize)->i32;
     #[cfg(not(test))]
+    fn rntfs_write_redo_marker_fua(ctx:*mut c_void,off:u64,marker:*const u8,len:usize)->i32;
+    #[cfg(not(test))]
     fn rntfs_write_disk_run(ctx: *mut c_void, offset: u64, buf: *const u8, len: usize) -> i32;
     #[cfg(not(test))]
     fn rntfs_write_disk_raw(ctx: *mut c_void, offset: u64, buf: *const u8, len: usize) -> i32;
@@ -4518,6 +4520,17 @@ pub unsafe extern "C" fn rntfs_redo_transact(ctx:*mut c_void,state:*const c_void
         .and_then(|_|j.checkpoint_one(&mut io,new,b)){Ok(())=>0,Err(e)=>e}
 }
 
+// Called only after successful attach, before mount exposure. C stores
+// trusted anchor bounds/identity for its narrow direct marker BIO guard;
+// no callback re-borrows the live &mut Rust transaction state.
+#[cfg(not(test))]
+#[no_mangle]
+pub unsafe extern "C" fn rntfs_redo_anchor_info(storage:*const c_void,base:*mut u64,limit:*mut u64,seq:*mut u16)->i32{
+    if storage.is_null() || base.is_null() || limit.is_null() || seq.is_null(){return EINVAL;}
+    let Some(j)=(unsafe{storage.cast::<redo::State>().as_ref()})else{return EINVAL;};
+    unsafe{base.write(j.desc.base);limit.write(j.desc.volume_bytes);seq.write(j.desc.sequence);}0
+}
+
 #[cfg(not(test))]
 #[no_mangle]
 pub extern "C" fn rntfs_redo_cache_size()->usize { redo::CACHE }
@@ -4535,7 +4548,7 @@ pub unsafe extern "C" fn rntfs_redo_skipped(storage:*const c_void)->u64{
 }
 
 #[cfg(not(test))]
-struct KernelRedoIo { base:KernelJournalIo,batch:bool }
+struct KernelRedoIo { base:KernelJournalIo,batch:bool,marker_fua:bool }
 #[cfg(not(test))]
 impl journal::Io for KernelRedoIo {
     fn read(&mut self,off:u64,b:&mut [u8])->Res<()>{self.base.read(off,b)}
@@ -4543,6 +4556,13 @@ impl journal::Io for KernelRedoIo {
     fn write_run(&mut self,off:u64,b:&[u8])->Res<()>{self.base.write_run(off,b)}
     fn write_blocks(&mut self,plan:&[u64],b:&[u8])->Res<()>{self.base.write_blocks(plan,b)}
     fn flush(&mut self)->Res<()>{self.base.flush()}
+    fn publish_redo_marker(&mut self,off:u64,marker:&[u8])->Res<()>{
+        if !self.marker_fua {return self.base.publish_redo_marker(off,marker);}
+        if marker.len()!=redo::BLOCK || off%redo::BLOCK as u64!=0 ||
+            off.checked_add(redo::BLOCK as u64).ok_or(OVERFLOW)?>self.base.limit{return Err(EIO);}
+        let rc=unsafe{rntfs_write_redo_marker_fua(self.base.ctx,off,marker.as_ptr(),marker.len())};
+        if rc==0{Ok(())}else{Err(if rc<0{rc}else{EIO})}
+    }
     fn write_record(&mut self,off:u64,descriptor:&[u8],payload:&[u8])->Res<()>{
         if !self.batch{return self.base.write_record(off,descriptor,payload);}
         if descriptor.len()!=redo::BLOCK || payload.is_empty() || payload.len()>redo::WORK ||
@@ -4557,9 +4577,9 @@ impl journal::Io for KernelRedoIo {
 #[no_mangle]
 pub unsafe extern "C" fn rntfs_redo_append_cached(ctx:*mut c_void,state:*const c_void,
     file_state:*const c_void,storage:*mut c_void,number:u64,seq:u16,off:u64,len:usize,
-    caller_plan:*const u64,slots:usize,new_data:*const u8,scratch:*mut u8,cache:*mut u8,batch:u8)->i32{
+    caller_plan:*const u64,slots:usize,new_data:*const u8,scratch:*mut u8,cache:*mut u8,batch:u8,marker_fua:u8)->i32{
     if ctx.is_null() || storage.is_null() || caller_plan.is_null() || new_data.is_null() ||
-        scratch.is_null() || cache.is_null() || batch>1 || slots==0 || slots>redo::MAX{return EINVAL;}
+        scratch.is_null() || cache.is_null() || batch>1 || marker_fua>1 || slots==0 || slots>redo::MAX{return EINVAL;}
     let Some(v)=(unsafe{state.cast::<Volume>().as_ref()})else{return EINVAL;};
     let f=match unsafe{cached_mapping(file_state)}{Ok(f)=>f,Err(e)=>return e};
     let Some(j)=(unsafe{storage.cast::<redo::State>().as_mut()})else{return EINVAL;};
@@ -4572,7 +4592,7 @@ pub unsafe extern "C" fn rntfs_redo_append_cached(ctx:*mut c_void,state:*const c
     let new=unsafe{slice::from_raw_parts(new_data,bytes)};
     let b=unsafe{slice::from_raw_parts_mut(scratch,redo::BLOCK)};
     let c=unsafe{slice::from_raw_parts_mut(cache,redo::CACHE)};
-    let mut io=KernelRedoIo{base:KernelJournalIo{ctx,limit:v.geometry.volume_bytes},batch:batch!=0};
+    let mut io=KernelRedoIo{base:KernelJournalIo{ctx,limit:v.geometry.volume_bytes},batch:batch!=0,marker_fua:marker_fua!=0};
     match j.append_cached(&mut io,number,seq,off,len as u64,p,new,b,c){Ok(())=>0,Err(e)=>e}
 }
 

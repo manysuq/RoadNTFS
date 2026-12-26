@@ -727,6 +727,18 @@ pub(crate) trait Io {
         }
         Ok(())
     }
+    /// Redo marker publication contract: all previously completed payload
+    /// writes durable before marker writes; marker durable on successful
+    /// return. Default uses explicit flush/write/flush, preserving old
+    /// model and synchronous paths; optional block-layer PREFLUSH+FUA
+    /// can implement the *same* two persistence edges.
+    fn publish_redo_marker(&mut self, off:u64, marker:&[u8])->Res<()> {
+        if marker.len()!=BLOCK || off%BLOCK as u64!=0 {return Err(EINVAL);}
+        off.checked_add(BLOCK as u64).ok_or(OVERFLOW)?;
+        self.flush()?;
+        self.write(off,marker)?;
+        self.flush()
+    }
     fn flush(&mut self) -> Res<()>;
 }
 

@@ -9,8 +9,8 @@ def load(name):
 m2=load("redo-m2-test");frag=load("fragment-write-bench");gc=load("group-commit-bench")
 B=m2.B;SIZE=frag.SIZE
 FIELDS=gc.FIELDS+("SUSTAIN_WRITE_NS","DRAIN_NS","SUSTAIN_TOTAL_NS","SUSTAIN_WRITE_IOS","SUSTAIN_WRITE_SECTORS","SUSTAIN_FLUSH_IOS")
-MODES=("ungrouped","static","adaptive","native","overlapstatic","overlapadaptive","mergestatic","mergeadaptive","borrowstatic","borrowadaptive")
-FIELDS+=("OVERLAP_APPENDS","OVERLAP_HOME_ACKS","OVERLAP_PREFIXES","OVERLAP_SUFFIX","OVERLAP_WAITS","MERGED_OMITTED","MERGED_BATCHES","BORROW_FULL","BORROW_PARTIAL","BORROW_SCRATCH")
+MODES=("ungrouped","static","adaptive","native","overlapstatic","overlapadaptive","mergestatic","mergeadaptive","borrowstatic","borrowadaptive","fuastatic","fuaadaptive")
+FIELDS+=("OVERLAP_APPENDS","OVERLAP_HOME_ACKS","OVERLAP_PREFIXES","OVERLAP_SUFFIX","OVERLAP_WAITS","MERGED_OMITTED","MERGED_BATCHES","BORROW_FULL","BORROW_PARTIAL","BORROW_SCRATCH","FUA_MARKERS")
 def guest(kind,img,cut=False,fault=None):
     frag.guard();d=img.parent;arc=vm.initramfs("redo-group-"+kind,d);log=d/(kind+".log")
     vm.qemu(arc,[img],log,writable=True,fault_config=fault,cut_marker="JOURNAL_POWER_CUT_READY" if cut else None)
@@ -87,6 +87,7 @@ def bench(root,rounds,modes):
                 commits=36-row["GROUP_COMMITTED"]
                 if m.startswith("borrow"):assert row["BORROW_FULL"]==commits and row["BORROW_PARTIAL"]==0 and row["BORROW_SCRATCH"]==commits-1
                 else:assert not any(row[k] for k in FIELDS if k.startswith("BORROW_"))
+                assert row["FUA_MARKERS"]==(commits if m.startswith("fua") else 0)
                 check_clean(source,img,base,n,frag.lastbytes,None if m=="native" else commits)
                 assert vm.sha(vm.ROOT/"rust_ntfs.ko")==binary
                 print("REDO_GROUP_INDEPENDENT_VERIFIED",r,n,m,row["GROUP_COMMITTED"],flush=True)

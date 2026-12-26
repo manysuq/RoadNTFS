@@ -507,10 +507,8 @@ impl State {
         };
         // Payload/descriptor fully durable before separate marker publication.
         io.write_record(self.desc.desc_at(seq)?, scratch, new_data)?;
-        io.flush()?;
         marker_encode(&self.desc, c, scratch)?;
-        io.write(self.desc.marker_at(slot(seq)?)?, scratch)?;
-        io.flush()?;
+        io.publish_redo_marker(self.desc.marker_at(slot(seq)?)?, scratch)?;
         *self.records.get_mut(self.count).ok_or(EUCLEAN)? = r;
         self.count += 1;
         Ok(())
@@ -1037,7 +1035,7 @@ mod tests {
         j.open(io, desc(), false, &mut scratch).unwrap();
         j
     }
-    fn append(j: &mut State, io: &mut Sim, plan: &[u64], v: u8) -> Res<()> {
+    fn append(j: &mut State, io: &mut impl Io, plan: &[u64], v: u8) -> Res<()> {
         j.append(
             io,
             90,
@@ -1495,6 +1493,39 @@ mod tests {
         assert_eq!(work,vec![0x99;WORK]);assert_eq!(snap.merged_omitted(),1);assert_eq!(snap.merged_batches(),1);
         snap.retire(&mut live,&mut io,&mut vec![0;BLOCK]).unwrap();
         assert_eq!(live.skipped(),1);want(&io,2,2,0);
+    }
+
+    // Model the Linux PREFLUSH/FUA contract as the same two ordered
+    // persistence edges, not one unordered flush. The concrete kernel
+    // override must wait successful payload completions before calling it.
+    struct FuaContract<'a> { io: &'a mut Sim, calls: usize }
+    impl Io for FuaContract<'_> {
+        fn read(&mut self,off:u64,buf:&mut[u8])->Res<()>{self.io.read(off,buf)}
+        fn write(&mut self,off:u64,buf:&[u8])->Res<()>{self.io.write(off,buf)}
+        fn flush(&mut self)->Res<()>{self.io.flush()}
+        fn publish_redo_marker(&mut self,off:u64,marker:&[u8])->Res<()> {
+            assert_eq!(self.io.step,3); // descriptor + two completed payload writes
+            self.calls+=1;
+            self.io.flush()?;
+            self.io.write(off,marker)?;
+            self.io.flush()
+        }
+    }
+    #[test]
+    fn redo_marker_fua_contract_all_payload_preflush_marker_postflush_cuts() {
+        for step in 1..=6 {for cut in [Cut::Before,Cut::After,Cut::Torn] {
+            let mut io=seed();let mut live=open(&mut io);io.step=0;io.fail=Some((step,cut));
+            {let mut f=FuaContract{io:&mut io,calls:0};
+             assert_eq!(append(&mut live,&mut f,&[A,B],1),Err(EIO));
+             assert_eq!(f.calls,usize::from(step>=4));}
+            assert_eq!(live.count(),0);want(&io,0,0,0);
+            let mut crashed=io.clone().crash();let count=open(&mut crashed).count();
+            assert!(count<=1);let recovered=settle(io);
+            want(&recovered,count as u8,count as u8,0);
+        }}
+        let mut io=seed();let mut live=open(&mut io);io.step=0;
+        {let mut f=FuaContract{io:&mut io,calls:0};append(&mut live,&mut f,&[A,B],1).unwrap();assert_eq!(f.calls,1);}
+        assert_eq!(io.step,6);want(&io,0,0,0);want(&settle(io),1,1,0);
     }
 
 }
