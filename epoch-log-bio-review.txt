@@ -1,0 +1,9 @@
+clean 41 direct spans/608 blocks fallback0 failed0; exact raw/native
+max ACK, old HOME, exact descriptor/CRC payload, native NEW
+payload exact positive block trace, cert False native exact
+marker exact positive block trace, cert False native exact
+postflush exact positive block trace, cert True native exact
+warm-retry exact positive block trace, cert True native exact
+cross-owner two direct spans exact ordered cert/postimages, native NEW
+warm v3 ambiguous group recovery persisted verified log before home, native exact
+Independent actual direct log BIO raw/cache/trace gate PASS
