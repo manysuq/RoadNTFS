@@ -19,6 +19,11 @@
 #define LIVE "experimental_redo_async,experimental_redo_epoch,experimental_redo_coalesce_checkpoint,experimental_redo_commit_fence,experimental_redo_batch_payload,experimental_redo_overlap_checkpoint,experimental_redo_merge_checkpoint"
 #define INIT "experimental_redo_async_init,experimental_redo_epoch,experimental_redo_coalesce_checkpoint,experimental_redo_commit_fence,experimental_redo_batch_payload,experimental_redo_overlap_checkpoint,experimental_redo_merge_checkpoint,experimental_group_commit"
 #define MULTI ",experimental_redo_epoch_multiowner"
+#ifdef MOWN_BUNDLE
+#define BUNDLE ",experimental_redo_epoch_bundle"
+#else
+#define BUNDLE ""
+#endif
 static const char *path_a="/mnt/frag-write.bin", *path_b="/mnt/second-write.bin";
 static unsigned char expected_a[SIZE],expected_b[SIZE],actual[SIZE],pa[PART],pb[PART],pc[PART],pd[PART];
 static void stop(int good){printf("REDO_MULTIOWNER_GUEST=%s\n",good?"PASS":"FAIL");fflush(stdout);sync();reboot(LINUX_REBOOT_CMD_POWER_OFF);for(;;)pause();}
@@ -86,17 +91,21 @@ int main(void) {
 #elif defined(MOWN_OPTIONS)
     ck(mount("/dev/vda","/mnt","rustntfs",0,"experimental_redo_async_init,experimental_group_commit" MULTI)<0,"A2 requires epoch format");
     ck(mount("/dev/vda","/mnt","rustntfs",0,"experimental_redo_async_init,experimental_redo_epoch" MULTI)<0,"A2 requires group policy");
-    ck(!mount("/dev/vda","/mnt","rustntfs",0,INIT MULTI),"explicit A2 multiowner initialization");
-    ck(mount("/dev/vda","/mnt2","rustntfs",0,LIVE ",experimental_group_commit")<0&&errno==EBUSY,"same superblock refuses differing A2 admission");
-    ck(mount(NULL,"/mnt",NULL,MS_REMOUNT,LIVE ",experimental_group_commit" MULTI)<0,"A2 online reconfigure refused");
+    ck(!mount("/dev/vda","/mnt","rustntfs",0,INIT MULTI BUNDLE),"explicit A2 multiowner initialization");
+    ck(mount("/dev/vda","/mnt2","rustntfs",0,LIVE ",experimental_group_commit" BUNDLE)<0&&errno==EBUSY,"same superblock refuses differing A2 admission");
+#ifdef MOWN_BUNDLE
+    ck(mount("/dev/vda","/mnt2","rustntfs",0,LIVE ",experimental_group_commit" MULTI)<0&&errno==EBUSY,"same superblock refuses differing payload bundle");
+    ck(!mount("/dev/vda","/mnt2","rustntfs",0,LIVE ",experimental_group_commit" MULTI BUNDLE),"same A2 plus bundle reattach");ck(!umount("/mnt2"),"second mount clean");
+#endif
+    ck(mount(NULL,"/mnt",NULL,MS_REMOUNT,LIVE ",experimental_group_commit" MULTI BUNDLE)<0,"A2 online reconfigure refused");
     verify_paths();ck(!umount("/mnt"),"clean option seed");native();stop(1);
 #else
 # if defined(MOWN_POSTFLUSH_FAIL) || defined(MOWN_TAIL_FAIL) || defined(MOWN_WORKER_FAIL) || defined(MOWN_CLEAN) || defined(MOWN_STRESS)
-    ck(!mount("/dev/vda","/mnt","rustntfs",0,LIVE ",experimental_group_commit" MULTI),"existing A2 clean group anchor");
+    ck(!mount("/dev/vda","/mnt","rustntfs",0,LIVE ",experimental_group_commit" MULTI BUNDLE),"existing A2 clean group anchor");
 # elif defined(MOWN_CONTROL)
-    ck(!mount("/dev/vda","/mnt","rustntfs",0,INIT),"A1 admission only control");
+    ck(!mount("/dev/vda","/mnt","rustntfs",0,INIT BUNDLE),"A1 admission only control");
 # else
-    ck(!mount("/dev/vda","/mnt","rustntfs",0,INIT MULTI),"explicit A2 group initialize");
+    ck(!mount("/dev/vda","/mnt","rustntfs",0,INIT MULTI BUNDLE),"explicit A2 group initialize");
 # endif
     int a=open(path_a,O_RDWR|O_DSYNC),b=open(path_b,O_RDWR|O_DSYNC);
     struct stat sa,sb;ck(a>=0&&b>=0&&!fstat(a,&sa)&&!fstat(b,&sb)&&sa.st_ino!=sb.st_ino,"distinct ordinary live owner O_DSYNC FDs");
@@ -105,17 +114,29 @@ int main(void) {
     for(int i=0;i<16;i++){pattern(i);int reverse=i&1;pair(reverse?b:a,reverse?a:b,0,&x,&y);both_ack(&x,&y);apply_expected(reverse);verify_fd(a,expected_a);verify_fd(b,expected_b);}
     ck(has_kmsg("RNTFS_EPOCH_MULTIOWNER_COMMITTED"),"actual multiowner wrap group");
     close(a);close(b);ck(!umount("/mnt"),"multiowner wrap clean drain");
-    ck(has_kmsg("RNTFS_REDO_EPOCH_MULTIOWNER groups="),"multiowner numeric stats");native();stop(1);
+    ck(has_kmsg("RNTFS_REDO_EPOCH_MULTIOWNER groups="),"multiowner numeric stats");
+#ifdef MOWN_BUNDLE
+    ck(has_kmsg("RNTFS_REDO_EPOCH groups="),"actual epoch group total");ck(has_kmsg("RNTFS_REDO_EPOCH_BUNDLE bundles="),"actual payload bundle total");
+#endif
+    native();stop(1);
 # elif defined(MOWN_STRESS)
     for(int i=0;i<8;i++)stress_four(a,b,i);
     ck(has_kmsg("RNTFS_EPOCH_MULTIOWNER_COMMITTED"),"actual cross-owner group during four-call stress");
     close(a);close(b);ck(!umount("/mnt"),"multiowner stress clean drain");
-    ck(has_kmsg("RNTFS_REDO_EPOCH_MULTIOWNER groups="),"multiowner numeric stats");native();stop(1);
+    ck(has_kmsg("RNTFS_REDO_EPOCH_MULTIOWNER groups="),"multiowner numeric stats");
+#ifdef MOWN_BUNDLE
+    ck(has_kmsg("RNTFS_REDO_EPOCH groups="),"actual epoch group total");ck(has_kmsg("RNTFS_REDO_EPOCH_BUNDLE bundles="),"actual payload bundle total");
+#endif
+    native();stop(1);
 # elif defined(MOWN_CONTROL)
     pattern(0);pair(a,b,0,&x,&y);both_ack(&x,&y);apply_expected(0);
     ck(!has_kmsg("RNTFS_EPOCH_GROUP_COMMITTED"),"A1 default distinct owners not grouped");
     verify_fd(a,expected_a);verify_fd(b,expected_b);close(a);close(b);
-    ck(!umount("/mnt"),"admission control final drain");native();stop(1);
+    ck(!umount("/mnt"),"admission control final drain");
+#ifdef MOWN_BUNDLE
+    ck(has_kmsg("RNTFS_REDO_EPOCH_BUNDLE bundles=0 large=0"),"flag-off crossowner no bundle");
+#endif
+    native();stop(1);
 # elif defined(MOWN_PAYLOAD_FAIL) || defined(MOWN_MARKER_FAIL) || defined(MOWN_POSTFLUSH_FAIL)
     pattern(0);
 #  ifdef MOWN_POSTFLUSH_FAIL
