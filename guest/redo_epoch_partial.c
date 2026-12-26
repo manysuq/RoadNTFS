@@ -30,7 +30,12 @@
 #else
 #define MULTI ""
 #endif
-#define QUEUE ",experimental_redo_epoch_queue,experimental_redo_epoch_queue_partial"
+#ifdef Q_ADAPT
+#define ADAPT ",experimental_redo_epoch_queue_adaptive"
+#else
+#define ADAPT ""
+#endif
+#define QUEUE ",experimental_redo_epoch_queue,experimental_redo_epoch_queue_partial" ADAPT
 #define INIT "experimental_redo_async_init" COMMON MULTI QUEUE
 #define LIVE "experimental_redo_async" COMMON MULTI QUEUE
 static const char *names[2]={"/mnt/frag-write.bin","/mnt/second-write.bin"};
@@ -82,6 +87,9 @@ static void __attribute__((unused)) stats(void){ck(has_kmsg("RNTFS_REDO_EPOCH_QU
 #ifdef Q_MULTI
  ck(has_kmsg("RNTFS_REDO_EPOCH_MULTIOWNER groups="),"actual distinct-owner groups");
 #endif
+#ifdef Q_ADAPT
+ ck(has_kmsg("RNTFS_REDO_EPOCH_ADAPTIVE direct="),"actual adaptive scheduler decisions");
+#endif
 }
 #if defined(Q_POSTFLUSH_FAIL)
 static void trace_write(const char *path,const char *value){int fd=open(path,O_WRONLY);ck(fd>=0,"open guest tracefs control");ck(write(fd,value,strlen(value))==(ssize_t)strlen(value),"write guest tracefs control");close(fd);}
@@ -96,12 +104,18 @@ int main(void){setvbuf(stdout,NULL,_IONBF,0);setvbuf(stderr,NULL,_IONBF,0);if(ge
 #endif
  ck(!mount("/dev/vda","/mnt","rustntfs",0,"experimental_redo_async,experimental_redo_epoch"),"v3 recovery with queue/bundle/admission off");verify_paths();ck(!umount("/mnt"),"clean recovery unmount");native();stop(1);
 #elif defined(Q_OPTIONS)
+#ifdef Q_ADAPT
+ ck(mount("/dev/vda","/mnt","rustntfs",0,"experimental_redo_async_init,experimental_group_commit,experimental_redo_epoch,experimental_redo_epoch_queue_adaptive")<0&&errno==EINVAL,"adaptive queue policy requires explicit queue");
+#endif
  ck(mount("/dev/vda","/mnt","rustntfs",0,"experimental_redo_async_init,experimental_group_commit,experimental_redo_epoch,experimental_redo_epoch_queue_partial")<0&&errno==EINVAL,"partial requires explicit queue");
  ck(mount("/dev/vda","/mnt","rustntfs",0,"experimental_redo_async_init,experimental_group_commit" QUEUE)<0&&errno==EINVAL,"queue requires epoch");
  ck(mount("/dev/vda","/mnt","rustntfs",0,"experimental_redo_async_init,experimental_redo_epoch" QUEUE)<0&&errno==EINVAL,"queue requires static group");
  ck(mount("/dev/vda","/mnt","rustntfs",0,"experimental_redo_async_init,experimental_redo_epoch,experimental_group_adaptive" QUEUE)<0&&errno==EINVAL,"queue not adaptive pair policy");
  ck(!mount("/dev/vda","/mnt","rustntfs",0,INIT),"explicit queue init");
  ck(mount("/dev/vda","/mnt2","rustntfs",0,"experimental_redo_async" COMMON MULTI ",experimental_redo_epoch_queue")<0&&errno==EBUSY,"live partial option mismatch refused");
+#ifdef Q_ADAPT
+ ck(mount("/dev/vda","/mnt2","rustntfs",0,"experimental_redo_async" COMMON MULTI ",experimental_redo_epoch_queue,experimental_redo_epoch_queue_partial")<0&&errno==EBUSY,"same SB requires adaptive policy identity");
+#endif
  ck(!mount("/dev/vda","/mnt2","rustntfs",0,LIVE),"identical queue reattach");ck(!umount("/mnt2"),"second mount clean");
  ck(mount(NULL,"/mnt",NULL,MS_REMOUNT,LIVE)<0,"queue online reconfigure refused");verify_paths();ck(!umount("/mnt"),"clean option seed");native();stop(1);
 #else
@@ -114,6 +128,8 @@ int main(void){setvbuf(stdout,NULL,_IONBF,0);setvbuf(stderr,NULL,_IONBF,0);if(ge
  open_set(PRESSURE);launch(PRESSURE,0);eio_all(PRESSURE);
  ck(has_kmsg("RNTFS_TEST_EPOCH_QUEUE_DELAY")&&has_kmsg("RNTFS_EPOCH_QUEUE_FAILED members=8"),"test-only eight member pressure failure");
  ck(fsync(qs[0].fd)<0&&errno==EIO&&syncfs(qs[0].fd)<0&&errno==EIO,"terminal fences latch");close_set(PRESSURE);ck(!umount("/mnt"),"terminal private unmount");stats();cut();
+#elif defined(Q_ADAPT_SERIAL)
+ open_set(1);for(int step=0;step<16;step++){launch(1,step);ack_all(1);apply_expected(1);verify_paths();}close_set(1);ck(!umount("/mnt"),"serial adaptive durable drain");stats();native();stop(1);
 #elif defined(Q_RMW)
  open_set(2);memset(actual,0x71,B);ck(pwrite(qs[0].fd,actual,B,0)==B&&!fsync(qs[0].fd)&&!syncfs(qs[0].fd),"prior full postimage durable");memcpy(expected[0],actual,B);
  launch(2,0);ack_all(2);apply_expected(2);verify_paths();close_set(2);ck(!umount("/mnt"),"late overlay RMW drain");stats();native();stop(1);

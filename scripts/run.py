@@ -156,6 +156,12 @@ def initramfs(kind, guest, old_module=None):
         if mode in ("multi-clean","multi-cut","recover-multi-new"):
             extra.extend(["-DQ_MULTI=1","-DQ_"+{"multi-clean":"MULTI_CLEAN","multi-cut":"CUT","recover-multi-new":"RECOVER_NEW"}[mode]+"=1"])
         else:extra.append("-DQ_"+mode.replace("-","_").upper()+"=1")
+    if kind in tuple("redo-epoch-adaptive-"+m for m in ("options","clean","aligned","multi-clean","control","adapt-serial")):
+        source="redo_epoch_partial"
+        mode=kind.removeprefix("redo-epoch-adaptive-")
+        extra.append("-DQ_ADAPT=1")
+        if mode=="multi-clean":extra.extend(["-DQ_MULTI=1","-DQ_MULTI_CLEAN=1"])
+        else:extra.append("-DQ_"+mode.replace("-","_").upper()+"=1")
     if kind in tuple("redo-epoch-partial-"+m for m in ("options","clean","aligned","rmw","multi-clean","control","serial","cut","multi-cut","payload-fail","marker-fail","postflush-fail","worker-fail","tail-fail","recover-new","recover-old","recover-multi-new")):
         source="redo_epoch_partial"
         mode=kind.removeprefix("redo-epoch-partial-")
@@ -545,6 +551,8 @@ def initramfs(kind, guest, old_module=None):
         get_native(root/"ntfs3.ko")
     if kind in tuple("redo-epoch-partial-"+m for m in ("options","clean","aligned","rmw","multi-clean","control","serial","recover-new","recover-old","recover-multi-new")):
         get_native(root/"ntfs3.ko")
+    if kind in tuple("redo-epoch-adaptive-"+m for m in ("options","clean","aligned","multi-clean","control","adapt-serial")):
+        get_native(root/"ntfs3.ko")
     if kind in tuple("redo-multiowner-"+m for m in ("prep","options","recover-new","recover-old","clean","control","stress")):
         get_native(root/"ntfs3.ko")
     if kind in tuple("redo-multiowner-bundle-"+m for m in ("options","recover-new","recover-old","clean","control","stress")):
@@ -647,6 +655,7 @@ def qemu(archive, paths, log, writable=False, fault_config=None, cut_marker=None
     expected.update({f"epoch-queue-bench-{m}-{w}.cpio.gz":1 for m in ("v3","pair","queue","native") for w in ("small","wide4","wide8","multi","serial")})
     expected.update({f"redo-epoch-queue-{mode}.cpio.gz":1 for mode in ("options","clean","large","multi-clean","control","serial","cut","multi-cut","payload-fail","marker-fail","postflush-fail","worker-fail","tail-fail","pressure","recover-new","recover-old","recover-multi-new")})
     unlink_faults+=tuple(f"redo-epoch-queue-{mode}.cpio.gz" for mode in ("payload-fail","marker-fail","postflush-fail","worker-fail","tail-fail","pressure"))
+    expected.update({f"redo-epoch-adaptive-{mode}.cpio.gz":1 for mode in ("options","clean","aligned","multi-clean","control","adapt-serial")})
     expected.update({f"redo-epoch-partial-{mode}.cpio.gz":1 for mode in ("options","clean","aligned","rmw","multi-clean","control","serial","cut","multi-cut","payload-fail","marker-fail","postflush-fail","worker-fail","tail-fail","recover-new","recover-old","recover-multi-new")})
     unlink_faults+=tuple(f"redo-epoch-partial-{mode}.cpio.gz" for mode in ("payload-fail","marker-fail","postflush-fail","worker-fail","tail-fail"))
     expected.update({f"redo-multiowner-{mode}.cpio.gz":1 for mode in ("prep","options","cut","payload-fail","marker-fail","postflush-fail","worker-fail","tail-fail","recover-new","recover-old","clean","control","stress")})

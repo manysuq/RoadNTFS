@@ -137,6 +137,7 @@ struct rntfs_sb {
     bool redo_epoch_bundle;
     bool redo_epoch_queue;
     bool redo_epoch_queue_partial; /* opt-in rounded-disjoint RMW epochs */
+    bool redo_epoch_queue_adaptive;
     struct semaphore epoch_tickets;
     struct list_head epoch_ready;
     wait_queue_head_t epoch_queue_wait;
@@ -148,6 +149,9 @@ struct rntfs_sb {
     u64 epoch_queue_fallback, epoch_queue_terminal;
     u8 *redo_epoch_rmw_work;
     u64 epoch_queue_partial_members, epoch_queue_rmw_blocks;
+    unsigned long epoch_adaptive_until;
+    unsigned int epoch_adaptive_credit;
+    u64 epoch_adaptive_direct, epoch_adaptive_gathered, epoch_adaptive_hint;
     u8 *redo_epoch_bundle_work;
     u64 redo_epoch_groups, redo_epoch_members, redo_epoch_multiowner_groups;
     u64 redo_epoch_bundles, redo_epoch_bundle_large;
@@ -195,6 +199,7 @@ struct rntfs_context {
     bool redo_epoch_multiowner;
     bool redo_epoch_queue;
     bool redo_epoch_queue_partial; /* opt-in rounded-disjoint RMW epochs */
+    bool redo_epoch_queue_adaptive;
 	bool filled_super;
 	bool batch_alloc;
 	bool batch_data;
@@ -3594,14 +3599,35 @@ static void rntfs_epoch_queue_lead(struct kiocb *iocb, struct rntfs_sb *mnt,
     size_t n = 0, i;
     ssize_t rc;
     bool unmerged = true;
-    unsigned long gather = 1; /* one absolute guest jiffy, only opt-in queue */
+    unsigned long gather = 1; /* static queue retains one absolute guest jiffy */
+    if (mnt->redo_epoch_queue_adaptive) {
+        /* Scheduling only. An idle fresh singleton gets no deliberate
+         * delay. A real captured/ready contender permits one brief window;
+         * two credits remember recent contention for at most 100ms. No
+         * hints bypass full original caller compatibility or ticket bounds. */
+        mutex_lock(&mnt->group_lock);
+        if (mnt->epoch_ready_count > 1 || atomic_read(&mnt->epoch_active) > 1) {
+            mnt->epoch_adaptive_until = jiffies + msecs_to_jiffies(100);
+            mnt->epoch_adaptive_credit = 2;
+        } else if (mnt->epoch_adaptive_credit && time_before(jiffies, mnt->epoch_adaptive_until)) {
+            mnt->epoch_adaptive_credit--;
+            mnt->epoch_adaptive_hint++;
+        } else {
+            mnt->epoch_adaptive_credit = 0;
+            gather = 0;
+        }
+        if (gather) mnt->epoch_adaptive_gathered++;
+        else mnt->epoch_adaptive_direct++;
+        mutex_unlock(&mnt->group_lock);
+    }
 #ifdef RNTFS_TEST_EPOCH_QUEUE_DELAY
-    gather = msecs_to_jiffies(50);
+    if (gather) gather = msecs_to_jiffies(50);
     pr_info_once("RNTFS_TEST_EPOCH_QUEUE_DELAY non-performance test\n");
 #endif
-    wait_event_timeout(mnt->epoch_queue_wait,
-        READ_ONCE(mnt->epoch_ready_count) >= RNTFS_REDO_SLOTS ||
-        READ_ONCE(mnt->write_failed) || READ_ONCE(mnt->redo_closing), gather);
+    if (gather)
+        wait_event_timeout(mnt->epoch_queue_wait,
+            READ_ONCE(mnt->epoch_ready_count) >= RNTFS_REDO_SLOTS ||
+            READ_ONCE(mnt->write_failed) || READ_ONCE(mnt->redo_closing), gather);
     mutex_lock(&mnt->group_lock);
     if (WARN_ON_ONCE(list_empty(&mnt->epoch_ready) ||
         list_first_entry(&mnt->epoch_ready, struct rntfs_epoch_queue_req, node) != self)) {
@@ -4757,6 +4783,11 @@ static void rntfs_put_super(struct super_block *sb)
                     mount->epoch_max_ready, atomic_read(&mount->epoch_max_active),
                     atomic64_read(&mount->epoch_ticket_waits));
         }
+        if (mount->redo_epoch_queue_adaptive)
+            pr_info("RNTFS_REDO_EPOCH_ADAPTIVE direct=%llu gathered=%llu hint=%llu\n",
+                    (unsigned long long)mount->epoch_adaptive_direct,
+                    (unsigned long long)mount->epoch_adaptive_gathered,
+                    (unsigned long long)mount->epoch_adaptive_hint);
         if (mount->redo_epoch_queue_partial)
             pr_info("RNTFS_REDO_EPOCH_PARTIAL members=%llu rmw_blocks=%llu\n",
                     (unsigned long long)mount->epoch_queue_partial_members,
@@ -5062,7 +5093,7 @@ static int rntfs_fill_super(struct super_block *sb, struct fs_context *fc)
         return -EINVAL;
     if (opt->redo_epoch_multiowner && (!opt->redo_epoch || (!opt->group_commit && !opt->group_adaptive)))
         return -EINVAL;
-    if (opt->redo_epoch_queue_partial && !opt->redo_epoch_queue)
+    if ((opt->redo_epoch_queue_partial || opt->redo_epoch_queue_adaptive) && !opt->redo_epoch_queue)
         return -EINVAL;
     if (opt->redo_epoch_queue && (!opt->redo_epoch || !opt->group_commit || opt->group_adaptive))
         return -EINVAL;
@@ -5151,6 +5182,7 @@ static int rntfs_fill_super(struct super_block *sb, struct fs_context *fc)
     mount->redo_epoch_multiowner = opt->redo_epoch_multiowner;
     mount->redo_epoch_queue = opt->redo_epoch_queue;
     mount->redo_epoch_queue_partial = opt->redo_epoch_queue_partial;
+    mount->redo_epoch_queue_adaptive = opt->redo_epoch_queue_adaptive;
     sema_init(&mount->epoch_tickets, RNTFS_EPOCH_TICKETS);
     INIT_LIST_HEAD(&mount->epoch_ready);
     init_waitqueue_head(&mount->epoch_queue_wait);
@@ -5245,7 +5277,7 @@ static int rntfs_get_tree(struct fs_context *fc)
         return -EINVAL;
     if (opt->redo_epoch_multiowner && (!opt->redo_epoch || (!opt->group_commit && !opt->group_adaptive)))
         return -EINVAL;
-    if (opt->redo_epoch_queue_partial && !opt->redo_epoch_queue)
+    if ((opt->redo_epoch_queue_partial || opt->redo_epoch_queue_adaptive) && !opt->redo_epoch_queue)
         return -EINVAL;
     if (opt->redo_epoch_queue && (!opt->redo_epoch || !opt->group_commit || opt->group_adaptive))
         return -EINVAL;
@@ -5286,6 +5318,7 @@ static int rntfs_get_tree(struct fs_context *fc)
          mnt->redo_epoch_multiowner != opt->redo_epoch_multiowner ||
          mnt->redo_epoch_queue != opt->redo_epoch_queue ||
          mnt->redo_epoch_queue_partial != opt->redo_epoch_queue_partial ||
+         mnt->redo_epoch_queue_adaptive != opt->redo_epoch_queue_adaptive ||
          mnt->group_commit != (opt->group_commit || opt->group_adaptive) ||
          mnt->group_adaptive != opt->group_adaptive ||
          !!mnt->journal != opt->experimental_journal ||
@@ -5317,6 +5350,7 @@ static int rntfs_reconfigure(struct fs_context *fc)
         ((struct rntfs_context *)fc->fs_private)->redo_epoch_multiowner ||
         ((struct rntfs_context *)fc->fs_private)->redo_epoch_queue ||
         ((struct rntfs_context *)fc->fs_private)->redo_epoch_queue_partial ||
+        ((struct rntfs_context *)fc->fs_private)->redo_epoch_queue_adaptive ||
 	    ((struct rntfs_context *)fc->fs_private)->batch_data ||
 	    ((struct rntfs_context *)fc->fs_private)->batch_old_data ||
 	    ((struct rntfs_context *)fc->fs_private)->group_commit ||
@@ -5328,6 +5362,11 @@ static int rntfs_reconfigure(struct fs_context *fc)
 static int rntfs_parse_param(struct fs_context *fc, struct fs_parameter *p)
 {
 	struct rntfs_context *opt = fc->fs_private;
+    if (!strcmp(p->key, "experimental_redo_epoch_queue_adaptive")) {
+        if (p->type != fs_value_is_flag) return -EINVAL;
+        opt->redo_epoch_queue_adaptive = true;
+        return 0;
+    }
     if (!strcmp(p->key, "experimental_redo_epoch_queue_partial")) {
         if (p->type != fs_value_is_flag) return -EINVAL;
         opt->redo_epoch_queue_partial = true;
