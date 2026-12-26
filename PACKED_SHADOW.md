@@ -125,3 +125,37 @@ actual shadow counts/IO and preserve all timings. Strict same-size DATA
 old-or-new adds a guarantee not generally supplied by native in-place DATA
 overwrite; equal successful durable return in matched workload does not imply
 identical full-write crash atomicity. No fake parity or weakening barriers.
+
+## Qualified 240 matched O_DSYNC-only rows
+
+`tmp/packed-shadow-dsync-bench-suite-h1j5jtj0/matrix.csv` SHA256
+`5b0514d98a7bc9ff5498a52aa9bb4c1b92f677c88f866eaf1b4237f0295c4a04`.
+240/240 exact, six independently randomized repetitions per mode/layout/work,
+normal verified module unchanged, same high entropy, native successful O_DSYNC
+and complete final drain. All timings/outliers retained. Disjoint walk writes
+18 distinct 4KiB ranges, unlike the four repeated hot workloads.
+
+| Work/runs | Adaptive sustained ms | Shadow ms | Shadowfuse ms | Native ms | Paired shadow/adaptive | Paired shadowfuse/adaptive |
+|---|---:|---:|---:|---:|---:|---:|
+| small/1 |169.360|176.006|177.542|125.041|1.031|1.064|
+| small/32 |167.827|176.332|174.486|126.785|1.038|1.030|
+| wide8/1 |187.011|198.020|196.530|130.349|1.072|1.057|
+| wide8/32 |188.215|196.412|209.088|151.638|1.076|1.111|
+| partial/1 |187.730|191.798|194.487|133.285|1.028|1.047|
+| partial/32 |192.852|197.111|189.961|142.367|1.013|1.010|
+| serial128K/1 |125.760|135.742|131.420|56.113|1.072|1.043|
+| serial128K/32 |127.922|139.879|134.882|73.405|1.090|1.053|
+| disjoint walk/1 |102.806|101.595|107.314|52.620|0.971|1.038|
+| disjoint walk/32 |101.303|105.402|105.332|53.475|1.039|1.036|
+
+**Actual physical I/O decreased but elapsed did not improve robustly.** Wide8
+sustained median sectors 5184→4680 standalone /4688,4696 fused; partial3976→3584;
+serial5144→4640; serial completed flushes38→37/35. Shadow physical savings are
+not equal to logical covered-postimage counters. Disjoint no shadow retire in
+all rows; standalone same36 flush/544 sectors. Warm serial remained ~6.2–6.4ms
+versus native3.54/4.64ms, and all serial sustained shadow pairs slower than
+ordinary adaptive despite less I/O. Plausible CPU overhead from repeated exact
+coverage and all cached CRC validation under serializer; not measured attribution
+yet. Keep v2 shadow policy opt-in research, do not claim throughput win or native
+parity. Next bounded experiment: exact kernel-local CRC32C acceleration and
+single bounded target-latest frontier proof, independent clones/peer gate.
