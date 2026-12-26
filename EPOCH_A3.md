@@ -108,3 +108,36 @@ actual O_DSYNC callers same workload, exact seeds/raw/native/allocations,
 first/warm/16 repeat rounds+drain; actual histogram and p50/p95/max. No
 single-caller parity inference from concurrent epochs. Dedicated log-only
 multi-BIO separate peer branch, both durability edges remain.
+
+## Matched actual 8×4KiB performance: 48/48 complete
+
+`tmp/epoch-queue-bench-suite-ovs0eci_/matrix.csv` SHA256
+`d3ef1dd7458a51347f4b64da43583297c2cd7902ce4b51729714ff64db2fabfc`,
+`tmp/queue-bench-small-matrix.log`. Six randomized rounds × two physical
+layouts × four modes, same explicit O_DSYNC+pwrite+fsync+syncfs per each
+of 8 independent FDs, first/warm and 16 repeated 8-caller rounds + full
+close/unmount drain, raw/native/allocation/mapping exact, unchanged seed
+and normal module hashes. Separate 4-row smoke excluded from the prespecified
+matrix; every full matrix row retained. Medians ms (1-run /32-run):
+
+| Mode | Warm round | 16 rounds + drain | ACK p50/p95 (1-run) | ACK p50/p95 (32-run) |
+|---|---:|---:|---:|---:|
+| v3 singleton | 55.230 /49.286 | 1022.673 /1001.789 | 49.053 /63.220 | 49.213 /60.643 |
+| static pair + bundle | 42.812 /48.011 | 931.206 /933.239 | 43.826 /55.903 | 44.822 /54.494 |
+| actual N queue + bundle | 10.853 /9.448 | 244.353 /263.052 | 7.848 /15.813 | 7.966 /16.763 |
+| stock ntfs3 | 7.827 /7.041 | 141.003 /142.317 | 5.296 /6.663 | 5.400 /7.616 |
+
+Paired queue/v3 sustained ratio .222/.268 (4.50×/3.73× improvement, 6/6 each);
+queue/pair .247/.281 (4.05×/3.56×, 6/6). Paired queue/native sustained
+1.747/1.887, still slower (all six); warm1.355/1.397 (one 32-run queue win,
+large 1-run outlier retained). Actual queue all144 ACKed records per sample,
+13–17 full8-member certs/sample (histogram, not assumed grouping), no
+fallback/terminal, max8 captured. Median sustained flush completions
+v3 314/315→queue72/73 (native313/313.5), sectors4288/4292→3360/3364
+(native1424/1408), write I/Os722/722.5→364/365.5 (native563/561). This is a
+large actual concurrent durable throughput gain with same two barriers,
+not parity, not physical hardware throughput or single-caller proof.
+Current fixed descriptor per small write and ring capacity8 force more
+log/home writes and checkpoint than native; packed payload+descriptor ring
+and/or explicit wider capacity next architecture. Native's pre-ACK crash
+semantics and metadata behavior differ; our redo remains fixed DATA only.
