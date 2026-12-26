@@ -1,0 +1,32 @@
+72/72 exact chronological distinct guest PASS rows, all actual log metrics, normal module SHA, full drain and native reopens
+seed 1: original prep SHA verified
+seed 32: original prep SHA verified
+1 merge warm 5.943 sustain 129.903 sectors 5672.0 writeio 84.0 omitted 416.0
+1 borrow warm 5.871 sustain 131.758 sectors 5672.0 writeio 84.0 omitted 416.0
+1 native warm 3.636 sustain 55.709 sectors 4352.0 writeio 97.0 omitted 0.0
+1 mixmerge warm 5.85 sustain 450.088 sectors 5776.0 writeio 332.0 omitted 63.0
+1 mixborrow warm 5.923 sustain 455.012 sectors 5776.0 writeio 332.0 omitted 63.0
+1 mixnative warm 3.606 sustain 209.433 sectors 3328.0 writeio 385.0 omitted 0.0
+1 borrow merge WARM_TOTAL_NS paired median= 0.993 range= [0.913, 1.019] faster= 3 /6
+1 borrow merge SUSTAIN_TOTAL_NS paired median= 1.029 range= [0.942, 1.07] faster= 2 /6
+1 borrow native WARM_TOTAL_NS paired median= 1.612 range= [0.717, 1.64] faster= 1 /6
+1 borrow native SUSTAIN_TOTAL_NS paired median= 2.384 range= [2.043, 2.466] faster= 0 /6
+1 mixborrow mixmerge WARM_TOTAL_NS paired median= 1.011 range= [0.974, 1.21] faster= 2 /6
+1 mixborrow mixmerge SUSTAIN_TOTAL_NS paired median= 1.039 range= [0.956, 6.589] faster= 2 /6
+1 mixborrow mixnative WARM_TOTAL_NS paired median= 1.651 range= [1.604, 2.008] faster= 0 /6
+1 mixborrow mixnative SUSTAIN_TOTAL_NS paired median= 2.215 range= [1.963, 14.818] faster= 0 /6
+32 merge warm 6.008 sustain 131.101 sectors 5672.0 writeio 239.0 omitted 416.0
+32 borrow warm 5.912 sustain 132.94 sectors 5672.0 writeio 239.0 omitted 416.0
+32 native warm 4.544 sustain 73.118 sectors 4352.0 writeio 593.0 omitted 0.0
+32 mixmerge warm 5.85 sustain 444.248 sectors 5776.0 writeio 596.0 omitted 63.0
+32 mixborrow warm 5.848 sustain 451.793 sectors 5776.0 writeio 596.0 omitted 63.0
+32 mixnative warm 4.704 sustain 206.58 sectors 3328.0 writeio 609.0 omitted 0.0
+32 borrow merge WARM_TOTAL_NS paired median= 0.988 range= [0.912, 1.048] faster= 4 /6
+32 borrow merge SUSTAIN_TOTAL_NS paired median= 1.005 range= [0.973, 1.016] faster= 3 /6
+32 borrow native WARM_TOTAL_NS paired median= 1.294 range= [1.195, 1.345] faster= 0 /6
+32 borrow native SUSTAIN_TOTAL_NS paired median= 1.804 range= [1.754, 1.888] faster= 0 /6
+32 mixborrow mixmerge WARM_TOTAL_NS paired median= 1.002 range= [0.971, 1.017] faster= 1 /6
+32 mixborrow mixmerge SUSTAIN_TOTAL_NS paired median= 1.022 range= [0.998, 2.329] faster= 1 /6
+32 mixborrow mixnative WARM_TOTAL_NS paired median= 1.253 range= [1.156, 1.36] faster= 0 /6
+32 mixborrow mixnative SUSTAIN_TOTAL_NS paired median= 2.198 range= [2.12, 5.086] faster= 0 /6
+All aligned borrow counters exact, fewer allocations/memcpy but no robust elapsed-time benefit; durable native parity not reached. Different native pre-ACK crash guarantee; all outliers retained.

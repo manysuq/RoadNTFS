@@ -1,0 +1,5 @@
+M9 actual clean: 16 full aligned +25 partial commits, 40 scratch borrowed, 41 total; raw full image unchanged outside targets/log including 2925B EOF slack, exact native
+M9 actual borrowed aligned 128KiB ACK+fences: 32 exact CRC postimages and old raw home before cut; exact native new
+M9 actual borrowed aligned merged descriptor+payload WRITE EIO sector 37656, 33 physical segments, no marker/no home mutation, no new ACK, exact native old
+M9 actual two adjacent 64KiB combined captured-kernel input ACK/fences: exactly one 32-postimage marker, physically scattered plan, raw old before cut, native exact new
+4/4 M9 actual kernel evidence groups PASS; no new device activity
