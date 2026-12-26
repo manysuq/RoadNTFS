@@ -51,6 +51,15 @@ pub trait Io {
         }
         Ok(())
     }
+    /// Inactive old-prefix tail and sole new epoch cert are independent
+    /// publications after the shared first durable barrier. No reuse here.
+    fn write_publications(&mut self, blocks: &[(u64, &Block); 2]) -> Res<()> {
+        if blocks[0].0 == blocks[1].0 {
+            return Err(Error::Invalid);
+        }
+        self.write(blocks[0].0, blocks[0].1)?;
+        self.write(blocks[1].0, blocks[1].1)
+    }
 }
 fn plus(a: u64, b: u64) -> Res<u64> {
     a.checked_add(b).ok_or(Error::Overflow)
@@ -931,6 +940,126 @@ impl State {
         self.inflight = 0;
         Ok(())
     }
+    /// Optional synchronous opportunistic fusion. Snapshot old prefix is
+    /// captured but HOME has NOT yet been touched. New epoch must fit old
+    /// free directory AND pool before any retirement. No split retry after
+    /// any persistent attempt; two shared barriers, no weaker ACK.
+    pub fn fused_checkpoint_append(
+        &mut self,
+        io: &mut impl Io,
+        s: Snapshot,
+        requests: &[Request],
+    ) -> Res<u64> {
+        self.active()?;
+        if let Err(e) = self.same_prefix(&s, 1) {
+            self.failed = true;
+            return Err(e);
+        }
+        let prepared = (|| {
+            let (seq, first, start) = self.next()?;
+            let mut e = Epoch::from_requests(&self.map, seq, first, start, requests)?;
+            if !self.can_admit(e.cert.members, e.cert.data)? {
+                return Err(Error::Full);
+            }
+            plus(self.tail.generation, self.pending.len() as u64 + 1)?;
+            plus(seq, DIRECTORY as u64)?;
+            plus(e.cert.last()?, (DIRECTORY * MEMBERS) as u64)?;
+            plus(e.cert.end()?, POOL as u64)?;
+            let header = e.encode_header(self.layout)?;
+            e.cert.header_crc = crc32c(&header);
+            let marker = e.cert.encode(self.layout)?;
+            let ack = e.cert.last()?;
+            let c = s.epochs.last().ok_or(Error::Corrupt)?.cert;
+            let t = Tail {
+                generation: plus(self.tail.generation, 1)?,
+                epoch: c.epoch,
+                member: c.last()?,
+                payload: c.end()?,
+            };
+            t.next_after(self.tail)?;
+            let slot = 1 - self.tail_slot;
+            let tail = t.encode(self.layout)?;
+            let tp = self.layout.tail(slot)?;
+            let cp = self.layout.directory(seq)?;
+            if tp == cp || t.payload > start || t.epoch >= seq {
+                return Err(Error::Corrupt);
+            }
+            Ok((e, header, marker, ack, t, slot, tail, tp, cp))
+        })();
+        let (e, header, marker, ack, t, slot, tail, tp, cp) = match prepared {
+            Ok(v) => v,
+            Err(err) => {
+                self.inflight = 0;
+                return Err(err);
+            }
+        };
+        let mut latest = BTreeMap::new();
+        for epoch in &s.epochs {
+            for r in &epoch.records {
+                for (&p, b) in r.targets.iter().zip(&r.data) {
+                    latest.insert(p, b);
+                }
+            }
+        }
+        let plan = (|| {
+            for &p in latest.keys() {
+                self.layout.home(p)?;
+            }
+            let mut cursor = e.cert.start;
+            let mut v = Vec::with_capacity(e.cert.total);
+            for b in header.chunks_exact(B) {
+                let block: &Block = b.try_into().map_err(|_| Error::Corrupt)?;
+                v.push((self.layout.payload(cursor)?, block));
+                cursor = plus(cursor, 1)?;
+            }
+            for r in &e.records {
+                for b in &r.data {
+                    v.push((self.layout.payload(cursor)?, b));
+                    cursor = plus(cursor, 1)?;
+                }
+            }
+            if cursor != e.cert.end()? || v.len() != e.cert.total {
+                return Err(Error::Corrupt);
+            }
+            Ok(v)
+        })();
+        let payload = match plan {
+            Ok(v) => v,
+            Err(err) => {
+                self.inflight = 0;
+                return Err(err);
+            }
+        };
+        // Both independently owned disjoint phases complete; no HOME from
+        // pending new epoch. Until the first shared flush all old log is
+        // still protected by the durable OLD tail. Then both publications
+        // can persist in either order. The new cert was allocated in space
+        // free under that OLD tail, so all four outcomes remain replayable.
+        let result = (|| {
+            for (p, b) in latest {
+                io.write(p, b)?;
+            }
+            io.write_payloads(&payload)?;
+            io.flush()?;
+            io.write_publications(&[(tp, &tail), (cp, &marker)])?;
+            io.flush()
+        })();
+        if let Err(err) = result {
+            self.failed = true;
+            return Err(err);
+        }
+        // Both tail and cert durable. No second write/flush, no old slots
+        // reusable earlier; existing suffix preserved and new epoch appears
+        // after it. Acknowledged new callers can now return.
+        self.tail = t;
+        self.tail_slot = slot;
+        for _ in &s.epochs {
+            self.pending.pop_front().ok_or(Error::Corrupt)?;
+        }
+        self.pending.push_back(e);
+        self.inflight = 0;
+        Ok(ack)
+    }
     pub fn checkpoint(&mut self, io: &mut impl Io, n: usize) -> Res<()> {
         let s = self.capture(n)?;
         let a = self.apply(io, s)?;
@@ -1099,6 +1228,9 @@ mod tests {
                 }
             }
             r
+        }
+        fn write_publications(&mut self, blocks: &[(u64, &Block); 2]) -> Res<()> {
+            self.write_payloads(blocks)
         }
     }
     type Oracle = BTreeMap<u64, Block>;
@@ -1665,5 +1797,152 @@ mod tests {
         raw(&io, &expected, g);
         assert_eq!((io.writes, io.flushes), (326, 40));
         println!("nonoverlapping 18×8×4K: fixed468/72 packed326/40, no home coalescing bonus");
+    }
+    #[test]
+    fn fused_four_outcomes_all_cut_phases_with_existing_suffix() {
+        let (l, map, mut io, mut s, old, g) = fixture();
+        for i in 1..=5 {
+            s.append(&mut io, &group(8, 1, i)).unwrap();
+        }
+        let prior = want(&map, &old, &group(8, 1, 5));
+        let prefix = want(&map, &old, &group(8, 1, 3));
+        let q = group(8, 1, 6);
+        let new = want(&map, &old, &q);
+        let base = io.crash();
+        let mut c = base.clone();
+        let mut z = State::open(&mut c, l, map.clone()).unwrap();
+        let snap = z.capture(3).unwrap();
+        c.reset();
+        assert_eq!(z.fused_checkpoint_append(&mut c, snap, &q), Ok(48));
+        assert_eq!(
+            (z.retired_member(), z.pending_members(), c.flushes, c.step),
+            (24, 24, 2, 21)
+        );
+        raw(&c, &prefix, g);
+        visible(&z, &mut c, &map, &new);
+        settle(l, &map, c.crash(), &new, g);
+        let mut cases = BTreeSet::new();
+        let mut cuts = 0;
+        for eager in [false, true] {
+            for reverse in [false, true] {
+                for i in 1..=21 {
+                    for cut in CUTS {
+                        cuts += 1;
+                        let mut t = base.clone();
+                        let mut z = State::open(&mut t, l, map.clone()).unwrap();
+                        let snap = z.capture(3).unwrap();
+                        t.eager = eager;
+                        t.reverse = reverse;
+                        t.arm(i, cut);
+                        assert_eq!(z.fused_checkpoint_append(&mut t, snap, &q), Err(Error::Io));
+                        assert_eq!(z.append(&mut t, &q), Err(Error::Latched));
+                        let mut t = t.crash();
+                        let r = State::open(&mut t, l, map.clone()).unwrap();
+                        let retired = r.retired_member();
+                        let ack = r.committed_member();
+                        assert!([0, 24].contains(&retired) && [40, 48].contains(&ack));
+                        cases.insert((retired, ack));
+                        settle(l, &map, t, if ack == 48 { &new } else { &prior }, g);
+                    }
+                }
+            }
+        }
+        assert_eq!(
+            cases,
+            BTreeSet::from([(0, 40), (0, 48), (24, 40), (24, 48)])
+        );
+        println!("fused four partial-publication outcomes proven, ordinary cuts={cuts}");
+    }
+    #[test]
+    fn fused_warm_ambiguous_second_flush_and_recovery_recuts() {
+        let (l, map, mut io, mut s, old, g) = fixture();
+        for i in 1..=7 {
+            s.append(&mut io, &group(8, 1, i)).unwrap();
+        }
+        let prior = want(&map, &old, &group(8, 1, 7));
+        let q = group(8, 1, 8);
+        let new = want(&map, &old, &q);
+        let snap = s.capture(7).unwrap();
+        io.arm(21, Cut::Before);
+        assert_eq!(s.fused_checkpoint_append(&mut io, snap, &q), Err(Error::Io));
+        // Both complete volatile publications visible; first recovery guard
+        // failure performs no home writes, then cold OLD prefix exact.
+        let mut failed = io.clone();
+        failed.arm(1, Cut::Before);
+        assert!(matches!(
+            State::open(&mut failed, l, map.clone()),
+            Err(Error::Io)
+        ));
+        assert_eq!((failed.writes, failed.flushes), (0, 1));
+        settle(l, &map, failed.crash(), &prior, g);
+        io.reset();
+        let r = State::open(&mut io, l, map.clone()).unwrap();
+        assert_eq!(
+            (
+                r.retired_member(),
+                r.committed_member(),
+                io.writes,
+                io.flushes
+            ),
+            (56, 64, 0, 1)
+        );
+        let base = io.crash();
+        let mut cuts = 0;
+        for i in 1..=12 {
+            for cut in CUTS {
+                cuts += 1;
+                let mut t = base.clone();
+                t.arm(i, cut);
+                assert_eq!(
+                    State::open(&mut t, l, map.clone()).and_then(|mut s| s.drain(&mut t)),
+                    Err(Error::Io)
+                );
+                settle(l, &map, t.crash(), &new, g);
+            }
+        }
+        println!("fused warm ambiguous both publications, recovery recuts={cuts}");
+    }
+    #[test]
+    fn fused_preflight_full_no_home_mutation_and_exact_cost() {
+        let (l, map, mut io, mut s, old, g) = fixture();
+        for i in 1..=14 {
+            s.append(&mut io, &group(8, 1, i)).unwrap();
+        }
+        let snap = s.capture(7).unwrap();
+        io.reset();
+        assert_eq!(
+            s.fused_checkpoint_append(&mut io, snap, &group(8, 1, 15)),
+            Err(Error::Full)
+        );
+        assert_eq!((io.writes, io.flushes), (0, 0));
+        s.drain(&mut io).unwrap();
+        let prior = want(&map, &old, &group(8, 1, 14));
+        raw(&io, &prior, g);
+        let base = io.crash();
+        let q = group(8, 1, 17);
+        let after = want(&map, &prior, &q);
+        let mut stats = Vec::new();
+        for fused in [false, true] {
+            let mut t = base.clone();
+            let mut s = State::open(&mut t, l, map.clone()).unwrap();
+            s.append(&mut t, &group(8, 1, 16)).unwrap();
+            t.reset();
+            if fused {
+                let snap = s.capture(1).unwrap();
+                s.fused_checkpoint_append(&mut t, snap, &q).unwrap();
+            } else {
+                s.checkpoint(&mut t, 1).unwrap();
+                s.append(&mut t, &q).unwrap();
+            }
+            s.drain(&mut t).unwrap();
+            raw(&t, &after, g);
+            stats.push((t.writes, t.flushes));
+        }
+        assert_eq!(stats[0].0, stats[1].0);
+        assert_eq!((stats[0].1, stats[1].1), (6, 4));
+        println!(
+            "matched retire+append+final drain separate {:?}, fused {:?}",
+            stats[0], stats[1]
+        );
     }
 }
