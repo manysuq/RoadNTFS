@@ -37,7 +37,7 @@ SHADOW_NATIVE+=("async-options","async-clean","async-clean-wide","async-clean-pa
 SHADOW_BENCH_MODES=("adaptive","shadow","shadowfuse","native")
 SHADOW_BENCH_WORKS=("small","wide8","partial","serial","walk")
 SHADOW_BENCH_KINDS=tuple(prefix+m+"-"+w for prefix in ("packed-shadow-bench-","packed-shadow-dsync-") for m in SHADOW_BENCH_MODES for w in SHADOW_BENCH_WORKS)
-TUNED_BENCH_MODES=("refadaptive","refshadowfuse","adaptive","shadow","shadowfuse","native")
+TUNED_BENCH_MODES=("refadaptive","refshadowfuse","adaptive","shadow","shadowfuse","shadowasync","native")
 TUNED_BENCH_KINDS=tuple("packed-tuned-dsync-"+m+"-"+w for m in TUNED_BENCH_MODES for w in SHADOW_BENCH_WORKS)
 TUNED_REFERENCE_KINDS=tuple("packed-tuned-dsync-"+m+"-"+w for m in ("refadaptive","refshadowfuse") for w in SHADOW_BENCH_WORKS)
 
