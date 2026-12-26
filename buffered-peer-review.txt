@@ -1,0 +1,12 @@
+volatile-cut sectors [] FF []
+fence-cut sectors [200, 8] FF [0, 0]
+syncfs-cut sectors [200, 8] FF [0, 0]
+dsync-cut sectors [32, 8] FF [0, 0]
+redirty-cut sectors [16, 8, 16, 8] FF [0, 0, 0, 0]
+postflush-fail sectors [200, 8] FF [0, -5]
+payload-fail explicit failed sector, no cert, old native exact
+marker-fail explicit failed sector, no cert, old native exact
+worker-fail explicit post-ACK failed sector, native exact
+tail-fail explicit post-ACK failed sector, native exact
+warm sectors [200, 8] FF [0, -5]
+PEER_BUFFERED_LITERAL_RAW_PASS all cases, exact raw non-anchor contents, mapped target, CRC, ordinary volatile vs committed phases, warm guard, EOF slack
