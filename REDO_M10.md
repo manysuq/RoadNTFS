@@ -69,3 +69,40 @@ adjacent pair comparison. Real queue FUA0, therefore measure rather than
 expect a hardware flush shortcut. Separate radical generalized epoch WAL
 and COW extent exchange model are under independent development; M10 does
 not change native metadata or claim broader data/metadata support.
+
+## Matched hot/mixed result (72/72)
+
+Normal module and both source seeds retained their exact pre-run SHA256.
+Six independent rounds each mode/run count, same real guest workload and
+native independent readback per round; all samples kept. CSV:
+results/redo-kernel-m10-fua-matrix.csv. Raw chronology and logs:
+tmp/redo-m10-matrix.log, tmp/redo-overlap-bench-20855zab/.
+Hot 16 repeat128KiB O_DSYNC and each fsync+syncfs, mixed64 varied-sized
+ordinary writes, full drain included. First is first write to warmed file,
+not cold storage. Milliseconds are medians, counters actual guest diskstats.
+
+| workload/runs | merge warm | FUA warm | native warm | merge sustain | FUA sustain | native sustain |
+|---|---:|---:|---:|---:|---:|---:|
+| hot/1 | 5.966 | 5.902 | 3.633 | 132.580 | 129.806 | 55.752 |
+| hot/32 | 5.943 | 5.907 | 4.849 | 135.737 | 130.309 | 73.762 |
+| mixed/1 | 5.873 | 5.897 | 3.579 | 448.499 | 442.004 | 202.747 |
+| mixed/32 | 5.960 | 5.928 | 4.460 | 446.205 | 450.410 | 209.008 |
+
+Median paired FUA/merge warm ratios .998/.995/1.000/1.008; no robust
+singleton latency win. Full sustained ratios .984/.966/.971/1.011,
+faster 5/6,5/6,4/6,2/6 respectively. Retain one huge hot32 ratio .120
+and mixed32 warm 1.393 outlier. Paired FUA/native warm 1.632/1.221/
+1.623/1.333; sustained 2.337/1.770/2.164/2.155, no sample faster native.
+Actual FUA BIO counts 18 hot /66 mixed, median write I/Os reduced by
+32 hot /128 mixed (merge 84/239/332/596 → FUA 52/207/204/468),
+but same 5672/5776 sectors and 42/162 flush counts. Guest block layer
+emulates durability phases; objective evidence does not justify
+unconditional latency improvement or default enablement.
+
+Conclusion: retain M10 as a tested explicit path, no change to default,
+no parity achieved. Generalized multi-range/multi-owner epoch WAL is next
+substantial architecture, separately isolated; serial strict ACK floor
+requires different hardware capability or a new proven protocol, never
+simply omit persistence barriers. Adjacent pair final matrix deferred
+until independent epoch kernel proof is finished, to avoid competing VM
+timing.
