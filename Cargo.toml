@@ -1,0 +1,10 @@
+[package]
+name = "roadntfs-bank-selector-model"
+version = "0.1.0"
+edition = "2021"
+publish = false
+[lib]
+path = "src/lib.rs"
+[profile.test]
+opt-level = 2
+overflow-checks = true
