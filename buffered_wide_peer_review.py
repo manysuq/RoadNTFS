@@ -95,7 +95,7 @@ for name,cap in [('wide',128),('max',256)]:
  home=set().union(*(sec(x) for x in plan[:length//B]));sets=[]
  for i in range(pref):sets+=phase_set(i+1,i*stride,cap)
  d=o.delayed/(name+'-pressure-cut');r=exact(d/'volume.img',prior);assert tail(r)[1:]==(pref,8,258);cert(r,pref+1,9,258,cap,length,both);assert 'actual full-pool writeback capacity wait' in log(d);phases(d,sets+[home,sec(base)]+phase_set(pref+1,258,cap))
- d=o.delayed/(name+'-pressure-cut-recover');r=exact(d/'volume.img',both);assert tail(r)[2]==8+cap//32;native(d)
+ d=o.delayed/(name+'-pressure-recover');r=exact(d/'volume.img',both);assert tail(r)[2]==8+cap//32;native(d)
  d=o.delayed/(name+'-pressure-fail');r=exact(d/'volume.img',prior,mixed=True);assert tail(r)[1:]==(0,0,0)
  for i in range(pref):cert(r,i+1,1+i*cap//32,i*stride,cap,i*unit,prior)
  assert not sealed(marker(r,pref+1),b'RNTFPC01')
