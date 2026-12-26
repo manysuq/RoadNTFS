@@ -4490,10 +4490,12 @@ pub unsafe extern "C" fn rntfs_redo_attach(ctx:*mut c_void,state:*const c_void,t
                 usize::try_from(record.len).map_err(|_|OVERFLOW)?,p)?;
             if p!=record.plan()?{return Err(EUCLEAN);}
         }
-        // Even a full certificate can be only cache-visible following a
-        // failed final flush on a warm mount. Make the verified pending
-        // log durable before any replay home mutation.
-        j.recover_all(&mut io,w,b)?;
+        // Certificate AND selected retired tail can be only cache-visible
+        // following a failed final flush on warm non-init attach. Stabilize
+        // them before replay or reuse, even with no pending records. Explicit
+        // zero initialization already flushed both tail copies separately.
+        if initialize==0 {j.recover_all(&mut io,w,b)?;}
+        else if j.count()!=0 {return Err(EUCLEAN);}
         check_volume_info(v.record(ctx,3,d)?)?;
         Ok(n)
     };
