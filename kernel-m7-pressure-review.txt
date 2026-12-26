@@ -1,0 +1,3 @@
+Test-only delayed worker: actual ring pressure 18 recorded waits, 80 ACKs exact full raw/native drain
+Test-only full ring: 8 exact persistent ACKs and old tail; ninth demonstrably waited then returned worker EIO, no ninth marker or data; exact recovery/native
+2/2 pressure correctness groups PASS. No performance inference, artificially delayed worker binary.

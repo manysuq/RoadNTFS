@@ -1,0 +1,33 @@
+72/72 chronology-bound exact distinct successful transcripts, independent verifier labels, and normal module SHA
+seed 1: original prep SHA verified
+seed 32: original prep SHA verified
+runs mode first_ms warm_ms sustained+drain_ms drain_ms write_sectors flush home_ACKs
+1 batch 12.987 5.861 141.815 14.267 5672.0 42.0 0.0
+1 overlap 13.217 5.888 131.356 14.170 5672.0 42.0 1.0
+1 native 12.584 3.675 55.427 5.828 4352.0 49.0 0.0
+1 mixbase 12.845 5.919 505.095 15.761 5968.0 162.0 0.0
+1 mixoverlap 13.043 5.914 453.882 15.070 5968.0 162.0 1.5
+1 mixnative 12.552 3.736 207.061 6.005 3328.0 193.0 0.0
+1 overlap/batch WARM_TOTAL_NS: paired median=1.004, range=[0.968,1.025], faster=3/6
+1 overlap/batch SUSTAIN_TOTAL_NS: paired median=0.926, range=[0.863,0.937], faster=6/6
+1 overlap/native WARM_TOTAL_NS: paired median=1.588, range=[1.484,1.685], faster=0/6
+1 overlap/native SUSTAIN_TOTAL_NS: paired median=2.368, range=[2.293,2.397], faster=0/6
+1 mixoverlap/mixbase WARM_TOTAL_NS: paired median=0.996, range=[0.919,1.908], faster=4/6
+1 mixoverlap/mixbase SUSTAIN_TOTAL_NS: paired median=0.905, range=[0.843,0.942], faster=6/6
+1 mixoverlap/mixnative WARM_TOTAL_NS: paired median=1.559, range=[1.498,3.169], faster=0/6
+1 mixoverlap/mixnative SUSTAIN_TOTAL_NS: paired median=2.154, range=[2.020,2.286], faster=0/6
+32 batch 13.097 5.935 146.032 14.766 5672.0 42.0 0.0
+32 overlap 13.088 5.885 132.527 15.034 5672.0 42.0 1.5
+32 native 14.531 4.688 73.265 6.255 4352.0 49.0 0.0
+32 mixbase 13.357 6.005 500.139 14.567 5968.0 162.0 0.0
+32 mixoverlap 13.910 5.958 450.569 15.063 5968.0 162.0 2.5
+32 mixnative 14.486 4.615 211.208 6.117 3328.0 193.0 0.0
+32 overlap/batch WARM_TOTAL_NS: paired median=0.990, range=[0.962,0.999], faster=6/6
+32 overlap/batch SUSTAIN_TOTAL_NS: paired median=0.912, range=[0.846,0.924], faster=6/6
+32 overlap/native WARM_TOTAL_NS: paired median=1.262, range=[1.150,1.340], faster=0/6
+32 overlap/native SUSTAIN_TOTAL_NS: paired median=1.824, range=[1.651,1.868], faster=0/6
+32 mixoverlap/mixbase WARM_TOTAL_NS: paired median=0.999, range=[0.928,1.071], faster=3/6
+32 mixoverlap/mixbase SUSTAIN_TOTAL_NS: paired median=0.907, range=[0.858,5.990], faster=5/6
+32 mixoverlap/mixnative WARM_TOTAL_NS: paired median=1.293, range=[1.190,1.397], faster=0/6
+32 mixoverlap/mixnative SUSTAIN_TOTAL_NS: paired median=2.154, range=[0.233,13.716], faster=1/6
+No guest disk changes here; timings include ordinary O_DSYNC + explicit fsync+syncfs, then close/unmount drain. Hot/mixed differ, native differs in pre-ACK crash contract.
