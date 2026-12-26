@@ -962,9 +962,13 @@ impl State {
     /// power loss. A complete record read from the coherent device cache is
     /// NOT necessarily stable. After open validated the entire pending log
     /// and the caller independently verified all current mappings, establish
-    /// its durability before a single home write. If this flush fails, do
-    /// not touch home or tail. A cold reboot may already have stable log;
-    /// the identical recovery path is deliberately conservative.
+    /// its durability before a single home write or slot reuse. The chosen
+    /// retired tail can itself be cache-visible after failed tail flush:
+    /// even count==0 must stabilize it before any formerly occupied slot can
+    /// be overwritten. Otherwise a second cut can leave the durable older
+    /// tail pointing at overwritten previously acknowledged descriptors.
+    /// If this flush fails, no home/tail mutation or writer exposure. Cold
+    /// reboot may already be stable; non-init recovery is conservative.
     pub(crate) fn recover_all(
         &mut self,
         io: &mut impl Io,
@@ -974,9 +978,7 @@ impl State {
         if work.len() < WORK || scratch.len() != BLOCK {
             return Err(EINVAL);
         }
-        if self.count != 0 {
-            io.flush()?;
-        }
+        io.flush()?;
         self.checkpoint_all(io, work, scratch)
     }
 
@@ -2000,14 +2002,65 @@ mod tests {
                 }
             }
 
-            // Empty attach must not issue an unnecessary persistence barrier.
+            // Every non-init attach, even empty, stabilizes the selected retired tail.
             let mut clean=if epoch {epoch_seed()}else{seed()};
             let mut r=if epoch {epoch_open(&mut clean).unwrap()}else{open(&mut clean)};
             let step=clean.step;
             r.recover_all(&mut clean,&mut vec![0;WORK],&mut vec![0;BLOCK]).unwrap();
-            assert_eq!(clean.step,step);
+            assert_eq!(clean.step,step+1);
         }
         std::println!("warm recovery recuts={cuts}");
+    }
+
+    #[test]
+    fn redo_warm_empty_tail_must_stabilize_before_slot_reuse_and_recut(){
+        let mut cuts=0;
+        for epoch in [false,true] {
+            let mut io=if epoch{epoch_seed()}else{seed()};let mut j=if epoch{epoch_open(&mut io).unwrap()}else{open(&mut io)};
+            let mut cache=vec![0;CACHE];
+            for i in 0..SLOTS {cached(&mut j,&mut io,&mut cache,&[A],i as u8+1);}
+            assert_eq!(j.count(),SLOTS);let base=io.crash();
+            let mut control=base.clone();let mut j=if epoch{epoch_open(&mut control).unwrap()}else{open(&mut control)};
+            j.checkpoint_all(&mut control,&mut vec![0;WORK],&mut vec![0;BLOCK]).unwrap();let last=control.step;
+            assert_eq!(j.tail.retired,SLOTS as u64);assert_eq!(j.count(),0);
+            let mut volatile=base.clone();let mut j=if epoch{epoch_open(&mut volatile).unwrap()}else{open(&mut volatile)};
+            volatile.fail=Some((last,Cut::Before));
+            assert_eq!(j.checkpoint_all(&mut volatile,&mut vec![0;WORK],&mut vec![0;BLOCK]),Err(EIO));
+            assert_eq!(volatile.block(A),vec![SLOTS as u8;BLOCK]);
+            let tail=desc().block(0).unwrap();assert_ne!(volatile.live.get(&tail),volatile.durable.get(&tail));
+            volatile.fail=None;volatile.step=0;
+            // Old guard skipped flush on an empty warm open. Next append
+            // reuses slot1; a durable descriptor cut destroys the older
+            // tail's only replayable acknowledged record, causing EUCLEAN.
+            let mut witness=volatile.clone();let mut j=if epoch{epoch_open(&mut witness).unwrap()}else{open(&mut witness)};
+            assert_eq!(j.count(),0);assert_eq!(j.tail.retired,SLOTS as u64);
+            j.checkpoint_all(&mut witness,&mut vec![0;WORK],&mut vec![0;BLOCK]).unwrap();assert_eq!(witness.step,0);
+            witness.fail=Some((1,Cut::After));
+            assert_eq!(j.append_cached(&mut witness,90,1,0,BLOCK as u64,&[B],&vec![99;BLOCK],&mut vec![0;BLOCK],&mut cache),Err(EIO));
+            let mut witness=witness.crash();let mut bad=State::empty(desc());
+            assert_eq!(bad.open_mode(&mut witness,desc(),false,epoch,&mut vec![0;BLOCK]),Err(EUCLEAN));
+            assert_eq!(witness.block(A),vec![SLOTS as u8;BLOCK]);
+            // Guard failure must refuse mount before any further mutation.
+            for cut in [Cut::Before,Cut::After,Cut::Torn] {
+                cuts+=1;let mut io=volatile.clone();let mut j=if epoch{epoch_open(&mut io).unwrap()}else{open(&mut io)};
+                io.fail=Some((1,cut));assert_eq!(j.recover_all(&mut io,&mut vec![0;WORK],&mut vec![0;BLOCK]),Err(EIO));assert_eq!(io.step,1);
+                let mut io=io.crash();let mut j=if epoch{epoch_open(&mut io).unwrap()}else{open(&mut io)};
+                assert!(j.count()==0||j.count()==SLOTS);j.recover_all(&mut io,&mut vec![0;WORK],&mut vec![0;BLOCK]).unwrap();want(&io,SLOTS as u8,0,0);
+            }
+            // Every cut of a next reused-slot append after the new guard
+            // retains previous ACKed home and allows complete old/new recovery.
+            let mut test=volatile.clone();let mut j=if epoch{epoch_open(&mut test).unwrap()}else{open(&mut test)};
+            j.recover_all(&mut test,&mut vec![0;WORK],&mut vec![0;BLOCK]).unwrap();assert_eq!(test.step,1);
+            j.append_cached(&mut test,90,1,0,BLOCK as u64,&[B],&vec![99;BLOCK],&mut vec![0;BLOCK],&mut cache).unwrap();let last=test.step;
+            for step in 2..=last {for cut in [Cut::Before,Cut::After,Cut::Torn]{
+                cuts+=1;let mut io=volatile.clone();let mut j=if epoch{epoch_open(&mut io).unwrap()}else{open(&mut io)};
+                j.recover_all(&mut io,&mut vec![0;WORK],&mut vec![0;BLOCK]).unwrap();assert_eq!(io.step,1);
+                io.fail=Some((step,cut));assert_eq!(j.append_cached(&mut io,90,1,0,BLOCK as u64,&[B],&vec![99;BLOCK],&mut vec![0;BLOCK],&mut cache),Err(EIO));
+                let mut io=io.crash();let mut j=if epoch{epoch_open(&mut io).unwrap()}else{open(&mut io)};
+                let n=j.count();assert!(n<=1);j.recover_all(&mut io,&mut vec![0;WORK],&mut vec![0;BLOCK]).unwrap();want(&io,SLOTS as u8,if n==1{99}else{0},0);
+            }}
+        }
+        assert_eq!(cuts,36);std::println!("warm empty retired-tail recovery/reuse recuts={cuts}");
     }
 
     fn epoch_distinct_owner_pair(j:&mut State,io:&mut impl Io,cache:&mut [u8])->Res<()> {
@@ -2192,5 +2245,6 @@ mod tests {
         j.append_epoch_cached_bundled(&mut io,&members,&mut scratch,&mut cache,Some(&mut work)).unwrap();
         let done=epoch_settle(io);assert_eq!(done.block(A),a);assert_eq!(done.block(B),b);
     }
+
 
 }
