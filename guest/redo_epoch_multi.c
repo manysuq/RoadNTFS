@@ -18,7 +18,12 @@
 #define LAST (SIZE-PART)
 #define LIVE "experimental_redo_async,experimental_redo_epoch,experimental_redo_coalesce_checkpoint,experimental_redo_commit_fence,experimental_redo_batch_payload,experimental_redo_overlap_checkpoint,experimental_redo_merge_checkpoint"
 #define INIT "experimental_redo_async_init,experimental_redo_epoch,experimental_redo_coalesce_checkpoint,experimental_redo_commit_fence,experimental_redo_batch_payload,experimental_redo_overlap_checkpoint,experimental_redo_merge_checkpoint,experimental_group_commit"
-#define MULTI ",experimental_redo_epoch_multiowner"
+#ifdef MOWN_LOG_BIO
+#define MOWN_BIO_OPTIONS ",experimental_redo_log_bio"
+#else
+#define MOWN_BIO_OPTIONS ""
+#endif
+#define MULTI ",experimental_redo_epoch_multiowner" MOWN_BIO_OPTIONS
 #ifdef MOWN_BUNDLE
 #define BUNDLE ",experimental_redo_epoch_bundle"
 #else
@@ -162,6 +167,9 @@ int main(void) {
 # else
     pattern(0);pair(a,b,0,&x,&y);both_ack(&x,&y);
     ck(has_kmsg("RNTFS_EPOCH_MULTIOWNER_COMMITTED"),"actual distinct-owner epoch same logical range");
+#ifdef MOWN_LOG_BIO
+    ck(has_kmsg("RNTFS_REDO_LOG_BIO_COMPLETED span=1 blocks=9")&&has_kmsg("RNTFS_REDO_LOG_BIO_COMPLETED span=2 blocks=9"),"both actual member direct log BIO completions before one cert");
+#endif
     apply_expected(0);verify_fd(a,expected_a);verify_fd(b,expected_b);cut();
 # endif
 #endif
