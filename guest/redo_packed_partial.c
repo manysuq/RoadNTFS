@@ -24,7 +24,8 @@
 #define ROUNDS 16
 #define USERS 8
 #define PRESSURE 24
-#define COMMON ",experimental_redo_epoch,experimental_redo_coalesce_checkpoint,experimental_redo_commit_fence,experimental_redo_batch_payload,experimental_redo_overlap_checkpoint,experimental_redo_merge_checkpoint,experimental_group_commit,experimental_redo_packed"
+#define PACKBASE ",experimental_redo_packed,experimental_redo_coalesce_checkpoint,experimental_redo_commit_fence,experimental_redo_batch_payload,experimental_redo_overlap_checkpoint,experimental_redo_merge_checkpoint"
+#define COMMON PACKBASE ",experimental_redo_epoch,experimental_group_commit"
 #ifdef Q_MULTI
 #define MULTI ",experimental_redo_epoch_multiowner"
 #else
@@ -108,9 +109,9 @@ int main(void){setvbuf(stdout,NULL,_IONBF,0);setvbuf(stderr,NULL,_IONBF,0);if(ge
  ck(mount("/dev/vda","/mnt","rustntfs",0,"experimental_redo_async_init" COMMON ",experimental_redo_epoch_queue_adaptive")<0&&errno==EINVAL,"adaptive queue policy requires explicit queue");
 #endif
  ck(mount("/dev/vda","/mnt","rustntfs",0,"experimental_redo_async_init" COMMON ",experimental_redo_epoch_queue_partial")<0&&errno==EINVAL,"partial requires explicit queue");
- ck(mount("/dev/vda","/mnt","rustntfs",0,"experimental_redo_async_init,experimental_group_commit" QUEUE)<0&&errno==EINVAL,"queue requires epoch");
- ck(mount("/dev/vda","/mnt","rustntfs",0,"experimental_redo_async_init,experimental_redo_epoch" QUEUE)<0&&errno==EINVAL,"queue requires static group");
- ck(mount("/dev/vda","/mnt","rustntfs",0,"experimental_redo_async_init,experimental_redo_epoch,experimental_group_adaptive" QUEUE)<0&&errno==EINVAL,"queue not adaptive pair policy");
+ ck(mount("/dev/vda","/mnt","rustntfs",0,"experimental_redo_async_init,experimental_group_commit" PACKBASE QUEUE)<0&&errno==EINVAL,"queue requires epoch");
+ ck(mount("/dev/vda","/mnt","rustntfs",0,"experimental_redo_async_init,experimental_redo_epoch" PACKBASE QUEUE)<0&&errno==EINVAL,"queue requires static group");
+ ck(mount("/dev/vda","/mnt","rustntfs",0,"experimental_redo_async_init,experimental_redo_epoch,experimental_group_adaptive" PACKBASE QUEUE)<0&&errno==EINVAL,"queue not adaptive pair policy");
  ck(!mount("/dev/vda","/mnt","rustntfs",0,INIT),"explicit queue init");
  ck(mount("/dev/vda","/mnt2","rustntfs",0,"experimental_redo_async" COMMON MULTI ",experimental_redo_epoch_queue")<0&&errno==EBUSY,"live partial option mismatch refused");
 #ifdef Q_ADAPT
