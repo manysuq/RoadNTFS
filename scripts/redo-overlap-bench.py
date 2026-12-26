@@ -7,8 +7,8 @@ import run as vm
 def load(name):
     p=pathlib.Path(__file__).with_name(name+".py");spec=importlib.util.spec_from_file_location(name,p);m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m);return m
 rb=load("redo-bench");ot=load("redo-overlap-test");gc=ot.gc;frag=gc.frag;m2=gc.m2
-FIELDS=rb.FIELDS+("OVERLAP_APPENDS","OVERLAP_HOME_ACKS","OVERLAP_PREFIXES","OVERLAP_SUFFIX","OVERLAP_WAITS")
-MODES=("batch","overlap","native","mixbase","mixoverlap","mixnative")
+FIELDS=rb.FIELDS+("OVERLAP_APPENDS","OVERLAP_HOME_ACKS","OVERLAP_PREFIXES","OVERLAP_SUFFIX","OVERLAP_WAITS","MERGED_OMITTED","MERGED_BATCHES")
+MODES=("batch","overlap","native","mixbase","mixoverlap","mixnative","merge","mixmerge")
 def want(m):
     if not m.startswith("mix"):return frag.lastbytes,18
     out=bytearray(frag.lastbytes)
@@ -35,7 +35,9 @@ def main():
                     assert row[phase+"_TOTAL_NS"]==sum(row[phase+"_"+k] for k in ("PWRITE_NS","FSYNC_NS","SYNCFS_NS"))
                 assert row["SUSTAIN_TOTAL_NS"]==row["SUSTAIN_WRITE_NS"]+row["DRAIN_NS"]
                 assert row["OVERLAP_APPENDS"]>=row["OVERLAP_HOME_ACKS"]
-                if m not in ("overlap","mixoverlap"):assert not any(row[k] for k in FIELDS if k.startswith("OVERLAP_"))
+                if m not in ("overlap","mixoverlap","merge","mixmerge"):assert not any(row[k] for k in FIELDS if k.startswith("OVERLAP_"))
+                if m in ("merge","mixmerge"):assert row["MERGED_BATCHES"]>0
+                else:assert row["MERGED_OMITTED"]==row["MERGED_BATCHES"]==0
                 expected,c=want(m);gc.check_clean(source,img,base,n,expected,None if m in ("native","mixnative") else c)
                 assert vm.sha(module)==binary
                 print("M7_MATCHED_INDEPENDENT_VERIFIED",r,n,m,flush=True)

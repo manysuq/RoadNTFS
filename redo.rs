@@ -757,18 +757,31 @@ impl State {
 /// kernel C. No alias to live State or mutable live cache while doing I/O.
 /// Capture/retirement are serialized with append/overlay; write_home may
 /// execute concurrently with appends into the remaining free slots.
+const FINAL_MAX: usize = SLOTS * MAX;
+#[derive(Clone, Copy)]
+struct HomeItem { target: u64, source: usize }
+#[cfg(test)]
+const EMPTY_HOME: HomeItem = HomeItem { target: 0, source: 0 };
 pub(crate) struct Snapshot {
     state: State,
     ready: bool,
     complete: bool,
     skipped: u64,
+    omitted: u64,
+    batches: u64,
+    // Fixed heap-owned workspace, never on a kernel stack. Entries are
+    // exact source offsets in this snapshot's separate immutable cache.
+    final_plan: [HomeItem; FINAL_MAX],
 }
 impl Snapshot {
     #[cfg(test)]
     fn empty(d: Desc) -> Self {
-        Self { state: State::empty(d), ready: false, complete: false, skipped: 0 }
+        Self { state: State::empty(d), ready: false, complete: false, skipped: 0,
+            omitted: 0, batches: 0, final_plan: [EMPTY_HOME; FINAL_MAX] }
     }
     pub(crate) fn limit(&self) -> u64 { self.state.desc.volume_bytes }
+    pub(crate) fn merged_omitted(&self) -> u64 { self.omitted }
+    pub(crate) fn merged_batches(&self) -> u64 { self.batches }
     pub(crate) fn capture(&mut self, live: &State, cache: &[u8], owned: &mut [u8]) -> Res<()> {
         if self.ready || self.complete || cache.len() != CACHE || owned.len() != CACHE || live.count == 0 {
             return Err(EINVAL);
@@ -780,6 +793,8 @@ impl Snapshot {
         self.state.count = live.count;
         self.state.records.copy_from_slice(&live.records);
         self.skipped = 0;
+        self.omitted = 0;
+        self.batches = 0;
         for r in records {
             let at = slot(r.seq)?.checked_mul(WORK).ok_or(OVERFLOW)?;
             let source = live.cached_data(r, cache)?;
@@ -796,6 +811,73 @@ impl Snapshot {
         self.ready = false; // no retry of ambiguous I/O
         self.skipped = self.state.write_cached_home(io, owned, coalesce)?;
         self.complete = true;
+        Ok(())
+    }
+    /// Optional final-postimage completion batches. Every complete record
+    /// is CRC checked before *any* home I/O, even if entirely shadowed.
+    /// Choose the newest prefix source per unique physical target; distinct
+    /// final images commute. Sort the verified target plan, pack each ≤MAX
+    /// batch into separate owned work, wait all and flush. Original log and
+    /// live overlay remain intact until the exact durable prefix tail.
+    pub(crate) fn write_home_merged(&mut self, io: &mut impl Io, owned: &[u8], work: &mut [u8]) -> Res<()> {
+        if !self.ready || self.complete || owned.len()!=CACHE || work.len()!=WORK {
+            return Err(EINVAL);
+        }
+        self.ready=false;
+        let records=self.state.pending()?;
+        if records.is_empty() {return Err(EINVAL);}
+        let mut total=0usize;
+        for r in records {
+            r.validate_data(self.state.cached_data(r,owned)?)?;
+            total=total.checked_add(r.count).ok_or(OVERFLOW)?;
+        }
+        if total==0 || total>FINAL_MAX {return Err(EUCLEAN);}
+        let mut n=0usize;let mut skipped=0u64;
+        for r in records.iter().rev() {
+            let base=slot(r.seq)?.checked_mul(WORK).ok_or(OVERFLOW)?;
+            let mut selected=0usize;
+            for (i,&target) in r.plan()?.iter().enumerate() {
+                if self.final_plan.get(..n).ok_or(EUCLEAN)?.iter().any(|e|e.target==target) {continue;}
+                let source=base.checked_add(i.checked_mul(BLOCK).ok_or(OVERFLOW)?).ok_or(OVERFLOW)?;
+                owned.get(source..source.checked_add(BLOCK).ok_or(OVERFLOW)?).ok_or(EUCLEAN)?;
+                *self.final_plan.get_mut(n).ok_or(EUCLEAN)?=HomeItem{target,source};
+                n+=1;selected+=1;
+            }
+            if selected==0 {skipped=skipped.saturating_add(1);}
+        }
+        if n==0 || n>total {return Err(EUCLEAN);}
+        // Bounded insertion sort, no heap allocation or generic sorting
+        // stack; all source/target checks precede persistent writes.
+        for i in 1..n {
+            let item=*self.final_plan.get(i).ok_or(EUCLEAN)?;
+            let mut j=i;
+            while j>0 {
+                let prev=*self.final_plan.get(j-1).ok_or(EUCLEAN)?;
+                if prev.target<=item.target {break;}
+                *self.final_plan.get_mut(j).ok_or(EUCLEAN)?=prev;
+                j-=1;
+            }
+            *self.final_plan.get_mut(j).ok_or(EUCLEAN)?=item;
+        }
+        let sorted=self.final_plan.get(..n).ok_or(EUCLEAN)?;
+        if sorted.windows(2).any(|p|p[0].target>=p[1].target) {return Err(EUCLEAN);}
+        let mut plan=[0u64;MAX];let mut batches=0u64;
+        for chunk in sorted.chunks(MAX) {
+            for (i,item) in chunk.iter().enumerate() {
+                let at=i.checked_mul(BLOCK).ok_or(OVERFLOW)?;
+                *plan.get_mut(i).ok_or(EUCLEAN)?=item.target;
+                work.get_mut(at..at.checked_add(BLOCK).ok_or(OVERFLOW)?).ok_or(EUCLEAN)?
+                    .copy_from_slice(owned.get(item.source..item.source.checked_add(BLOCK).ok_or(OVERFLOW)?).ok_or(EUCLEAN)?);
+            }
+            io.write_blocks(plan.get(..chunk.len()).ok_or(EUCLEAN)?,
+                work.get(..chunk.len().checked_mul(BLOCK).ok_or(OVERFLOW)?).ok_or(EUCLEAN)?)?;
+            batches=batches.saturating_add(1);
+        }
+        io.flush()?;
+        self.skipped=skipped;
+        self.omitted=(total-n) as u64;
+        self.batches=batches;
+        self.complete=true;
         Ok(())
     }
     /// Match exact prefix after concurrency, never retire a newer suffix.
@@ -1309,6 +1391,74 @@ mod tests {
         assert_eq!(live.count(),4);assert_eq!(live.tail.retired,4);
         cached(&mut live,&mut io,&mut cache,&[C],9);
         want(&settle(io),4,8,9);
+    }
+
+    struct CountBatches<'a> { io: &'a mut Sim, batches: Vec<Vec<u64>> }
+    impl Io for CountBatches<'_> {
+        fn read(&mut self,off:u64,buf:&mut[u8])->Res<()>{self.io.read(off,buf)}
+        fn write(&mut self,off:u64,buf:&[u8])->Res<()>{self.io.write(off,buf)}
+        fn flush(&mut self)->Res<()>{self.io.flush()}
+        fn write_blocks(&mut self,plan:&[u64],buf:&[u8])->Res<()>{
+            assert!(plan.len()<=MAX && plan.windows(2).all(|p|p[0]<p[1]));
+            assert_eq!(buf.len(),plan.len()*BLOCK);self.batches.push(plan.to_vec());
+            for (&target,bytes) in plan.iter().zip(buf.chunks_exact(BLOCK)) {self.io.write(target,bytes)?;}
+            Ok(())
+        }
+    }
+    #[test]
+    fn redo_merged_latest_postimages_and_concurrent_suffix() {
+        assert!(core::mem::size_of::<Snapshot>()<=8192);
+        let mut io=seed();let mut live=open(&mut io);let mut cache=vec![0;CACHE];
+        let mut owned=vec![0;CACHE];let mut work=vec![0;WORK];
+        cached(&mut live,&mut io,&mut cache,&[B,A],1);
+        cached(&mut live,&mut io,&mut cache,&[C,B],2);
+        cached(&mut live,&mut io,&mut cache,&[C],3);
+        let mut snap=Snapshot::empty(desc());snap.capture(&live,&cache,&mut owned).unwrap();
+        cached(&mut live,&mut io,&mut cache,&[A],4);
+        {let mut counted=CountBatches{io:&mut io,batches:vec![]};snap.write_home_merged(&mut counted,&owned,&mut work).unwrap();
+         assert_eq!(counted.batches,vec![vec![A,B,C]]);}
+        assert_eq!(snap.merged_omitted(),2);assert_eq!(snap.merged_batches(),1);
+        want(&io,1,2,3);assert_eq!(live.count(),4);assert_eq!(live.tail.retired,0);
+        snap.retire(&mut live,&mut io,&mut vec![0;BLOCK]).unwrap();
+        assert_eq!(live.count(),1);assert_eq!(live.tail.retired,3);assert_eq!(live.skipped(),0);
+        want(&settle(io),4,2,3);
+    }
+    #[test]
+    fn redo_merged_all_home_and_tail_cuts_with_suffix() {
+        for step in 1..=6 {for cut in [Cut::Before,Cut::After,Cut::Torn] {
+            let mut io=seed();let mut live=open(&mut io);let mut cache=vec![0;CACHE];
+            let mut owned=vec![0;CACHE];let mut work=vec![0;WORK];
+            cached(&mut live,&mut io,&mut cache,&[A,B],1);
+            cached(&mut live,&mut io,&mut cache,&[B,C],2);
+            cached(&mut live,&mut io,&mut cache,&[C],3);
+            let mut snap=Snapshot::empty(desc());snap.capture(&live,&cache,&mut owned).unwrap();
+            cached(&mut live,&mut io,&mut cache,&[A],4);
+            io.step=0;io.fail=Some((step,cut));
+            let rc=snap.write_home_merged(&mut io,&owned,&mut work).and_then(|_|snap.retire(&mut live,&mut io,&mut vec![0;BLOCK]));
+            assert_eq!(rc,Err(EIO));assert_eq!(live.count(),4);assert_eq!(live.tail.retired,0);
+            want(&settle(io),4,2,3);
+        }}
+    }
+    #[test]
+    fn redo_merged_bounded_full_unique_plan_and_shadowed_crc() {
+        let mut io=seed();let mut live=open(&mut io);let mut cache=vec![0;CACHE];
+        let mut owned=vec![0;CACHE];let mut work=vec![0;WORK];
+        for r in 0..SLOTS {
+            let targets:[u64;MAX]=core::array::from_fn(|i| A+((r*MAX+i)*BLOCK) as u64);
+            cached(&mut live,&mut io,&mut cache,&targets,(r+1) as u8);
+        }
+        let mut snap=Snapshot::empty(desc());snap.capture(&live,&cache,&mut owned).unwrap();
+        {let mut counted=CountBatches{io:&mut io,batches:vec![]};snap.write_home_merged(&mut counted,&owned,&mut work).unwrap();
+         assert_eq!(counted.batches.len(),SLOTS);assert!(counted.batches.iter().all(|p|p.len()==MAX));}
+        assert_eq!(snap.merged_omitted(),0);assert_eq!(snap.merged_batches(),SLOTS as u64);
+        snap.retire(&mut live,&mut io,&mut vec![0;BLOCK]).unwrap();
+        for i in 0..FINAL_MAX {assert_eq!(io.block(A+(i*BLOCK) as u64),vec![(i/MAX+1) as u8;BLOCK]);}
+        cached(&mut live,&mut io,&mut cache,&[A],9);cached(&mut live,&mut io,&mut cache,&[A],10);
+        snap.capture(&live,&cache,&mut owned).unwrap();let older=live.pending().unwrap()[0].seq;
+        owned[slot(older).unwrap()*WORK]^=1;let before=io.step;
+        assert_eq!(snap.write_home_merged(&mut io,&owned,&mut work),Err(EUCLEAN));
+        assert_eq!(io.step,before);assert_eq!(live.count(),2);
+        assert_eq!(settle(io).block(A),vec![10;BLOCK]);
     }
 
 }

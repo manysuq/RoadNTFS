@@ -137,12 +137,15 @@ def initramfs(kind, guest, old_module=None):
     if kind=="streams-rw":extra.append("-DSTREAMS_RW=1")
     if kind=="large-runs-rw":extra.append("-DLARGE_RUNS_RW=1")
     if kind=="dirlist-rw-refuse":extra.append("-DDIRLIST_RW_REFUSE=1")
-    if kind in ("redo-bench-prep","redo-bench-sync","redo-bench-async","redo-bench-native","redo-bench-coalesce","redo-bench-fence","redo-bench-both","redo-bench-batch","redo-bench-overlap","redo-bench-mixbase","redo-bench-mixoverlap","redo-bench-mixnative"):
+    if kind in ("redo-bench-prep","redo-bench-sync","redo-bench-async","redo-bench-native","redo-bench-coalesce","redo-bench-fence","redo-bench-both","redo-bench-batch","redo-bench-overlap","redo-bench-mixbase","redo-bench-mixoverlap","redo-bench-mixnative","redo-bench-merge","redo-bench-mixmerge"):
         source="redo_bench"
         mode=kind.removeprefix("redo-bench-")
-        if mode in ("mixbase","mixoverlap","mixnative"):
-            extra.extend(["-DRB_MIXED=1","-DRB_"+{"mixbase":"BATCH","mixoverlap":"OVERLAP","mixnative":"NATIVE"}[mode]+"=1"])
+        if mode in ("mixbase","mixoverlap","mixnative","mixmerge"):
+            extra.extend(["-DRB_MIXED=1","-DRB_"+{"mixbase":"BATCH","mixoverlap":"OVERLAP","mixnative":"NATIVE","mixmerge":"MERGE"}[mode]+"=1"])
         else:extra.append("-DRB_"+mode.upper()+"=1")
+    if kind in ("redo-m8-clean","redo-m8-cut","redo-m8-worker-fail"):
+        source="redo_overlap"
+        extra.extend(["-DM8_MERGE=1","-DM8_"+kind.removeprefix("redo-m8-").replace("-","_").upper()+"=1"])
     if kind in ("redo-m7-clean","redo-m7-coalesce","redo-m7-cut","redo-m7-worker-fail","redo-m7-recover","redo-m7-pressure","redo-m7-pressure-fail"):
         source="redo_overlap"
         mode=kind.removeprefix("redo-m7-").replace("-","_").upper()
@@ -191,11 +194,13 @@ def initramfs(kind, guest, old_module=None):
         extra.extend(["-DGC_REDO=1","-DGC_"+mode+"=1"])
         if not kind.startswith("redo-group-recover-"):
             extra.append("-DGC_ADAPTIVE=1" if kind=="redo-group-solo" else "-DGC_GROUPED=1")
-    elif kind in tuple(f"redo-group-bench-{v}" for v in ("ungrouped","static","adaptive","native","overlapstatic","overlapadaptive")):
+    elif kind in tuple(f"redo-group-bench-{v}" for v in ("ungrouped","static","adaptive","native","overlapstatic","overlapadaptive","mergestatic","mergeadaptive")):
         source="group_commit"
         extra.extend(["-DGC_REDO=1","-DGC_REDO_SUSTAIN=1"])
         mode=kind.removeprefix("redo-group-bench-")
-        if mode.startswith("overlap"):
+        if mode.startswith("merge"):
+            extra.extend(["-DGC_REDO_OVERLAP=1","-DGC_REDO_MERGE=1"]);mode=mode.removeprefix("merge")
+        elif mode.startswith("overlap"):
             extra.append("-DGC_REDO_OVERLAP=1");mode=mode.removeprefix("overlap")
         if mode!="ungrouped":extra.append("-DGC_"+{"static":"GROUPED","adaptive":"ADAPTIVE","native":"NATIVE"}[mode]+"=1")
     elif kind.startswith("group-commit-bench-"):
@@ -462,11 +467,11 @@ def initramfs(kind, guest, old_module=None):
         get_native(root/"ntfs3.ko")
     elif kind in tuple(f"unlink-large-{mode}-{n}-{pattern}" for mode in ("success","reuse","recover-old","recover-new","refuse-wide","refuse-cap","native-prep") for n in range(4,13) for pattern in (0,1,2)):
         get_native(root/"ntfs3.ko")
-    if kind in ("redo-bench-prep","redo-bench-sync","redo-bench-async","redo-bench-native","redo-bench-coalesce","redo-bench-fence","redo-bench-both","redo-bench-batch","redo-bench-overlap","redo-bench-mixbase","redo-bench-mixoverlap","redo-bench-mixnative"):
+    if kind in ("redo-bench-prep","redo-bench-sync","redo-bench-async","redo-bench-native","redo-bench-coalesce","redo-bench-fence","redo-bench-both","redo-bench-batch","redo-bench-overlap","redo-bench-mixbase","redo-bench-mixoverlap","redo-bench-mixnative","redo-bench-merge","redo-bench-mixmerge"):
         get_native(root/"ntfs3.ko")
-    if kind in ("redo-group-options","redo-group-recover-new","redo-group-recover-old","redo-group-nonadj","redo-group-different","redo-group-solo","redo-group-bench-ungrouped","redo-group-bench-static","redo-group-bench-adaptive","redo-group-bench-native","redo-group-bench-overlapstatic","redo-group-bench-overlapadaptive"):
+    if kind in ("redo-group-options","redo-group-recover-new","redo-group-recover-old","redo-group-nonadj","redo-group-different","redo-group-solo","redo-group-bench-ungrouped","redo-group-bench-static","redo-group-bench-adaptive","redo-group-bench-native","redo-group-bench-overlapstatic","redo-group-bench-overlapadaptive","redo-group-bench-mergestatic","redo-group-bench-mergeadaptive"):
         get_native(root/"ntfs3.ko")
-    if kind in ("redo-m7-clean","redo-m7-coalesce","redo-m7-recover","redo-m7-pressure"):
+    if kind in ("redo-m7-clean","redo-m7-coalesce","redo-m7-recover","redo-m7-pressure","redo-m8-clean"):
         get_native(root/"ntfs3.ko")
     if kind=="redo-m5-recover-max":
         get_native(root/"ntfs3.ko")
@@ -556,9 +561,11 @@ def qemu(archive, paths, log, writable=False, fault_config=None, cut_marker=None
     expected.update({f"unlink-large-native-prep-{n}-2.cpio.gz":1 for n in range(4,12)})
     expected.update({f"unlink-large-refuse-cap-12-{pattern}.cpio.gz":1 for pattern in (0,1,2)})
     unlink_faults+=tuple(f"unlink-large-{mode}-{n}-{pattern}.cpio.gz" for mode in ("fail","recovery-fail") for n in range(4,12) for pattern in (0,1,2))
-    expected.update({f"redo-bench-{mode}.cpio.gz":1 for mode in ("prep","sync","async","native","coalesce","fence","both","batch","overlap","mixbase","mixoverlap","mixnative")})
-    expected.update({f"redo-group-{mode}.cpio.gz":1 for mode in ("options","cut","fail","recover-new","recover-old","nonadj","different","solo","bench-ungrouped","bench-static","bench-adaptive","bench-native","bench-overlapstatic","bench-overlapadaptive")})
+    expected.update({f"redo-bench-{mode}.cpio.gz":1 for mode in ("prep","sync","async","native","coalesce","fence","both","batch","overlap","mixbase","mixoverlap","mixnative","merge","mixmerge")})
+    expected.update({f"redo-group-{mode}.cpio.gz":1 for mode in ("options","cut","fail","recover-new","recover-old","nonadj","different","solo","bench-ungrouped","bench-static","bench-adaptive","bench-native","bench-overlapstatic","bench-overlapadaptive","bench-mergestatic","bench-mergeadaptive")})
     unlink_faults+=("redo-group-fail.cpio.gz",)
+    expected.update({f"redo-m8-{mode}.cpio.gz":1 for mode in ("clean","cut","worker-fail")})
+    unlink_faults+=("redo-m8-worker-fail.cpio.gz",)
     expected.update({f"redo-m7-{mode}.cpio.gz":1 for mode in ("clean","coalesce","cut","worker-fail","recover","pressure","pressure-fail")})
     unlink_faults+=("redo-m7-worker-fail.cpio.gz","redo-m7-pressure-fail.cpio.gz")
     expected.update({f"redo-m5-{mode}.cpio.gz":1 for mode in ("max-cut","payload-fail","recover-max")})
@@ -594,7 +601,7 @@ def qemu(archive, paths, log, writable=False, fault_config=None, cut_marker=None
         source=f"blkdebug:{fault_config}:{p}" if fault_config is not None else str(p)
         args+=["-drive",f"if=none,id=d{i},file={source},format=raw,cache=none,readonly={'off' if writable else 'on'}",
                "-device",f"virtio-blk-pci,drive=d{i},logical_block_size={logical_sector},physical_block_size={logical_sector}"]
-    if cut_marker is not None and archive.name not in ("redo-m7-cut.cpio.gz","redo-group-cut.cpio.gz","linkwc-add-fail.cpio.gz","linkwc-remove-fail.cpio.gz","linkwc-recovery-fail.cpio.gz","audit-cut-create.cpio.gz","journal-fail.cpio.gz","journal-read-fail.cpio.gz","journal-recovery-fail.cpio.gz","resident-fail.cpio.gz","resident-recovery-fail.cpio.gz","create-fail.cpio.gz","create-recovery-fail.cpio.gz","resize-fail.cpio.gz","resize-recovery-fail.cpio.gz","nameedit-rename-fail.cpio.gz","nameedit-unlink-fail.cpio.gz","nameedit-recovery-fail.cpio.gz","diredit-mkdir-fail.cpio.gz","diredit-rmdir-fail.cpio.gz","diredit-recovery-fail.cpio.gz","allocate-fail.cpio.gz","allocate-recovery-fail.cpio.gz","moveedit-fail.cpio.gz","moveedit-recovery-fail.cpio.gz","grow-fail.cpio.gz","grow-shrink-fail.cpio.gz","grow-recovery-fail.cpio.gz","free-fail.cpio.gz","free-recovery-fail.cpio.gz","index-create-fail.cpio.gz","index-create-recovery-fail.cpio.gz","index-resize-fail.cpio.gz","index-resize-recovery-fail.cpio.gz","index-name-rename-fail.cpio.gz","index-name-unlink-fail.cpio.gz","index-name-recovery-fail.cpio.gz","index-deep-fail.cpio.gz","index-promote-fail.cpio.gz","index-promote-recovery-fail.cpio.gz","index-split-fail.cpio.gz","index-split-recovery-fail.cpio.gz","timesw-fail.cpio.gz","timesw-recovery-fail.cpio.gz","index-dir-mkdir-fail.cpio.gz","index-dir-rename-fail.cpio.gz","index-dir-rmdir-fail.cpio.gz","index-dir-recovery-fail.cpio.gz","index-crossleaf-fail.cpio.gz","index-crossleaf-recovery-fail.cpio.gz","linkw-add-fail.cpio.gz","linkw-remove-fail.cpio.gz","linkw-recovery-fail.cpio.gz","two-fail.cpio.gz","two-recovery-fail.cpio.gz","two-back-fail.cpio.gz","two-adj-fail.cpio.gz","mapped-fail.cpio.gz","mapped-shrink-fail.cpio.gz","mapped-three-fail.cpio.gz","mapped-four-fail.cpio.gz","mapped-recovery-fail.cpio.gz","many-fail.cpio.gz","many-back-fail.cpio.gz","many-recovery-fail.cpio.gz","release-zero-fail-2.cpio.gz","release-zero-fail-3.cpio.gz","release-zero-fail-4.cpio.gz","release-tail-fail-2.cpio.gz","release-tail-fail-3.cpio.gz","release-tail-fail-4.cpio.gz","release-recovery-fail-2.cpio.gz","release-recovery-fail-3.cpio.gz","release-recovery-fail-4.cpio.gz","index-separator-resize-fail.cpio.gz","index-separator-rename-fail.cpio.gz","index-separator-recovery-fail.cpio.gz","index-deepgrow-root-fail.cpio.gz","index-deepgrow-deep-fail.cpio.gz","index-deepgrow-recovery-fail.cpio.gz"):
+    if cut_marker is not None and archive.name not in ("redo-m8-cut.cpio.gz","redo-m7-cut.cpio.gz","redo-group-cut.cpio.gz","linkwc-add-fail.cpio.gz","linkwc-remove-fail.cpio.gz","linkwc-recovery-fail.cpio.gz","audit-cut-create.cpio.gz","journal-fail.cpio.gz","journal-read-fail.cpio.gz","journal-recovery-fail.cpio.gz","resident-fail.cpio.gz","resident-recovery-fail.cpio.gz","create-fail.cpio.gz","create-recovery-fail.cpio.gz","resize-fail.cpio.gz","resize-recovery-fail.cpio.gz","nameedit-rename-fail.cpio.gz","nameedit-unlink-fail.cpio.gz","nameedit-recovery-fail.cpio.gz","diredit-mkdir-fail.cpio.gz","diredit-rmdir-fail.cpio.gz","diredit-recovery-fail.cpio.gz","allocate-fail.cpio.gz","allocate-recovery-fail.cpio.gz","moveedit-fail.cpio.gz","moveedit-recovery-fail.cpio.gz","grow-fail.cpio.gz","grow-shrink-fail.cpio.gz","grow-recovery-fail.cpio.gz","free-fail.cpio.gz","free-recovery-fail.cpio.gz","index-create-fail.cpio.gz","index-create-recovery-fail.cpio.gz","index-resize-fail.cpio.gz","index-resize-recovery-fail.cpio.gz","index-name-rename-fail.cpio.gz","index-name-unlink-fail.cpio.gz","index-name-recovery-fail.cpio.gz","index-deep-fail.cpio.gz","index-promote-fail.cpio.gz","index-promote-recovery-fail.cpio.gz","index-split-fail.cpio.gz","index-split-recovery-fail.cpio.gz","timesw-fail.cpio.gz","timesw-recovery-fail.cpio.gz","index-dir-mkdir-fail.cpio.gz","index-dir-rename-fail.cpio.gz","index-dir-rmdir-fail.cpio.gz","index-dir-recovery-fail.cpio.gz","index-crossleaf-fail.cpio.gz","index-crossleaf-recovery-fail.cpio.gz","linkw-add-fail.cpio.gz","linkw-remove-fail.cpio.gz","linkw-recovery-fail.cpio.gz","two-fail.cpio.gz","two-recovery-fail.cpio.gz","two-back-fail.cpio.gz","two-adj-fail.cpio.gz","mapped-fail.cpio.gz","mapped-shrink-fail.cpio.gz","mapped-three-fail.cpio.gz","mapped-four-fail.cpio.gz","mapped-recovery-fail.cpio.gz","many-fail.cpio.gz","many-back-fail.cpio.gz","many-recovery-fail.cpio.gz","release-zero-fail-2.cpio.gz","release-zero-fail-3.cpio.gz","release-zero-fail-4.cpio.gz","release-tail-fail-2.cpio.gz","release-tail-fail-3.cpio.gz","release-tail-fail-4.cpio.gz","release-recovery-fail-2.cpio.gz","release-recovery-fail-3.cpio.gz","release-recovery-fail-4.cpio.gz","index-separator-resize-fail.cpio.gz","index-separator-rename-fail.cpio.gz","index-separator-recovery-fail.cpio.gz","index-deepgrow-root-fail.cpio.gz","index-deepgrow-deep-fail.cpio.gz","index-deepgrow-recovery-fail.cpio.gz"):
         if archive.name not in unlink_faults:
             raise RuntimeError("Power-cut guard")
     if completed_marker is not None and (not cut_marker or completed_marker!="METADATA_FAULT_SWEEP_COMPLETE"

@@ -124,12 +124,15 @@ struct rntfs_sb {
     bool redo_commit_fence;
     bool redo_batch_payload;
     bool redo_overlap;
+    bool redo_merge;
     bool redo_closing;
     bool redo_checkpointing;
     bool redo_home_inflight;
     wait_queue_head_t redo_wait;
     void *redo_snapshot;
     u8 *redo_snapshot_cache;
+    u8 *redo_merge_work;
+    u64 redo_merge_omitted, redo_merge_batches;
     u64 redo_overlap_appends, redo_overlap_home_acks, redo_overlap_prefixes;
     u64 redo_overlap_suffix, redo_overlap_waits, redo_progress_epoch;
     struct super_block *redo_sb;
@@ -154,6 +157,7 @@ struct rntfs_context {
     bool redo_commit_fence;
     bool redo_batch_payload;
     bool redo_overlap;
+    bool redo_merge;
 	bool filled_super;
 	bool batch_alloc;
 	bool batch_data;
@@ -247,6 +251,9 @@ extern int rntfs_redo_checkpoint_cached(void *, void *, const u8 *, u8 *, u8);
 extern size_t rntfs_redo_snapshot_size(void);
 extern int rntfs_redo_capture_snapshot(const void *, const u8 *, void *, u8 *);
 extern int rntfs_redo_snapshot_home(void *, void *, const u8 *, u8);
+extern int rntfs_redo_snapshot_home_merged(void *, void *, const u8 *, u8 *);
+extern u64 rntfs_redo_snapshot_omitted(const void *);
+extern u64 rntfs_redo_snapshot_batches(const void *);
 extern int rntfs_redo_snapshot_retire(void *, void *, void *, u8 *);
 extern u64 rntfs_redo_skipped(const void *);
 extern int rntfs_redo_read_visible(void *, const void *, const u8 *, u64, u8 *, size_t);
@@ -2359,6 +2366,29 @@ static void rntfs_redo_checkpoint_error_locked(struct rntfs_sb *mnt, int rc)
     pr_err("rustntfs: redo checkpoint failed (%d); explicit recovery required\n", rc);
     wake_up_all(&mnt->redo_wait);
 }
+/* Snapshot ownership/workspace are exclusive to one checkpoint; home
+ * I/O may happen outside write_lock, account only after durable tail. */
+static int rntfs_redo_snapshot_apply(struct rntfs_sb *mnt)
+{
+    if (mnt->redo_merge)
+        return rntfs_redo_snapshot_home_merged(mnt->redo_sb, mnt->redo_snapshot,
+                                              mnt->redo_snapshot_cache, mnt->redo_merge_work);
+    return rntfs_redo_snapshot_home(mnt->redo_sb, mnt->redo_snapshot,
+                                    mnt->redo_snapshot_cache, mnt->redo_coalesce);
+}
+static void rntfs_redo_snapshot_account_locked(struct rntfs_sb *mnt)
+{
+    lockdep_assert_held(&mnt->write_lock);
+    if (mnt->redo_merge) {
+        u64 omitted = rntfs_redo_snapshot_omitted(mnt->redo_snapshot);
+        u64 batches = rntfs_redo_snapshot_batches(mnt->redo_snapshot);
+        if (!mnt->redo_merge_batches)
+            pr_info("RNTFS_REDO_MERGED_FIRST_RETIRE omitted=%llu batches=%llu\n",
+                    (unsigned long long)omitted, (unsigned long long)batches);
+        mnt->redo_merge_omitted += omitted;
+        mnt->redo_merge_batches += batches;
+    }
+}
 static int rntfs_redo_checkpoint_locked(struct rntfs_sb *mnt)
 {
     int rc;
@@ -2369,8 +2399,22 @@ static int rntfs_redo_checkpoint_locked(struct rntfs_sb *mnt)
         rntfs_redo_checkpoint_error_locked(mnt, -EIO);
         return -EIO;
     }
-    rc = rntfs_redo_checkpoint_cached(mnt->redo_sb, mnt->redo,
-                                     mnt->redo_cache, mnt->redo_scratch, mnt->redo_coalesce);
+    if (mnt->redo_merge && rntfs_redo_pending(mnt->redo)) {
+        /* Same exact merged algorithm for full-ring synchronous fallback
+         * and final clean drain. No other snapshot is outstanding. */
+        rc = rntfs_redo_capture_snapshot(mnt->redo, mnt->redo_cache,
+                                        mnt->redo_snapshot, mnt->redo_snapshot_cache);
+        if (!rc)
+            rc = rntfs_redo_snapshot_apply(mnt);
+        if (!rc)
+            rc = rntfs_redo_snapshot_retire(mnt->redo_sb, mnt->redo,
+                                            mnt->redo_snapshot, mnt->redo_scratch);
+        if (!rc)
+            rntfs_redo_snapshot_account_locked(mnt);
+    } else {
+        rc = rntfs_redo_checkpoint_cached(mnt->redo_sb, mnt->redo,
+                                         mnt->redo_cache, mnt->redo_scratch, mnt->redo_coalesce);
+    }
     if (rc)
         rntfs_redo_checkpoint_error_locked(mnt, rc);
     return rc;
@@ -2406,8 +2450,7 @@ static void rntfs_redo_worker(struct work_struct *work)
     pr_info("RNTFS_REDO_TEST_SNAPSHOT_DELAY\n");
     msleep(150);
 #endif
-    rc = rntfs_redo_snapshot_home(mnt->redo_sb, mnt->redo_snapshot,
-                                   mnt->redo_snapshot_cache, mnt->redo_coalesce);
+    rc = rntfs_redo_snapshot_apply(mnt);
     WRITE_ONCE(mnt->redo_home_inflight, false);
     mutex_lock(&mnt->write_lock);
     /* A concurrent append may have failed ambiguously. Retain the log
@@ -2418,6 +2461,7 @@ static void rntfs_redo_worker(struct work_struct *work)
         if (!rc) {
             mnt->redo_overlap_prefixes++;
             mnt->redo_overlap_suffix += rntfs_redo_pending(mnt->redo);
+            rntfs_redo_snapshot_account_locked(mnt);
         }
     } else if (!rc) {
         rc = -EIO;
@@ -3868,6 +3912,7 @@ static void rntfs_redo_free_resources(struct rntfs_sb *mnt)
         destroy_workqueue(mnt->redo_wq);
         mnt->redo_wq = NULL;
     }
+    kvfree(mnt->redo_merge_work); mnt->redo_merge_work = NULL;
     kvfree(mnt->redo_snapshot_cache); mnt->redo_snapshot_cache = NULL;
     kfree(mnt->redo_snapshot); mnt->redo_snapshot = NULL;
     kvfree(mnt->redo_cache); mnt->redo_cache = NULL;
@@ -4027,6 +4072,10 @@ static void rntfs_redo_kill_sb(struct super_block *sb)
                     (unsigned long long)mnt->redo_overlap_prefixes,
                     (unsigned long long)mnt->redo_overlap_suffix,
                     (unsigned long long)mnt->redo_overlap_waits);
+        if (mnt->redo_merge)
+            pr_info("RNTFS_REDO_MERGED omitted=%llu batches=%llu\n",
+                    (unsigned long long)mnt->redo_merge_omitted,
+                    (unsigned long long)mnt->redo_merge_batches);
         destroy_workqueue(mnt->redo_wq);
         mnt->redo_wq = NULL;
     }
@@ -4074,6 +4123,11 @@ static int rntfs_setup_journal(struct super_block *sb, struct rntfs_sb *mnt,
                 mnt->redo_snapshot_cache = kvzalloc(cache_size, GFP_NOFS);
                 if (!mnt->redo_snapshot || !mnt->redo_snapshot_cache)
                     goto out;
+                if (mnt->redo_merge) {
+                    mnt->redo_merge_work = kvzalloc(RNTFS_BATCH, GFP_NOFS);
+                    if (!mnt->redo_merge_work)
+                        goto out;
+                }
             }
             mnt->redo_sb = sb;
             INIT_DELAYED_WORK(&mnt->redo_work, rntfs_redo_worker);
@@ -4131,6 +4185,8 @@ static int rntfs_fill_super(struct super_block *sb, struct fs_context *fc)
     opt->filled_super = true;
 	sb->s_flags |= SB_NOATIME;
     if ((opt->redo_coalesce || opt->redo_commit_fence || opt->redo_batch_payload || opt->redo_overlap) && !opt->redo_async)
+        return -EINVAL;
+    if (opt->redo_merge && (!opt->redo_async || !opt->redo_overlap || !opt->redo_coalesce))
         return -EINVAL;
     if (opt->experimental_redo && (sb_rdonly(sb) || opt->experimental_journal ||
         opt->batch_alloc || opt->batch_data || opt->batch_old_data ||
@@ -4206,6 +4262,7 @@ static int rntfs_fill_super(struct super_block *sb, struct fs_context *fc)
     mount->redo_commit_fence = opt->redo_commit_fence;
     mount->redo_batch_payload = opt->redo_batch_payload;
     mount->redo_overlap = opt->redo_overlap;
+    mount->redo_merge = opt->redo_merge;
     init_waitqueue_head(&mount->redo_wait);
 	mount->batch_alloc = ((struct rntfs_context *)fc->fs_private)->batch_alloc;
 	mount->batch_data = ((struct rntfs_context *)fc->fs_private)->batch_data;
@@ -4281,6 +4338,8 @@ static int rntfs_get_tree(struct fs_context *fc)
     int rc;
     if ((opt->redo_coalesce || opt->redo_commit_fence || opt->redo_batch_payload || opt->redo_overlap) && !opt->redo_async)
         return -EINVAL;
+    if (opt->redo_merge && (!opt->redo_async || !opt->redo_overlap || !opt->redo_coalesce))
+        return -EINVAL;
     if (!(fc->sb_flags & SB_RDONLY) && !opt->experimental_overwrite)
         return -EROFS;
     if (opt->experimental_redo && ((fc->sb_flags & SB_RDONLY) ||
@@ -4307,6 +4366,7 @@ static int rntfs_get_tree(struct fs_context *fc)
          mnt->redo_commit_fence != opt->redo_commit_fence ||
          mnt->redo_batch_payload != opt->redo_batch_payload ||
          mnt->redo_overlap != opt->redo_overlap ||
+         mnt->redo_merge != opt->redo_merge ||
          mnt->group_commit != (opt->group_commit || opt->group_adaptive) ||
          mnt->group_adaptive != opt->group_adaptive ||
          !!mnt->journal != opt->experimental_journal ||
@@ -4330,6 +4390,7 @@ static int rntfs_reconfigure(struct fs_context *fc)
         ((struct rntfs_context *)fc->fs_private)->redo_commit_fence ||
         ((struct rntfs_context *)fc->fs_private)->redo_batch_payload ||
         ((struct rntfs_context *)fc->fs_private)->redo_overlap ||
+        ((struct rntfs_context *)fc->fs_private)->redo_merge ||
 	    ((struct rntfs_context *)fc->fs_private)->batch_data ||
 	    ((struct rntfs_context *)fc->fs_private)->batch_old_data ||
 	    ((struct rntfs_context *)fc->fs_private)->group_commit ||
@@ -4341,6 +4402,12 @@ static int rntfs_reconfigure(struct fs_context *fc)
 static int rntfs_parse_param(struct fs_context *fc, struct fs_parameter *p)
 {
 	struct rntfs_context *opt = fc->fs_private;
+    if (!strcmp(p->key, "experimental_redo_merge_checkpoint")) {
+        if (p->type != fs_value_is_flag)
+            return -EINVAL;
+        opt->redo_merge = true;
+        return 0;
+    }
     if (!strcmp(p->key, "experimental_redo_overlap_checkpoint")) {
         if (p->type != fs_value_is_flag)
             return -EINVAL;

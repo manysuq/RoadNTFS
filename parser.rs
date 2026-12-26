@@ -4618,6 +4618,27 @@ pub unsafe extern "C" fn rntfs_redo_snapshot_home(ctx:*mut c_void,snapshot:*mut 
 }
 #[cfg(not(test))]
 #[no_mangle]
+pub unsafe extern "C" fn rntfs_redo_snapshot_home_merged(ctx:*mut c_void,snapshot:*mut c_void,
+    owned:*const u8,work:*mut u8)->i32{
+    if ctx.is_null() || snapshot.is_null() || owned.is_null() || work.is_null() || owned==work.cast_const(){return EINVAL;}
+    let Some(s)=(unsafe{snapshot.cast::<redo::Snapshot>().as_mut()})else{return EINVAL;};
+    let o=unsafe{slice::from_raw_parts(owned,redo::CACHE)};
+    let w=unsafe{slice::from_raw_parts_mut(work,redo::WORK)};
+    let mut io=KernelJournalIo{ctx,limit:s.limit()};
+    match s.write_home_merged(&mut io,o,w){Ok(())=>0,Err(e)=>e}
+}
+#[cfg(not(test))]
+#[no_mangle]
+pub unsafe extern "C" fn rntfs_redo_snapshot_omitted(snapshot:*const c_void)->u64{
+    unsafe{snapshot.cast::<redo::Snapshot>().as_ref()}.map_or(0,redo::Snapshot::merged_omitted)
+}
+#[cfg(not(test))]
+#[no_mangle]
+pub unsafe extern "C" fn rntfs_redo_snapshot_batches(snapshot:*const c_void)->u64{
+    unsafe{snapshot.cast::<redo::Snapshot>().as_ref()}.map_or(0,redo::Snapshot::merged_batches)
+}
+#[cfg(not(test))]
+#[no_mangle]
 pub unsafe extern "C" fn rntfs_redo_snapshot_retire(ctx:*mut c_void,storage:*mut c_void,
     snapshot:*mut c_void,scratch:*mut u8)->i32{
     if ctx.is_null() || storage.is_null() || snapshot.is_null() || scratch.is_null() || storage==snapshot{return EINVAL;}
