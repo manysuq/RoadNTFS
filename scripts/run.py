@@ -627,7 +627,7 @@ def qemu(archive, paths, log, writable=False, fault_config=None, cut_marker=None
     expected.update({f"unlink-large-native-prep-{n}-2.cpio.gz":1 for n in range(4,12)})
     expected.update({f"unlink-large-refuse-cap-12-{pattern}.cpio.gz":1 for pattern in (0,1,2)})
     unlink_faults+=tuple(f"unlink-large-{mode}-{n}-{pattern}.cpio.gz" for mode in ("fail","recovery-fail") for n in range(4,12) for pattern in (0,1,2))
-    expected.update({f"redo-bench-{mode}.cpio.gz":1 for mode in ("prep","sync","async","native","coalesce","fence","both","batch","overlap","mixbase","mixoverlap","mixnative","merge","mixmerge","borrow","mixborrow","fua","mixfua")})
+    expected.update({f"redo-bench-{mode}.cpio.gz":1 for mode in ("prep","sync","async","native","coalesce","fence","both","batch","overlap","mixbase","mixoverlap","mixnative","merge","mixmerge","borrow","mixborrow","fua","mixfua","logbio","mixlogbio")})
     expected.update({f"redo-group-{mode}.cpio.gz":1 for mode in ("options","cut","fail","recover-new","recover-old","nonadj","different","solo","bench-ungrouped","bench-static","bench-adaptive","bench-native","bench-overlapstatic","bench-overlapadaptive","bench-mergestatic","bench-mergeadaptive","bench-borrowstatic","bench-borrowadaptive","bench-fuastatic","bench-fuaadaptive")})
     unlink_faults+=("redo-group-fail.cpio.gz",)
     expected.update({f"multiowner-bench-{mode}.cpio.gz":1 for mode in ("v3","group","bundle","bio","native")})
