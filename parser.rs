@@ -4446,10 +4446,10 @@ pub extern "C" fn rntfs_redo_workspace_size()->usize { core::cmp::max(JOURNAL_WO
 #[no_mangle]
 pub unsafe extern "C" fn rntfs_redo_attach(ctx:*mut c_void,state:*const c_void,table:*const u8,
     dir:*mut u8,file:*mut u8,work:*mut u8,aux:*mut u8,block:*mut u8,storage:*mut c_void,
-    initialize:u8,number:*mut u64)->i32 {
+    initialize:u8,epoch:u8,number:*mut u64)->i32 {
     if ctx.is_null() || table.is_null() || dir.is_null() || file.is_null() ||
         work.is_null() || aux.is_null() || block.is_null() || storage.is_null() ||
-        number.is_null() || initialize>1 {return EINVAL;}
+        number.is_null() || initialize>1 || epoch>1 {return EINVAL;}
     let Some(v)=(unsafe{state.cast::<Volume>().as_ref()}) else{return EINVAL;};
     // SAFETY: C allocates separate workspaces, zero-filled valid integer-only
     // State aligned storage, held exclusively during mount setup.
@@ -4475,7 +4475,8 @@ pub unsafe extern "C" fn rntfs_redo_attach(ctx:*mut c_void,state:*const c_void,t
         let desc=redo::Desc{base:r.disk,volume_bytes:v.geometry.volume_bytes,
             serial:v.geometry.serial,number:n,sequence:i.sequence};
         let mut io=KernelJournalIo{ctx,limit:v.geometry.volume_bytes};
-        j.open(&mut io,desc,initialize!=0,b)?;
+        if epoch!=0 {j.open_mode(&mut io,desc,initialize!=0,true,b)?;}
+        else {j.open(&mut io,desc,initialize!=0,b)?;}
         // Fixed DATA mappings do not change while replayable records exist.
         // Recompute each pending logical->physical plan, not trust disk list.
         for record in j.pending()?{
@@ -4594,6 +4595,48 @@ pub unsafe extern "C" fn rntfs_redo_append_cached(ctx:*mut c_void,state:*const c
     let c=unsafe{slice::from_raw_parts_mut(cache,redo::CACHE)};
     let mut io=KernelRedoIo{base:KernelJournalIo{ctx,limit:v.geometry.volume_bytes},batch:batch!=0,marker_fua:marker_fua!=0};
     match j.append_cached(&mut io,number,seq,off,len as u64,p,new,b,c){Ok(())=>0,Err(e)=>e}
+}
+
+// A1: two original same-inode disjoint aligned complete requests. The C
+// scheduler owns both copied inputs while callers wait. Recompute *both*
+// exact mappings independently before any log write, never trust plan arrays.
+// v3 marker FUA is deliberately not enabled until its C marker guard is
+// extended explicitly; default ordered flush/write/flush publication.
+#[cfg(not(test))]
+#[no_mangle]
+pub unsafe extern "C" fn rntfs_redo_append_epoch_pair(ctx:*mut c_void,state:*const c_void,
+    file_state:*const c_void,storage:*mut c_void,number:u64,seq:u16,
+    off_a:u64,len_a:usize,caller_a:*const u64,slots_a:usize,data_a:*const u8,
+    off_b:u64,len_b:usize,caller_b:*const u64,slots_b:usize,data_b:*const u8,
+    scratch:*mut u8,cache:*mut u8,batch:u8)->i32{
+    if ctx.is_null() || storage.is_null() || caller_a.is_null() || caller_b.is_null() ||
+        data_a.is_null() || data_b.is_null() || scratch.is_null() || cache.is_null() ||
+        batch>1 || slots_a==0 || slots_a>redo::MAX || slots_b==0 || slots_b>redo::MAX ||
+        off_a%redo::BLOCK as u64!=0 || off_b%redo::BLOCK as u64!=0 {return EINVAL;}
+    let Some(v)=(unsafe{state.cast::<Volume>().as_ref()})else{return EINVAL;};
+    let f=match unsafe{cached_mapping(file_state)}{Ok(f)=>f,Err(e)=>return e};
+    let Some(j)=(unsafe{storage.cast::<redo::State>().as_mut()})else{return EINVAL;};
+    let Some(bytes_a)=slots_a.checked_mul(redo::BLOCK)else{return OVERFLOW;};
+    let Some(bytes_b)=slots_b.checked_mul(redo::BLOCK)else{return OVERFLOW;};
+    if bytes_a!=len_a || bytes_b!=len_b{return EINVAL;}
+    let Some(end_a)=off_a.checked_add(len_a as u64)else{return OVERFLOW;};
+    let Some(end_b)=off_b.checked_add(len_b as u64)else{return OVERFLOW;};
+    if off_a<end_b && off_b<end_a{return EINVAL;}
+    let a=unsafe{slice::from_raw_parts(caller_a,slots_a)};
+    let b=unsafe{slice::from_raw_parts(caller_b,slots_b)};
+    let mut plan_a=[0u64;redo::MAX];let mut plan_b=[0u64;redo::MAX];
+    let Some(pa)=plan_a.get_mut(..slots_a)else{return EINVAL;};
+    let Some(pb)=plan_b.get_mut(..slots_b)else{return EINVAL;};
+    if let Err(e)=plan_overwrite(v,number,&f,off_a,len_a,pa){return e;}
+    if let Err(e)=plan_overwrite(v,number,&f,off_b,len_b,pb){return e;}
+    if pa!=a || pb!=b || pa.iter().any(|p|pb.contains(p)){return EUCLEAN;}
+    let na=unsafe{slice::from_raw_parts(data_a,bytes_a)};let nb=unsafe{slice::from_raw_parts(data_b,bytes_b)};
+    let work=unsafe{slice::from_raw_parts_mut(scratch,redo::BLOCK)};
+    let c=unsafe{slice::from_raw_parts_mut(cache,redo::CACHE)};
+    let members=[redo::EpochMember{owner:number,owner_seq:seq,off:off_a,len:len_a as u64,plan:pa,new_data:na},
+                 redo::EpochMember{owner:number,owner_seq:seq,off:off_b,len:len_b as u64,plan:pb,new_data:nb}];
+    let mut io=KernelRedoIo{base:KernelJournalIo{ctx,limit:v.geometry.volume_bytes},batch:batch!=0,marker_fua:false};
+    match j.append_epoch_cached(&mut io,&members,work,c){Ok(())=>0,Err(e)=>e}
 }
 
 #[cfg(not(test))]

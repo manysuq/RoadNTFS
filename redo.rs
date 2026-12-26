@@ -13,6 +13,12 @@ pub(crate) const CACHE: usize = SLOTS * WORK;
 const TAIL_MAGIC: &[u8; 8] = b"RNTFSR02";
 const DATA_MAGIC: &[u8; 8] = b"RNTFRD02";
 const COMMIT_MAGIC: &[u8; 8] = b"RNTFRC02";
+// Incompatible private epoch format. The same-sized anchor must be entirely
+// zero on explicit initialization; v2 and v3 never reinterpret one another.
+const EPOCH_TAIL_MAGIC: &[u8; 8] = b"RNTFSR03";
+const EPOCH_DATA_MAGIC: &[u8; 8] = b"RNTFRD03";
+const EPOCH_COMMIT_MAGIC: &[u8; 8] = b"RNTFRC03";
+pub(crate) const EPOCH_MAX: usize = SLOTS;
 const VERSION: u32 = 1;
 const CRC_AT: usize = BLOCK - 4;
 const ITEMS_AT: usize = 128;
@@ -141,19 +147,19 @@ struct Tail {
     generation: u64,
     retired: u64,
 }
-fn tail_encode(d: &Desc, t: Tail, b: &mut [u8]) -> Res<()> {
-    common(d, b, TAIL_MAGIC)?;
+fn tail_encode(d: &Desc, t: Tail, epoch: bool, b: &mut [u8]) -> Res<()> {
+    common(d, b, if epoch { EPOCH_TAIL_MAGIC } else { TAIL_MAGIC })?;
     put64(b, 64, t.generation)?;
     put64(b, 72, t.retired)?;
     put32(b, 80, SLOTS as u32)?;
     put32(b, 84, MAX as u32)?;
     seal(b)
 }
-fn tail_decode(d: &Desc, b: &[u8]) -> Res<Option<Tail>> {
+fn tail_decode(d: &Desc, epoch: bool, b: &[u8]) -> Res<Option<Tail>> {
     if !sealed(b)? {
         return Ok(None);
     }
-    verify_common(d, b, TAIL_MAGIC)?;
+    verify_common(d, b, if epoch { EPOCH_TAIL_MAGIC } else { TAIL_MAGIC })?;
     let t = Tail {
         generation: u64_at(b, 64)?,
         retired: u64_at(b, 72)?,
@@ -223,14 +229,23 @@ impl Record {
         Ok(())
     }
     fn encode(&self, d: &Desc, b: &mut [u8]) -> Res<()> {
+        self.encode_mode(d, None, b)
+    }
+    fn encode_mode(&self, d: &Desc, link: Option<EpochLink>, b: &mut [u8]) -> Res<()> {
         self.validate(d)?;
-        common(d, b, DATA_MAGIC)?;
+        if let Some(g) = link { g.validate(self.seq)?; }
+        common(d, b, if link.is_some() { EPOCH_DATA_MAGIC } else { DATA_MAGIC })?;
         put64(b, 64, self.seq)?;
         put64(b, 72, self.owner)?;
         put16(b, 80, self.owner_seq)?;
         put64(b, 88, self.off)?;
         put64(b, 96, self.len)?;
         put32(b, 104, self.count as u32)?;
+        if let Some(g) = link {
+            put64(b, 108, g.first)?;
+            put16(b, 116, g.index as u16)?;
+            put16(b, 118, g.members as u16)?;
+        }
         for (i, t) in self.plan()?.iter().enumerate() {
             let at = ITEMS_AT + ITEM_SIZE * i;
             put64(b, at, *t)?;
@@ -239,10 +254,13 @@ impl Record {
         seal(b)
     }
     fn decode(d: &Desc, b: &[u8], c: Marker) -> Res<Self> {
+        Self::decode_mode(d, b, c, None)
+    }
+    fn decode_mode(d: &Desc, b: &[u8], c: Marker, link: Option<EpochLink>) -> Res<Self> {
         if !sealed(b)? || u32_at(b, CRC_AT)? != c.desc_crc {
             return Err(EUCLEAN);
         }
-        verify_common(d, b, DATA_MAGIC)?;
+        verify_common(d, b, if link.is_some() { EPOCH_DATA_MAGIC } else { DATA_MAGIC })?;
         let mut r = EMPTY;
         r.seq = u64_at(b, 64)?;
         r.owner = u64_at(b, 72)?;
@@ -254,7 +272,12 @@ impl Record {
             return Err(EUCLEAN);
         }
         zeros(b, 82, 88)?;
-        zeros(b, 108, ITEMS_AT)?;
+        if let Some(g) = link {
+            g.validate(r.seq)?;
+            if u64_at(b, 108)? != g.first || u16_at(b, 116)? as usize != g.index ||
+                u16_at(b, 118)? as usize != g.members { return Err(EUCLEAN); }
+            zeros(b, 120, ITEMS_AT)?;
+        } else { zeros(b, 108, ITEMS_AT)?; }
         for i in 0..r.count {
             let at = ITEMS_AT + ITEM_SIZE * i;
             *r.targets.get_mut(i).ok_or(EUCLEAN)? = u64_at(b, at)?;
@@ -307,6 +330,59 @@ fn marker_decode(d: &Desc, b: &[u8]) -> Res<Option<Marker>> {
     Ok(Some(c))
 }
 
+#[derive(Clone, Copy, Debug)]
+struct EpochLink { first:u64, index:usize, members:usize }
+impl EpochLink {
+    fn validate(self, seq:u64)->Res<()> {
+        if self.first==0 || self.members==0 || self.members>EPOCH_MAX || self.index>=self.members ||
+            self.first.checked_add(self.index as u64)!=Some(seq) { return Err(EUCLEAN); }
+        Ok(())
+    }
+}
+#[derive(Clone, Copy, Debug)]
+struct EpochCertificate { first:u64, members:usize, hashes:[u32;EPOCH_MAX] }
+impl EpochCertificate {
+    fn end(&self)->Res<u64>{self.first.checked_add((self.members as u64).checked_sub(1).ok_or(EUCLEAN)?).ok_or(OVERFLOW)}
+    fn encode(&self,d:&Desc,b:&mut [u8])->Res<()> {
+        if self.first==0 || self.members==0 || self.members>EPOCH_MAX {return Err(EINVAL);}
+        self.end()?;
+        common(d,b,EPOCH_COMMIT_MAGIC)?;
+        put64(b,64,self.first)?;put32(b,72,self.members as u32)?;
+        for (i,&hash) in self.hashes.get(..self.members).ok_or(EINVAL)?.iter().enumerate(){put32(b,80+i*4,hash)?;}
+        seal(b)
+    }
+    fn decode(d:&Desc,b:&[u8])->Res<Option<Self>> {
+        if !sealed(b)? {return Ok(None);}
+        verify_common(d,b,EPOCH_COMMIT_MAGIC)?;
+        let mut c=Self{first:u64_at(b,64)?,members:u32_at(b,72)? as usize,hashes:[0;EPOCH_MAX]};
+        if c.first==0 || c.members==0 || c.members>EPOCH_MAX{return Err(EUCLEAN);}
+        c.end()?;zeros(b,76,80)?;
+        for (i,h) in c.hashes.get_mut(..c.members).ok_or(EUCLEAN)?.iter_mut().enumerate(){*h=u32_at(b,80+i*4)?;}
+        zeros(b,80+c.members*4,CRC_AT)?;
+        Ok(Some(c))
+    }
+}
+/// A1: C has copied the caller input and independently proven the exact
+/// ordinary mapping before constructing this borrowed member. Multi-member
+/// v3 groups initially admit same-owner disjoint complete aligned blocks.
+pub(crate) struct EpochMember<'a> {
+    pub owner:u64,pub owner_seq:u16,pub off:u64,pub len:u64,
+    pub plan:&'a [u64],pub new_data:&'a [u8],
+}
+fn epoch_member_compatible(r:&Record, earlier:&[Record])->Res<()> {
+    if earlier.is_empty(){return Ok(());}
+    if r.off%BLOCK as u64!=0 || r.len!=r.count as u64*BLOCK as u64{return Err(EUCLEAN);}
+    for p in earlier {
+        if p.owner!=r.owner || p.owner_seq!=r.owner_seq || p.off%BLOCK as u64!=0 ||
+            p.len!=p.count as u64*BLOCK as u64 {return Err(EUCLEAN);}
+        let old_end=p.off.checked_add(p.len).ok_or(OVERFLOW)?;
+        let end=r.off.checked_add(r.len).ok_or(OVERFLOW)?;
+        if p.off<end && r.off<old_end{return Err(EUCLEAN);}
+        for t in r.plan()? {if p.plan()?.contains(t){return Err(EUCLEAN);}}
+    }
+    Ok(())
+}
+
 // All fields are integers/arrays: all-zero C-owned state is representation
 // valid. Initialize in place, not a multi-KiB Rust stack temporary.
 pub(crate) struct State {
@@ -315,6 +391,9 @@ pub(crate) struct State {
     tail_slot: usize,
     count: usize,
     skipped: u64,
+    // Integer-only zero-initialized C-owned storage remains representation valid.
+    epoch: bool,
+    group_end: [bool; SLOTS],
     records: [Record; SLOTS],
 }
 impl State {
@@ -329,6 +408,8 @@ impl State {
             tail_slot: 0,
             count: 0,
             skipped: 0,
+            epoch: false,
+            group_end: [false; SLOTS],
             records: [EMPTY; SLOTS],
         }
     }
@@ -349,6 +430,11 @@ impl State {
         init: bool,
         scratch: &mut [u8],
     ) -> Res<()> {
+        self.open_mode(io,d,init,false,scratch)
+    }
+    pub(crate) fn open_mode(
+        &mut self,io:&mut impl Io,d:Desc,init:bool,epoch:bool,scratch:&mut [u8],
+    )->Res<()> {
         d.check()?;
         if scratch.len() != BLOCK {
             return Err(EINVAL);
@@ -356,6 +442,8 @@ impl State {
         self.desc = d;
         self.count = 0;
         self.skipped = 0;
+        self.epoch = epoch;
+        self.group_end.fill(false);
         for r in &mut self.records {
             *r = EMPTY;
         }
@@ -373,7 +461,7 @@ impl State {
                     generation: (i + 1) as u64,
                     retired: 0,
                 };
-                tail_encode(&d, t, scratch)?;
+                tail_encode(&d, t, epoch, scratch)?;
                 io.write(d.block(i)?, scratch)?;
                 io.flush()?;
                 self.tail = t;
@@ -382,9 +470,9 @@ impl State {
             return Ok(());
         }
         io.read(d.block(0)?, scratch)?;
-        let a = tail_decode(&d, scratch)?;
+        let a = tail_decode(&d, epoch, scratch)?;
         io.read(d.block(1)?, scratch)?;
-        let b = tail_decode(&d, scratch)?;
+        let b = tail_decode(&d, epoch, scratch)?;
         let (tail, i) = match (a, b) {
             (Some(a), Some(b)) => {
                 let (old, new, i) = if a.generation.checked_add(1) == Some(b.generation) {
@@ -405,6 +493,7 @@ impl State {
         };
         self.tail = tail;
         self.tail_slot = i;
+        if epoch {self.load_epochs(io,&d,tail,scratch)?;} else {
         for i in 0..SLOTS {
             io.read(d.marker_at(i)?, scratch)?;
             let Some(c) = marker_decode(&d, scratch)? else {
@@ -442,7 +531,9 @@ impl State {
                 return Err(EUCLEAN);
             }
             *old = r;
+            *self.group_end.get_mut(at).ok_or(EUCLEAN)?=true;
             self.count = self.count.max(at + 1);
+        }
         }
         for (i, r) in self.pending()?.iter().enumerate() {
             if tail.retired.checked_add((i + 1) as u64) != Some(r.seq) {
@@ -452,6 +543,49 @@ impl State {
         tail.generation
             .checked_add(self.count as u64)
             .ok_or(OVERFLOW)?;
+        Ok(())
+    }
+    /// Scan every fixed marker slot; a missing/torn terminal certificate is
+    /// uncommitted, a valid later/overlapping one or partial-retired epoch
+    /// is corruption. Do not write any home block during this scan.
+    fn load_epochs(&mut self,io:&mut impl Io,d:&Desc,tail:Tail,scratch:&mut [u8])->Res<()> {
+        let limit=tail.retired.checked_add(SLOTS as u64).ok_or(OVERFLOW)?;
+        let mut certs=[None;SLOTS];
+        for i in 0..SLOTS {
+            io.read(d.marker_at(i)?,scratch)?;
+            let Some(c)=EpochCertificate::decode(d,scratch)? else {continue;};
+            if slot(c.first)?!=i{return Err(EUCLEAN);}
+            if c.first<=tail.retired {if c.end()?>tail.retired{return Err(EUCLEAN);}continue;}
+            if c.end()?>limit{return Err(EUCLEAN);}
+            let at=usize::try_from(c.first-tail.retired-1).map_err(|_|OVERFLOW)?;
+            let v=certs.get_mut(at).ok_or(EUCLEAN)?;
+            if v.is_some(){return Err(EUCLEAN);}*v=Some(c);
+        }
+        let mut at=0usize;
+        while at<SLOTS {
+            let Some(c)=*certs.get(at).ok_or(EUCLEAN)? else {
+                if certs.get(at..).ok_or(EUCLEAN)?.iter().any(Option::is_some){return Err(EUCLEAN);}break;
+            };
+            let end=at.checked_add(c.members).ok_or(OVERFLOW)?;
+            if end>SLOTS || certs.get(at+1..end).ok_or(EUCLEAN)?.iter().any(Option::is_some){return Err(EUCLEAN);}
+            for i in 0..c.members {
+                let seq=c.first.checked_add(i as u64).ok_or(OVERFLOW)?;
+                io.read(d.desc_at(seq)?,scratch)?;
+                let count=u32_at(scratch,104)? as usize;
+                let link=EpochLink{first:c.first,index:i,members:c.members};
+                let r=Record::decode_mode(d,scratch,Marker{seq,count,desc_crc:*c.hashes.get(i).ok_or(EUCLEAN)?},Some(link))?;
+                let ix=at+i;
+                if c.members>1 {epoch_member_compatible(&r,self.records.get(at..ix).ok_or(EUCLEAN)?)?;}
+                let payload=d.payload_at(seq)?;
+                for k in 0..r.count {
+                    io.read(payload.checked_add(k as u64*BLOCK as u64).ok_or(OVERFLOW)?,scratch)?;
+                    if crc32c(scratch)!=*r.checks.get(k).ok_or(EUCLEAN)?{return Err(EUCLEAN);}
+                }
+                *self.records.get_mut(ix).ok_or(EUCLEAN)?=r;
+                *self.group_end.get_mut(ix).ok_or(EUCLEAN)?=i+1==c.members;
+            }
+            self.count=end;at=end;
+        }
         Ok(())
     }
     /// Caller validates current ordinary mapping and independently computes
@@ -468,7 +602,7 @@ impl State {
         new_data: &[u8],
         scratch: &mut [u8],
     ) -> Res<()> {
-        if self.count >= SLOTS
+        if self.epoch || self.count >= SLOTS
             || scratch.len() != BLOCK
             || plan.len() > MAX
             || new_data.len() != plan.len().checked_mul(BLOCK).ok_or(OVERFLOW)?
@@ -510,6 +644,7 @@ impl State {
         marker_encode(&self.desc, c, scratch)?;
         io.publish_redo_marker(self.desc.marker_at(slot(seq)?)?, scratch)?;
         *self.records.get_mut(self.count).ok_or(EUCLEAN)? = r;
+        *self.group_end.get_mut(self.count).ok_or(EUCLEAN)?=true;
         self.count += 1;
         Ok(())
     }
@@ -528,6 +663,10 @@ impl State {
         scratch: &mut [u8],
         cache: &mut [u8],
     ) -> Res<()> {
+        if self.epoch {
+            let member=EpochMember{owner,owner_seq,off,len,plan,new_data};
+            return self.append_epoch_cached(io,&[member],scratch,cache);
+        }
         if cache.len() != CACHE || self.count >= SLOTS || new_data.len() > WORK {
             return Err(EINVAL);
         }
@@ -544,6 +683,44 @@ impl State {
             .ok_or(EINVAL)?
             .copy_from_slice(new_data);
         self.append(io, owner, owner_seq, off, len, plan, new_data, scratch)
+    }
+    /// Preflight all members using bounded draft records *beyond* live count,
+    /// and reserve their free cache slots. All payload writes complete before
+    /// one group certificate, then publish the entire epoch to live overlay.
+    /// C latches every persistent error; there is never a split retry.
+    pub(crate) fn append_epoch_cached(&mut self,io:&mut impl Io,members:&[EpochMember<'_>],
+        scratch:&mut [u8],cache:&mut [u8])->Res<()> {
+        let n=members.len();let old=self.count;
+        if !self.epoch || n==0 || n>EPOCH_MAX || old>SLOTS || n>SLOTS-old || cache.len()!=CACHE || scratch.len()!=BLOCK{return Err(EINVAL);}
+        let first=self.tail.retired.checked_add(old as u64).and_then(|v|v.checked_add(1)).ok_or(OVERFLOW)?;
+        let last=first.checked_add(n as u64-1).ok_or(OVERFLOW)?;
+        last.checked_add(SLOTS as u64).ok_or(OVERFLOW)?;
+        self.tail.generation.checked_add((old+n) as u64).ok_or(OVERFLOW)?;
+        let mut cert=EpochCertificate{first,members:n,hashes:[0;EPOCH_MAX]};
+        for (i,m) in members.iter().enumerate() {
+            if m.plan.len()>MAX || m.new_data.len()!=m.plan.len().checked_mul(BLOCK).ok_or(OVERFLOW)? {return Err(EINVAL);}
+            let mut r=EMPTY;
+            r.seq=first.checked_add(i as u64).ok_or(OVERFLOW)?;r.owner=m.owner;r.owner_seq=m.owner_seq;r.off=m.off;r.len=m.len;r.count=m.plan.len();
+            r.targets.get_mut(..r.count).ok_or(EINVAL)?.copy_from_slice(m.plan);
+            for (j,b) in m.new_data.chunks_exact(BLOCK).enumerate(){*r.checks.get_mut(j).ok_or(EINVAL)?=crc32c(b);}
+            if n>1 {epoch_member_compatible(&r,self.records.get(old..old+i).ok_or(EUCLEAN)?)?;}
+            r.encode_mode(&self.desc,Some(EpochLink{first,index:i,members:n}),scratch)?;
+            *cert.hashes.get_mut(i).ok_or(EUCLEAN)?=u32_at(scratch,CRC_AT)?;
+            let at=slot(r.seq)?.checked_mul(WORK).ok_or(OVERFLOW)?;
+            cache.get_mut(at..at.checked_add(m.new_data.len()).ok_or(OVERFLOW)?).ok_or(EINVAL)?.copy_from_slice(m.new_data);
+            *self.records.get_mut(old+i).ok_or(EUCLEAN)?=r;
+            *self.group_end.get_mut(old+i).ok_or(EUCLEAN)?=i+1==n;
+        }
+        for i in 0..n {
+            let r=self.records.get(old+i).ok_or(EUCLEAN)?;
+            r.encode_mode(&self.desc,Some(EpochLink{first,index:i,members:n}),scratch)?;
+            if u32_at(scratch,CRC_AT)?!=*cert.hashes.get(i).ok_or(EUCLEAN)?{return Err(EUCLEAN);}
+            let data=self.cached_data(r,cache)?;r.validate_data(data)?;
+            io.write_record(self.desc.desc_at(r.seq)?,scratch,data)?;
+        }
+        cert.encode(&self.desc,scratch)?;
+        io.publish_redo_marker(self.desc.marker_at(slot(first)?)?,scratch)?;
+        self.count=old+n;Ok(())
     }
     fn cached_data<'a>(&self, r: &Record, cache: &'a [u8]) -> Res<&'a [u8]> {
         if cache.len() != CACHE {
@@ -680,13 +857,14 @@ impl State {
         if n == 0 || n > self.count || self.count > SLOTS || scratch.len() != BLOCK {
             return Err(EINVAL);
         }
+        if self.epoch && self.group_end.get(n-1)!=Some(&true){return Err(EUCLEAN);}
         let last = self.pending()?.get(n - 1).ok_or(EUCLEAN)?.seq;
         let t = Tail {
             generation: self.tail.generation.checked_add(1).ok_or(OVERFLOW)?,
             retired: last,
         };
         let next = 1usize.checked_sub(self.tail_slot).ok_or(EUCLEAN)?;
-        tail_encode(&self.desc, t, scratch)?;
+        tail_encode(&self.desc, t, self.epoch, scratch)?;
         io.write(self.desc.block(next)?, scratch)?;
         io.flush()?;
         self.tail = t;
@@ -700,6 +878,7 @@ impl State {
             self.records[i] = if src < SLOTS && src < self.count {
                 self.records[src]
             } else { EMPTY };
+            self.group_end[i] = src < SLOTS && src < self.count && self.group_end[src];
         }
         self.count -= n;
         Ok(())
@@ -713,7 +892,7 @@ impl State {
         data: &[u8],
         scratch: &mut [u8],
     ) -> Res<()> {
-        if self.count != 1 {
+        if self.epoch || self.count != 1 {
             return Err(EUCLEAN);
         }
         let r = self.pending()?.first().ok_or(EUCLEAN)?;
@@ -789,6 +968,8 @@ impl Snapshot {
         self.state.tail = live.tail;
         self.state.tail_slot = live.tail_slot;
         self.state.count = live.count;
+        self.state.epoch=live.epoch;
+        self.state.group_end.copy_from_slice(&live.group_end);
         self.state.records.copy_from_slice(&live.records);
         self.skipped = 0;
         self.omitted = 0;
@@ -905,7 +1086,8 @@ impl Snapshot {
     pub(crate) fn retire(&mut self, live: &mut State, io: &mut impl Io, scratch: &mut [u8]) -> Res<()> {
         let count = self.state.count;
         if self.ready || !self.complete || count == 0 || live.desc != self.state.desc ||
-            live.tail != self.state.tail || live.tail_slot != self.state.tail_slot ||
+            live.tail != self.state.tail || live.tail_slot != self.state.tail_slot || live.epoch!=self.state.epoch ||
+            live.group_end.get(..count)!=self.state.group_end.get(..count) ||
             live.pending()?.get(..count) != Some(self.state.pending()?) {
             return Err(EUCLEAN);
         }
@@ -1528,4 +1710,60 @@ mod tests {
         assert_eq!(io.step,6);want(&io,0,0,0);want(&settle(io),1,1,0);
     }
 
+
+    fn epoch_seed()->Sim {
+        let d=desc();let mut io=Sim::new();let mut j=State::empty(d);let mut scratch=vec![0;BLOCK];
+        j.open_mode(&mut io,d,true,true,&mut scratch).unwrap();io.crash()
+    }
+    fn epoch_open(io:&mut Sim)->Res<State>{
+        let mut j=State::empty(desc());j.open_mode(io,desc(),false,true,&mut vec![0;BLOCK])?;Ok(j)
+    }
+    fn epoch_pair(j:&mut State,io:&mut impl Io,cache:&mut [u8],x:u8,y:u8)->Res<()> {
+        let a=vec![x;BLOCK];let c=vec![y;BLOCK];let p=[A];let q=[C];
+        let m=[EpochMember{owner:90,owner_seq:1,off:0,len:BLOCK as u64,plan:&p,new_data:&a},
+            EpochMember{owner:90,owner_seq:1,off:2*BLOCK as u64,len:BLOCK as u64,plan:&q,new_data:&c}];
+        j.append_epoch_cached(io,&m,&mut vec![0;BLOCK],cache)
+    }
+    fn epoch_settle(io:Sim)->Sim{
+        let mut io=io.crash();let mut j=epoch_open(&mut io).unwrap();j.checkpoint_all(&mut io,&mut vec![0;WORK],&mut vec![0;BLOCK]).unwrap();
+        let mut io=io.crash();assert_eq!(epoch_open(&mut io).unwrap().count(),0);io
+    }
+    #[test]
+    fn redo_epoch_pair_one_certificate_v3_incompatible_and_exact_raw_replay(){
+        let mut io=epoch_seed();let mut j=epoch_open(&mut io).unwrap();let mut cache=vec![0;CACHE];
+        epoch_pair(&mut j,&mut io,&mut cache,4,7).unwrap();assert_eq!(j.count(),2);assert_eq!(&j.group_end[..2],&[false,true]);want(&io,0,0,0);
+        let c=EpochCertificate::decode(&desc(),&io.block(desc().marker_at(0).unwrap())).unwrap().unwrap();assert_eq!(c.first,1);assert_eq!(c.members,2);
+        assert_eq!(EpochCertificate::decode(&desc(),&io.block(desc().marker_at(1).unwrap())).unwrap().is_none(),true);
+        let mut wrong=State::empty(desc());assert!(wrong.open(&mut io,desc(),false,&mut vec![0;BLOCK]).is_err());
+        let settled=epoch_settle(io);want(&settled,4,0,7);
+        let mut old=seed();assert!(epoch_open(&mut old).is_err());
+    }
+    #[test]
+    fn redo_epoch_pair_all_append_persistence_cuts_whole_group_or_none(){
+        let mut base=epoch_seed();let mut p=epoch_open(&mut base).unwrap();cached(&mut p,&mut base,&mut vec![0;CACHE],&[B],3);let base=base.crash();
+        let mut complete=base.clone();let mut j=epoch_open(&mut complete).unwrap();complete.step=0;epoch_pair(&mut j,&mut complete,&mut vec![0;CACHE],8,9).unwrap();let steps=complete.step;
+        let mut ambiguous=0;
+        for step in 1..=steps {for cut in [Cut::Before,Cut::After,Cut::Torn]{
+            let mut io=base.clone();let mut j=epoch_open(&mut io).unwrap();io.step=0;io.fail=Some((step,cut));assert!(epoch_pair(&mut j,&mut io,&mut vec![0;CACHE],8,9).is_err());assert_eq!(j.count(),1);
+            let mut io=io.crash();let j=epoch_open(&mut io).unwrap();let count=j.count();assert!(count==1||count==3);
+            let io=epoch_settle(io);if count==1{want(&io,0,3,0);}else{ambiguous+=1;want(&io,8,3,9);}
+        }}assert!(ambiguous>0);
+    }
+    #[test]
+    fn redo_epoch_group_boundary_partial_retire_and_malformed_compatibility_refuse(){
+        let mut io=epoch_seed();let mut j=epoch_open(&mut io).unwrap();let mut cache=vec![0;CACHE];epoch_pair(&mut j,&mut io,&mut cache,4,7).unwrap();let step=io.step;
+        assert!(j.retire_prefix(&mut io,&mut vec![0;BLOCK],1).is_err());assert_eq!(step,io.step);assert_eq!(j.count(),2);
+        let data=vec![1;BLOCK];let p=[A];let members=[EpochMember{owner:90,owner_seq:1,off:0,len:BLOCK as u64,plan:&p,new_data:&data},EpochMember{owner:90,owner_seq:1,off:2*BLOCK as u64,len:BLOCK as u64,plan:&p,new_data:&data}];
+        assert!(j.append_epoch_cached(&mut io,&members,&mut vec![0;BLOCK],&mut cache).is_err());assert_eq!(step,io.step);assert_eq!(j.count(),2);
+        let mut split=io.clone().crash();let mut b=vec![0;BLOCK];tail_encode(&desc(),Tail{generation:3,retired:1},true,&mut b).unwrap();split.durable.insert(desc().block(0).unwrap(),b.clone());split.live.insert(desc().block(0).unwrap(),b);assert!(epoch_open(&mut split).is_err());
+        cached(&mut j,&mut io,&mut cache,&[B],3);let mut gap=io.crash();gap.live.insert(desc().marker_at(0).unwrap(),vec![0;BLOCK]);gap.durable.insert(desc().marker_at(0).unwrap(),vec![0;BLOCK]);assert!(epoch_open(&mut gap).is_err());
+    }
+    #[test]
+    fn redo_epoch_snapshot_durable_suffix_whole_boundary_and_wrap(){
+        let mut io=epoch_seed();let mut j=epoch_open(&mut io).unwrap();let mut cache=vec![0;CACHE];epoch_pair(&mut j,&mut io,&mut cache,4,7).unwrap();
+        let mut snap=Snapshot::empty(desc());let mut owned=vec![0;CACHE];snap.capture(&j,&cache,&mut owned).unwrap();cached(&mut j,&mut io,&mut cache,&[B],3);
+        snap.write_home(&mut io,&owned,true).unwrap();snap.retire(&mut j,&mut io,&mut vec![0;BLOCK]).unwrap();assert_eq!(j.tail.retired,2);assert_eq!(j.count(),1);
+        for i in 0..3{epoch_pair(&mut j,&mut io,&mut cache,10+i,20+i).unwrap();}assert_eq!(j.count(),7);assert!(epoch_pair(&mut j,&mut io,&mut cache,30,31).is_err());
+        let mut io=io.crash();let mut j=epoch_open(&mut io).unwrap();assert_eq!(j.tail.retired,2);assert_eq!(j.count(),7);j.checkpoint_all(&mut io,&mut vec![0;WORK],&mut vec![0;BLOCK]).unwrap();want(&io,12,3,22);
+    }
 }
