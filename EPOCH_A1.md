@@ -75,3 +75,27 @@ pre-ACK crash guarantees. **Serial single-caller durable write parity is a
 separate problem**; concurrency amortizes two barriers per epoch, not per
 member. A2 multi-owner locking and A1b group payload completion batching are
 separate future steps; no new speculative metadata path in this proof.
+
+### Actual 48-row matched matrix (complete)
+
+`tmp/epoch-bench-suite-52n7_kgf/matrix.csv`, SHA256
+`40766d68bdbc8c76a121c0bbdcda4899b043cb54358d0e944179ea1df57667d7`;
+full serial logs `tmp/epoch-bench-matrix.log`. 48/48 exact verified rows, no
+excluded samples, same immutable module and seed checks. Six repetitions each.
+Medians in milliseconds (1-run / 32-run target):
+
+| Mode | Warm pair | 16 pairs + drain | ACK p50 / p95 (1-run) | ACK p50 / p95 (32-run) |
+|---|---:|---:|---:|---:|
+| v2 singleton | 10.660 / 10.896 | 283.834 / 319.630 | 14.421 / 19.369 | 16.457 / 24.021 |
+| v3 singleton | 11.119 / 10.835 | 289.132 / 335.012 | 15.317 / 19.032 | 16.516 / 23.859 |
+| v3 actual group | 7.022 / 7.297 | 178.824 / 212.129 | 8.820 / 11.687 | 10.002 / 16.738 |
+| Stock ntfs3 | 4.962 / 5.051 | 95.067 / 99.549 | 4.568 / 5.549 | 4.401 / 6.616 |
+
+Grouped median sustained paired improvement over v3 singleton 1.645×/1.571×
+(positive 6/6 and 5/6); over v2 1.631×/1.583×. All actual group rows had
+18 groups/36 members, not estimated. Sustained median flush completions
+82→50, writes 171→123 / 283→235, sectors 3656→3528. Native still 1.881×/2.131×
+faster by medians under the same application calls; native crash guarantees
+are not identical. Serial single-caller and broader write support unproven.
+This is genuine concurrency benefit, not parity or production/physical disk
+performance. Host QEMU/Btrfs configuration same as prior series.
