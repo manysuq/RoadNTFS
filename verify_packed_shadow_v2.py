@@ -197,6 +197,33 @@ def crc_compat(root,cpu_root,new_sha,old_sha='3c794739fef7e72d330a7bd9f5e585ea35
     assert 'RNTFS_PACKED_NATIVE_CRC32C' not in s
     print('INDEPENDENT_SHADOW_NATIVE_CRC_WIRE_AND_DISPATCH_PASS',root,cpu_root)
 
+def async_shadow(normal_root,delayed_root):
+    # Independent literal raw proof (no peer harness imports).
+    f=fixture(S);base=f[1]
+    raw,s=case(normal_root,'options','async-options');recovered(f,raw,s,0)
+    for tag,part,wide in [('async-clean',False,False),('async-clean-wide',False,True),('async-clean-partial',True,False)]:
+        raw,s=case(normal_root,tag);recovered(f,raw,s,32,part,wide=wide)
+        m=re.search(r'ASYNC_CAPTURES=(\d+)\s+ASYNC_RETIRES=(\d+)\s+ASYNC_FALLBACKS=(\d+)\s+ASYNC_PROOF_ACKS=(\d+)',s);assert m
+        cap,ret,fall,ack=map(int,m.groups());assert cap==ret+fall;print(tag,cap,ret,fall,ack)
+    sets=[sectors(payload(base,9),9),sectors(marker(base,2)),sectors(payload(base,18),9),sectors(marker(base,3)),sectors(base)]
+    def overlap(s):
+        assert 'SHADOW_ASYNC_THIRD_ACK=8' in s and 'KMSG: RNTFS_REDO_PACKED_SHADOW_ASYNC_FIRST_ACK' in s and 'KMSG: RNTFS_TEST_PACKED_SHADOW_ASYNC_CAPTURE' in s
+    raw,s=case(delayed_root,'cut','async-cut');overlap(s);t,h,pending=chain(f,raw)
+    assert t[1:4]==(1,8,9) and t[5]==(2,16,18) and h==(3,24,27) and len(pending)==2
+    assert all(expected_cert(f,raw,i+1,i) for i in range(3));exact(f,raw,f[4]);phase_exact(s,'ASYNC_TRACE',sets,[0]*5)
+    rec,log=case(delayed_root,'cut-recover','recover-three');recovered(f,rec,log,3)
+    raw,s=case(delayed_root,'tail-fail','async-tail-fail');overlap(s);t,h,pending=chain(f,raw)
+    assert t[1:4]==(0,0,0) and t[5]==(0,0,0) and h==(3,24,27) and len(pending)==3
+    assert all(expected_cert(f,raw,i+1,i) for i in range(3));exact(f,raw,f[4]);phase_exact(s,'ASYNC_TRACE',sets,[0]*4,base//512)
+    rec,log=case(delayed_root,'tail-fail-recover','recover-three');recovered(f,rec,log,3)
+    raw,s=case(delayed_root,'warm','async-warm');overlap(s);recovered(f,raw,s,3);phase_exact(s,'ASYNC_TRACE',sets,[0,0,0,0,-5]);warm(s)
+    raw,s=case(delayed_root,'disjoint','async-disjoint');recovered(f,raw,s,4,disjoint=True)
+    assert 'SHADOW_RETIRES=0' in s
+    home=set()
+    for p in f[2][NAMES[0]][:16]:home|=sectors(p)
+    phase_exact(s,'DISJOINT_TRACE',sets[:2]+[home,sectors(base)],[0]*4)
+    print('INDEPENDENT_OFFLOCK_SHADOW_ALL_PASS',normal_root,delayed_root)
+
 if __name__=='__main__':
     assert len(sys.argv)==2;root=P/'rust-ntfs-kernel-packed-shadow/tmp'/sys.argv[1];assert root.parent==P/'rust-ntfs-kernel-packed-shadow/tmp' and root.name.startswith('redo-packed-shadow-')
     if 'normal-suite-' in root.name:normal(root)
