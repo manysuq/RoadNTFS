@@ -178,6 +178,9 @@ def initramfs(kind, guest, old_module=None):
         if mode in ("multi-clean","multi-cut","recover-multi-new"):
             extra.extend(["-DQ_MULTI=1","-DQ_"+{"multi-clean":"MULTI_CLEAN","multi-cut":"CUT","recover-multi-new":"RECOVER_NEW"}[mode]+"=1"])
         else:extra.append("-DQ_"+mode.replace("-","_").upper()+"=1")
+    if kind in tuple("packed-buffered-bench-"+m+"-"+w for m in ("strict","native") for w in ("small","wide8","partial","serial","walk","multi")):
+        source="packed_buffered_bench"
+        mode,work=kind.removeprefix("packed-buffered-bench-").split("-");extra.extend(["-DBB_"+mode.upper()+"=1","-DBB_"+work.upper()+"=1"])
     if kind in tuple("packed-adaptive-bench-"+m+"-"+w for m in ("single","static","adaptive","fusedadaptive","native") for w in ("small","wide8","partial","serial","serial4k")):
         source="packed_adaptive_bench"
         mode,work=kind.removeprefix("packed-adaptive-bench-").split("-")
@@ -631,6 +634,8 @@ def initramfs(kind, guest, old_module=None):
         get_native(root/"ntfs3.ko")
     if kind in tuple("redo-packed-"+m for m in ("options","clean","large","multi-clean","control","serial","recover-new","recover-old","recover-multi-new")):
         get_native(root/"ntfs3.ko")
+    if kind in tuple("packed-buffered-bench-"+m+"-"+w for m in ("strict","native") for w in ("small","wide8","partial","serial","walk","multi")):
+        get_native(root/"ntfs3.ko")
     if kind in tuple("packed-adaptive-bench-"+m+"-"+w for m in ("single","static","adaptive","fusedadaptive","native") for w in ("small","wide8","partial","serial","serial4k")):
         get_native(root/"ntfs3.ko")
     if kind in tuple("packed-final-dsync-bench-"+m+"-"+w for m in ("single","static","adaptive","fusedadaptive","native") for w in ("small","wide8","partial","serial","serial4k")):
@@ -759,6 +764,7 @@ def qemu(archive, paths, log, writable=False, fault_config=None, cut_marker=None
     unlink_faults+=tuple(f"redo-multibio-queue-{mode}.cpio.gz" for mode in ("payload-fail","marker-fail","postflush-fail","worker-fail","tail-fail","pressure"))
     expected.update({f"redo-packed-{mode}.cpio.gz":1 for mode in ("options","clean","large","multi-clean","control","serial","cut","multi-cut","payload-fail","marker-fail","postflush-fail","worker-fail","tail-fail","pressure","recover-new","recover-old","recover-multi-new")})
     unlink_faults+=tuple(f"redo-packed-{mode}.cpio.gz" for mode in ("payload-fail","marker-fail","postflush-fail","worker-fail","tail-fail","pressure"))
+    expected.update({f"packed-buffered-bench-{m}-{w}.cpio.gz":1 for m in ("strict","native") for w in ("small","wide8","partial","serial","walk","multi")})
     expected.update({f"packed-adaptive-bench-{m}-{w}.cpio.gz":1 for m in ("single","static","adaptive","fusedadaptive","native") for w in ("small","wide8","partial","serial","serial4k")})
     expected.update({f"packed-final-dsync-bench-{m}-{w}.cpio.gz":1 for m in ("single","static","adaptive","fusedadaptive","native") for w in ("small","wide8","partial","serial","serial4k")})
     expected.update({f"redo-packed-adaptive-{mode}.cpio.gz":1 for mode in ("options","clean","aligned","multi-clean","control","adapt-serial")})
