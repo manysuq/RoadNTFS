@@ -1,0 +1,7 @@
+pool 1 33 sectors before first completion 264 flush [0, 0] errors []
+pool 1 258 sectors before first completion 2064 flush [0, 0] errors []
+pool 1 258 sectors before first completion 2032 flush [] errors [(70552, 2032, -5)]
+pool 8 33 sectors before first completion 264 flush [0, 0] errors []
+pool 8 33 sectors before first completion 264 flush [] errors [(17352, 48, -5)]
+pool 8 33 sectors before first completion 264 flush [0, -5] errors []
+INDEPENDENT_POOL_BATCH_PASS
