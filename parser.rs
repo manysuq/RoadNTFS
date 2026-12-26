@@ -5,7 +5,11 @@
 
 use core::{ffi::c_void, mem::size_of, slice};
 mod journal;
+#[path="packed_redo.rs"]
 mod redo;
+#[cfg(test)]
+#[path="redo.rs"]
+mod redo_legacy;
 mod lznt1;
 mod namespace;
 mod security;
@@ -57,12 +61,6 @@ extern "C" {
         count: usize,
         buf: *const u8,
     ) -> i32;
-    #[cfg(not(test))]
-    fn rntfs_write_redo_record(ctx:*mut c_void,off:u64,descriptor:*const u8,payload:*const u8,len:usize)->i32;
-    #[cfg(not(test))]
-    fn rntfs_write_redo_spans(ctx:*mut c_void,raw:*const RedoSpanAbi,n:usize,item_size:usize)->i32;
-    #[cfg(not(test))]
-    fn rntfs_write_redo_marker_fua(ctx:*mut c_void,off:u64,marker:*const u8,len:usize)->i32;
     #[cfg(not(test))]
     fn rntfs_write_disk_run(ctx: *mut c_void, offset: u64, buf: *const u8, len: usize) -> i32;
     #[cfg(not(test))]
@@ -4548,6 +4546,24 @@ pub extern "C" fn rntfs_redo_cache_size()->usize { redo::CACHE }
 pub unsafe extern "C" fn rntfs_redo_pending(storage:*const c_void)->usize {
     unsafe{storage.cast::<redo::State>().as_ref()}.map_or(0,redo::State::count)
 }
+#[cfg(not(test))]
+#[no_mangle]
+pub unsafe extern "C" fn rntfs_redo_can_admit(storage:*const c_void,members:usize,data:usize)->i32{
+    let Some(j)=(unsafe{storage.cast::<redo::State>().as_ref()})else{return EINVAL;};
+    match j.can_admit(members,data){Ok(true)=>1,Ok(false)=>0,Err(e)=>e}
+}
+#[cfg(not(test))]
+#[no_mangle]
+pub unsafe extern "C" fn rntfs_redo_should_checkpoint(storage:*const c_void)->i32{
+    let Some(j)=(unsafe{storage.cast::<redo::State>().as_ref()})else{return EINVAL;};
+    match j.should_checkpoint(){Ok(true)=>1,Ok(false)=>0,Err(e)=>e}
+}
+#[cfg(not(test))]
+#[no_mangle]
+pub unsafe extern "C" fn rntfs_redo_packed_stat(storage:*const c_void,i:usize)->u64{
+    unsafe{storage.cast::<redo::State>().as_ref()}.map_or(0,|j|j.stat(i))
+}
+
 
 #[cfg(not(test))]
 #[no_mangle]
@@ -4556,61 +4572,12 @@ pub unsafe extern "C" fn rntfs_redo_skipped(storage:*const c_void)->u64{
 }
 
 #[cfg(not(test))]
-#[repr(C)]
-#[derive(Clone, Copy)]
-struct RedoSpanAbi { off:u64,descriptor:*const u8,payload:*const u8,len:usize }
-#[cfg(all(not(test),target_pointer_width="64"))]
-const _:()={
-    assert!(core::mem::size_of::<RedoSpanAbi>()==32);
-    assert!(core::mem::offset_of!(RedoSpanAbi,descriptor)==8);
-    assert!(core::mem::offset_of!(RedoSpanAbi,payload)==16);
-    assert!(core::mem::offset_of!(RedoSpanAbi,len)==24);
-};
-#[cfg(not(test))]
-struct KernelRedoIo { base:KernelJournalIo,batch:bool,marker_fua:bool,multi_bio:bool }
-#[cfg(not(test))]
-impl journal::Io for KernelRedoIo {
-    fn read(&mut self,off:u64,b:&mut [u8])->Res<()>{self.base.read(off,b)}
-    fn write(&mut self,off:u64,b:&[u8])->Res<()>{self.base.write(off,b)}
-    fn write_run(&mut self,off:u64,b:&[u8])->Res<()>{self.base.write_run(off,b)}
-    fn write_blocks(&mut self,plan:&[u64],b:&[u8])->Res<()>{self.base.write_blocks(plan,b)}
-    fn flush(&mut self)->Res<()>{self.base.flush()}
-    fn publish_redo_marker(&mut self,off:u64,marker:&[u8])->Res<()>{
-        if !self.marker_fua {return self.base.publish_redo_marker(off,marker);}
-        if marker.len()!=redo::BLOCK || off%redo::BLOCK as u64!=0 ||
-            off.checked_add(redo::BLOCK as u64).ok_or(OVERFLOW)?>self.base.limit{return Err(EIO);}
-        let rc=unsafe{rntfs_write_redo_marker_fua(self.base.ctx,off,marker.as_ptr(),marker.len())};
-        if rc==0{Ok(())}else{Err(if rc<0{rc}else{EIO})}
-    }
-    fn multi_redo_spans(&self)->bool {self.multi_bio}
-    fn write_redo_spans(&mut self,spans:&[journal::RedoSpan<'_>])->Res<()>{
-        if !self.multi_bio{return Err(EINVAL);}
-        journal::verify_redo_spans(spans)?;
-        let mut abi=[RedoSpanAbi{off:0,descriptor:core::ptr::null(),payload:core::ptr::null(),len:0};redo::EPOCH_MAX];
-        for (i,s) in spans.iter().enumerate(){
-            if s.end()?>self.base.limit{return Err(EIO);}
-            *abi.get_mut(i).ok_or(EINVAL)?=RedoSpanAbi{off:s.off,descriptor:s.descriptor.as_ptr(),payload:s.payload.as_ptr(),len:s.payload.len()};
-        }
-        let rc=unsafe{rntfs_write_redo_spans(self.base.ctx,abi.as_ptr(),spans.len(),core::mem::size_of::<RedoSpanAbi>())};
-        if rc==0{Ok(())}else{Err(if rc<0{rc}else{EIO})}
-    }
-    fn write_record(&mut self,off:u64,descriptor:&[u8],payload:&[u8])->Res<()>{
-        if !self.batch{return self.base.write_record(off,descriptor,payload);}
-        if descriptor.len()!=redo::BLOCK || payload.is_empty() || payload.len()>redo::WORK ||
-            payload.len()%redo::BLOCK!=0 ||
-            off.checked_add(descriptor.len() as u64).and_then(|n|n.checked_add(payload.len() as u64))
-                .ok_or(OVERFLOW)?>self.base.limit{return Err(EIO);}
-        let rc=unsafe{rntfs_write_redo_record(self.base.ctx,off,descriptor.as_ptr(),payload.as_ptr(),payload.len())};
-        if rc==0{Ok(())}else{Err(if rc<0{rc}else{EIO})}
-    }
-}
-#[cfg(not(test))]
 #[no_mangle]
 pub unsafe extern "C" fn rntfs_redo_append_cached(ctx:*mut c_void,state:*const c_void,
     file_state:*const c_void,storage:*mut c_void,number:u64,seq:u16,off:u64,len:usize,
     caller_plan:*const u64,slots:usize,new_data:*const u8,scratch:*mut u8,cache:*mut u8,batch:u8,marker_fua:u8)->i32{
     if ctx.is_null() || storage.is_null() || caller_plan.is_null() || new_data.is_null() ||
-        scratch.is_null() || cache.is_null() || batch>1 || marker_fua>1 || slots==0 || slots>redo::MAX{return EINVAL;}
+        scratch.is_null() || cache.is_null() || batch!=1 || marker_fua!=0 || slots==0 || slots>redo::MAX{return EINVAL;}
     let Some(v)=(unsafe{state.cast::<Volume>().as_ref()})else{return EINVAL;};
     let f=match unsafe{cached_mapping(file_state)}{Ok(f)=>f,Err(e)=>return e};
     let Some(j)=(unsafe{storage.cast::<redo::State>().as_mut()})else{return EINVAL;};
@@ -4623,7 +4590,7 @@ pub unsafe extern "C" fn rntfs_redo_append_cached(ctx:*mut c_void,state:*const c
     let new=unsafe{slice::from_raw_parts(new_data,bytes)};
     let b=unsafe{slice::from_raw_parts_mut(scratch,redo::BLOCK)};
     let c=unsafe{slice::from_raw_parts_mut(cache,redo::CACHE)};
-    let mut io=KernelRedoIo{base:KernelJournalIo{ctx,limit:v.geometry.volume_bytes},batch:batch!=0,marker_fua:marker_fua!=0,multi_bio:false};
+    let mut io=KernelJournalIo{ctx,limit:v.geometry.volume_bytes};
     match j.append_cached(&mut io,number,seq,off,len as u64,p,new,b,c){Ok(())=>0,Err(e)=>e}
 }
 
@@ -4641,7 +4608,7 @@ pub unsafe extern "C" fn rntfs_redo_append_epoch_pair(ctx:*mut c_void,state:*con
     file_b:*const c_void,number_b:u64,seq_b:u16,
     off_b:u64,len_b:usize,caller_b:*const u64,slots_b:usize,data_b:*const u8,
     scratch:*mut u8,cache:*mut u8,batch:u8,bundle:*mut u8,multi_bio:u8)->i32{
-    if multi_bio>1 || (multi_bio!=0 && (batch==0 || bundle.is_null())) {return EINVAL;}
+    if multi_bio!=0 || batch!=1 || !bundle.is_null() {return EINVAL;}
     if ctx.is_null() || storage.is_null() || caller_a.is_null() || caller_b.is_null() ||
         data_a.is_null() || data_b.is_null() || scratch.is_null() || cache.is_null() ||
         batch>1 || (!bundle.is_null() && (batch==0 || bundle==scratch || bundle==cache)) ||
@@ -4670,10 +4637,10 @@ pub unsafe extern "C" fn rntfs_redo_append_epoch_pair(ctx:*mut c_void,state:*con
     let c=unsafe{slice::from_raw_parts_mut(cache,redo::CACHE)};
     let members=[redo::EpochMember{owner:number_a,owner_seq:seq_a,off:off_a,len:len_a as u64,plan:pa,new_data:na},
                  redo::EpochMember{owner:number_b,owner_seq:seq_b,off:off_b,len:len_b as u64,plan:pb,new_data:nb}];
-    let mut io=KernelRedoIo{base:KernelJournalIo{ctx,limit:v.geometry.volume_bytes},batch:batch!=0,marker_fua:false,multi_bio:multi_bio!=0};
+    let mut io=KernelJournalIo{ctx,limit:v.geometry.volume_bytes};
     // Distinct mount-owned initialized WORK buffer, exclusively borrowed
     // under the writer serializer; not used by the checkpoint worker.
-    let packed=if bundle.is_null(){None}else{Some(unsafe{slice::from_raw_parts_mut(bundle,redo::WORK)})};
+    let packed=None;
     match j.append_epoch_cached_bundled(&mut io,&members,work,c,packed){Ok(())=>0,Err(e)=>e}
 }
 
@@ -4715,7 +4682,7 @@ pub extern "C" fn rntfs_redo_epoch_vector_abi_size()->usize {core::mem::size_of:
 pub unsafe extern "C" fn rntfs_redo_append_epoch_vector(ctx:*mut c_void,state:*const c_void,
     storage:*mut c_void,raw:*const EpochVectorAbi,n:usize,item_size:usize,
     scratch:*mut u8,cache:*mut u8,batch:u8,bundle:*mut u8,multi_bio:u8)->i32{
-    if multi_bio>1 || (multi_bio!=0 && (batch==0 || bundle.is_null())) {return EINVAL;}
+    if multi_bio!=0 || batch!=1 || !bundle.is_null() {return EINVAL;}
     if ctx.is_null() || storage.is_null() || raw.is_null() || !raw.is_aligned() ||
         n<2 || n>redo::EPOCH_MAX || item_size!=core::mem::size_of::<EpochVectorAbi>() ||
         scratch.is_null() || cache.is_null() || scratch==cache || batch>1 ||
@@ -4746,8 +4713,8 @@ pub unsafe extern "C" fn rntfs_redo_append_epoch_vector(ctx:*mut c_void,state:*c
     // exact group shape, all cross-member physical aliases and capacity.
     let work=unsafe{slice::from_raw_parts_mut(scratch,redo::BLOCK)};
     let c=unsafe{slice::from_raw_parts_mut(cache,redo::CACHE)};
-    let packed=if bundle.is_null(){None}else{Some(unsafe{slice::from_raw_parts_mut(bundle,redo::WORK)})};
-    let mut io=KernelRedoIo{base:KernelJournalIo{ctx,limit:v.geometry.volume_bytes},batch:batch!=0,marker_fua:false,multi_bio:multi_bio!=0};
+    let packed=None;
+    let mut io=KernelJournalIo{ctx,limit:v.geometry.volume_bytes};
     match j.append_epoch_cached_bundled(&mut io,m,work,c,packed){Ok(())=>0,Err(e)=>e}
 }
 

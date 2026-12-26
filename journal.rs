@@ -676,10 +676,12 @@ fn immutable_item(kind:u32, count:usize, argument:u64, i: usize) -> Res<bool> {
 
 /// Immutable descriptor + postimage view, valid through one completed
 /// payload phase only. Marker/tail writes are never members.
+#[cfg(test)]
 #[derive(Clone, Copy)]
 pub(crate) struct RedoSpan<'a> {
     pub off:u64, pub descriptor:&'a [u8], pub payload:&'a [u8],
 }
+#[cfg(test)]
 impl RedoSpan<'_> {
     pub(crate) fn end(&self)->Res<u64>{
         if self.descriptor.len()!=BLOCK || self.payload.is_empty() || self.payload.len()%BLOCK!=0 ||
@@ -687,6 +689,7 @@ impl RedoSpan<'_> {
         self.off.checked_add(BLOCK as u64).and_then(|v|v.checked_add(self.payload.len() as u64)).ok_or(OVERFLOW)
     }
 }
+#[cfg(test)]
 pub(crate) fn verify_redo_spans(spans:&[RedoSpan<'_>])->Res<()> {
     if !(2..=8).contains(&spans.len()){return Err(EINVAL);}
     for (i,s) in spans.iter().enumerate(){
@@ -727,6 +730,7 @@ pub(crate) trait Io {
     /// completion phase. Default preserves separate ordered calls; a
     /// kernel opt-in can batch them, but the caller must still flush
     /// all payload bytes before separately publishing a commit marker.
+    #[cfg(test)]
     fn write_record(&mut self, off:u64, descriptor:&[u8], payload:&[u8])->Res<()>{
         if descriptor.len()!=BLOCK || payload.is_empty() || payload.len()%BLOCK!=0 ||
             payload.len()>MAX_BLOCKS*BLOCK || off%BLOCK as u64!=0 {
@@ -741,7 +745,9 @@ pub(crate) trait Io {
     /// the default sequential adapter preserves existing behaviour.
     /// An implementation may submit all spans before any wait, but never
     /// acknowledges durability; separate payload/certificate flushes remain.
+    #[cfg(test)]
     fn multi_redo_spans(&self)->bool {false}
+    #[cfg(test)]
     fn write_redo_spans(&mut self,spans:&[RedoSpan<'_>])->Res<()> {
         verify_redo_spans(spans)?;
         for s in spans {self.write_record(s.off,s.descriptor,s.payload)?;}
