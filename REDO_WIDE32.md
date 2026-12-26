@@ -70,3 +70,42 @@ O_DSYNC pwrite+fsync+syncfs, fixed same physical ordinary plans, first/warm,
 Wide anchor resource/geometry and trigger differ explicitly: this is a capacity
 architecture experiment, not equal overhead claim. Both actual native controls
 are included. Retain raw per-run logs, all timing outliers and counters.
+
+## Matched performance result (normal modules only)
+
+Identical guest benchmark source SHA `a3a6dd7c0d15c25414e29aa569d9a831cf16395e485e72161141207f48a8061c`,
+normal wide SHA526d188d..., normal narrow/tailguard SHA2b3b1a69..., pinned
+QEMU CPU8–9 for all samples. All 96 original +16 replacement independently
+native/raw exact, no timing result filtered based on value. Initial round1
+may have overlapped another agent's small source-only write at launch; the
+*entire* randomized 16-sample round is diagnostic and retained, replaced by
+one separately repeated exact randomized16 round after all other writes ended.
+Qualified96 contains original rounds2–6 plus repeat round1; all original data
+and raw guest logs preserved. Qualified CSV `tmp/wide-compare-qualified96.csv`
+SHA256 `70fb34e1bdaf4ef2f8351528a348e361a5c9a94662c71c6588d8d9adca8e6505`.
+Original `tmp/wide-compare-suite-vqwmtt7h/matrix.csv` SHA a9b73f75...;
+replacement `tmp/wide-compare-suite-vovo3h5w/matrix.csv` SHA e8b567a7...;
+full statistics `tmp/wide-compare-qualified96-summary.txt`.
+
+| Physical runs / workload | Narrow sustained ms | Wide sustained ms | Native narrow ms | Native wide ms | Paired wide/narrow (wins/6) | Paired wide/native-wide |
+|---|---:|---:|---:|---:|---:|---:|
+| 1 / 8×4K |224.520|197.465|164.436|167.202|0.893 (6)|1.173|
+| 32 / 8×4K |226.193|203.967|166.552|170.822|0.899 (6)|1.199|
+| 1 / 8×16K |260.104|244.230|176.303|176.490|0.957 (4)|1.367|
+| 32 / 8×16K |261.808|249.747|193.401|191.756|0.948 (5)|1.302|
+
+Small actual sustained flush I/Os median70.5/72→50/52, write sectors
+3356/3360→2764/2768, final home merge omitted72 blocks across18 total rounds;
+wide8 flush67/68→55/54, write sectors9484/9480→7524/7596, omitted288.
+Small sustained per-ACK p95 13.649/13.945→9.769/9.679 ms; wide8
+16.199/15.172→14.629/13.891. Warm wall improvement not clear for small,
+wide8 paired0.888/0.886. No static claim native parity. Actual plausible
+capacity architecture win, primarily small sustained (~10–11%), modest wide8,
+with explicitly larger anchor/cache and altered threshold. Same ordinary
+file physical plans, separate native controls for both anchor geometries;
+paired native-wide/native-narrow sustained0.994/1.024 small and0.978/1.006
+wide8 (close). Synthetic deterministic patterned data is highly compressible;
+host Btrfs compression/VM backend may influence wall latency, guest sectors
+are not physical-media writes. Entropy control planned separately. Native
+in-place ordinary overwrite lacks private whole-group crash atomicity;
+matched O_DSYNC and fences/final drain, but native guarantee is not identical.
