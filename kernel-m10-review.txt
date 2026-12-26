@@ -1,0 +1,10 @@
+M10 clean 41 actual marker BIOs, wrap+partial/EOF raw exact, queue write back/fua=0: FUA emulated by actual block layer, not hardware claim
+M10 max ACK+cut: all 32 exact CRC postimages, old raw home, exact native recovery
+M10 payload error before any ACK: valid certificate=False, exact native OLD
+M10 actual guest trace preflush: payload completed 0, first FLUSH complete -5, NO marker WRITE issue; original marker BIO EIO propagated
+M10 preflush error before any ACK: valid certificate=False, exact native OLD
+M10 marker error before any ACK: valid certificate=False, exact native OLD
+M10 actual guest trace emulated postflush: payload0 → FLUSH0 → marker WRITE issue+complete0 → second FLUSH -5 → original marker BIO EIO
+M10 postflush error before any ACK: valid certificate=True, exact native NEW (complete unacknowledged)
+M10 actual adjacent pair: one exact FUA marker, two ACK/fences, all scattered postimages, raw old and native new
+7/7 actual M10 kernel evidence groups PASS, separate trace verifies true ordered FLUSH errors; no hardware FUA or speed claim
