@@ -1,0 +1,9 @@
+actual confirmed short 2048 prefix + old suffix, full cold second page, exact native
+actual short-copy suffix READ EIO then OLD complete refill; zero WRITE/FF before later valid full page; native exact
+wide-cut [1032, 8] FF 2
+wide-pressure-cut [1032, 8, 1032, 8, 2048, 8, 1032, 8] FF 8
+wide/max exact raw/cert/CRC, wrap capacity and terminal HOME failure wide
+max-cut [2064, 8] FF 2
+max-pressure-cut [2064, 8, 2048, 8, 2064, 8] FF 6
+wide/max exact raw/cert/CRC, wrap capacity and terminal HOME failure max
+INDEPENDENT_BUFFERED_WIDE_ALL_PASS

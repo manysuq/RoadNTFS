@@ -85,6 +85,14 @@ def native(d):
 short=bytearray(old);short[:B//2]=b'\x6a'*(B//2);short[2*B:3*B]=b'\x7b'*B
 d=o.normal/'fast-short';r=exact(d/'volume.img',bytes(short));assert tail(r)[2]==2 and 'SHORT_COPY_RC=2048 errno=0' in log(d) and 'full_new=1 short_fix=1 fill_reads=1' in log(d);native(d)
 print('actual confirmed short 2048 prefix + old suffix, full cold second page, exact native')
+d=o.normal/'fast-short-read-fail';w=bytearray(old);w[2*B:3*B]=b'\x7b'*B
+r=exact(d/'volume.img',bytes(w));assert tail(r)[2]==1
+txt=log(d);assert 'SHORT_READ_FAIL_RC=-1 errno=5' in txt and 'full_new=1 short_fix=0 fill_reads=2' in txt and 'no accepted dirty data after short-copy failure' in txt
+f,ws=trace(d);assert f==[] and ws==[]
+t=txt.split('WIDE_TRACE_BEGIN')[1].split('WIDE_TRACE_END')[0]
+reads=[tuple(map(int,m.groups())) for m in re.finditer(r'block_rq_complete: \d+,\d+ R\w* \(\) (\d+) \+ (\d+) .*?\[(-?\d+)\]',t)]
+assert reads==[(plan[0]//512,8,-5),(plan[0]//512,8,0)],reads
+native(d);print('actual short-copy suffix READ EIO then OLD complete refill; zero WRITE/FF before later valid full page; native exact')
 for name,cap in [('wide',128),('max',256)]:
  unit=cap*B;pref=2 if cap==128 else 1;stride=cap+(128+40*(cap//32)+16*cap+B-1)//B
  assert pref*stride==258
