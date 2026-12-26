@@ -1063,9 +1063,12 @@ mod tests {
         let mut d = Sim::new(&a);
         let mut s = Session::open(&mut d, &a, Guard::Ack).unwrap();
         ack(&mut s, &mut d, &a, &updates(&a, 0, 3, 1));
-        let keys: Vec<_> = a.map.keys().copied().take(2).collect();
-        let u = s.partial(&d, &a, keys[0], 17, &[0x5e; 29]).unwrap();
-        let v = s.partial(&d, &a, keys[1], 3, &[0xa7; 39]).unwrap();
+        let first = *a.map.keys().next().unwrap();
+        let second = *a.map.keys().find(|k| k.owner != first.owner).unwrap();
+        assert_ne!(first.owner, second.owner);
+        let u = s.partial(&d, &a, first, 17, &[0x5e; 29]).unwrap();
+        let v = s.partial(&d, &a, second, 3, &[0xa7; 39]).unwrap();
+        assert_ne!(u.home, v.home);
         let old = visible_all(&s, &d, &a);
         ack(&mut s, &mut d, &a, &[u.clone(), v.clone()]);
         let want = expect(old, &[u, v]);
