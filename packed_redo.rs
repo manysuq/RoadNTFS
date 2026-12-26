@@ -2,7 +2,35 @@
 //! Experimental same-anchor packed strict DATA redo epochs. Separate packed
 //! binary/format, not native NTFS $LogFile or old fixed-slot redo. C owns all
 //! large zero-initialized storage; no allocator/user pointers in kernel Rust.
-use super::journal::{self, crc32c, Io};
+use super::journal::{self, Io};
+#[cfg(test)]
+use super::journal::crc32c;
+#[cfg(not(test))]
+extern "C" {
+    fn rntfs_packed_crc32c_native(data:*const u8,len:usize)->u32;
+    fn rntfs_packed_crc32c_report();
+}
+// Same reflected Castagnoli polynomial, initial/final inversion and byte
+// stream. Only packed v2 calls the kernel implementation; legacy undo and
+// all other parser/core code retain the existing portable Rust CRC.
+#[cfg(not(test))]
+fn crc32c(data:&[u8])->u32{
+    // SAFETY: immutable initialized Rust slice remains alive for this call;
+    // C passes its exact pointer/length to the kernel CRC library.
+    unsafe{rntfs_packed_crc32c_native(data.as_ptr(),data.len())}
+}
+#[cfg(not(test))]
+pub(crate) fn verify_native_crc(work:&mut[u8])->Res<()>{
+    if work.len()!=2*BLOCK{return Err(EINVAL);}
+    if crc32c(b"")!=0||crc32c(b"123456789")!=0xe3069283{return Err(EUCLEAN);}
+    for (i,b) in work.iter_mut().enumerate(){*b=((i*17)^(i>>3)^(i*31>>7))as u8;}
+    for off in [0usize,1,3,7]{for len in [0usize,1,7,8,15,16,31,32,63,64,127,255,1024,4092,4096,8192]{
+        if let Some(data)=work.get(off..off+len){if crc32c(data)!=journal::crc32c(data){return Err(EUCLEAN);}}
+    }}
+    work.fill(0);
+    unsafe{rntfs_packed_crc32c_report();}Ok(())
+}
+
 use super::{u16_at,u32_at,u64_at,Res,EINVAL,EIO,EUCLEAN,OVERFLOW,EOPNOTSUPP};
 pub(crate) const BLOCK:usize=journal::BLOCK;
 pub(crate) const MAX:usize=journal::MAX_BLOCKS;

@@ -98,6 +98,13 @@ static void __attribute__((unused)) eio_all(int n){for(int i=0;i<n;i++)ck(qs[i].
 static void __attribute__((unused)) trace_write(const char *path,const char *value){int fd=open(path,O_WRONLY);ck(fd>=0,"open guest tracefs control");ck(write(fd,value,strlen(value))==(ssize_t)strlen(value),"write guest tracefs control");close(fd);}
 static void __attribute__((unused)) trace_start(void){mkdir("/trace",0700);ck(!mount("tracefs","/trace","tracefs",0,NULL)||errno==EBUSY,"guest-only tracefs");trace_write("/trace/tracing_on","0");trace_write("/trace/events/block/block_rq_issue/enable","1");trace_write("/trace/events/block/block_rq_complete/enable","1");int fd=open("/trace/trace",O_WRONLY|O_TRUNC);ck(fd>=0,"clear guest block trace");close(fd);trace_write("/trace/tracing_on","1");}
 static void __attribute__((unused)) trace_end(const char *label){trace_write("/trace/tracing_on","0");int fd=open("/trace/trace",O_RDONLY);ck(fd>=0,"read actual guest block trace");printf("%s_BEGIN\n",label);char b[8192];ssize_t n;while((n=read(fd,b,sizeof(b)))>0)fwrite(b,1,(size_t)n,stdout);ck(n==0,"read complete trace");close(fd);printf("%s_END\n",label);}
+#ifdef Q_CRC_CPU
+static void require_optimized_crc(void){
+ int fd=open("/dev/kmsg",O_RDONLY|O_NONBLOCK);ck(fd>=0,"read actual CPU-dispatched CRC report");char b[4096];ssize_t n;int found=0;unsigned flags=0,opt=0;
+ while((n=read(fd,b,sizeof(b)-1))>0){b[n]=0;char *hit=strstr(b,"RNTFS_PACKED_NATIVE_CRC32C flags=");if(hit){ck(sscanf(hit,"RNTFS_PACKED_NATIVE_CRC32C flags=%u optimized=%u",&flags,&opt)==2,"parse actual dispatch");found++;printf("KMSG: %s\n",hit);}}
+ close(fd);ck(found==1&&opt==1&&(flags&4),"actual CPU-optimized CRC32C dispatch, not presumed");
+}
+#endif
 static int __attribute__((unused)) wait_kmsg(const char *needle){
  for(int i=0;i<200;i++){if(has_kmsg(needle))return 1;usleep(5000);}return 0;
 }
@@ -136,6 +143,7 @@ int main(void){setvbuf(stdout,NULL,_IONBF,0);setvbuf(stderr,NULL,_IONBF,0);if(ge
  ck(mount("/dev/vda","/mnt","rustntfs",0,"experimental_redo_async_init" COMMON FORMAT MULTI QUEUE ",experimental_redo_packed_shadow_fuse")<0&&errno==EINVAL,"shadow fusion requires shadow retirement");
  ck(mount("/dev/vda","/mnt","rustntfs",0,INIT ",experimental_redo_packed_payload_batch")<0&&errno==EOPNOTSUPP,"unqualified old pool callback refused in v2");
  ck(!mount("/dev/vda","/mnt","rustntfs",0,INIT),"explicit new witness format init");
+ ck(has_kmsg("RNTFS_PACKED_NATIVE_CRC32C flags="),"actual kernel CRC implementation passed exact preflight");
  ck(mount("/dev/vda","/mnt2","rustntfs",0,CONTROL)<0&&errno==EBUSY,"same SB requires matching shadow policy");
  ck(!mount("/dev/vda","/mnt2","rustntfs",0,LIVE),"identical shadow reattach");ck(!umount("/mnt2"),"second mount clean");
  ck(mount(NULL,"/mnt",NULL,MS_REMOUNT,LIVE)<0,"shadow online reconfigure refused");verify_paths();ck(!umount("/mnt"),"clean empty format seed");shadow_stats(0);native();stop(1);
@@ -155,6 +163,9 @@ int main(void){setvbuf(stdout,NULL,_IONBF,0);setvbuf(stderr,NULL,_IONBF,0);if(ge
  ck(has_kmsg("RNTFS_REDO_PACKED_SHADOW_FUSED_FIRST_RETIRE"),"actual shadow fusions before ring wrap");printf("SHADOW_WRAP_ACK=%d\n",40*NREQ);cut();
 #else
  ck(!mount("/dev/vda","/mnt","rustntfs",0,LIVE),"prepared v2 witness anchor");open_set(NREQ);
+#ifdef Q_CRC_CPU
+ require_optimized_crc();
+#endif
  launch(NREQ,0);ack_all(NREQ);apply_expected(NREQ,0);verify_paths();printf("SHADOW_FIRST_ACK=%d\n",NREQ);
  #ifdef Q_FUSED
  launch(NREQ,1);ack_all(NREQ);apply_expected(NREQ,1);verify_paths();printf("SHADOW_SECOND_ACK=%d\n",NREQ);

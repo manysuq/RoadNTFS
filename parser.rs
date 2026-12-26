@@ -4470,6 +4470,8 @@ pub unsafe extern "C" fn rntfs_redo_attach(ctx:*mut c_void,state:*const c_void,t
     let b=unsafe{slice::from_raw_parts_mut(block,redo::BLOCK)};
     let Some(j)=(unsafe{storage.cast::<redo::State>().as_mut()})else{return EINVAL;};
     let mut attach=||->Res<u64>{
+        // Exact software/native checksum comparison before any private log I/O.
+        redo::verify_native_crc(w.get_mut(..2*redo::BLOCK).ok_or(EINVAL)?)?;
         let (n,i)=journal_find(v,ctx,t,d,f,w.get_mut(..INDEX_WORK).ok_or(EINVAL)?)?.ok_or(ENOENT)?;
         if i.directory!=0{return Err(EUCLEAN);}
         let map=FileMapping::new(v,ctx,n,i.sequence,f,a)?;

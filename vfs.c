@@ -37,6 +37,7 @@
 #include <linux/delay.h>
 #endif
 #include <linux/errseq.h>
+#include <linux/crc32.h>
 
 #define RNTFS_NAME "rustntfs"
 #define RNTFS_MAGIC 0x52544e46
@@ -440,6 +441,8 @@ int rntfs_write_redo_spans(void *, const struct rntfs_redo_span_abi *, size_t, s
 int rntfs_write_redo_marker_fua(void *, u64, const u8 *, size_t);
 int rntfs_write_disk_run(void *, u64, const u8 *, size_t);
 int rntfs_write_packed_pool(void *, u64, size_t, u64, size_t, const u8 *, size_t);
+u32 rntfs_packed_crc32c_native(const u8 *,size_t);
+void rntfs_packed_crc32c_report(void);
 int rntfs_write_disk_blocks(void *, const u64 *, size_t, const u8 *);
 int rntfs_flush_disk(void *);
 extern int rntfs_cached_read(void *, const void *, const void *, const u8 *, u64, u8 *, size_t);
@@ -1635,6 +1638,18 @@ int rntfs_write_disk_blocks(void *ctx, const u64 *plan, size_t count,
     if (!plan)
         return -EINVAL;
     return rntfs_write_disk_batch(ctx, 0, plan, count, src, NULL);
+}
+
+/* Narrow packed v2 checksum implementation. No format, ordering, proof or
+ * corruption policy change. Kernel library documents no implicit inversion. */
+u32 rntfs_packed_crc32c_native(const u8 *data,size_t len)
+{
+    return ~crc32c(~0U,data,len);
+}
+void rntfs_packed_crc32c_report(void)
+{
+    u32 flags=crc32_optimizations();
+    pr_info_once("RNTFS_PACKED_NATIVE_CRC32C flags=%u optimized=%u\n",flags,!!(flags&CRC32C_OPTIMIZATION));
 }
 
 /* Narrow packed-only completion batch for an existing exact protected
