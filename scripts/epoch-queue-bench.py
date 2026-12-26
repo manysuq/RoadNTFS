@@ -5,10 +5,10 @@ import run as vm
 def load(name):
     p=pathlib.Path(__file__).with_name(name+'.py');spec=importlib.util.spec_from_file_location(name,p);m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m);return m
 a=load('redo-epoch-multiowner-test');q=load('redo-epoch-queue-test');e=load('epoch-bench');m2=a.m2;frag=a.frag;B=m2.B
-MODES=('v3','pair','queue','native');WORKS=('small','wide4','wide8','multi','serial')
+MODES=('v3','pair','queue','queuebio','queuemulti','native');WORKS=('small','wide4','wide8','multi','serial')
 WORK_INFO={'small':(8,B,False),'wide4':(4,8*B,False),'wide8':(8,4*B,False),'multi':(8,B,True),'serial':(1,32*B,False)}
 PHASE=('TOTAL_NS','READ_IOS','WRITE_IOS','WRITE_SECTORS','FLUSH_IOS','ACK_P50_NS','ACK_P95_NS','ACK_MAX_NS','PWRITE_P50_NS','PWRITE_P95_NS','PWRITE_MAX_NS')
-FIELDS=tuple(p+'_'+k for p in ('FIRST','WARM') for k in PHASE)+('SUSTAIN_WRITE_NS','DRAIN_NS','SUSTAIN_TOTAL_NS','SUSTAIN_WRITE_IOS','SUSTAIN_WRITE_SECTORS','SUSTAIN_FLUSH_IOS','SUSTAIN_ACK_P50_NS','SUSTAIN_ACK_P95_NS','SUSTAIN_ACK_MAX_NS','SUSTAIN_PWRITE_P50_NS','SUSTAIN_PWRITE_P95_NS','SUSTAIN_PWRITE_MAX_NS','EPOCH_GROUPS','EPOCH_MEMBERS','MULTIOWNER_GROUPS','BUNDLE_GROUPS','BUNDLE_LARGE','GROUP_PAIRS','GROUP_ATTEMPTED','GROUP_COMMITTED','GROUP_UNMERGED','GROUP_SOLO')+tuple(f'QH{i}' for i in range(1,9))+('QUEUE_FALLBACK','QUEUE_TERMINAL','MAX_READY','MAX_ACTIVE','TICKET_WAITS')
+FIELDS=tuple(p+'_'+k for p in ('FIRST','WARM') for k in PHASE)+('SUSTAIN_WRITE_NS','DRAIN_NS','SUSTAIN_TOTAL_NS','SUSTAIN_WRITE_IOS','SUSTAIN_WRITE_SECTORS','SUSTAIN_FLUSH_IOS','SUSTAIN_ACK_P50_NS','SUSTAIN_ACK_P95_NS','SUSTAIN_ACK_MAX_NS','SUSTAIN_PWRITE_P50_NS','SUSTAIN_PWRITE_P95_NS','SUSTAIN_PWRITE_MAX_NS','EPOCH_GROUPS','EPOCH_MEMBERS','MULTIOWNER_GROUPS','BUNDLE_GROUPS','BUNDLE_LARGE','GROUP_PAIRS','GROUP_ATTEMPTED','GROUP_COMMITTED','GROUP_UNMERGED','GROUP_SOLO')+tuple(f'QH{i}' for i in range(1,9))+('QUEUE_FALLBACK','QUEUE_TERMINAL','MAX_READY','MAX_ACTIVE','TICKET_WAITS')+('BIO_SPANS','BIO_BLOCKS','BIO_FALLBACK','BIO_FAILED','VECTOR_EPOCHS','VECTOR_SPANS','VECTOR_BLOCKS','VECTOR_FALLBACK','VECTOR_FAILED')
 BASE=pathlib.Path.home()/"projects"
 SOURCES={False:BASE/'rust-ntfs-kernel-redo/tmp/redo-bench-suite-2r3xgr9j',True:BASE/'rust-ntfs-kernel-epoch-multiowner/tmp/redo-multiowner-suite-r2skah6q'}
 HASHES={False:{1:'d5de620a1a875105d0ff4407c05342da74276f3d27c266ef37a9ca5b272103b8',32:'3ece80993a7f427064e2cad6c4e40665cb492d5afef63316c21302629d648961'},True:{1:'ff28db6a036c3b956ac49aadbb9c4f5739b6a492f33ac113826b8f5ce9d8b027',32:'45d9857a8eb72517ad7af3a618ac019e5688a2f2d754b8707c0c29e31203866e'}}
@@ -32,17 +32,25 @@ def verify_row(row,mode,work,n,part,multi):
     assert row['SUSTAIN_TOTAL_NS']==row['SUSTAIN_WRITE_NS']+row['DRAIN_NS']
     g=row['EPOCH_GROUPS'];members=row['EPOCH_MEMBERS'];multi_g=row['MULTIOWNER_GROUPS'];bu=row['BUNDLE_GROUPS'];large=row['BUNDLE_LARGE'];hist=[row[f'QH{i}'] for i in range(1,9)]
     assert multi_g<=g and (multi or multi_g==0)
-    if mode=='queue':
+    if mode in ('queue','queuebio','queuemulti'):
         assert g==sum(hist[1:]) and members==sum((i+1)*v for i,v in enumerate(hist) if i>0)
         seen=sum((i+1)*v for i,v in enumerate(hist));f=row['QUEUE_FALLBACK']
         assert 2*f<=n*18-seen<=8*f and row['QUEUE_TERMINAL']==0 and row['MAX_READY']<=16 and row['MAX_ACTIVE']<=16
-        assert bu==sum(hist[i-1] for i in range(2,9) if i*(1+part//B)<=32) and large==g-bu
+        if mode=='queue':assert bu==sum(hist[i-1] for i in range(2,9) if i*(1+part//B)<=32) and large==g-bu
+        else:assert bu==large==0
         assert not any(row[k] for k in ('GROUP_PAIRS','GROUP_ATTEMPTED','GROUP_COMMITTED','GROUP_UNMERGED','GROUP_SOLO'))
     elif mode=='pair':
         assert members==2*g and g==row['GROUP_COMMITTED']==row['GROUP_ATTEMPTED'] and row['GROUP_PAIRS']==g+row['GROUP_UNMERGED']
         assert bu+large==g and bu==(g if 2*(1+part//B)<=32 else 0)
     else:assert not any(row[k] for k in ('EPOCH_GROUPS','EPOCH_MEMBERS','MULTIOWNER_GROUPS','BUNDLE_GROUPS','BUNDLE_LARGE','GROUP_PAIRS','GROUP_ATTEMPTED','GROUP_COMMITTED','GROUP_UNMERGED','GROUP_SOLO'))
-    if mode!='queue':assert not any(hist) and not any(row[k] for k in ('QUEUE_FALLBACK','QUEUE_TERMINAL','MAX_READY','MAX_ACTIVE','TICKET_WAITS'))
+    if mode not in ('queue','queuebio','queuemulti'):assert not any(hist) and not any(row[k] for k in ('QUEUE_FALLBACK','QUEUE_TERMINAL','MAX_READY','MAX_ACTIVE','TICKET_WAITS'))
+    if mode in ('queuebio','queuemulti'):
+        bs,bb,bf,be=(row[k] for k in ('BIO_SPANS','BIO_BLOCKS','BIO_FALLBACK','BIO_FAILED'))
+        ve,vs,vb,vf,verr=(row[k] for k in ('VECTOR_EPOCHS','VECTOR_SPANS','VECTOR_BLOCKS','VECTOR_FALLBACK','VECTOR_FAILED'))
+        assert bs+bf+vs==n*18 and bb==bs*(1+part//B) and not be and not verr
+        if mode=='queuemulti':assert ve+vf==g and vb==vs*(1+part//B)
+        else:assert ve==vs==vb==vf==verr==0
+    else:assert not any(row[k] for k in FIELDS if k.startswith(('BIO_','VECTOR_')))
 
 def wanted(old,work):
     n,part,multi=WORK_INFO[work];data={name:bytearray(b) for name,b in old.items()}

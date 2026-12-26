@@ -72,7 +72,23 @@ static void stats(void){unsigned long long groups=0,members=0,multi=0,bundles=0,
  int found=0,gfound=0,bfound=0,mfound=0,qfound=0;int fd=open("/dev/kmsg",O_RDONLY|O_NONBLOCK);ck(fd>=0,"read actual guest counters");char line[4096];ssize_t k;
  while((k=read(fd,line,sizeof(line)-1))>0){line[k]=0;char*p=strstr(line,"RNTFS_REDO_EPOCH groups=");if(p){ck(sscanf(p,"RNTFS_REDO_EPOCH groups=%llu members=%llu",&groups,&members)==2,"actual epoch counters");found++;}p=strstr(line,"RNTFS_GROUP pairs=");if(p){ck(sscanf(p,"RNTFS_GROUP pairs=%llu attempted=%llu committed=%llu unmerged=%llu solo=%llu",&pairs,&attempted,&committed,&unmerged,&solo)==5,"actual pair counters");gfound++;}p=strstr(line,"RNTFS_REDO_EPOCH_MULTIOWNER groups=");if(p){ck(sscanf(p,"RNTFS_REDO_EPOCH_MULTIOWNER groups=%llu",&multi)==1,"actual multiowner groups");mfound++;}p=strstr(line,"RNTFS_REDO_EPOCH_BUNDLE bundles=");if(p){ck(sscanf(p,"RNTFS_REDO_EPOCH_BUNDLE bundles=%llu large=%llu",&bundles,&large)==2,"actual bundle counters");bfound++;}p=strstr(line,"RNTFS_REDO_EPOCH_QUEUE h1=");if(p){ck(sscanf(p,"RNTFS_REDO_EPOCH_QUEUE h1=%llu h2=%llu h3=%llu h4=%llu h5=%llu h6=%llu h7=%llu h8=%llu fallback=%llu terminal=%llu max_ready=%u max_active=%u ticket_waits=%llu",&h[0],&h[1],&h[2],&h[3],&h[4],&h[5],&h[6],&h[7],&fallback,&terminal,&max_ready,&max_active,&waits)==13,"actual queue histogram");qfound++;}}
  close(fd);
-#if defined(QB_QUEUE)
+ unsigned long long bs=0,bb=0,bf=0,be=0,ve=0,vs=0,vb=0,vf=0,verr=0;int lf=0,vfound=0;fd=open("/dev/kmsg",O_RDONLY|O_NONBLOCK);ck(fd>=0,"read actual direct BIO counters");
+ while((k=read(fd,line,sizeof(line)-1))>0){line[k]=0;char*p=strstr(line,"RNTFS_REDO_LOG_BIO spans=");if(p){ck(sscanf(p,"RNTFS_REDO_LOG_BIO spans=%llu blocks=%llu fallback=%llu failed=%llu",&bs,&bb,&bf,&be)==4,"actual direct BIO record counters");lf++;}p=strstr(line,"RNTFS_REDO_MULTI_BIO epochs=");if(p){ck(sscanf(p,"RNTFS_REDO_MULTI_BIO epochs=%llu spans=%llu blocks=%llu fallback=%llu failed=%llu",&ve,&vs,&vb,&vf,&verr)==5,"actual multi-span direct completion counters");vfound++;}}close(fd);
+#if defined(QB_QUEUEBIO)||defined(QB_QUEUEMULTI)
+ ck(lf==1&&bs+bf+vs==N*(REPEAT+2)&&bb==bs*(1+PART/B)&&!be&&!verr,"all actual member log payloads accounted");
+# if defined(QB_QUEUEMULTI)
+ ck(vfound==1&&ve+vf==groups&&vb==vs*(1+PART/B),"all vector epoch completions or explicit pre-IO fallback");
+# else
+ ck(!vfound&&!ve&&!vs&&!vb&&!vf,"sequential direct BIO control");
+# endif
+ ck(found==1&&gfound==1&&!bfound&&qfound==1&&mfound==(FILES==2)&&terminal==0&&max_ready<=16&&max_active<=16,"queue counters exact bounded (no old bundle)");
+#else
+ ck(!lf&&!vfound&&!bs&&!bb&&!bf&&!be&&!ve&&!vs&&!vb&&!vf&&!verr,"no direct BIO in control");
+#endif
+ printf("BIO_SPANS=%llu\nBIO_BLOCKS=%llu\nBIO_FALLBACK=%llu\nBIO_FAILED=%llu\nVECTOR_EPOCHS=%llu\nVECTOR_SPANS=%llu\nVECTOR_BLOCKS=%llu\nVECTOR_FALLBACK=%llu\nVECTOR_FAILED=%llu\n",bs,bb,bf,be,ve,vs,vb,vf,verr);
+#if defined(QB_QUEUEBIO)||defined(QB_QUEUEMULTI)
+ /* Already checked exact queue counters and direct payload accounting. */
+#elif defined(QB_QUEUE)
  ck(found==1&&gfound==1&&bfound==1&&qfound==1&&mfound==(FILES==2)&&terminal==0&&max_ready<=16&&max_active<=16,"queue counters exact bounded");
 #elif defined(QB_PAIR)
  ck(found==1&&gfound==1&&bfound==1&&qfound==0&&mfound==(FILES==2)&&groups==committed&&members==2*groups,"actual pair counters");
@@ -92,6 +108,10 @@ int main(void){setvbuf(stdout,NULL,_IONBF,0);setvbuf(stderr,NULL,_IONBF,0);if(ge
  module("/rust_ntfs.ko");
 #ifdef QB_V3
  ck(!mount("/dev/vda","/mnt","rustntfs",0,BASE),"v3 singleton control");
+#elif defined(QB_QUEUEBIO)
+ ck(!mount("/dev/vda","/mnt","rustntfs",0,BASE ",experimental_group_commit,experimental_redo_log_bio,experimental_redo_epoch_queue" MULTI),"actual N queue direct sequential payload BIO");
+#elif defined(QB_QUEUEMULTI)
+ ck(!mount("/dev/vda","/mnt","rustntfs",0,BASE ",experimental_group_commit,experimental_redo_log_bio,experimental_redo_log_bio_multi,experimental_redo_epoch_queue" MULTI),"actual N queue vector direct payload BIO");
 #elif defined(QB_PAIR)
  ck(!mount("/dev/vda","/mnt","rustntfs",0,BASE ",experimental_group_commit,experimental_redo_epoch_bundle" MULTI),"static pair bundle control");
 #else
