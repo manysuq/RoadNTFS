@@ -18,8 +18,13 @@
 #define SIZE (32*B)
 #define HALF (SIZE/2)
 #ifdef GC_REDO
-#define REDO_LIVE_OPTIONS "experimental_redo_async,experimental_redo_coalesce_checkpoint,experimental_redo_commit_fence,experimental_redo_batch_payload"
-#define BASE_OPTIONS "experimental_redo_async_init,experimental_redo_coalesce_checkpoint,experimental_redo_commit_fence,experimental_redo_batch_payload"
+#ifdef GC_REDO_OVERLAP
+#define REDO_OVERLAP_OPTIONS ",experimental_redo_overlap_checkpoint"
+#else
+#define REDO_OVERLAP_OPTIONS ""
+#endif
+#define REDO_LIVE_OPTIONS "experimental_redo_async,experimental_redo_coalesce_checkpoint,experimental_redo_commit_fence,experimental_redo_batch_payload" REDO_OVERLAP_OPTIONS
+#define BASE_OPTIONS "experimental_redo_async_init,experimental_redo_coalesce_checkpoint,experimental_redo_commit_fence,experimental_redo_batch_payload" REDO_OVERLAP_OPTIONS
 #else
 #define BASE_OPTIONS "experimental_journal,experimental_batch_data,experimental_batch_old_data"
 #endif
@@ -108,6 +113,15 @@ static void __attribute__((unused)) stats(void){
  ck(pairs==attempted+unmerged&&attempted>=committed,"group counters consistent");
 #endif
  printf("GROUP_PAIRS=%llu\nGROUP_ATTEMPTED=%llu\nGROUP_COMMITTED=%llu\nGROUP_UNMERGED=%llu\nGROUP_SOLO=%llu\nADAPTIVE_DIRECT=%llu\nADAPTIVE_LEARNED=%llu\nADAPTIVE_HINT=%llu\n",pairs,attempted,committed,unmerged,solo_n,direct,learned,hint);
+#ifdef GC_REDO
+ unsigned long long appends=0,acks=0,prefixes=0,suffix=0,waits=0;
+#ifdef GC_REDO_OVERLAP
+ int ofd=open("/dev/kmsg",O_RDONLY|O_NONBLOCK);ck(ofd>=0,"read actual overlap counters");char ol[4096];ssize_t on;int ofound=0;
+ while((on=read(ofd,ol,sizeof(ol)-1))>0){ol[on]=0;char *p=strstr(ol,"RNTFS_REDO_OVERLAP appends=");if(p){ck(sscanf(p,"RNTFS_REDO_OVERLAP appends=%llu home_acks=%llu prefixes=%llu suffix=%llu waits=%llu",&appends,&acks,&prefixes,&suffix,&waits)==5,"exact overlap stats");ofound++;}}
+ ck(on<0&&(errno==EAGAIN||errno==EWOULDBLOCK)&&ofound==1&&appends>=acks,"one overlap summary");close(ofd);
+#endif
+ printf("OVERLAP_APPENDS=%llu\nOVERLAP_HOME_ACKS=%llu\nOVERLAP_PREFIXES=%llu\nOVERLAP_SUFFIX=%llu\nOVERLAP_WAITS=%llu\n",appends,acks,prefixes,suffix,waits);
+#endif
 }
 int main(void){
  setvbuf(stdout,NULL,_IONBF,0);setvbuf(stderr,NULL,_IONBF,0);if(getpid()!=1)return 125;

@@ -15,7 +15,11 @@
 #define B 4096
 #define SIZE (32*B)
 #define LOG_SIZE ((2+8*34)*B)
+#ifdef RB_MIXED
+#define SUSTAIN 64
+#else
 #define SUSTAIN 16
+#endif
 #if defined(FRAG_READ_GROUP) && defined(FRAG_GROUP)
 #define JOURNAL_OPTIONS "experimental_journal,experimental_batch_data,experimental_batch_old_data"
 #elif defined(FRAG_READ_GROUP)
@@ -62,7 +66,9 @@ int main(void){setvbuf(stdout,NULL,_IONBF,0);setvbuf(stderr,NULL,_IONBF,0);if(ge
  module("/ntfs3.ko");ck(!mount("/dev/vda","/mnt","ntfs3",0,"iocharset=utf8"),"stock native RW");
 #else
  module("/rust_ntfs.ko");
-#if defined(RB_BATCH)
+#if defined(RB_OVERLAP)
+ ck(!mount("/dev/vda","/mnt","rustntfs",0,"experimental_redo_async_init,experimental_redo_coalesce_checkpoint,experimental_redo_commit_fence,experimental_redo_batch_payload,experimental_redo_overlap_checkpoint"),"actual async redo overlapping checkpoint");
+#elif defined(RB_BATCH)
  ck(!mount("/dev/vda","/mnt","rustntfs",0,"experimental_redo_async_init,experimental_redo_coalesce_checkpoint,experimental_redo_commit_fence,experimental_redo_batch_payload"),"actual async redo with batched descriptor/payload");
 #elif defined(RB_BOTH)
  ck(!mount("/dev/vda","/mnt","rustntfs",0,"experimental_redo_async_init,experimental_redo_coalesce_checkpoint,experimental_redo_commit_fence"),"actual async redo with both opt-ins");
@@ -79,28 +85,48 @@ int main(void){setvbuf(stdout,NULL,_IONBF,0);setvbuf(stderr,NULL,_IONBF,0);if(ge
  int fd=open(path,O_RDWR|O_DSYNC);ck(fd>=0,"same O_DSYNC ordinary FD");
  verify_fd(fd,expected);ck(!syncfs(fd),"prior warm data and sync");
  timed(fd,"FIRST",first);timed(fd,"WARM",second);
+#ifdef RB_MIXED
+ memcpy(expected,second,SIZE);
+#endif
  struct io_stats before=iostats();
  unsigned long long start=now();int success=1;
  for(int i=0;i<SUSTAIN;i++){
+#ifdef RB_MIXED
+    int seq=i+1;size_t off,n;
+    if(i%8<4){n=SIZE/4;off=(size_t)(i%4)*n;}else{n=B;off=(size_t)(seq%32)*B;}
+    for(size_t j=0;j<n;j++)buf[j]=(unsigned char)((seq*53+j*19+(j>>8)*7)%251+1);
+    if(pwrite(fd,buf,n,off)!=(ssize_t)n||fsync(fd)||syncfs(fd)){success=0;break;}
+    memcpy(expected+off,buf,n);
+#else
     const unsigned char*p=(i%2)?second:first;
     if(pwrite(fd,p,SIZE,0)!=SIZE||fsync(fd)||syncfs(fd)){success=0;break;}
+#endif
  }
  unsigned long long written=now();
- ck(success,"all sustained full write/fsync/syncfs");
+ ck(success,"all sustained ordinary write/fsync/syncfs");
  unsigned long long drain_start=now();
  int closed=close(fd),unmounted=umount("/mnt");
  unsigned long long end=now();struct io_stats after=iostats();
  ck(!closed&&!unmounted,"durable clean writer unmount / final drain");
  printf("SUSTAIN_WRITE_NS=%llu\nDRAIN_NS=%llu\nSUSTAIN_TOTAL_NS=%llu\nSUSTAIN_WRITE_IOS=%llu\nSUSTAIN_WRITE_SECTORS=%llu\nSUSTAIN_FLUSH_IOS=%llu\n",written-start,end-drain_start,written-start+end-drain_start,after.w-before.w,after.sectors-before.sectors,after.flush-before.flush);
- unsigned long long skipped=0;
- int kfd=open("/dev/kmsg",O_RDONLY|O_NONBLOCK);
- if(kfd>=0){char line[2048];ssize_t a;while((a=read(kfd,line,sizeof(line)-1))>0){line[a]=0;char*p=strstr(line,"RNTFS_REDO_CHECKPOINT skipped=");if(p)sscanf(p,"RNTFS_REDO_CHECKPOINT skipped=%llu",&skipped);}close(kfd);}
- printf("SKIPPED=%llu\n",skipped);
+ unsigned long long skipped=0,appends=0,acks=0,prefixes=0,suffix=0,waits=0;
+ int kfd=open("/dev/kmsg",O_RDONLY|O_NONBLOCK);int found=0;
+ if(kfd>=0){char line[2048];ssize_t a;while((a=read(kfd,line,sizeof(line)-1))>0){line[a]=0;char*p=strstr(line,"RNTFS_REDO_CHECKPOINT skipped=");if(p)sscanf(p,"RNTFS_REDO_CHECKPOINT skipped=%llu",&skipped);p=strstr(line,"RNTFS_REDO_OVERLAP appends=");if(p){ck(sscanf(p,"RNTFS_REDO_OVERLAP appends=%llu home_acks=%llu prefixes=%llu suffix=%llu waits=%llu",&appends,&acks,&prefixes,&suffix,&waits)==5,"actual overlap counters");found++;}}close(kfd);}
+#ifdef RB_OVERLAP
+ ck(found==1&&appends>=acks,"one overlap summary");
+#else
+ ck(found==0,"ordinary mode no overlap summary");
+#endif
+ printf("SKIPPED=%llu\nOVERLAP_APPENDS=%llu\nOVERLAP_HOME_ACKS=%llu\nOVERLAP_PREFIXES=%llu\nOVERLAP_SUFFIX=%llu\nOVERLAP_WAITS=%llu\n",skipped,appends,acks,prefixes,suffix,waits);
 #ifdef RB_NATIVE
  ck(!syscall(SYS_delete_module,"ntfs3",0),"unload native writer");
 #else
  ck(!syscall(SYS_delete_module,"rust_ntfs",0),"unload Rust writer");
 #endif
+#ifdef RB_MIXED
+ native(expected);stop(1);
+#else
  native(second);stop(1);
+#endif
 #endif
 }

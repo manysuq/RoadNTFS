@@ -4588,6 +4588,46 @@ pub unsafe extern "C" fn rntfs_redo_checkpoint_cached(ctx:*mut c_void,storage:*m
     match j.checkpoint_cached(&mut io,c,b,coalesce!=0){Ok(())=>0,Err(e)=>e}
 }
 
+// M7: separately allocated and exclusively owned checkpoint snapshot.
+// Capture and retire require mount writer lock; home I/O uses *only*
+// snapshot state/cache, never borrows the concurrent live Rust state.
+#[cfg(not(test))]
+#[no_mangle]
+pub extern "C" fn rntfs_redo_snapshot_size()->usize {core::mem::size_of::<redo::Snapshot>()}
+#[cfg(not(test))]
+#[no_mangle]
+pub unsafe extern "C" fn rntfs_redo_capture_snapshot(storage:*const c_void,cache:*const u8,
+    snapshot:*mut c_void,owned:*mut u8)->i32{
+    if storage.is_null() || cache.is_null() || snapshot.is_null() || owned.is_null() ||
+        storage==snapshot.cast_const() || cache==owned.cast_const(){return EINVAL;}
+    let Some(j)=(unsafe{storage.cast::<redo::State>().as_ref()})else{return EINVAL;};
+    let Some(s)=(unsafe{snapshot.cast::<redo::Snapshot>().as_mut()})else{return EINVAL;};
+    let c=unsafe{slice::from_raw_parts(cache,redo::CACHE)};
+    let o=unsafe{slice::from_raw_parts_mut(owned,redo::CACHE)};
+    match s.capture(j,c,o){Ok(())=>0,Err(e)=>e}
+}
+#[cfg(not(test))]
+#[no_mangle]
+pub unsafe extern "C" fn rntfs_redo_snapshot_home(ctx:*mut c_void,snapshot:*mut c_void,
+    owned:*const u8,coalesce:u8)->i32{
+    if ctx.is_null() || snapshot.is_null() || owned.is_null() || coalesce>1{return EINVAL;}
+    let Some(s)=(unsafe{snapshot.cast::<redo::Snapshot>().as_mut()})else{return EINVAL;};
+    let o=unsafe{slice::from_raw_parts(owned,redo::CACHE)};
+    let mut io=KernelJournalIo{ctx,limit:s.limit()};
+    match s.write_home(&mut io,o,coalesce!=0){Ok(())=>0,Err(e)=>e}
+}
+#[cfg(not(test))]
+#[no_mangle]
+pub unsafe extern "C" fn rntfs_redo_snapshot_retire(ctx:*mut c_void,storage:*mut c_void,
+    snapshot:*mut c_void,scratch:*mut u8)->i32{
+    if ctx.is_null() || storage.is_null() || snapshot.is_null() || scratch.is_null() || storage==snapshot{return EINVAL;}
+    let Some(j)=(unsafe{storage.cast::<redo::State>().as_mut()})else{return EINVAL;};
+    let Some(s)=(unsafe{snapshot.cast::<redo::Snapshot>().as_mut()})else{return EINVAL;};
+    let b=unsafe{slice::from_raw_parts_mut(scratch,redo::BLOCK)};
+    let mut io=KernelJournalIo{ctx,limit:j.desc.volume_bytes};
+    match s.retire(j,&mut io,b){Ok(())=>0,Err(e)=>e}
+}
+
 #[cfg(not(test))]
 #[no_mangle]
 pub unsafe extern "C" fn rntfs_redo_read_visible(ctx:*mut c_void,storage:*const c_void,

@@ -9,7 +9,8 @@ def load(name):
 m2=load("redo-m2-test");frag=load("fragment-write-bench");gc=load("group-commit-bench")
 B=m2.B;SIZE=frag.SIZE
 FIELDS=gc.FIELDS+("SUSTAIN_WRITE_NS","DRAIN_NS","SUSTAIN_TOTAL_NS","SUSTAIN_WRITE_IOS","SUSTAIN_WRITE_SECTORS","SUSTAIN_FLUSH_IOS")
-MODES=("ungrouped","static","adaptive","native")
+MODES=("ungrouped","static","adaptive","native","overlapstatic","overlapadaptive")
+FIELDS+=("OVERLAP_APPENDS","OVERLAP_HOME_ACKS","OVERLAP_PREFIXES","OVERLAP_SUFFIX","OVERLAP_WAITS")
 def guest(kind,img,cut=False,fault=None):
     frag.guard();d=img.parent;arc=vm.initramfs("redo-group-"+kind,d);log=d/(kind+".log")
     vm.qemu(arc,[img],log,writable=True,fault_config=fault,cut_marker="JOURNAL_POWER_CUT_READY" if cut else None)

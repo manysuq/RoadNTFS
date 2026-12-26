@@ -619,6 +619,19 @@ impl State {
         if self.count == 0 {
             return Ok(());
         }
+        let skipped = self.write_cached_home(io, cache, coalesce)?;
+        self.retire_prefix(io, scratch, self.count)?;
+        self.skipped = self.skipped.saturating_add(skipped);
+        Ok(())
+    }
+
+    /// Apply exactly this immutable pending prefix, and only its home
+    /// blocks. No tail or cache-slot reuse; those require a separate
+    /// retirement proof against the live serializer state.
+    fn write_cached_home(&self, io: &mut impl Io, cache: &[u8], coalesce: bool) -> Res<u64> {
+        if cache.len() != CACHE || self.count == 0 {
+            return Err(EINVAL);
+        }
         let mut skipped = 0u64;
         let records = self.pending()?;
         // Fail before even a first home write if any committed cached
@@ -656,16 +669,20 @@ impl State {
             io.write_blocks(r.plan()?, data)?;
         }
         io.flush()?;
-        self.retire_all(io, scratch)?;
-        self.skipped = self.skipped.saturating_add(skipped);
-        Ok(())
+        Ok(skipped)
     }
 
     fn retire_all(&mut self, io: &mut impl Io, scratch: &mut [u8]) -> Res<()> {
         if self.count == 0 {
             return Ok(());
         }
-        let last = self.pending()?.last().ok_or(EUCLEAN)?.seq;
+        self.retire_prefix(io, scratch, self.count)
+    }
+    fn retire_prefix(&mut self, io: &mut impl Io, scratch: &mut [u8], n: usize) -> Res<()> {
+        if n == 0 || n > self.count || self.count > SLOTS || scratch.len() != BLOCK {
+            return Err(EINVAL);
+        }
+        let last = self.pending()?.get(n - 1).ok_or(EUCLEAN)?.seq;
         let t = Tail {
             generation: self.tail.generation.checked_add(1).ok_or(OVERFLOW)?,
             retired: last,
@@ -676,10 +693,17 @@ impl State {
         io.flush()?;
         self.tail = t;
         self.tail_slot = next;
-        self.count = 0;
-        for r in &mut self.records {
-            *r = EMPTY;
+        // A retiring prefix owns its old slots until the durable tail.
+        // Suffix metadata moves, physical cache windows remain seq-indexed.
+        // Fixed bounded forward move avoids any dynamic-range panic path
+        // after successful durable tail publication (kernel no_std).
+        for i in 0..SLOTS {
+            let src = i + n;
+            self.records[i] = if src < SLOTS && src < self.count {
+                self.records[src]
+            } else { EMPTY };
         }
+        self.count -= n;
         Ok(())
     }
     /// M2 synchronous fast path: newly appended sole record has same
@@ -726,6 +750,67 @@ impl State {
         }
         io.flush()?;
         self.retire_all(io, scratch)
+    }
+}
+
+/// Immutable bounded checkpoint copy, separately owned heap storage in
+/// kernel C. No alias to live State or mutable live cache while doing I/O.
+/// Capture/retirement are serialized with append/overlay; write_home may
+/// execute concurrently with appends into the remaining free slots.
+pub(crate) struct Snapshot {
+    state: State,
+    ready: bool,
+    complete: bool,
+    skipped: u64,
+}
+impl Snapshot {
+    #[cfg(test)]
+    fn empty(d: Desc) -> Self {
+        Self { state: State::empty(d), ready: false, complete: false, skipped: 0 }
+    }
+    pub(crate) fn limit(&self) -> u64 { self.state.desc.volume_bytes }
+    pub(crate) fn capture(&mut self, live: &State, cache: &[u8], owned: &mut [u8]) -> Res<()> {
+        if self.ready || self.complete || cache.len() != CACHE || owned.len() != CACHE || live.count == 0 {
+            return Err(EINVAL);
+        }
+        let records = live.pending()?;
+        self.state.desc = live.desc;
+        self.state.tail = live.tail;
+        self.state.tail_slot = live.tail_slot;
+        self.state.count = live.count;
+        self.state.records.copy_from_slice(&live.records);
+        self.skipped = 0;
+        for r in records {
+            let at = slot(r.seq)?.checked_mul(WORK).ok_or(OVERFLOW)?;
+            let source = live.cached_data(r, cache)?;
+            owned.get_mut(at..at.checked_add(source.len()).ok_or(OVERFLOW)?)
+                .ok_or(EINVAL)?.copy_from_slice(source);
+        }
+        self.ready = true;
+        Ok(())
+    }
+    /// No access to live state/cache here. The old durable tail stays
+    /// valid; every captured record remains in the live ordered overlay.
+    pub(crate) fn write_home(&mut self, io: &mut impl Io, owned: &[u8], coalesce: bool) -> Res<()> {
+        if !self.ready || self.complete { return Err(EINVAL); }
+        self.ready = false; // no retry of ambiguous I/O
+        self.skipped = self.state.write_cached_home(io, owned, coalesce)?;
+        self.complete = true;
+        Ok(())
+    }
+    /// Match exact prefix after concurrency, never retire a newer suffix.
+    /// Called only under live serializer, after successful home flush.
+    pub(crate) fn retire(&mut self, live: &mut State, io: &mut impl Io, scratch: &mut [u8]) -> Res<()> {
+        let count = self.state.count;
+        if self.ready || !self.complete || count == 0 || live.desc != self.state.desc ||
+            live.tail != self.state.tail || live.tail_slot != self.state.tail_slot ||
+            live.pending()?.get(..count) != Some(self.state.pending()?) {
+            return Err(EUCLEAN);
+        }
+        self.complete = false; // never repeat an attempted tail publication
+        live.retire_prefix(io, scratch, count)?;
+        live.skipped = live.skipped.saturating_add(self.skipped);
+        Ok(())
     }
 }
 
@@ -1112,4 +1197,118 @@ mod tests {
             want(&out, 1, 1, 0);
         }
     }
+    fn cached(j: &mut State, io: &mut impl Io, cache: &mut [u8], plan: &[u64], value: u8) {
+        j.append_cached(io, 90, 1, 0, (plan.len()*BLOCK) as u64, plan,
+                        &vec![value; plan.len()*BLOCK], &mut vec![0;BLOCK], cache).unwrap();
+    }
+    struct Interleave<'a> {
+        io: &'a mut Sim, live: &'a mut State, cache: &'a mut [u8], step: usize, fire: usize,
+    }
+    impl Interleave<'_> {
+        fn event(&mut self) {
+            self.step += 1;
+            if self.step == self.fire {
+                cached(self.live, self.io, self.cache, &[B,C], 3);
+                let mut out = vec![0;BLOCK];
+                self.live.read_visible(self.io, self.cache, B, &mut out).unwrap();
+                assert_eq!(out,vec![3;BLOCK]);
+            }
+        }
+    }
+    impl Io for Interleave<'_> {
+        fn read(&mut self, off:u64, buf:&mut [u8])->Res<()> {self.io.read(off,buf)}
+        fn write(&mut self, off:u64, buf:&[u8])->Res<()> {self.event();self.io.write(off,buf)}
+        fn flush(&mut self)->Res<()> {self.event();self.io.flush()}
+    }
+    #[test]
+    fn redo_snapshot_interleaved_append_prefix_retire_and_overlay() {
+        // Suffix append before each of two physical home writes, the
+        // home flush, or after the flush, while old prefix is still live.
+        for fire in 1..=4 {
+            let mut io=seed();let mut live=open(&mut io);
+            let mut cache=vec![0;CACHE];let mut owned=vec![0;CACHE];
+            cached(&mut live,&mut io,&mut cache,&[A,B],1);
+            cached(&mut live,&mut io,&mut cache,&[A,B],2);
+            let mut snap=Snapshot::empty(desc());assert_eq!(snap.limit(),desc().volume_bytes);
+            snap.capture(&live,&cache,&mut owned).unwrap();
+            assert!(snap.retire(&mut live,&mut io,&mut vec![0;BLOCK]).is_err());
+            {
+                let mut interleave=Interleave{io:&mut io,live:&mut live,cache:&mut cache,step:0,fire};
+                snap.write_home(&mut interleave,&owned,true).unwrap();
+                assert_eq!(interleave.step,3);
+            }
+            if fire==4 {cached(&mut live,&mut io,&mut cache,&[B,C],3);}
+            assert_eq!(live.count(),3);assert_eq!(live.tail.retired,0);want(&io,2,2,0);
+            let mut visible=vec![0;BLOCK];
+            live.read_visible(&mut io,&cache,B,&mut visible).unwrap();assert_eq!(visible,vec![3;BLOCK]);
+            snap.retire(&mut live,&mut io,&mut vec![0;BLOCK]).unwrap();
+            assert_eq!(live.count(),1);assert_eq!(live.pending().unwrap()[0].seq,3);
+            assert_eq!(live.tail.retired,2);assert_eq!(live.skipped(),1);
+            live.read_visible(&mut io,&cache,B,&mut visible).unwrap();assert_eq!(visible,vec![3;BLOCK]);
+            want(&settle(io.clone()),2,3,3);
+            // Prefix slots now reusable, still-live suffix must survive
+            // absolute ring wrap and retain its newest block until drain.
+            for _ in 1..SLOTS {cached(&mut live,&mut io,&mut cache,&[A],4);}
+            assert_eq!(live.count(),SLOTS);
+            live.checkpoint_cached(&mut io,&cache,&mut vec![0;BLOCK],true).unwrap();
+            want(&io,4,3,3);assert_eq!(open(&mut io).count(),0);
+        }
+    }
+    #[test]
+    fn redo_snapshot_all_home_and_tail_cuts_with_durable_suffix() {
+        for step in 1..=5 {
+            for cut in [Cut::Before,Cut::After,Cut::Torn] {
+                let mut io=seed();let mut live=open(&mut io);
+                let mut cache=vec![0;CACHE];let mut owned=vec![0;CACHE];
+                cached(&mut live,&mut io,&mut cache,&[A,B],1);
+                cached(&mut live,&mut io,&mut cache,&[A,B],2);
+                let mut snap=Snapshot::empty(desc());snap.capture(&live,&cache,&mut owned).unwrap();
+                cached(&mut live,&mut io,&mut cache,&[B,C],3);
+                io.step=0;io.fail=Some((step,cut));
+                let rc=snap.write_home(&mut io,&owned,true);
+                let rc=rc.and_then(|_|snap.retire(&mut live,&mut io,&mut vec![0;BLOCK]));
+                assert_eq!(rc,Err(EIO));assert_eq!(live.count(),3);assert_eq!(live.tail.retired,0);
+                let before=io.step;
+                assert!(snap.write_home(&mut io,&owned,true).is_err());
+                assert!(snap.retire(&mut live,&mut io,&mut vec![0;BLOCK]).is_err());
+                assert_eq!(io.step,before);want(&settle(io),2,3,3);
+            }
+        }
+    }
+    #[test]
+    fn redo_snapshot_never_retires_stale_prefix() {
+        let mut io=seed();let mut live=open(&mut io);
+        let mut cache=vec![0;CACHE];let mut owned=vec![0;CACHE];
+        cached(&mut live,&mut io,&mut cache,&[A],1);
+        let mut snap=Snapshot::empty(desc());snap.capture(&live,&cache,&mut owned).unwrap();
+        assert!(snap.capture(&live,&cache,&mut owned).is_err());
+        snap.write_home(&mut io,&owned,true).unwrap();
+        live.checkpoint_cached(&mut io,&cache,&mut vec![0;BLOCK],true).unwrap();
+        cached(&mut live,&mut io,&mut cache,&[A],2);let before=io.step;
+        assert_eq!(snap.retire(&mut live,&mut io,&mut vec![0;BLOCK]),Err(EUCLEAN));
+        assert_eq!(io.step,before);assert_eq!(live.count(),1);assert_eq!(live.tail.retired,1);
+        want(&settle(io),2,0,0);
+    }
+
+    #[test]
+    fn redo_snapshot_full_ring_retains_prefix_until_durable_retire() {
+        let mut io=seed();let mut live=open(&mut io);
+        let mut cache=vec![0;CACHE];let mut owned=vec![0;CACHE];
+        for value in 1..=4 {cached(&mut live,&mut io,&mut cache,&[A],value);}
+        let mut snap=Snapshot::empty(desc());snap.capture(&live,&cache,&mut owned).unwrap();
+        for value in 5..=8 {cached(&mut live,&mut io,&mut cache,&[B],value);}
+        let before=io.step;
+        assert_eq!(live.append_cached(&mut io,90,1,0,BLOCK as u64,&[C],&vec![9;BLOCK],&mut vec![0;BLOCK],&mut cache),Err(EINVAL));
+        assert_eq!(io.step,before);assert_eq!(live.count(),SLOTS);
+        snap.write_home(&mut io,&owned,true).unwrap();
+        // Home flush alone has not freed the captured prefix slots.
+        let before=io.step;
+        assert_eq!(live.append_cached(&mut io,90,1,0,BLOCK as u64,&[C],&vec![9;BLOCK],&mut vec![0;BLOCK],&mut cache),Err(EINVAL));
+        assert_eq!(io.step,before);
+        snap.retire(&mut live,&mut io,&mut vec![0;BLOCK]).unwrap();
+        assert_eq!(live.count(),4);assert_eq!(live.tail.retired,4);
+        cached(&mut live,&mut io,&mut cache,&[C],9);
+        want(&settle(io),4,8,9);
+    }
+
 }

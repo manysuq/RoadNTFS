@@ -30,6 +30,10 @@
 #include <linux/delayed_call.h>
 #include <linux/capability.h>
 #include <linux/workqueue.h>
+#include <linux/wait.h>
+#ifdef RNTFS_TEST_SNAPSHOT_DELAY
+#include <linux/delay.h>
+#endif
 #include <linux/errseq.h>
 
 #define RNTFS_NAME "rustntfs"
@@ -119,7 +123,15 @@ struct rntfs_sb {
     bool redo_coalesce;
     bool redo_commit_fence;
     bool redo_batch_payload;
+    bool redo_overlap;
     bool redo_closing;
+    bool redo_checkpointing;
+    bool redo_home_inflight;
+    wait_queue_head_t redo_wait;
+    void *redo_snapshot;
+    u8 *redo_snapshot_cache;
+    u64 redo_overlap_appends, redo_overlap_home_acks, redo_overlap_prefixes;
+    u64 redo_overlap_suffix, redo_overlap_waits, redo_progress_epoch;
     struct super_block *redo_sb;
     struct workqueue_struct *redo_wq;
     struct delayed_work redo_work;
@@ -141,6 +153,7 @@ struct rntfs_context {
     bool redo_coalesce;
     bool redo_commit_fence;
     bool redo_batch_payload;
+    bool redo_overlap;
 	bool filled_super;
 	bool batch_alloc;
 	bool batch_data;
@@ -231,6 +244,10 @@ extern size_t rntfs_redo_cache_size(void);
 extern size_t rntfs_redo_pending(const void *);
 extern int rntfs_redo_append_cached(void *, const void *, const void *, void *, u64, u16, u64, size_t, const u64 *, size_t, const u8 *, u8 *, u8 *, u8);
 extern int rntfs_redo_checkpoint_cached(void *, void *, const u8 *, u8 *, u8);
+extern size_t rntfs_redo_snapshot_size(void);
+extern int rntfs_redo_capture_snapshot(const void *, const u8 *, void *, u8 *);
+extern int rntfs_redo_snapshot_home(void *, void *, const u8 *, u8);
+extern int rntfs_redo_snapshot_retire(void *, void *, void *, u8 *);
 extern u64 rntfs_redo_skipped(const void *);
 extern int rntfs_redo_read_visible(void *, const void *, const u8 *, u64, u8 *, size_t);
 extern int rntfs_redo_cached_read(void *, const void *, const void *, const u8 *, const void *, const u8 *, u64, u8 *, size_t);
@@ -2328,32 +2345,101 @@ out:
 /* Async redo owns the committed cache until immutable home images and
  * the alternate tail have both completed their durable flush. Fixed maps
  * cannot change in this mode. Worker never retains an inode/file/task. */
+static void rntfs_latch_write_failed_locked(struct rntfs_sb *mnt)
+{
+    lockdep_assert_held(&mnt->write_lock);
+    WRITE_ONCE(mnt->write_failed, true);
+    if (mnt->redo_overlap)
+        wake_up_all(&mnt->redo_wait);
+}
+static void rntfs_redo_checkpoint_error_locked(struct rntfs_sb *mnt, int rc)
+{
+    rntfs_latch_write_failed_locked(mnt);
+    errseq_set(&mnt->redo_sb->s_wb_err, rc);
+    pr_err("rustntfs: redo checkpoint failed (%d); explicit recovery required\n", rc);
+    wake_up_all(&mnt->redo_wait);
+}
 static int rntfs_redo_checkpoint_locked(struct rntfs_sb *mnt)
 {
     int rc;
+    lockdep_assert_held(&mnt->write_lock);
     if (mnt->write_failed)
         return -EIO;
+    if (WARN_ON_ONCE(mnt->redo_checkpointing)) {
+        rntfs_redo_checkpoint_error_locked(mnt, -EIO);
+        return -EIO;
+    }
     rc = rntfs_redo_checkpoint_cached(mnt->redo_sb, mnt->redo,
                                      mnt->redo_cache, mnt->redo_scratch, mnt->redo_coalesce);
-    if (rc) {
-        WRITE_ONCE(mnt->write_failed, true);
-        errseq_set(&mnt->redo_sb->s_wb_err, rc);
-        pr_err("rustntfs: redo checkpoint failed (%d); explicit recovery required\n", rc);
-    }
+    if (rc)
+        rntfs_redo_checkpoint_error_locked(mnt, rc);
     return rc;
 }
 static void rntfs_redo_worker(struct work_struct *work)
 {
     struct rntfs_sb *mnt = container_of(to_delayed_work(work), struct rntfs_sb, redo_work);
+    int rc;
+    size_t pending;
     mutex_lock(&mnt->write_lock);
-    if (!mnt->redo_closing && !mnt->write_failed && rntfs_redo_pending(mnt->redo))
+    if (mnt->redo_closing || mnt->write_failed || !rntfs_redo_pending(mnt->redo))
+        goto unlock;
+    if (!mnt->redo_overlap) {
         rntfs_redo_checkpoint_locked(mnt);
+        goto unlock;
+    }
+    /* Capture separately allocated immutable prefix. Live records stay in
+     * the overlay and ring; append cannot reuse any prefix slot until a
+     * successfully flushed tail. The worker borrows no live Rust memory. */
+    rc = rntfs_redo_capture_snapshot(mnt->redo, mnt->redo_cache,
+                                     mnt->redo_snapshot, mnt->redo_snapshot_cache);
+    if (rc) {
+        rntfs_redo_checkpoint_error_locked(mnt, rc);
+        goto unlock;
+    }
+    WRITE_ONCE(mnt->redo_checkpointing, true);
+    WRITE_ONCE(mnt->redo_home_inflight, true);
+    mutex_unlock(&mnt->write_lock);
+#ifdef RNTFS_TEST_SNAPSHOT_DELAY
+    /* Dedicated correctness-only guest binary: hold an immutable prefix
+     * outstanding long enough to deterministically fill the free slots.
+     * This code and marker are absent from ordinary and timed builds. */
+    pr_info("RNTFS_REDO_TEST_SNAPSHOT_DELAY\n");
+    msleep(150);
+#endif
+    rc = rntfs_redo_snapshot_home(mnt->redo_sb, mnt->redo_snapshot,
+                                   mnt->redo_snapshot_cache, mnt->redo_coalesce);
+    WRITE_ONCE(mnt->redo_home_inflight, false);
+    mutex_lock(&mnt->write_lock);
+    /* A concurrent append may have failed ambiguously. Retain the log
+     * even if home I/O finished; no false clean tail on a failed mount. */
+    if (!rc && !mnt->write_failed) {
+        rc = rntfs_redo_snapshot_retire(mnt->redo_sb, mnt->redo, mnt->redo_snapshot,
+                                        mnt->redo_scratch);
+        if (!rc) {
+            mnt->redo_overlap_prefixes++;
+            mnt->redo_overlap_suffix += rntfs_redo_pending(mnt->redo);
+        }
+    } else if (!rc) {
+        rc = -EIO;
+    }
+    if (rc)
+        rntfs_redo_checkpoint_error_locked(mnt, rc);
+    WRITE_ONCE(mnt->redo_checkpointing, false);
+    WRITE_ONCE(mnt->redo_progress_epoch, mnt->redo_progress_epoch + 1);
+    wake_up_all(&mnt->redo_wait);
+    /* New suffix can have 1..3 records even after a busy worker drained
+     * its prefix: explicitly rearm a finite timer, never lose that suffix. */
+    pending = rntfs_redo_pending(mnt->redo);
+    if (!mnt->redo_closing && !mnt->write_failed && pending)
+        mod_delayed_work(mnt->redo_wq, &mnt->redo_work,
+                         pending >= RNTFS_REDO_BATCH ? 0 : msecs_to_jiffies(RNTFS_REDO_DELAY_MS));
+unlock:
     mutex_unlock(&mnt->write_lock);
 }
 static void rntfs_redo_schedule_locked(struct rntfs_sb *mnt)
 {
     size_t pending = rntfs_redo_pending(mnt->redo);
-    if (mnt->redo_closing || mnt->write_failed || !pending)
+    if (mnt->redo_closing || mnt->write_failed || !pending || mnt->redo_checkpointing)
         return;
     /* Threshold is a trigger, not hard upper bound or real-time promise.
      * Low-traffic timer starts on first pending commit, not reset per write. */
@@ -2502,6 +2588,32 @@ static ssize_t rntfs_write_iter_internal(struct kiocb *iocb, struct iov_iter *fr
 				goto unlock;
 			data->write_verified = true;
 		}
+        /* Full ring during an outstanding immutable snapshot: wait
+         * without the mount lock or invalidate_lock, before any RMW.
+         * inode_lock stays held; mapping is fixed in redo mode and the
+         * worker owns no inode/file pointer. Only C scalars are read by
+         * wait_event, never unlocked Rust state. */
+        if (mnt->redo_overlap) {
+            while (mnt->redo_checkpointing && rntfs_redo_pending(mnt->redo) >= RNTFS_REDO_SLOTS) {
+                u64 observed = mnt->redo_progress_epoch;
+                mnt->redo_overlap_waits++;
+#ifdef RNTFS_TEST_SNAPSHOT_DELAY
+                pr_info("RNTFS_REDO_TEST_RING_WAIT\n");
+#endif
+                mutex_unlock(&mnt->write_lock);
+                wait_event(mnt->redo_wait, READ_ONCE(mnt->redo_progress_epoch) != observed ||
+                           READ_ONCE(mnt->write_failed) || READ_ONCE(mnt->redo_closing));
+                mutex_lock(&mnt->write_lock);
+                if (mnt->write_failed || mnt->redo_closing || bdev_read_only(sb->s_bdev) || sb_rdonly(sb)) {
+                    rc = -EIO;
+                    goto unlock;
+                }
+                rc = rntfs_plan_overwrite(mnt->parser, data->parser, inode->i_ino,
+                                          pos, count, plan, plan_len / RNTFS_SCRATCH);
+                if (rc)
+                    goto unlock;
+            }
+        }
 		if (mnt->journal || mnt->redo) {
 			size_t i;
 			if (!scratch)
@@ -2529,7 +2641,7 @@ static ssize_t rntfs_write_iter_internal(struct kiocb *iocb, struct iov_iter *fr
                     rc = rntfs_read_disk(sb, plan[i], new_blocks + i * RNTFS_SCRATCH,
                                          RNTFS_SCRATCH);
                 if (rc == -EUCLEAN && mnt->redo_async) {
-                    WRITE_ONCE(mnt->write_failed, true);
+                    rntfs_latch_write_failed_locked(mnt);
                     mapping_set_error(mapping, rc);
                 }
 				if (rc)
@@ -2580,11 +2692,20 @@ static ssize_t rntfs_write_iter_internal(struct kiocb *iocb, struct iov_iter *fr
 						   plan_len / RNTFS_SCRATCH, new_blocks, old_blocks, scratch,
 							   mnt->batch_data, mnt->batch_old_data);
 		if (rc) {
-			WRITE_ONCE(mnt->write_failed, true);
+            rntfs_latch_write_failed_locked(mnt);
 			mapping_set_error(mapping, rc);
 		} else {
-            if (mnt->redo_async)
+            if (mnt->redo_async) {
+                if (mnt->redo_checkpointing) {
+                    mnt->redo_overlap_appends++;
+                    if (READ_ONCE(mnt->redo_home_inflight)) {
+                        if (!mnt->redo_overlap_home_acks)
+                            pr_info("RNTFS_REDO_OVERLAP_FIRST_ACK pending=%zu\n", rntfs_redo_pending(mnt->redo));
+                        mnt->redo_overlap_home_acks++;
+                    }
+                }
                 rntfs_redo_schedule_locked(mnt);
+            }
 			/* No readers/mmap/splice and affected file folios invalidated:
 			 * publish same-length resident data only after durable commit. */
 			if (resident)
@@ -2751,7 +2872,7 @@ static ssize_t rntfs_group_apply(struct kiocb *iocb, struct rntfs_group_req *a,
     /* The existing journal path is all-or-error. Never report success
      * for an unexpected partial combined result. */
     mutex_lock(&mnt->write_lock);
-    WRITE_ONCE(mnt->write_failed, true);
+    rntfs_latch_write_failed_locked(mnt);
     mapping_set_error(inode->i_mapping, -EIO);
     mutex_unlock(&mnt->write_lock);
     return -EIO;
@@ -2931,7 +3052,7 @@ static int rntfs_fsync(struct file *file, loff_t start, loff_t end, int datasync
     else if (!mnt->redo_async || !mnt->redo_commit_fence) {
 		rc = blkdev_issue_flush(sb->s_bdev);
 		if (rc)
-			mnt->write_failed = true;
+            rntfs_latch_write_failed_locked(mnt);
 	}
 	mutex_unlock(&mnt->write_lock);
 	return rc;
@@ -3640,7 +3761,7 @@ static ssize_t rntfs_redo_read_iter(struct kiocb *iocb, struct iov_iter *to)
         return -EINVAL;
     if (!count)
         return 0;
-    buffer = kmalloc(RNTFS_SCRATCH, GFP_NOFS);
+    buffer = kzalloc(RNTFS_SCRATCH, GFP_NOFS);
     if (!buffer)
         return -ENOMEM;
     mutex_lock(&mnt->write_lock);
@@ -3664,7 +3785,7 @@ static ssize_t rntfs_redo_read_iter(struct kiocb *iocb, struct iov_iter *to)
         }
         if (rc <= 0) {
             if (rc == -EUCLEAN) {
-                WRITE_ONCE(mnt->write_failed, true);
+                rntfs_latch_write_failed_locked(mnt);
                 errseq_set(&sb->s_wb_err, rc);
             }
             break;
@@ -3747,6 +3868,8 @@ static void rntfs_redo_free_resources(struct rntfs_sb *mnt)
         destroy_workqueue(mnt->redo_wq);
         mnt->redo_wq = NULL;
     }
+    kvfree(mnt->redo_snapshot_cache); mnt->redo_snapshot_cache = NULL;
+    kfree(mnt->redo_snapshot); mnt->redo_snapshot = NULL;
     kvfree(mnt->redo_cache); mnt->redo_cache = NULL;
     kfree(mnt->redo_scratch); mnt->redo_scratch = NULL;
     kfree(mnt->redo); mnt->redo = NULL;
@@ -3864,7 +3987,7 @@ static int rntfs_redo_sync_fs(struct super_block *sb, int wait)
          * not need final home checkpoint. Clean native handoff at unmount. */
         rc = blkdev_issue_flush(sb->s_bdev);
         if (rc) {
-            WRITE_ONCE(mnt->write_failed, true);
+            rntfs_latch_write_failed_locked(mnt);
             errseq_set(&sb->s_wb_err, rc);
         }
     }
@@ -3882,7 +4005,9 @@ static void rntfs_redo_kill_sb(struct super_block *sb)
     if (mnt && mnt->redo_async && mnt->redo_wq) {
         int rc = 0;
         mutex_lock(&mnt->write_lock);
-        mnt->redo_closing = true;
+        WRITE_ONCE(mnt->redo_closing, true);
+        WRITE_ONCE(mnt->redo_progress_epoch, mnt->redo_progress_epoch + 1);
+        wake_up_all(&mnt->redo_wait);
         mutex_unlock(&mnt->write_lock);
         cancel_delayed_work_sync(&mnt->redo_work);
         mutex_lock(&mnt->write_lock);
@@ -3895,6 +4020,13 @@ static void rntfs_redo_kill_sb(struct super_block *sb)
             pr_err("rustntfs: redo unmount not clean (%d); explicit recovery required\n", rc);
         pr_info("RNTFS_REDO_CHECKPOINT skipped=%llu\n",
                 (unsigned long long)rntfs_redo_skipped(mnt->redo));
+        if (mnt->redo_overlap)
+            pr_info("RNTFS_REDO_OVERLAP appends=%llu home_acks=%llu prefixes=%llu suffix=%llu waits=%llu\n",
+                    (unsigned long long)mnt->redo_overlap_appends,
+                    (unsigned long long)mnt->redo_overlap_home_acks,
+                    (unsigned long long)mnt->redo_overlap_prefixes,
+                    (unsigned long long)mnt->redo_overlap_suffix,
+                    (unsigned long long)mnt->redo_overlap_waits);
         destroy_workqueue(mnt->redo_wq);
         mnt->redo_wq = NULL;
     }
@@ -3933,8 +4065,16 @@ static int rntfs_setup_journal(struct super_block *sb, struct rntfs_sb *mnt,
         if (mnt->redo_async) {
             size_t cache_size = rntfs_redo_cache_size();
             if (cache_size != RNTFS_REDO_SLOTS * RNTFS_BATCH) { rc = -EINVAL; goto out; }
-            mnt->redo_cache = kvmalloc(cache_size, GFP_NOFS);
-            mnt->redo_scratch = kmalloc(RNTFS_SCRATCH, GFP_NOFS);
+            mnt->redo_cache = kvzalloc(cache_size, GFP_NOFS);
+            mnt->redo_scratch = kzalloc(RNTFS_SCRATCH, GFP_NOFS);
+            if (mnt->redo_overlap) {
+                size_t snapshot_size = rntfs_redo_snapshot_size();
+                if (!snapshot_size || snapshot_size > 8192) { rc = -EINVAL; goto out; }
+                mnt->redo_snapshot = kzalloc(snapshot_size, GFP_NOFS);
+                mnt->redo_snapshot_cache = kvzalloc(cache_size, GFP_NOFS);
+                if (!mnt->redo_snapshot || !mnt->redo_snapshot_cache)
+                    goto out;
+            }
             mnt->redo_sb = sb;
             INIT_DELAYED_WORK(&mnt->redo_work, rntfs_redo_worker);
             mnt->redo_wq = alloc_workqueue("rntfs_redo", WQ_UNBOUND | WQ_MEM_RECLAIM, 1);
@@ -3990,7 +4130,7 @@ static int rntfs_fill_super(struct super_block *sb, struct fs_context *fc)
     struct rntfs_context *opt = fc->fs_private;
     opt->filled_super = true;
 	sb->s_flags |= SB_NOATIME;
-    if ((opt->redo_coalesce || opt->redo_commit_fence || opt->redo_batch_payload) && !opt->redo_async)
+    if ((opt->redo_coalesce || opt->redo_commit_fence || opt->redo_batch_payload || opt->redo_overlap) && !opt->redo_async)
         return -EINVAL;
     if (opt->experimental_redo && (sb_rdonly(sb) || opt->experimental_journal ||
         opt->batch_alloc || opt->batch_data || opt->batch_old_data ||
@@ -4065,6 +4205,8 @@ static int rntfs_fill_super(struct super_block *sb, struct fs_context *fc)
     mount->redo_coalesce = opt->redo_coalesce;
     mount->redo_commit_fence = opt->redo_commit_fence;
     mount->redo_batch_payload = opt->redo_batch_payload;
+    mount->redo_overlap = opt->redo_overlap;
+    init_waitqueue_head(&mount->redo_wait);
 	mount->batch_alloc = ((struct rntfs_context *)fc->fs_private)->batch_alloc;
 	mount->batch_data = ((struct rntfs_context *)fc->fs_private)->batch_data;
 	mount->batch_old_data = ((struct rntfs_context *)fc->fs_private)->batch_old_data;
@@ -4137,7 +4279,7 @@ static int rntfs_get_tree(struct fs_context *fc)
     struct super_block *sb;
     const struct rntfs_sb *mnt;
     int rc;
-    if ((opt->redo_coalesce || opt->redo_commit_fence || opt->redo_batch_payload) && !opt->redo_async)
+    if ((opt->redo_coalesce || opt->redo_commit_fence || opt->redo_batch_payload || opt->redo_overlap) && !opt->redo_async)
         return -EINVAL;
     if (!(fc->sb_flags & SB_RDONLY) && !opt->experimental_overwrite)
         return -EROFS;
@@ -4164,6 +4306,7 @@ static int rntfs_get_tree(struct fs_context *fc)
          mnt->redo_coalesce != opt->redo_coalesce ||
          mnt->redo_commit_fence != opt->redo_commit_fence ||
          mnt->redo_batch_payload != opt->redo_batch_payload ||
+         mnt->redo_overlap != opt->redo_overlap ||
          mnt->group_commit != (opt->group_commit || opt->group_adaptive) ||
          mnt->group_adaptive != opt->group_adaptive ||
          !!mnt->journal != opt->experimental_journal ||
@@ -4186,6 +4329,7 @@ static int rntfs_reconfigure(struct fs_context *fc)
         ((struct rntfs_context *)fc->fs_private)->redo_coalesce ||
         ((struct rntfs_context *)fc->fs_private)->redo_commit_fence ||
         ((struct rntfs_context *)fc->fs_private)->redo_batch_payload ||
+        ((struct rntfs_context *)fc->fs_private)->redo_overlap ||
 	    ((struct rntfs_context *)fc->fs_private)->batch_data ||
 	    ((struct rntfs_context *)fc->fs_private)->batch_old_data ||
 	    ((struct rntfs_context *)fc->fs_private)->group_commit ||
@@ -4197,6 +4341,12 @@ static int rntfs_reconfigure(struct fs_context *fc)
 static int rntfs_parse_param(struct fs_context *fc, struct fs_parameter *p)
 {
 	struct rntfs_context *opt = fc->fs_private;
+    if (!strcmp(p->key, "experimental_redo_overlap_checkpoint")) {
+        if (p->type != fs_value_is_flag)
+            return -EINVAL;
+        opt->redo_overlap = true;
+        return 0;
+    }
     if (!strcmp(p->key, "experimental_redo_batch_payload")) {
         if (p->type != fs_value_is_flag)
             return -EINVAL;
