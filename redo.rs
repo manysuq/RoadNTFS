@@ -690,8 +690,18 @@ impl State {
     /// C latches every persistent error; there is never a split retry.
     pub(crate) fn append_epoch_cached(&mut self,io:&mut impl Io,members:&[EpochMember<'_>],
         scratch:&mut [u8],cache:&mut [u8])->Res<()> {
+        self.append_epoch_cached_bundled(io,members,scratch,cache,None)
+    }
+    /// A1b: pack only descriptors + postimages into one bounded completion
+    /// batch across physical log slots. A large group uses its original
+    /// per-member completion phases, selected before the first I/O. The
+    /// marker is never a member of this batch: both durability edges remain.
+    pub(crate) fn append_epoch_cached_bundled(&mut self,io:&mut impl Io,members:&[EpochMember<'_>],
+        scratch:&mut [u8],cache:&mut [u8],bundle:Option<&mut [u8]>)->Res<()> {
         let n=members.len();let old=self.count;
         if !self.epoch || n==0 || n>EPOCH_MAX || old>SLOTS || n>SLOTS-old || cache.len()!=CACHE || scratch.len()!=BLOCK{return Err(EINVAL);}
+        if bundle.as_ref().is_some_and(|b|b.len()!=WORK){return Err(EINVAL);}
+        let total=members.iter().try_fold(n,|sum,m|sum.checked_add(m.plan.len()).ok_or(OVERFLOW))?;
         let first=self.tail.retired.checked_add(old as u64).and_then(|v|v.checked_add(1)).ok_or(OVERFLOW)?;
         let last=first.checked_add(n as u64-1).ok_or(OVERFLOW)?;
         last.checked_add(SLOTS as u64).ok_or(OVERFLOW)?;
@@ -711,12 +721,42 @@ impl State {
             *self.records.get_mut(old+i).ok_or(EUCLEAN)?=r;
             *self.group_end.get_mut(old+i).ok_or(EUCLEAN)?=i+1==n;
         }
-        for i in 0..n {
-            let r=self.records.get(old+i).ok_or(EUCLEAN)?;
-            r.encode_mode(&self.desc,Some(EpochLink{first,index:i,members:n}),scratch)?;
-            if u32_at(scratch,CRC_AT)?!=*cert.hashes.get(i).ok_or(EUCLEAN)?{return Err(EUCLEAN);}
-            let data=self.cached_data(r,cache)?;r.validate_data(data)?;
-            io.write_record(self.desc.desc_at(r.seq)?,scratch,data)?;
+        if let Some(work)=bundle.filter(|_|n>1&&total<=MAX) {
+            let mut offsets=[0u64;MAX];
+            let mut used=0usize;
+            for i in 0..n {
+                let r=self.records.get(old+i).ok_or(EUCLEAN)?;
+                r.encode_mode(&self.desc,Some(EpochLink{first,index:i,members:n}),scratch)?;
+                if u32_at(scratch,CRC_AT)?!=*cert.hashes.get(i).ok_or(EUCLEAN)?{return Err(EUCLEAN);}
+                let data=self.cached_data(r,cache)?;r.validate_data(data)?;
+                let off=self.desc.desc_at(r.seq)?;
+                let blocks=r.count.checked_add(1).ok_or(OVERFLOW)?;
+                let end=used.checked_add(blocks).ok_or(OVERFLOW)?;
+                if end>total{return Err(EUCLEAN);}
+                for (j,p) in offsets.get_mut(used..end).ok_or(EUCLEAN)?.iter_mut().enumerate(){
+                    *p=off.checked_add((j as u64).checked_mul(BLOCK as u64).ok_or(OVERFLOW)?).ok_or(OVERFLOW)?;
+                }
+                let start=used.checked_mul(BLOCK).ok_or(OVERFLOW)?;
+                let mid=start.checked_add(BLOCK).ok_or(OVERFLOW)?;
+                let limit=end.checked_mul(BLOCK).ok_or(OVERFLOW)?;
+                work.get_mut(start..mid).ok_or(EUCLEAN)?.copy_from_slice(scratch);
+                work.get_mut(mid..limit).ok_or(EUCLEAN)?.copy_from_slice(data);
+                used=end;
+            }
+            if used!=total{return Err(EUCLEAN);}
+            let plan=offsets.get(..used).ok_or(EUCLEAN)?;
+            // Every address is an exact descriptor/payload slot block, never
+            // a marker. Refuse any alias even on a ring wrap before I/O.
+            if plan.iter().enumerate().any(|(i,p)|plan.iter().take(i).any(|q|q==p)){return Err(EUCLEAN);}
+            io.write_blocks(plan,work.get(..used.checked_mul(BLOCK).ok_or(OVERFLOW)?).ok_or(EUCLEAN)?)?;
+        }else{
+            for i in 0..n {
+                let r=self.records.get(old+i).ok_or(EUCLEAN)?;
+                r.encode_mode(&self.desc,Some(EpochLink{first,index:i,members:n}),scratch)?;
+                if u32_at(scratch,CRC_AT)?!=*cert.hashes.get(i).ok_or(EUCLEAN)?{return Err(EUCLEAN);}
+                let data=self.cached_data(r,cache)?;r.validate_data(data)?;
+                io.write_record(self.desc.desc_at(r.seq)?,scratch,data)?;
+            }
         }
         cert.encode(&self.desc,scratch)?;
         io.publish_redo_marker(self.desc.marker_at(slot(first)?)?,scratch)?;
@@ -1766,4 +1806,79 @@ mod tests {
         for i in 0..3{epoch_pair(&mut j,&mut io,&mut cache,10+i,20+i).unwrap();}assert_eq!(j.count(),7);assert!(epoch_pair(&mut j,&mut io,&mut cache,30,31).is_err());
         let mut io=io.crash();let mut j=epoch_open(&mut io).unwrap();assert_eq!(j.tail.retired,2);assert_eq!(j.count(),7);j.checkpoint_all(&mut io,&mut vec![0;WORK],&mut vec![0;BLOCK]).unwrap();want(&io,12,3,22);
     }
+
+    // The test adapter can complete log blocks in reverse order; an EIO
+    // doesn't cancel the remaining already-submitted blocks. The actual
+    // C buffer-head helper also waits every submitted completion on failure.
+    struct EpochBundleIo<'a>{io:&'a mut Sim,batches:usize,records:usize,reverse:bool,last:Vec<u64>}
+    impl Io for EpochBundleIo<'_>{
+        fn read(&mut self,off:u64,b:&mut [u8])->Res<()>{self.io.read(off,b)}
+        fn write(&mut self,off:u64,b:&[u8])->Res<()>{self.io.write(off,b)}
+        fn flush(&mut self)->Res<()>{self.io.flush()}
+        fn write_record(&mut self,off:u64,d:&[u8],b:&[u8])->Res<()>{self.records+=1;self.io.write_record(off,d,b)}
+        fn write_blocks(&mut self,plan:&[u64],b:&[u8])->Res<()>{
+            assert!(plan.len()<=MAX);assert_eq!(plan.len()*BLOCK,b.len());
+            self.batches+=1;self.last=plan.to_vec();let mut result=Ok(());
+            for i in 0..plan.len(){
+                let j=if self.reverse{plan.len()-1-i}else{i};
+                if let Err(e)=self.io.write(plan[j],&b[j*BLOCK..(j+1)*BLOCK]){result=Err(e);}
+            }
+            result
+        }
+    }
+    fn epoch_pair_bundled(j:&mut State,io:&mut impl Io,cache:&mut [u8],x:u8,y:u8)->Res<()>{
+        let a=vec![x;BLOCK];let c=vec![y;BLOCK];let p=[A];let q=[C];
+        let m=[EpochMember{owner:90,owner_seq:1,off:0,len:BLOCK as u64,plan:&p,new_data:&a},
+            EpochMember{owner:90,owner_seq:1,off:2*BLOCK as u64,len:BLOCK as u64,plan:&q,new_data:&c}];
+        j.append_epoch_cached_bundled(io,&m,&mut vec![0;BLOCK],cache,Some(&mut vec![0;WORK]))
+    }
+    #[test]
+    fn redo_epoch_bundle_forward_reverse_all_cuts_no_partial_publication(){
+        let mut base=epoch_seed();let mut j=epoch_open(&mut base).unwrap();cached(&mut j,&mut base,&mut vec![0;CACHE],&[B],3);let base=base.crash();
+        for reverse in [false,true]{
+            let mut complete=base.clone();let mut j=epoch_open(&mut complete).unwrap();complete.step=0;
+            {let mut q=EpochBundleIo{io:&mut complete,batches:0,records:0,reverse,last:vec![]};
+             epoch_pair_bundled(&mut j,&mut q,&mut vec![0;CACHE],8,9).unwrap();
+             assert_eq!((q.batches,q.records),(1,0));
+             assert_eq!(q.last,vec![desc().desc_at(2).unwrap(),desc().desc_at(2).unwrap()+BLOCK as u64,desc().desc_at(3).unwrap(),desc().desc_at(3).unwrap()+BLOCK as u64]);}
+            assert_eq!(complete.step,7);assert_eq!(j.count(),3);want(&complete,0,0,0);want(&epoch_settle(complete),8,3,9);
+            let mut ambiguous=0;
+            for step in 1..=7{for cut in [Cut::Before,Cut::After,Cut::Torn]{
+                let mut io=base.clone();let mut j=epoch_open(&mut io).unwrap();io.step=0;io.fail=Some((step,cut));
+                {let mut q=EpochBundleIo{io:&mut io,batches:0,records:0,reverse,last:vec![]};
+                 assert_eq!(epoch_pair_bundled(&mut j,&mut q,&mut vec![0;CACHE],8,9),Err(EIO));
+                 assert_eq!((q.batches,q.records),(1,0));}
+                assert_eq!(j.count(),1);let mut io=io.crash();let count=epoch_open(&mut io).unwrap().count();
+                assert!(count==1||count==3);let io=epoch_settle(io);
+                if count==1{want(&io,0,3,0);}else{ambiguous+=1;want(&io,8,3,9);}
+            }}assert!(ambiguous>0);
+        }
+    }
+    #[test]
+    fn redo_epoch_bundle_exact_max_and_large_fallback_before_io(){
+        for len in [15usize,16]{
+            let mut io=epoch_seed();let mut j=epoch_open(&mut io).unwrap();
+            let a=vec![4;len*BLOCK];let b=vec![7;len*BLOCK];
+            let p:Vec<u64>=(0..len).map(|i|256*1024+i as u64*BLOCK as u64).collect();
+            let q:Vec<u64>=(0..len).map(|i|512*1024+i as u64*BLOCK as u64).collect();
+            let m=[EpochMember{owner:90,owner_seq:1,off:0,len:a.len() as u64,plan:&p,new_data:&a},
+                EpochMember{owner:90,owner_seq:1,off:a.len() as u64,len:b.len() as u64,plan:&q,new_data:&b}];
+            {let mut qio=EpochBundleIo{io:&mut io,batches:0,records:0,reverse:true,last:vec![]};
+             j.append_epoch_cached_bundled(&mut qio,&m,&mut vec![0;BLOCK],&mut vec![0;CACHE],Some(&mut vec![0;WORK])).unwrap();
+             if len==15{assert_eq!((qio.batches,qio.records,qio.last.len()),(1,0,MAX));}else{assert_eq!((qio.batches,qio.records),(0,2));}}
+            assert_eq!(j.count(),2);let c=EpochCertificate::decode(&desc(),&io.block(desc().marker_at(0).unwrap())).unwrap().unwrap();assert_eq!(c.members,2);
+            let io=epoch_settle(io);for off in p{assert_eq!(io.block(off),vec![4;BLOCK]);}for off in q{assert_eq!(io.block(off),vec![7;BLOCK]);}
+        }
+    }
+    #[test]
+    fn redo_epoch_bundle_ring_wrap_nonmonotonic_plan_same_certificate(){
+        let mut io=epoch_seed();let mut j=epoch_open(&mut io).unwrap();let mut cache=vec![0;CACHE];
+        for i in 0..7{cached(&mut j,&mut io,&mut cache,&[B],i+1);}
+        j.checkpoint_cached(&mut io,&cache,&mut vec![0;BLOCK],true).unwrap();assert_eq!(j.tail.retired,7);
+        {let mut q=EpochBundleIo{io:&mut io,batches:0,records:0,reverse:true,last:vec![]};
+         epoch_pair_bundled(&mut j,&mut q,&mut cache,8,9).unwrap();assert_eq!(q.batches,1);assert!(q.last[2]<q.last[0]);}
+        let c=EpochCertificate::decode(&desc(),&io.block(desc().marker_at(7).unwrap())).unwrap().unwrap();assert_eq!((c.first,c.members),(8,2));
+        let io=epoch_settle(io);want(&io,8,7,9);
+    }
+
 }

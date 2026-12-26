@@ -59,6 +59,8 @@ int main(void){setvbuf(stdout,NULL,_IONBF,0);setvbuf(stderr,NULL,_IONBF,0);if(ge
  ck(!mount("/dev/vda","/mnt","rustntfs",0,BASE),"v2 singleton control");
 #elif defined(EB_V3)
  ck(!mount("/dev/vda","/mnt","rustntfs",0,BASE ",experimental_redo_epoch"),"v3 singleton control");
+#elif defined(EB_BUNDLE)
+ ck(!mount("/dev/vda","/mnt","rustntfs",0,BASE ",experimental_redo_epoch,experimental_group_commit,experimental_redo_epoch_bundle"),"v3 actual epoch grouping with payload bundle");
 #else
  ck(!mount("/dev/vda","/mnt","rustntfs",0,BASE ",experimental_redo_epoch,experimental_group_commit"),"v3 actual epoch grouping");
 #endif
@@ -70,17 +72,22 @@ int main(void){setvbuf(stdout,NULL,_IONBF,0);setvbuf(stderr,NULL,_IONBF,0);if(ge
  unsigned long long written=now();unsigned long long drain=now();int c1=close(a),c2=close(b),u=umount("/mnt");unsigned long long end=now();struct io_stats after=iostats();
  ck(!c1&&!c2&&!u&&monotonic(before,after),"all 16 pairs and durable clean final drain");apply_expected();qsort(lat,2*REPEAT,sizeof(lat[0]),cmp);size_t n=2*REPEAT;
  printf("SUSTAIN_WRITE_NS=%llu\nDRAIN_NS=%llu\nSUSTAIN_TOTAL_NS=%llu\nSUSTAIN_WRITE_IOS=%llu\nSUSTAIN_WRITE_SECTORS=%llu\nSUSTAIN_FLUSH_IOS=%llu\nSUSTAIN_ACK_P50_NS=%llu\nSUSTAIN_ACK_P95_NS=%llu\nSUSTAIN_ACK_MAX_NS=%llu\n",written-start,end-drain,written-start+end-drain,after.w-before.w,after.sectors-before.sectors,after.flush-before.flush,(lat[(n-1)/2]+lat[n/2])/2,lat[(95*n+99)/100-1],lat[n-1]);
- unsigned long long groups=0,members=0,pairs=0,attempted=0,committed=0,unmerged=0,solo=0;int found=0,gfound=0;int fd=open("/dev/kmsg",O_RDONLY|O_NONBLOCK);ck(fd>=0,"read actual guest counters");char line[4096];ssize_t k;
- while((k=read(fd,line,sizeof(line)-1))>0){line[k]=0;char*p=strstr(line,"RNTFS_REDO_EPOCH groups=");if(p){ck(sscanf(p,"RNTFS_REDO_EPOCH groups=%llu members=%llu",&groups,&members)==2,"actual epoch counters");found++;}p=strstr(line,"RNTFS_GROUP pairs=");if(p){ck(sscanf(p,"RNTFS_GROUP pairs=%llu attempted=%llu committed=%llu unmerged=%llu solo=%llu",&pairs,&attempted,&committed,&unmerged,&solo)==5,"actual writer group counters");gfound++;}}
+ unsigned long long groups=0,members=0,pairs=0,attempted=0,committed=0,unmerged=0,solo=0,bundles=0,large=0;int found=0,gfound=0,bfound=0;int fd=open("/dev/kmsg",O_RDONLY|O_NONBLOCK);ck(fd>=0,"read actual guest counters");char line[4096];ssize_t k;
+ while((k=read(fd,line,sizeof(line)-1))>0){line[k]=0;char*p=strstr(line,"RNTFS_REDO_EPOCH groups=");if(p){ck(sscanf(p,"RNTFS_REDO_EPOCH groups=%llu members=%llu",&groups,&members)==2,"actual epoch counters");found++;}p=strstr(line,"RNTFS_GROUP pairs=");if(p){ck(sscanf(p,"RNTFS_GROUP pairs=%llu attempted=%llu committed=%llu unmerged=%llu solo=%llu",&pairs,&attempted,&committed,&unmerged,&solo)==5,"actual writer group counters");gfound++;}p=strstr(line,"RNTFS_REDO_EPOCH_BUNDLE bundles=");if(p){ck(sscanf(p,"RNTFS_REDO_EPOCH_BUNDLE bundles=%llu large=%llu",&bundles,&large)==2,"actual payload bundle counters");bfound++;}}
  close(fd);
-#ifdef EB_GROUP
+#if defined(EB_GROUP)||defined(EB_BUNDLE)
  ck(found==1&&gfound==1&&groups==committed&&members==2*groups&&groups<=18&&attempted==committed&&pairs==attempted+unmerged,"actual grouping consistent (no assumed pair count)");
 #elif defined(EB_V3)
  ck(found==1&&gfound==0&&groups==0&&members==0,"v3 singleton zero groups");
 #else
  ck(found==0&&gfound==0&&groups==0&&members==0,"control no epoch grouping");
 #endif
- printf("EPOCH_GROUPS=%llu\nEPOCH_MEMBERS=%llu\nGROUP_PAIRS=%llu\nGROUP_ATTEMPTED=%llu\nGROUP_COMMITTED=%llu\nGROUP_UNMERGED=%llu\nGROUP_SOLO=%llu\n",groups,members,pairs,attempted,committed,unmerged,solo);
+#ifdef EB_BUNDLE
+ ck(bfound==1&&bundles==groups&&large==0,"every actual group fit one payload bundle");
+#else
+ ck(bfound==0&&bundles==0&&large==0,"control no payload bundles");
+#endif
+ printf("EPOCH_GROUPS=%llu\nEPOCH_MEMBERS=%llu\nGROUP_PAIRS=%llu\nGROUP_ATTEMPTED=%llu\nGROUP_COMMITTED=%llu\nGROUP_UNMERGED=%llu\nGROUP_SOLO=%llu\nEPOCH_BUNDLES=%llu\nEPOCH_BUNDLE_LARGE=%llu\n",groups,members,pairs,attempted,committed,unmerged,solo,bundles,large);
 #ifdef EB_NATIVE
  ck(!syscall(SYS_delete_module,"ntfs3",0),"unload native writer");
 #else

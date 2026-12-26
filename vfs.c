@@ -130,7 +130,9 @@ struct rntfs_sb {
     bool redo_borrow;
     bool redo_marker_fua;
     bool redo_epoch; /* incompatible v3 group-certificate anchor, A1 only */
-    u64 redo_epoch_groups, redo_epoch_members;
+    bool redo_epoch_bundle;
+    u8 *redo_epoch_bundle_work;
+    u64 redo_epoch_groups, redo_epoch_members, redo_epoch_bundles, redo_epoch_bundle_large;
     u64 redo_anchor_base, redo_anchor_limit, redo_fua_markers;
     u16 redo_anchor_sequence;
     bool redo_closing;
@@ -171,6 +173,7 @@ struct rntfs_context {
     bool redo_borrow;
     bool redo_marker_fua;
     bool redo_epoch;
+    bool redo_epoch_bundle;
 	bool filled_super;
 	bool batch_alloc;
 	bool batch_data;
@@ -262,7 +265,7 @@ extern size_t rntfs_redo_pending(const void *);
 extern int rntfs_redo_append_cached(void *, const void *, const void *, void *, u64, u16, u64, size_t, const u64 *, size_t, const u8 *, u8 *, u8 *, u8, u8);
 extern int rntfs_redo_append_epoch_pair(void *, const void *, const void *, void *, u64, u16,
                                        u64, size_t, const u64 *, size_t, const u8 *,
-                                       u64, size_t, const u64 *, size_t, const u8 *, u8 *, u8 *, u8);
+                                       u64, size_t, const u64 *, size_t, const u8 *, u8 *, u8 *, u8, u8 *);
 extern int rntfs_redo_anchor_info(const void *, u64 *, u64 *, u16 *);
 extern int rntfs_redo_checkpoint_cached(void *, void *, const u8 *, u8 *, u8);
 extern size_t rntfs_redo_snapshot_size(void);
@@ -3100,7 +3103,8 @@ recheck:
     atomic64_inc(&mnt->group_attempted);
     rc=rntfs_redo_append_epoch_pair(sb,mnt->parser,data->parser,mnt->redo,
             inode->i_ino,inode->i_generation,a->pos,a->count,plan_a,na,a->input,
-            b->pos,b->count,plan_b,nb,b->input,mnt->redo_scratch,mnt->redo_cache,mnt->redo_batch_payload);
+            b->pos,b->count,plan_b,nb,b->input,mnt->redo_scratch,mnt->redo_cache,mnt->redo_batch_payload,
+            mnt->redo_epoch_bundle_work);
     if(rc){
         rntfs_latch_write_failed_locked(mnt);
         mapping_set_error(mapping,rc);
@@ -3109,6 +3113,12 @@ recheck:
         atomic64_inc(&mnt->group_committed);
         if(!mnt->redo_epoch_groups)pr_info("RNTFS_EPOCH_GROUP_COMMITTED members=2\n");
         mnt->redo_epoch_groups++;mnt->redo_epoch_members+=2;
+        if (mnt->redo_epoch_bundle) {
+            if (na + nb + 2 <= RNTFS_BATCH / RNTFS_SCRATCH)
+                mnt->redo_epoch_bundles++;
+            else
+                mnt->redo_epoch_bundle_large++;
+        }
         if(mnt->redo_checkpointing){
             mnt->redo_overlap_appends++;
             if(READ_ONCE(mnt->redo_home_inflight))mnt->redo_overlap_home_acks++;
@@ -4162,6 +4172,7 @@ static void rntfs_redo_free_resources(struct rntfs_sb *mnt)
         destroy_workqueue(mnt->redo_wq);
         mnt->redo_wq = NULL;
     }
+    kvfree(mnt->redo_epoch_bundle_work); mnt->redo_epoch_bundle_work = NULL;
     kvfree(mnt->redo_borrow_work); mnt->redo_borrow_work = NULL;
     kvfree(mnt->redo_merge_work); mnt->redo_merge_work = NULL;
     kvfree(mnt->redo_snapshot_cache); mnt->redo_snapshot_cache = NULL;
@@ -4337,6 +4348,10 @@ static void rntfs_redo_kill_sb(struct super_block *sb)
         if (mnt->redo_epoch)
             pr_info("RNTFS_REDO_EPOCH groups=%llu members=%llu\n", (unsigned long long)mnt->redo_epoch_groups,
                     (unsigned long long)mnt->redo_epoch_members);
+        if (mnt->redo_epoch_bundle)
+            pr_info("RNTFS_REDO_EPOCH_BUNDLE bundles=%llu large=%llu\n",
+                    (unsigned long long)mnt->redo_epoch_bundles,
+                    (unsigned long long)mnt->redo_epoch_bundle_large);
         destroy_workqueue(mnt->redo_wq);
         mnt->redo_wq = NULL;
     }
@@ -4377,6 +4392,11 @@ static int rntfs_setup_journal(struct super_block *sb, struct rntfs_sb *mnt,
             if (cache_size != RNTFS_REDO_SLOTS * RNTFS_BATCH) { rc = -EINVAL; goto out; }
             mnt->redo_cache = kvzalloc(cache_size, GFP_NOFS);
             mnt->redo_scratch = kzalloc(RNTFS_SCRATCH, GFP_NOFS);
+            if (mnt->redo_epoch_bundle) {
+                mnt->redo_epoch_bundle_work = kvzalloc(RNTFS_BATCH, GFP_NOFS);
+                if (!mnt->redo_epoch_bundle_work)
+                    goto out;
+            }
             if (mnt->redo_borrow) {
                 mnt->redo_borrow_work = kvzalloc(RNTFS_BATCH, GFP_NOFS);
                 if (!mnt->redo_borrow_work)
@@ -4463,6 +4483,9 @@ static int rntfs_fill_super(struct super_block *sb, struct fs_context *fc)
      * marker BIO guard and borrow counters are not reinterpreted. */
     if (opt->redo_epoch && (!opt->redo_async || opt->redo_marker_fua || opt->redo_borrow))
         return -EINVAL;
+    if (opt->redo_epoch_bundle && (!opt->redo_epoch || !opt->redo_batch_payload ||
+                                  !(opt->group_commit || opt->group_adaptive)))
+        return -EINVAL;
     if (opt->experimental_redo && (sb_rdonly(sb) || opt->experimental_journal ||
         opt->batch_alloc || opt->batch_data || opt->batch_old_data ||
         (!opt->redo_async && (opt->group_commit || opt->group_adaptive)))) {
@@ -4541,6 +4564,7 @@ static int rntfs_fill_super(struct super_block *sb, struct fs_context *fc)
     mount->redo_borrow = opt->redo_borrow;
     mount->redo_marker_fua = opt->redo_marker_fua;
     mount->redo_epoch = opt->redo_epoch;
+    mount->redo_epoch_bundle = opt->redo_epoch_bundle;
     init_waitqueue_head(&mount->redo_wait);
 	mount->batch_alloc = ((struct rntfs_context *)fc->fs_private)->batch_alloc;
 	mount->batch_data = ((struct rntfs_context *)fc->fs_private)->batch_data;
@@ -4624,6 +4648,9 @@ static int rntfs_get_tree(struct fs_context *fc)
      * marker BIO guard and borrow counters are not reinterpreted. */
     if (opt->redo_epoch && (!opt->redo_async || opt->redo_marker_fua || opt->redo_borrow))
         return -EINVAL;
+    if (opt->redo_epoch_bundle && (!opt->redo_epoch || !opt->redo_batch_payload ||
+                                  !(opt->group_commit || opt->group_adaptive)))
+        return -EINVAL;
     if (!(fc->sb_flags & SB_RDONLY) && !opt->experimental_overwrite)
         return -EROFS;
     if (opt->experimental_redo && ((fc->sb_flags & SB_RDONLY) ||
@@ -4654,6 +4681,7 @@ static int rntfs_get_tree(struct fs_context *fc)
          mnt->redo_borrow != opt->redo_borrow ||
          mnt->redo_marker_fua != opt->redo_marker_fua ||
          mnt->redo_epoch != opt->redo_epoch ||
+         mnt->redo_epoch_bundle != opt->redo_epoch_bundle ||
          mnt->group_commit != (opt->group_commit || opt->group_adaptive) ||
          mnt->group_adaptive != opt->group_adaptive ||
          !!mnt->journal != opt->experimental_journal ||
@@ -4681,6 +4709,7 @@ static int rntfs_reconfigure(struct fs_context *fc)
         ((struct rntfs_context *)fc->fs_private)->redo_borrow ||
         ((struct rntfs_context *)fc->fs_private)->redo_marker_fua ||
         ((struct rntfs_context *)fc->fs_private)->redo_epoch ||
+        ((struct rntfs_context *)fc->fs_private)->redo_epoch_bundle ||
 	    ((struct rntfs_context *)fc->fs_private)->batch_data ||
 	    ((struct rntfs_context *)fc->fs_private)->batch_old_data ||
 	    ((struct rntfs_context *)fc->fs_private)->group_commit ||
@@ -4692,6 +4721,11 @@ static int rntfs_reconfigure(struct fs_context *fc)
 static int rntfs_parse_param(struct fs_context *fc, struct fs_parameter *p)
 {
 	struct rntfs_context *opt = fc->fs_private;
+    if (!strcmp(p->key, "experimental_redo_epoch_bundle")) {
+        if(p->type!=fs_value_is_flag)return -EINVAL;
+        opt->redo_epoch_bundle=true;
+        return 0;
+    }
     if (!strcmp(p->key, "experimental_redo_epoch")) {
         if(p->type!=fs_value_is_flag)return -EINVAL;
         opt->redo_epoch=true;

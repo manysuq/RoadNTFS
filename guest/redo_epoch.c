@@ -14,10 +14,19 @@
 #include <unistd.h>
 #define B 4096
 #define SIZE (32*B)
+#ifdef EPOCH_LARGE
+#define PART (16*B)
+#else
 #define PART (8*B)
+#endif
 #define LAST (SIZE-PART)
 #define LIVE "experimental_redo_async,experimental_redo_epoch,experimental_redo_coalesce_checkpoint,experimental_redo_commit_fence,experimental_redo_batch_payload,experimental_redo_overlap_checkpoint,experimental_redo_merge_checkpoint"
-#define INIT "experimental_redo_async_init,experimental_redo_epoch,experimental_redo_coalesce_checkpoint,experimental_redo_commit_fence,experimental_redo_batch_payload,experimental_redo_overlap_checkpoint,experimental_redo_merge_checkpoint,experimental_group_commit"
+#ifdef EPOCH_BUNDLE
+#define BUNDLE_OPT ",experimental_redo_epoch_bundle"
+#else
+#define BUNDLE_OPT ""
+#endif
+#define INIT "experimental_redo_async_init,experimental_redo_epoch,experimental_redo_coalesce_checkpoint,experimental_redo_commit_fence,experimental_redo_batch_payload,experimental_redo_overlap_checkpoint,experimental_redo_merge_checkpoint,experimental_group_commit" BUNDLE_OPT
 static const char *path="/mnt/frag-write.bin";
 static unsigned char expected[SIZE],actual[SIZE],pa[PART],pb[PART];
 static void stop(int good){printf("REDO_EPOCH_GUEST=%s\n",good?"PASS":"FAIL");fflush(stdout);sync();reboot(LINUX_REBOOT_CMD_POWER_OFF);for(;;)pause();}
@@ -51,23 +60,36 @@ int main(void){setvbuf(stdout,NULL,_IONBF,0);setvbuf(stderr,NULL,_IONBF,0);if(ge
  ck(mount("/dev/vda","/mnt","rustntfs",0,"experimental_redo_epoch")<0&&errno==EINVAL,"epoch without async refused");
  ck(mount("/dev/vda","/mnt","rustntfs",0,"experimental_redo_async_init,experimental_redo_epoch,experimental_redo_marker_fua")<0&&errno==EINVAL,"epoch v2-only FUA refused");
  ck(mount("/dev/vda","/mnt","rustntfs",0,"experimental_redo_async_init,experimental_redo_epoch,experimental_redo_borrow_input")<0&&errno==EINVAL,"epoch v2-only borrow flag refused");
+#ifdef EPOCH_BUNDLE
+ ck(mount("/dev/vda","/mnt","rustntfs",0,"experimental_redo_async_init,experimental_redo_batch_payload,experimental_group_commit,experimental_redo_epoch_bundle")<0&&errno==EINVAL,"bundle requires epoch");
+ ck(mount("/dev/vda","/mnt","rustntfs",0,"experimental_redo_async_init,experimental_redo_epoch,experimental_group_commit,experimental_redo_epoch_bundle")<0&&errno==EINVAL,"bundle requires payload batch");
+ ck(mount("/dev/vda","/mnt","rustntfs",0,"experimental_redo_async_init,experimental_redo_epoch,experimental_redo_batch_payload,experimental_redo_epoch_bundle")<0&&errno==EINVAL,"bundle requires group policy");
+#endif
  ck(!mount("/dev/vda","/mnt","rustntfs",0,INIT),"explicit zero-anchor v3 initialize");
  ck(mount("/dev/vda","/mnt2","rustntfs",0,"experimental_redo_async,experimental_redo_coalesce_checkpoint,experimental_redo_commit_fence,experimental_redo_batch_payload,experimental_redo_overlap_checkpoint,experimental_redo_merge_checkpoint,experimental_group_commit")<0&&errno==EBUSY,"live same SB v2/v3 mismatch refused");
- ck(!mount("/dev/vda","/mnt2","rustntfs",0,LIVE ",experimental_group_commit"),"same live v3 flags reattach");ck(!umount("/mnt2"),"second v3 clean unmount");
+#ifdef EPOCH_BUNDLE
+ ck(mount("/dev/vda","/mnt2","rustntfs",0,LIVE ",experimental_group_commit")<0&&errno==EBUSY,"live same SB bundle mismatch refused");
+ ck(mount("/dev/vda","/mnt","rustntfs",MS_REMOUNT,"experimental_redo_epoch_bundle")<0,"bundle reconfigure refused");
+#endif
+ ck(!mount("/dev/vda","/mnt2","rustntfs",0,LIVE ",experimental_group_commit" BUNDLE_OPT),"same live v3 flags reattach");ck(!umount("/mnt2"),"second v3 clean unmount");
  verify_path();ck(!umount("/mnt"),"clean v3 initialize unmount");
  ck(mount("/dev/vda","/mnt","rustntfs",0,"experimental_redo_async")<0,"v2 may not reinterpret v3 anchor");
  ck(mount("/dev/vda","/mnt","rustntfs",0,"experimental_redo_async_init,experimental_redo_epoch")<0,"v3 cannot reinitialize nonzero anchor");
  ck(!mount("/dev/vda","/mnt","rustntfs",0,LIVE),"explicit v3 reopen");verify_path();ck(!umount("/mnt"),"clean v3 reopen");native();stop(1);
 #else
 #if defined(EPOCH_POSTFLUSH_FAIL) || defined(EPOCH_TAIL_FAIL)
- ck(!mount("/dev/vda","/mnt","rustntfs",0,LIVE ",experimental_group_commit"),"existing clean v3 epoch group mount");
+ ck(!mount("/dev/vda","/mnt","rustntfs",0,LIVE ",experimental_group_commit" BUNDLE_OPT),"existing clean v3 epoch group mount");
 #else
  ck(!mount("/dev/vda","/mnt","rustntfs",0,INIT),"explicit v3 epoch group mount");
 #endif
  int a=open(path,O_RDWR|O_DSYNC),b=open(path,O_RDWR|O_DSYNC);ck(a>=0&&b>=0&&a!=b,"same inode distinct original O_DSYNC FDs");verify_fd(a);struct req x,y;
-#if defined(EPOCH_CLEAN)
+#if defined(EPOCH_CLEAN) || defined(EPOCH_LARGE)
  for(int i=0;i<16;i++){pattern(i);pair(a,b,LAST,&x,&y);both_ack(&x,&y);apply_expected();verify_fd(a);}
- ck(has_kmsg("RNTFS_EPOCH_GROUP_COMMITTED members=2"),"actual epoch group happened during wrap workload");close(a);close(b);ck(!umount("/mnt"),"clean epoch wrap final drain");ck(has_kmsg("RNTFS_REDO_EPOCH groups="),"durable epoch counters");native();stop(1);
+ ck(has_kmsg("RNTFS_EPOCH_GROUP_COMMITTED members=2"),"actual epoch group happened during wrap workload");close(a);close(b);ck(!umount("/mnt"),"clean epoch wrap final drain");ck(has_kmsg("RNTFS_REDO_EPOCH groups="),"durable epoch counters");
+#ifdef EPOCH_BUNDLE
+ ck(has_kmsg("RNTFS_REDO_EPOCH_BUNDLE bundles="),"durable epoch payload bundle counters");
+#endif
+ native();stop(1);
 #elif defined(EPOCH_OVERLAP_CONTROL)
  pattern(0);pair(a,b,0,&x,&y);both_ack(&x,&y);ck(!has_kmsg("RNTFS_EPOCH_GROUP_COMMITTED"),"overlapping ranges not grouped");
  ck(pread(a,actual,SIZE,0)==SIZE,"read overlap control");ck((!memcmp(actual,pa,PART)||!memcmp(actual,pb,PART))&&!memcmp(actual+PART,expected+PART,SIZE-PART),"overlap singleton whole final version");memcpy(expected,actual,SIZE);
