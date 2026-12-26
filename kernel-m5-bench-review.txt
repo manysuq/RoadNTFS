@@ -1,0 +1,24 @@
+36/36 complete CSV rows exactly matched distinct successful guest transcripts
+seed 1: original prep SHA verified
+seed 32: original prep SHA verified
+Actual kernel M5 batched payload while preserving both durable WAL phases; matched native control.
+runs mode First_ms Warm_ack_ms Warm_total_ms Repeat16_total_ms Drain_ms Repeat16_MiB/s Repeat16_sectors Repeat16_flushes Skipped_records_18_calls
+1 both 13.775 5.762 6.031 143.952 13.857 13.894 5672.0 42.0 13.0
+1 batch 13.193 5.573 5.871 142.104 14.276 14.074 5672.0 42.0 13.0
+1 native 12.496 3.273 3.612 54.569 5.668 36.652 4352.0 49.0 0.0
+runs=1 batch/both WARM_PWRITE_NS: median paired ratio=0.966 range=[0.951,9.657] faster 5/6
+runs=1 batch/both WARM_TOTAL_NS: median paired ratio=0.966 range=[0.957,9.688] faster 5/6
+runs=1 batch/both SUSTAIN_TOTAL_NS: median paired ratio=0.991 range=[0.953,11.054] faster 4/6
+runs=1 batch/native WARM_PWRITE_NS: median paired ratio=1.706 range=[1.519,16.405] faster 0/6
+runs=1 batch/native WARM_TOTAL_NS: median paired ratio=1.625 range=[1.440,15.698] faster 0/6
+runs=1 batch/native SUSTAIN_TOTAL_NS: median paired ratio=2.613 range=[2.507,29.070] faster 0/6
+32 both 13.724 5.819 6.121 148.537 14.709 13.465 5672.0 42.0 13.0
+32 batch 13.083 5.576 5.852 145.751 14.498 13.722 5672.0 42.0 13.0
+32 native 13.976 4.188 4.575 72.525 6.041 27.578 4352.0 49.0 0.0
+runs=32 batch/both WARM_PWRITE_NS: median paired ratio=0.960 range=[0.884,0.991] faster 6/6
+runs=32 batch/both WARM_TOTAL_NS: median paired ratio=0.956 range=[0.883,0.987] faster 6/6
+runs=32 batch/both SUSTAIN_TOTAL_NS: median paired ratio=0.977 range=[0.955,1.017] faster 5/6
+runs=32 batch/native WARM_PWRITE_NS: median paired ratio=1.326 range=[1.258,1.353] faster 0/6
+runs=32 batch/native WARM_TOTAL_NS: median paired ratio=1.287 range=[1.223,1.311] faster 0/6
+runs=32 batch/native SUSTAIN_TOTAL_NS: median paired ratio=2.005 range=[1.934,2.097] faster 0/6
+ded496b8b92bd9c7e3668619dce86ba46cb945ce22eb102f91990640fd5a8902  ../rust-ntfs-kernel-redo/tmp/redo-bench-suite-6drsnfac/matrix.csv

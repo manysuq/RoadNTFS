@@ -25,7 +25,7 @@ def read_matrix(path, cases=CASES, fields=FC):
                         raise ValueError(f"{key}: {phase} subinterval sum differs")
                 if x["SUSTAIN_TOTAL_NS"]!=x["SUSTAIN_WRITE_NS"]+x["DRAIN_NS"]:
                     raise ValueError(f"{key}: missing drain")
-                if "SKIPPED" in x and not (0<=x["SKIPPED"]<=17 and (key[2] in ("both","coalesce") or x["SKIPPED"]==0)):
+                if "SKIPPED" in x and not (0<=x["SKIPPED"]<=17 and (key[2] in ("both","coalesce","batch") or x["SKIPPED"]==0)):
                     raise ValueError(f"{key}: impossible checkpoint skip count")
                 out[key]=x
             except (TypeError,KeyError,ValueError) as e:
