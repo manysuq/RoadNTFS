@@ -32,12 +32,17 @@
 #else
 #define FUA_OPTIONS ""
 #endif
-#if defined(M4_FENCE) && defined(M4_COALESCE)
-#define ASYNC_OPTIONS "experimental_redo_async,experimental_redo_commit_fence,experimental_redo_coalesce_checkpoint" BATCH_OPTIONS BORROW_OPTIONS FUA_OPTIONS
-#elif defined(M4_FENCE)
-#define ASYNC_OPTIONS "experimental_redo_async,experimental_redo_commit_fence" BATCH_OPTIONS BORROW_OPTIONS FUA_OPTIONS
+#ifdef M11_LOG_BIO
+#define BIO_OPTIONS ",experimental_redo_overlap_checkpoint,experimental_redo_merge_checkpoint,experimental_redo_log_bio"
 #else
-#define ASYNC_OPTIONS "experimental_redo_async" BATCH_OPTIONS BORROW_OPTIONS FUA_OPTIONS
+#define BIO_OPTIONS ""
+#endif
+#if defined(M4_FENCE) && defined(M4_COALESCE)
+#define ASYNC_OPTIONS "experimental_redo_async,experimental_redo_commit_fence,experimental_redo_coalesce_checkpoint" BATCH_OPTIONS BORROW_OPTIONS FUA_OPTIONS BIO_OPTIONS
+#elif defined(M4_FENCE)
+#define ASYNC_OPTIONS "experimental_redo_async,experimental_redo_commit_fence" BATCH_OPTIONS BORROW_OPTIONS FUA_OPTIONS BIO_OPTIONS
+#else
+#define ASYNC_OPTIONS "experimental_redo_async" BATCH_OPTIONS BORROW_OPTIONS FUA_OPTIONS BIO_OPTIONS
 #endif
 static unsigned char expected[255123],actual[255123],buf[3*BLK] __attribute__((unused));
 static void stop(int good){printf("REDO_M3_GUEST=%s\n",good?"PASS":"FAIL");fflush(stdout);sync();reboot(LINUX_REBOOT_CMD_POWER_OFF);for(;;)pause();}
@@ -60,6 +65,13 @@ static void queue_info(void){
   if(n>0){value[n]=0;value[strcspn(value,"\n")]=0;printf("M10_QUEUE_%s=%s\n",names[i],value);}else printf("M10_QUEUE_%s=unavailable\n",names[i]);}
 }
 #endif
+#ifdef M11_LOG_BIO
+static int __attribute__((unused)) log_bio_kmsg(const char *needle){
+ int kfd=open("/dev/kmsg",O_RDONLY|O_NONBLOCK);ck(kfd>=0,"read actual direct log BIO kmsg");
+ char line[2048];ssize_t a;int found=0;while((a=read(kfd,line,sizeof(line)-1))>0){line[a]=0;if(strstr(line,needle))found=1;}
+ close(kfd);return found;
+}
+#endif
 static void module(const char *path){int fd=open(path,O_RDONLY);ck(fd>=0&&!syscall(SYS_finit_module,fd,"",0),path);close(fd);}
 static void baseline(void){
  for(size_t i=0;i<sizeof(expected);i++)expected[i]=(i*37+(i>>9)+13)%251;
@@ -78,7 +90,7 @@ static void __attribute__((unused)) native(void){
 }
 static void mounted(const char*opt){ck(!mount("/dev/vda","/mnt","rustntfs",0,opt),"mount explicit redo");}
 static void __attribute__((unused)) cut(void){
-#ifdef M10_FUA
+#if defined(M10_FUA) || defined(M11_LOG_BIO)
  /* Kernel printk can split a serial userspace marker. Repeat only the
   * observation, without any further filesystem operation. */
  for(;;){puts("REDO_M3_POWER_CUT_READY");fflush(stdout);usleep(20000);}
@@ -115,6 +127,10 @@ int main(void){
  ck(mount("/dev/vda","/other","rustntfs",0,"experimental_redo_marker_fua")<0&&errno==EINVAL,"FUA marker requires async redo");
  ck(mount("/dev/vda","/other","rustntfs",0,"experimental_redo_async,experimental_redo_commit_fence,experimental_redo_coalesce_checkpoint,experimental_redo_batch_payload,experimental_redo_overlap_checkpoint,experimental_redo_merge_checkpoint,experimental_redo_borrow_input")<0&&errno==EBUSY,"same live SB may not switch FUA marker off");
 #endif
+#ifdef M11_LOG_BIO
+ ck(mount("/dev/vda","/other","rustntfs",0,"experimental_redo_log_bio")<0&&errno==EINVAL,"log BIO requires async batch redo");
+ ck(mount("/dev/vda","/other","rustntfs",0,"experimental_redo_async,experimental_redo_commit_fence,experimental_redo_coalesce_checkpoint,experimental_redo_batch_payload,experimental_redo_overlap_checkpoint,experimental_redo_merge_checkpoint")<0&&errno==EBUSY,"same live SB may not switch log BIO off");
+#endif
  ck(!mount("/dev/vda","/other","rustntfs",0,ASYNC_OPTIONS),"matching async shared reference");
  ck(!umount("/other"),"release second reference");
  verify();
@@ -135,7 +151,7 @@ int main(void){
    memset(expected,0x80+i,sizeof(burst));
  }
 #endif
-#ifdef M9_BORROW
+#if defined(M9_BORROW) || defined(M11_LOG_BIO)
  patch(fd,sizeof(expected)-17,17,0x55); /* final partial cluster raw slack */
 #endif
  ck(!fsync(fd),"fsync durable WAL fence");ck(!syncfs(fd),"syncfs durable WAL fence");
@@ -143,10 +159,10 @@ int main(void){
  ck(!umount("/mnt"),"clean async unmount drains worker");
 #ifdef M4_COALESCE
  int kfd=open("/dev/kmsg",O_RDONLY|O_NONBLOCK);ck(kfd>=0,"read worker diagnostics");
- char line[2048];ssize_t a;unsigned long long skipped=0,full=0,partial=0,scratch=0,fua=0;int found=0,fua_found=0;
+ char line[2048];ssize_t a;unsigned long long skipped=0,full=0,partial=0,scratch=0,fua=0,spans=0,blocks=0,fallback=0,failed=0;int found=0,fua_found=0,bio_found=0;
  while((a=read(kfd,line,sizeof(line)-1))>0){line[a]=0;char *p=strstr(line,"RNTFS_REDO_CHECKPOINT skipped=");
    if(p)sscanf(p,"RNTFS_REDO_CHECKPOINT skipped=%llu",&skipped);
-   p=strstr(line,"RNTFS_REDO_BORROW full=");if(p){ck(sscanf(p,"RNTFS_REDO_BORROW full=%llu partial=%llu scratch=%llu",&full,&partial,&scratch)==3,"actual borrowed writer workspace counters");found++;}p=strstr(line,"RNTFS_REDO_FUA_MARKERS count=");if(p){ck(sscanf(p,"RNTFS_REDO_FUA_MARKERS count=%llu",&fua)==1,"actual durable FUA marker counter");fua_found++;}}
+   p=strstr(line,"RNTFS_REDO_BORROW full=");if(p){ck(sscanf(p,"RNTFS_REDO_BORROW full=%llu partial=%llu scratch=%llu",&full,&partial,&scratch)==3,"actual borrowed writer workspace counters");found++;}p=strstr(line,"RNTFS_REDO_FUA_MARKERS count=");if(p){ck(sscanf(p,"RNTFS_REDO_FUA_MARKERS count=%llu",&fua)==1,"actual durable FUA marker counter");fua_found++;}p=strstr(line,"RNTFS_REDO_LOG_BIO spans=");if(p){ck(sscanf(p,"RNTFS_REDO_LOG_BIO spans=%llu blocks=%llu fallback=%llu failed=%llu",&spans,&blocks,&fallback,&failed)==4,"actual direct log BIO counters");bio_found++;}}
  close(kfd);printf("REDO_COALESCED_RECORDS=%llu\n",skipped);
 #ifdef M9_BORROW
  ck(found==1&&full==16&&partial==25&&scratch==40,"actual aligned borrowed inputs, partial work and warmed scratch");
@@ -160,6 +176,12 @@ int main(void){
  ck(fua_found==0,"ordinary mode no FUA marker summary");
 #endif
  printf("FUA_MARKERS=%llu\n",fua);
+#ifdef M11_LOG_BIO
+ ck(bio_found==1&&spans+fallback==41&&spans>0&&failed==0,"actual complete log BIO spans + pre-IO fallback counts");
+#else
+ ck(bio_found==0,"ordinary mode no direct log BIO summary");
+#endif
+ printf("LOG_BIO_SPANS=%llu\nLOG_BIO_BLOCKS=%llu\nLOG_BIO_FALLBACK=%llu\nLOG_BIO_FAILED=%llu\n",spans,blocks,fallback,failed);
  ck(skipped>0,"actual whole superseded home records skipped");
 #endif
  mounted("experimental_redo");verify();ck(!umount("/mnt"),"sync redo sees async clean image");
@@ -172,18 +194,38 @@ int main(void){
 #ifdef M10_MARKER_FAIL
 #ifdef M10_TRACE_FAULT
  trace_start();ssize_t wr=pwrite(fd,large,sizeof(large),0);int err=errno;trace_end();errno=err;
+#ifdef M11_LOG_BIO
+ ck(wr<0&&err==EIO,"actual normal marker/barrier error before ACK");
+#else
  ck(wr<0&&err==EIO,"actual FUA marker/barrier error before ACK");
+#endif
 #else
  ck(pwrite(fd,large,sizeof(large),0)<0&&errno==EIO,"actual FUA marker/barrier error before ACK");
 #endif
 #else
+#if defined(M11_LOG_BIO) && defined(M10_TRACE_FAULT)
+ trace_start();ssize_t wr=pwrite(fd,large,sizeof(large),0);int err=errno;trace_end();errno=err;
+ ck(wr<0&&err==EIO,"actual direct descriptor/payload BIO error before marker");
+#else
  ck(pwrite(fd,large,sizeof(large),0)<0&&errno==EIO,"actual merged descriptor/payload error before marker");
+#endif
 #endif
  ck(fsync(fd)<0&&errno==EIO,"fsync error latch");
  ck(pread(fd,actual,BLK,0)<0&&errno==EIO,"read refused after failed batch");
+#ifdef M11_WARM_RETRY
+ close(fd);ck(!umount("/mnt"),"unmount latched failed direct log payload");
+ mounted(ASYNC_OPTIONS);verify();
+ fd=open(PATH,O_RDWR|O_DSYNC);ck(fd>=0,"warm remount old data and reuse same slot");
+ ck(pwrite(fd,large,sizeof(large),0)==sizeof(large)&&!fsync(fd)&&!syncfs(fd),"warm reuse actual full durable write");
+ ck(log_bio_kmsg("RNTFS_REDO_LOG_BIO_COMPLETED span=1 blocks=33"),"actual direct BIO success after failed slot reuse");
+ ck(pread(fd,actual,BLK,0)==BLK&&!memcmp(actual,large,BLK),"warm retry visible exact");
+#endif
 #else
  ck(pwrite(fd,large,sizeof(large),0)==sizeof(large),"maximum 32 data blocks + descriptor durable ACK");
  ck(!fsync(fd)&&!syncfs(fd),"durable ACK fences");
+#ifdef M11_LOG_BIO
+ ck(log_bio_kmsg("RNTFS_REDO_LOG_BIO_COMPLETED span=1 blocks=33"),"actual maximum33-block direct log BIO");
+#endif
  ck(pread(fd,actual,BLK,0)==BLK&&!memcmp(actual,large,BLK),"overlay read after maximum batch");
 #endif
  cut();

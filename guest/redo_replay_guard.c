@@ -19,7 +19,12 @@
 #define SIZE (32*B)
 #define PART (8*B)
 #define LAST (SIZE-PART)
-#define LIVE "experimental_redo_async,experimental_redo_epoch,experimental_redo_coalesce_checkpoint,experimental_redo_commit_fence,experimental_redo_batch_payload,experimental_redo_overlap_checkpoint,experimental_redo_merge_checkpoint"
+#ifdef RG_LOG_BIO
+#define RG_BIO_OPTIONS ",experimental_redo_log_bio"
+#else
+#define RG_BIO_OPTIONS ""
+#endif
+#define LIVE "experimental_redo_async,experimental_redo_epoch,experimental_redo_coalesce_checkpoint,experimental_redo_commit_fence,experimental_redo_batch_payload,experimental_redo_overlap_checkpoint,experimental_redo_merge_checkpoint" RG_BIO_OPTIONS
 #define INIT "experimental_redo_async_init,experimental_redo_epoch,experimental_redo_coalesce_checkpoint,experimental_redo_commit_fence,experimental_redo_batch_payload,experimental_redo_overlap_checkpoint,experimental_redo_merge_checkpoint,experimental_group_commit"
 static const char *path="/mnt/frag-write.bin";
 static unsigned char expected[SIZE],actual[SIZE],pa[PART],pb[PART];
@@ -79,6 +84,9 @@ int main(void) {
     struct req x,y;pattern(0);pair(a,b,LAST,&x,&y);
     ck(x.rc<0&&y.rc<0&&x.err==EIO&&y.err==EIO,"both callers EIO after ambiguous commit");
     ck(has_kmsg("RNTFS_EPOCH_GROUP_FAILED members=2")&&!has_kmsg("RNTFS_EPOCH_GROUP_COMMITTED"),"actual failed two-member certificate");
+#ifdef RG_LOG_BIO
+    ck(has_kmsg("RNTFS_REDO_LOG_BIO_COMPLETED span=1 blocks=9")&&has_kmsg("RNTFS_REDO_LOG_BIO_COMPLETED span=2 blocks=9"),"both actual direct payload BIO completions before ambiguous cert");
+#endif
     close(a);close(b);
     ck(!umount("/mnt"),"unmount latched failed writer, same live block device");
     trace_start();
