@@ -4803,6 +4803,38 @@ pub unsafe extern "C" fn rntfs_redo_capture_snapshot(storage:*const c_void,cache
     let o=unsafe{slice::from_raw_parts_mut(owned,redo::CACHE)};
     match s.capture(j,c,o){Ok(())=>0,Err(e)=>e}
 }
+// New off-lock shadow-proof path: the initialized snapshot + owned full
+// cache are disjoint from live state/cache. Prepare has no I/O or live
+// borrow. Capture and exact witnessed tail publication require C serializer.
+#[cfg(not(test))]
+fn shadow_snapshot_disjoint(spans:&[(usize,usize)])->Res<()>{
+    for (i,&(p,n)) in spans.iter().enumerate(){if p==0{return Err(EINVAL);}let end=p.checked_add(n).ok_or(EINVAL)?;for &(q,m) in spans.get(..i).ok_or(EINVAL)?{let z=q.checked_add(m).ok_or(EINVAL)?;if p<z&&q<end{return Err(EINVAL);}}}Ok(())
+}
+#[cfg(not(test))]
+#[no_mangle]
+pub unsafe extern "C" fn rntfs_redo_capture_snapshot_shadow(storage:*const c_void,cache:*const u8,snapshot:*mut c_void,owned:*mut u8)->i32{
+    if !storage.cast::<redo::State>().is_aligned()||!snapshot.cast::<redo::Snapshot>().is_aligned(){return EINVAL;}
+    if let Err(e)=shadow_snapshot_disjoint(&[(storage as usize,core::mem::size_of::<redo::State>()),(cache as usize,redo::CACHE),(snapshot as usize,core::mem::size_of::<redo::Snapshot>()),(owned as usize,redo::CACHE)]){return e;}
+    let Some(j)=(unsafe{storage.cast::<redo::State>().as_ref()})else{return EINVAL;};let Some(s)=(unsafe{snapshot.cast::<redo::Snapshot>().as_mut()})else{return EINVAL;};
+    let c=unsafe{slice::from_raw_parts(cache,redo::CACHE)};let o=unsafe{slice::from_raw_parts_mut(owned,redo::CACHE)};
+    match s.capture_shadow(j,c,o){Ok(())=>0,Err(e)=>e}
+}
+#[cfg(not(test))]
+#[no_mangle]
+pub unsafe extern "C" fn rntfs_redo_snapshot_shadow_prepare(snapshot:*mut c_void,owned:*const u8)->i32{
+    if !snapshot.cast::<redo::Snapshot>().is_aligned(){return EINVAL;}
+    if let Err(e)=shadow_snapshot_disjoint(&[(snapshot as usize,core::mem::size_of::<redo::Snapshot>()),(owned as usize,redo::CACHE)]){return e;}
+    let Some(s)=(unsafe{snapshot.cast::<redo::Snapshot>().as_mut()})else{return EINVAL;};let o=unsafe{slice::from_raw_parts(owned,redo::CACHE)};
+    match s.shadow_prepare(o){Ok(true)=>1,Ok(false)=>0,Err(e)=>e}
+}
+#[cfg(not(test))]
+#[no_mangle]
+pub unsafe extern "C" fn rntfs_redo_snapshot_shadow_retire(ctx:*mut c_void,storage:*mut c_void,snapshot:*mut c_void,scratch:*mut u8)->i32{
+    if ctx.is_null()||!storage.cast::<redo::State>().is_aligned()||!snapshot.cast::<redo::Snapshot>().is_aligned(){return EINVAL;}
+    if let Err(e)=shadow_snapshot_disjoint(&[(storage as usize,core::mem::size_of::<redo::State>()),(snapshot as usize,core::mem::size_of::<redo::Snapshot>()),(scratch as usize,redo::BLOCK)]){return e;}
+    let Some(j)=(unsafe{storage.cast::<redo::State>().as_mut()})else{return EINVAL;};let Some(s)=(unsafe{snapshot.cast::<redo::Snapshot>().as_mut()})else{return EINVAL;};let b=unsafe{slice::from_raw_parts_mut(scratch,redo::BLOCK)};
+    let mut io=KernelJournalIo{ctx,limit:j.desc.volume_bytes};match s.shadow_retire(j,&mut io,b){Ok(())=>0,Err(e)=>e}
+}
 #[cfg(not(test))]
 #[no_mangle]
 pub unsafe extern "C" fn rntfs_redo_snapshot_home(ctx:*mut c_void,snapshot:*mut c_void,
