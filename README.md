@@ -49,3 +49,18 @@ atomic hardware or one barrier. 16x128KiB + final HOME/clean: 4488 sectors,
 ~5144 sectors/38 FF and shadow v2 ~4640/37. Exact model counts, not elapsed
 time. Current hardware native FUA=1 makes conditional small selector FUA
 meaningful, but default QEMU emulates and this model does not benchmark it.
+
+## Corrected strict v2 format (supersedes initial model)
+
+The first version embedded rich mapping/postimage CRC fields in the
+selector seal. That weakened independent descriptor corruption evidence:
+a damaged selected descriptor could look like a torn selector. It was
+**never loaded or accepted as equivalent**. Version 2 uses separate
+immutable descriptor per bank, durable alongside DATA before a separate
+minimal selector publication. Valid selected selector plus corrupt
+descriptor (including recomputed descriptor-local CRC) or DATA refuses
+recovery. Stale descriptor/data are intentionally not required. New
+tests enumerate arbitrary independent four-way descriptor+three DATA
+persistence choices through 10 bank reuses (2,650 cuts total), plus 73
+HOME/clean recuts. 16×128KiB and final clean: **4616 sectors, 34 durable
+edges**, not the earlier inline count. No hardware throughput claim.

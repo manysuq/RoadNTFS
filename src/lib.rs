@@ -4,7 +4,8 @@
 const B: usize = 4096;
 const MAX: usize = 32;
 const CRC_AT: usize = B - 4;
-const MAGIC: &[u8; 8] = b"RNTFBK01";
+const MAGIC: &[u8; 8] = b"RNTFBK02";
+const DESC_MAGIC: &[u8; 8] = b"RNTFBD02";
 type Block = [u8; B];
 type Payload = Vec<Block>;
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -85,7 +86,7 @@ impl Layout {
         {
             return Err(Err::Invalid);
         }
-        let bytes = (2 * (1 + targets.len()) * B) as u64;
+        let bytes = (2 * (2 + targets.len()) * B) as u64;
         if add(base, bytes)? > vol_bytes {
             return Err(Err::Invalid);
         }
@@ -113,11 +114,14 @@ impl Layout {
     fn len(&self) -> usize {
         self.targets.len() * B
     }
-    fn bank(&self, slot: usize) -> Res<u64> {
+    fn descriptor(&self, slot: usize) -> Res<u64> {
         if slot > 1 {
             return Err(Err::Invalid);
         }
-        add(self.base, (2 * B + slot * self.len()) as u64)
+        add(self.base, (2 * B + slot * (self.len() + B)) as u64)
+    }
+    fn bank(&self, slot: usize) -> Res<u64> {
+        add(self.descriptor(slot)?, B as u64)
     }
     fn range(&self, owner: u64, seq: u64, off: u64, len: usize) -> Res<usize> {
         if owner != self.owner || seq != self.seq || len == 0 || off < self.logical {
@@ -156,7 +160,7 @@ impl Witness {
             kind: Kind::Data(p.iter().map(|b| crc(b)).collect()),
         }
     }
-    fn encode(&self, l: &Layout) -> Res<Block> {
+    fn encode_descriptor(&self, l: &Layout) -> Res<Block> {
         if self.gen == 0 || self.slot > 1 || (self.gen - 1) % 2 != self.slot as u64 {
             return Err(Err::Invalid);
         }
@@ -164,8 +168,8 @@ impl Witness {
             return Err(Err::Invalid);
         }
         let mut b = [0; B];
-        b[..8].copy_from_slice(MAGIC);
-        put32(&mut b, 8, 1);
+        b[..8].copy_from_slice(DESC_MAGIC);
+        put32(&mut b, 8, 2);
         for (at, v) in [
             (16, l.volume),
             (24, l.anchor),
@@ -192,13 +196,13 @@ impl Witness {
         seal(&mut b);
         Ok(b)
     }
-    fn decode(b: &Block, l: &Layout, slot: usize) -> Res<Option<Self>> {
+    fn decode_descriptor(b: &Block, l: &Layout, slot: usize) -> Res<Option<Self>> {
         // Only a failed seal can mean incomplete terminal publication.
         // Never reinterpret a valid seal with wrong format/owner/plan.
         if !sealed(b) {
             return Ok(None);
         }
-        if b[..8] != MAGIC[..] || get32(b, 8) != 1 || b[12..16].iter().any(|&v| v != 0) {
+        if b[..8] != DESC_MAGIC[..] || get32(b, 8) != 2 || b[12..16].iter().any(|&v| v != 0) {
             return Err(Err::Corrupt);
         }
         let gen = get(b, 48);
@@ -254,14 +258,92 @@ impl Witness {
         }))
     }
 }
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+struct Selection {
+    gen: u64,
+    slot: usize,
+    active: bool,
+    check: u32,
+}
+impl Witness {
+    fn encode(&self, l: &Layout) -> Res<Block> {
+        let rich = self.encode_descriptor(l)?;
+        let active = matches!(self.kind, Kind::Data(_));
+        let check = if active { get32(&rich, CRC_AT) } else { 0 };
+        let mut b = [0; B];
+        b[..8].copy_from_slice(MAGIC);
+        put32(&mut b, 8, 2);
+        for (at, v) in [
+            (16, l.volume),
+            (24, l.anchor),
+            (32, self.gen),
+            (40, self.slot as u64),
+            (48, l.vol_bytes),
+            (56, l.base),
+            (64, l.descriptor(self.slot)?),
+            (72, l.bank(self.slot)?),
+            (80, u64::from(active)),
+        ] {
+            put(&mut b, at, v);
+        }
+        put32(&mut b, 88, check);
+        seal(&mut b);
+        Ok(b)
+    }
+}
+impl Selection {
+    fn decode(b: &Block, l: &Layout, slot: usize) -> Res<Option<Self>> {
+        if !sealed(b) {
+            return Ok(None);
+        }
+        if b[..8] != MAGIC[..] || get32(b, 8) != 2 || b[12..16].iter().any(|&x| x != 0) {
+            return Err(Err::Corrupt);
+        }
+        let gen = get(b, 32);
+        if gen == 0 || slot > 1 || (gen - 1) % 2 != slot as u64 {
+            return Err(Err::Corrupt);
+        }
+        for (at, v) in [
+            (16, l.volume),
+            (24, l.anchor),
+            (40, slot as u64),
+            (48, l.vol_bytes),
+            (56, l.base),
+            (64, l.descriptor(slot)?),
+            (72, l.bank(slot)?),
+        ] {
+            if get(b, at) != v {
+                return Err(Err::Corrupt);
+            }
+        }
+        let active = match get(b, 80) {
+            0 => false,
+            1 => true,
+            _ => return Err(Err::Corrupt),
+        };
+        let check = get32(b, 88);
+        if (!active && check != 0) || b[92..CRC_AT].iter().any(|&x| x != 0) {
+            return Err(Err::Corrupt);
+        }
+        Ok(Some(Self {
+            gen,
+            slot,
+            active,
+            check,
+        }))
+    }
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 struct Media {
     w: [Block; 2],
+    desc: [Block; 2],
     bank: [Payload; 2],
     home: Payload,
 }
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum Event {
+    Descriptor(usize),
     Bank(usize, usize),
     BankFlush,
     Witness(usize),
@@ -289,7 +371,7 @@ enum Guard {
 }
 #[derive(Clone, Debug)]
 enum WriteCut {
-    BankPartial(Vec<u8>),
+    BankPartial(Vec<u8>, u8),
     BankStableError,
     Pub(PubCut),
 }
@@ -312,6 +394,7 @@ impl Sim {
         assert_eq!(l.targets.len(), home.len());
         let d = Media {
             w: [[0; B]; 2],
+            desc: [[0; B]; 2],
             bank: [vec![[0; B]; home.len()], vec![[0; B]; home.len()]],
             home,
         };
@@ -357,9 +440,16 @@ impl Sim {
             persist(&mut self.d.bank[slot][i], new, mode);
         }
     }
-    fn stable_bank(&mut self, slot: usize, data: &[Block]) {
+    fn write_descriptor(&mut self, slot: usize, descriptor: &Block, mode: u8) {
+        self.events.push(Event::Descriptor(slot));
+        self.v.desc[slot] = *descriptor;
+        persist(&mut self.d.desc[slot], descriptor, mode);
+    }
+    fn stable_bank(&mut self, slot: usize, descriptor: &Block, data: &[Block]) {
+        self.write_descriptor(slot, descriptor, 1);
         self.write_bank(slot, data, &vec![1; data.len()]);
         self.events.push(Event::BankFlush);
+        self.d.desc[slot] = self.v.desc[slot];
         self.d.bank[slot] = self.v.bank[slot].clone();
     }
     fn publish(&mut self, l: &Layout, w: &Witness, cut: PubCut) -> Res<()> {
@@ -429,9 +519,9 @@ fn persist(old: &mut Block, new: &Block, mode: u8) {
     }
 }
 fn select(m: &Media, l: &Layout, bank_eio: Option<usize>) -> Res<Witness> {
-    let a = Witness::decode(&m.w[0], l, 0)?;
-    let b = Witness::decode(&m.w[1], l, 1)?;
-    let w = match (a, b) {
+    let a = Selection::decode(&m.w[0], l, 0)?;
+    let b = Selection::decode(&m.w[1], l, 1)?;
+    let selected = match (a, b) {
         (Some(a), Some(b)) => {
             let (old, new) = if a.gen < b.gen { (a, b) } else { (b, a) };
             if old.gen.checked_add(1) != Some(new.gen) {
@@ -442,9 +532,22 @@ fn select(m: &Media, l: &Layout, bank_eio: Option<usize>) -> Res<Witness> {
         (Some(a), None) | (None, Some(a)) => a,
         (None, None) => return Err(Err::Corrupt),
     };
-    if w.gen < 2 {
+    if selected.gen < 2 {
         return Err(Err::Corrupt);
     }
+    let w = if !selected.active {
+        Witness::clean(selected.gen, selected.slot)
+    } else {
+        let d = &m.desc[selected.slot];
+        if get32(d, CRC_AT) != selected.check {
+            return Err(Err::Corrupt);
+        }
+        let w = Witness::decode_descriptor(d, l, selected.slot)?.ok_or(Err::Corrupt)?;
+        if w.gen != selected.gen || w.slot != selected.slot || !matches!(w.kind, Kind::Data(_)) {
+            return Err(Err::Corrupt);
+        }
+        w
+    };
     // IMPORTANT: only selected witness data is checked. An older valid
     // witness may legally name an inactive, partially overwritten bank.
     if let Kind::Data(cs) = &w.kind {
@@ -540,19 +643,21 @@ impl Session {
             .collect();
         let next = Witness::data(gen, slot, &p);
         next.encode(l)?; // prove witness/sequence/plan before ANY write
+        let descriptor = next.encode_descriptor(l)?;
         match cut {
-            WriteCut::BankPartial(modes) => {
+            WriteCut::BankPartial(modes, dm) => {
+                d.write_descriptor(slot, &descriptor, dm);
                 d.write_bank(slot, &p, &modes);
                 self.failed = true;
                 Err(Err::Io)
             }
             WriteCut::BankStableError => {
-                d.stable_bank(slot, &p);
+                d.stable_bank(slot, &descriptor, &p);
                 self.failed = true;
                 Err(Err::Io)
             }
             WriteCut::Pub(o) => {
-                d.stable_bank(slot, &p);
+                d.stable_bank(slot, &descriptor, &p);
                 match d.publish(l, &next, o) {
                     Ok(()) => {
                         self.w = next;
@@ -661,12 +766,18 @@ mod tests {
             let new = payload(3, 20 + generation);
             // Arbitrary torn DATA before its durability edge; stale bank
             // witness often remains valid and points to this incomplete bank.
-            for m in 0..64 {
+            for m in 0..256 {
                 let modes = (0..3).map(|i| ((m >> (2 * i)) & 3) as u8).collect();
                 let mut d = base.clone();
                 let mut s = Session::open(&mut d, &l, Guard::Ack).unwrap();
                 assert_eq!(
-                    full(&mut s, &mut d, &l, &new, WriteCut::BankPartial(modes)),
+                    full(
+                        &mut s,
+                        &mut d,
+                        &l,
+                        &new,
+                        WriteCut::BankPartial(modes, ((m >> 6) & 3) as u8)
+                    ),
                     Err(Err::Io)
                 );
                 assert_eq!(s.visible(&d, &l), Err(Err::Latched));
@@ -695,8 +806,12 @@ mod tests {
                     assert_eq!(s.visible(&d, &l), Err(Err::Latched));
                 }
                 assert_eq!(
-                    &d.events[..2],
-                    &[Event::Bank(inactive, 3 * B), Event::BankFlush][..]
+                    &d.events[..3],
+                    &[
+                        Event::Descriptor(inactive),
+                        Event::Bank(inactive, 3 * B),
+                        Event::BankFlush
+                    ][..]
                 ); // on success s.w moved; adjust below
                 let got = cold(d.clone(), &l);
                 assert!(got == old || got == new);
@@ -725,7 +840,7 @@ mod tests {
             base = base.crash();
             old = new;
         }
-        assert_eq!(cuts, 730);
+        assert_eq!(cuts, 2650);
         println!("ordinary bank and witness cuts={cuts}");
     }
     #[test]
@@ -773,7 +888,7 @@ mod tests {
         let mut t = d.clone();
         t.bank_eio = Some(stale);
         assert!(Session::open(&mut t, &l, Guard::Ack).is_ok());
-        for at in [16, 24, 32, 40, 64, 96, 112, 128] {
+        for at in [16, 24, 32, 40, 48, 56, 64, 72, 80, 88, 128] {
             let mut t = d.clone();
             t.d.w[active][at] ^= 1;
             seal(&mut t.d.w[active]);
@@ -784,6 +899,30 @@ mod tests {
             ));
             assert!(t.events.is_empty());
         }
+        // A selected rich descriptor has its own seal, bound by a
+        // separate still-valid selector. Corruption is not terminal ambiguity.
+        for at in [16, 48, 128, 136, CRC_AT] {
+            for reseal in [false, true] {
+                if at == CRC_AT && reseal {
+                    continue;
+                }
+                let mut t = d.clone();
+                t.d.desc[active][at] ^= 1;
+                if reseal {
+                    seal(&mut t.d.desc[active]);
+                }
+                assert!(sealed(&t.d.w[active]));
+                let mut t = t.crash();
+                assert!(matches!(
+                    Session::open(&mut t, &l, Guard::Ack),
+                    Err(Err::Corrupt)
+                ));
+                assert!(t.events.is_empty());
+            }
+        }
+        let mut t = d.clone();
+        t.d.desc[stale][128] ^= 1;
+        assert_eq!(cold(t, &l), newer);
         // Explicit limitation retained from strict WAL: if latest witness
         // itself suffers undetectable-as-torn corruption after ACK,
         // older valid bank may be selected. No arbitrary witness-loss claim.
@@ -885,7 +1024,7 @@ mod tests {
                 &mut base,
                 &l,
                 &payload(3, 4),
-                WriteCut::BankPartial(vec![1, 2, 0])
+                WriteCut::BankPartial(vec![1, 2, 0], 2)
             ),
             Err(Err::Io)
         );
@@ -1011,12 +1150,12 @@ mod tests {
         for &e in &d.events {
             match e {
                 Event::Bank(_, len) | Event::Home(len) => bytes += len,
-                Event::Witness(_) => bytes += B,
+                Event::Descriptor(_) | Event::Witness(_) => bytes += B,
                 Event::BankFlush | Event::WitnessFlush | Event::HomeFlush => ff += 1,
                 Event::Guard => panic!("unexpected guard"),
             }
         }
-        assert_eq!(bytes / 512, 4488);
+        assert_eq!(bytes / 512, 4616);
         assert_eq!(ff, 34);
         assert!(matches!(select(&d.d, &l, None).unwrap().kind, Kind::Clean));
         println!(
