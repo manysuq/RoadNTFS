@@ -1,0 +1,9 @@
+cut cert True new raw blocks 0 whole exact native recovery
+payload-fail cert False new raw blocks 0 whole exact native recovery
+marker-fail cert False new raw blocks 0 whole exact native recovery
+postflush-fail cert True new raw blocks 0 whole exact native recovery
+worker-fail cert True new raw blocks 15 whole exact native recovery
+tail-fail cert True new raw blocks 16 whole exact native recovery
+reverse wrap exact
+4-caller stress exact
+A2 combined bundle independent read-only raw cert/trace/owner/native gate PASS

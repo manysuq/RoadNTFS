@@ -1,17 +1,18 @@
 #!/usr/bin/env python3
 """Independent read-only raw evidence, A2 private regular guest fixtures only."""
 from pathlib import Path
-import hashlib, re, stat, struct, subprocess
+import argparse, hashlib, re, stat, struct, subprocess
 B=4096; P=8*B; SZ=32*B; J=(2+8*34)*B
-R=Path.home()/"projects/rust-ntfs-kernel-epoch-multiowner/tmp/redo-multiowner-suite-r2skah6q"
+ap=argparse.ArgumentParser();ap.add_argument("--combined",action="store_true");combined=ap.parse_args().combined
+R=Path.home()/("projects/rust-ntfs-kernel-epoch-combined/tmp/redo-multiowner-bundle-suite-1zi5ltiw" if combined else "projects/rust-ntfs-kernel-epoch-multiowner/tmp/redo-multiowner-suite-r2skah6q")
 S=R/"seed-32/volume.img"; N=("frag-write.bin","second-write.bin")
 IDS=(36,79); SEQ=1
 
 def read(p):
     assert stat.S_ISREG(p.lstat().st_mode) and p.stat().st_size==64*1024**2
     return p.read_bytes()
-seed=read(S); assert hashlib.sha256(seed).hexdigest()=="45d9857a8eb72517ad7af3a618ac019e5688a2f2d754b8707c0c29e31203866e"
-assert hashlib.sha256(read(R/"seed-1/volume.img")).hexdigest()=="ff28db6a036c3b956ac49aadbb9c4f5739b6a492f33ac113826b8f5ce9d8b027"
+seed=read(S); assert hashlib.sha256(seed).hexdigest()==("d51308c3c1ba70387da828f2c5022b18a9c3e65d8ec7f514833dd9a7b0f752f4" if combined else "45d9857a8eb72517ad7af3a618ac019e5688a2f2d754b8707c0c29e31203866e")
+assert hashlib.sha256(read(R/"seed-1/volume.img")).hexdigest()==("39d71426ca5f45faa09f714b1a89d368827c27556fe536dbff71a14edf2166b1" if combined else "ff28db6a036c3b956ac49aadbb9c4f5739b6a492f33ac113826b8f5ce9d8b027")
 def mapfile(name):
     s=subprocess.check_output(["ntfscluster","-F","/"+name,str(S)],text=True)
     runs=[tuple(map(int,m)) for m in re.findall(r"^\s*(\d+)\s+(\d+)\s+(\d+)\s*$",s,re.M)]
@@ -117,11 +118,24 @@ for tag,rec,valid,changed in (("cut","cut-recovery",True,0),("payload-fail","pay
             f=re.search(r"FF .*\[(-?\d+)\]$",line);w=re.search(r"WS \(\) (\d+) \+ (\d+) .*\[(-?\d+)\]$",line)
             if f:events.append(("F",int(f.group(1))))
             elif w and int(w.group(2))>0:events.append(tuple(map(int,w.groups())))
-        assert events==[(desc(1)//512,72,0),(desc(2)//512,72,0),("F",0),(marker(1)//512,8,0),("F",-5)],events
+        wanted=[(desc(1)//512,72,0),(desc(2)//512,72,0),("F",0),(marker(1)//512,8,0),("F",-5)]
+        if combined:
+            assert set(events[:2])==set(wanted[:2]) and events[2:]==wanted[2:],events
+            def event(kind,sec):return re.search(fr"block_rq_{kind}: .* WS .* {sec} \+ 72 .*",t)
+            i1,i2,c1,c2=(event(k,desc(seq)//512) for k,seq in (("issue",1),("issue",2),("complete",1),("complete",2)))
+            assert all((i1,i2,c1,c2)) and max(i1.start(),i2.start())<min(c1.start(),c2.start())
+        else:assert events==wanted,events
     final=image(rec);assert head(final)[1]==(2 if valid else 0);exact(final,new if valid else old)
     guest(rec,("recover-new" if valid else "recover-old")+".log","REDO_MULTIOWNER_GUEST=PASS")
     print(tag,"cert",valid,"new raw blocks",changed,"whole exact native recovery")
 raw=image("clean");assert head(raw)[1]==32;exact(raw,logical(15,True));print("reverse wrap exact")
 raw=image("stress");assert head(raw)[1]==32;exact(raw,logical(7,stress=True));print("4-caller stress exact")
 raw=image("control");assert head(raw)[1]==2;exact(raw,new);assert cert(raw,1,1)|cert(raw,2,1)==set(IDS);guest("control","control.log","PASS: A1 default distinct owners not grouped")
-print("A2 independent read-only raw cert/trace/owner/native gate PASS")
+if combined:
+    for tag in ("clean","stress"):
+        log=guest(tag,tag+".log","REDO_MULTIOWNER_GUEST=PASS")
+        groups,members=map(int,re.search(r"RNTFS_REDO_EPOCH groups=(\d+) members=(\d+)",log).groups())
+        bundles,large=map(int,re.search(r"RNTFS_REDO_EPOCH_BUNDLE bundles=(\d+) large=(\d+)",log).groups())
+        assert groups==bundles and members==2*groups and large==0
+    guest("control","control.log","RNTFS_REDO_EPOCH_BUNDLE bundles=0 large=0")
+print("A2 combined bundle" if combined else "A2", "independent read-only raw cert/trace/owner/native gate PASS")
