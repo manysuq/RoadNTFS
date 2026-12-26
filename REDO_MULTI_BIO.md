@@ -19,3 +19,18 @@ Maximum actual bound `RNTFS_CPUSET=8-9 python3 -B scripts/redo-multibio-max-test
 ## Performance hypothesis, pending measurement
 
 The previous one-span direct BIO has no robust per-pair end-to-end gain over already merged BH requests (see REDO_LOG_BIO.md in its original branch). Multi-span should remove serial completion round trips precisely where previous large groups fell back to one payload record at a time (e.g. 8×16 KiB = 40 blocks), not necessarily improve small groups already fitting the old 32-block bundle. Match all modes on identical workload/seed/kernel/final drain, count actual group sizes/fallbacks and keep all outliers. Native NTFS in-place semantics do not promise exactly our DATA request old/new failure semantics. No parity claim before measurement.
+
+## Matched actual wide8 matrix
+
+`RNTFS_CPUSET=8-9 python3 -B scripts/epoch-queue-bench.py --modes queue queuebio queuemulti native --workloads wide8`, exact 48/48 rows, six randomized matched rounds ×1/32 physical-run pinned 64 MiB seed layouts ×4 modes. Same normal module SHA, 8 simultaneous original 16 KiB O_DSYNC calls spanning whole 128 KiB file (different FDs), per-original fsync+syncfs, FIRST/WARM after same prior read, 16 repetitions plus full final durable drain. Every row actual guest exact native readback and independent raw/mapping/bitmap comparison. CSV `results/redo-multibio-wide8-matrix.csv`, SHA256 `44f8f2c0f5c9536221a06f6a09cd3697ec3a698195fda46fdb18098e65a40d24`, root `tmp/epoch-queue-bench-suite-8o2t8zez`, log `tmp/multibio-wide8-matrix.log`.
+
+Medians ms (layout1 / 32), same driver binary:
+
+| mode | Warm 8-caller wall | 16 batches + full drain | sustained caller ACK p95 |
+|---|---:|---:|---:|
+| legacy A3 bundle with large fallback | 16.085 / 16.656 | 284.973 / 297.310 | 17.239 / 17.345 |
+| sequential direct record BIO | 13.463 / 14.501 | 269.732 / 293.746 | 15.892 / 17.588 |
+| vector multi-span BIO | 11.020 / 17.651 | 270.203 / 286.200 | 16.878 / 18.140 |
+| stock native ntfs3 | 10.206 / 11.124 | 183.137 / 198.089 | 9.010 / 9.098 |
+
+Paired median ratios (not ratio-of-medians): vector/legacy warm .730/.940 (6/6 and 4/6 faster), sustained 1.007/.992 (3/6 and 4/6 faster); vector/sequential direct warm .879/1.285 (6/6 and 1/6), sustained 1.004/.965 (3/6 and 4/6). Vector/native sustained 1.492/1.475, 0/6 faster in both; retain large variance/outliers (1-run sustained vector/native range1.369–2.710). Actual grouped vector spans median143/143.5, blocks715/717.5; all direct/vector rows zero fallback/error, exact account all144 original requests, no assumption all entered full8 group. Legacy large-bundle fallback actually median16 both. Vector sustained WRITE sectors9504/9516, flush74/75 vs native4408/4440 and267.5/270.5 (device completed flush counts, not equal per-request real persistence costs). **No robust sustained end-to-end win from vector alone despite actual parallel I/O; warm one-run improvement robust.** Keep opt-in, no parity claim. More promising exact same-guarantee architecture is increased durable pending capacity and packed descriptors/postimages to reduce physical bytes/checkpoint pressure; preserve both barriers. Native in-place write crash semantics still differ; measured caller fences identical, private mode retains stronger atomic DATA guarantee.
