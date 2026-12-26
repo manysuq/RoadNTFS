@@ -3052,7 +3052,8 @@ static ssize_t rntfs_write_iter_internal(struct kiocb *iocb, struct iov_iter *fr
 	struct rntfs_file_data *data = inode->i_private;
 	struct address_space *mapping = inode->i_mapping;
 	size_t count = iov_iter_count(from), done = 0;
-	u64 plan[RNTFS_BATCH / RNTFS_SCRATCH];
+	/* Rust planning takes an ordinary initialized mutable slice. */
+	u64 plan[RNTFS_BATCH / RNTFS_SCRATCH] = {};
 	u8 *input = NULL, *scratch = NULL, *bitmap = NULL, *new_blocks = NULL, *old_blocks = NULL;
 	loff_t pos = iocb->ki_pos;
 	u64 end, aligned_pos, aligned_end;
@@ -3170,8 +3171,12 @@ static ssize_t rntfs_write_iter_internal(struct kiocb *iocb, struct iov_iter *fr
 		if (rc)
 			goto unlock;
 		if (!data->write_verified) {
-			scratch = kmalloc(RNTFS_SCRATCH, GFP_NOFS);
-			bitmap = kmalloc(RNTFS_SCRATCH, GFP_NOFS);
+			/* Packed FFI uses initialized Rust &mut [u8] work buffers.
+			 * Do not depend on host init-on-alloc defaults. */
+			scratch = mnt->redo_packed ? kzalloc(RNTFS_SCRATCH, GFP_NOFS) :
+							     kmalloc(RNTFS_SCRATCH, GFP_NOFS);
+			bitmap = mnt->redo_packed ? kzalloc(RNTFS_SCRATCH, GFP_NOFS) :
+							    kmalloc(RNTFS_SCRATCH, GFP_NOFS);
 			if (!scratch || !bitmap) {
 				rc = -ENOMEM;
 				goto unlock;
@@ -3218,7 +3223,8 @@ static ssize_t rntfs_write_iter_internal(struct kiocb *iocb, struct iov_iter *fr
                     scratch = mnt->redo_scratch;
                     borrowed_scratch = true;
                 } else {
-                    scratch = kmalloc(RNTFS_SCRATCH, GFP_NOFS);
+                    scratch = mnt->redo_packed ? kzalloc(RNTFS_SCRATCH, GFP_NOFS) :
+                                                 kmalloc(RNTFS_SCRATCH, GFP_NOFS);
                 }
             }
             /* Exact aligned, fully overwritten plan has already been
@@ -3250,11 +3256,15 @@ static ssize_t rntfs_write_iter_internal(struct kiocb *iocb, struct iov_iter *fr
                 u64 logical = aligned_pos + i * RNTFS_SCRATCH;
                 if (logical >= (u64)pos && logical + RNTFS_SCRATCH <= end)
                     continue;
-                if (mnt->redo_async)
+                if (mnt->redo_async) {
+                    /* Only partial edge destinations cross the output
+                     * slice FFI here. Full blocks are copied from input. */
+                    if (mnt->redo_packed)
+                        memset(new_blocks + i * RNTFS_SCRATCH, 0, RNTFS_SCRATCH);
                     rc = rntfs_redo_read_visible(sb, mnt->redo, mnt->redo_cache,
                                                  plan[i], new_blocks + i * RNTFS_SCRATCH,
                                                  RNTFS_SCRATCH);
-                else
+                } else
                     rc = rntfs_read_disk(sb, plan[i], new_blocks + i * RNTFS_SCRATCH,
                                          RNTFS_SCRATCH);
                 if (rc == -EUCLEAN && mnt->redo_async) {
@@ -3516,7 +3526,8 @@ static ssize_t rntfs_epoch_pair_apply(struct kiocb *iocb, struct rntfs_group_req
     struct rntfs_file_data *da = ia->i_private, *db = ib->i_private;
     struct address_space *ma = ia->i_mapping, *mb = ib->i_mapping;
     bool separate = ia != ib;
-    u64 plan_a[RNTFS_BATCH / RNTFS_SCRATCH], plan_b[RNTFS_BATCH / RNTFS_SCRATCH];
+    /* Both exact plan outputs are initialized before the Rust slice FFI. */
+    u64 plan_a[RNTFS_BATCH / RNTFS_SCRATCH] = {}, plan_b[RNTFS_BATCH / RNTFS_SCRATCH] = {};
     u64 end_a, end_b;
     size_t na, nb, i, j;
     u8 *scratch = NULL, *bitmap = NULL;
