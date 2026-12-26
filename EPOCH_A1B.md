@@ -70,3 +70,29 @@ application workload, six randomized matched repetitions × 2 layouts × 3
 modes; bundle counters must match true group count, no assumed grouping.
 Pending results until complete. A1b lowers completion rounds, not the two
 persistence barriers. No claims beyond measured rows.
+
+### Complete matched timing (36/36 exact)
+
+`tmp/epoch-bench-suite-ygfdd1wz/matrix.csv`, SHA256
+`3b899a9ebcb0a1d94d7cb3b13c44ce08fd0c352e6412ed5f5356e354d57e9f88`;
+serial details `tmp/epoch-bundle-bench-matrix.log`. Six matched rounds per
+layout, identical verified module/hash, exact raw/native/map/bitmap and
+actual groups, no excluded slow sample. Median ms (1-run /32-run):
+
+| Mode | Warm pair | 16 pairs+drain | ACK p50 /p95 (1-run) | ACK p50 /p95 (32-run) |
+|---|---:|---:|---:|---:|
+| v3 group | 7.187 /7.061 | 174.422 /196.801 | 8.753 /11.571 | 9.579 /14.984 |
+| v3 bundle | 7.186 /7.105 | 178.267 /202.891 | 8.999 /12.160 | 9.454 /14.819 |
+| Stock ntfs3 | 5.396 /4.529 | 87.505 /108.133 | 4.352 /5.108 | 4.609 /7.900 |
+
+Every bundle sample actually co-published all 18 pairs (36 members),
+18 bundles, zero large fallback. Both group and bundle sustained median
+50 flush completions; group→bundle median write I/Os123→124 /235→235,
+sectors3528→3592 /3528→3528. Paired group/bundle speed medians 1.004× and
+0.999× sustained (4/6,3/6); warm0.997× and1.052× (3/6,4/6). No robust
+latency gain. Both modes remain slower than native in all matched warm
+and sustained rows; same application durability calls but distinct
+pre-ACK crash guarantees. The improvement in issue overlap is proven by
+actual traces, not a measured throughput win. Keep explicit optional
+mode, don't present as default or parity. Next N-caller groups and
+multi-page BIO log payloads target larger amortization; no weaker barriers.
