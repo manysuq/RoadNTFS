@@ -1,0 +1,16 @@
+[package]
+name = "roadntfs-redo-model"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[profile.dev]
+debug = 0
+incremental = false
+
+[profile.release]
+debug = 0
+overflow-checks = true
+
+[lints.rust]
+unsafe_code = "forbid"
