@@ -1,0 +1,2 @@
+independent trace SHADOW_TRACE [200, 16] [0, 0] []
+INDEPENDENT_SHADOW_NATIVE_CRC_WIRE_AND_DISPATCH_PASS /workspace/roadntfs-home/projects/rust-ntfs-kernel-packed-native-crc/tmp/redo-packed-shadow-crc-compat-suite-0_5sj4os /workspace/roadntfs-home/projects/rust-ntfs-kernel-packed-native-crc/tmp/redo-packed-shadow-crc-cpu-suite-7bbv2r2d

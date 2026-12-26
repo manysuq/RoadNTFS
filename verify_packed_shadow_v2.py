@@ -147,6 +147,56 @@ def delayed(root):
     phase_exact(s,'DISJOINT_TRACE',[pl2,c2,home,tp],[0,0,0,0]);
     raw,s=case(root,'wrap');t,h,pending=chain(f,raw);assert t[1:4]==(38,304,342) and t[5]==(39,312,351) and h==(40,320,360) and len(pending)==2 and expected_cert(f,raw,39,38) and expected_cert(f,raw,40,39) and 'SHADOW_WRAP_ACK=320' in s;exact(f,raw,f[4]);rec,log=case(root,'wrap-recover','recover-wrap');recovered(f,rec,log,40);print('INDEPENDENT_SHADOW_DELAYED_V2_PASS')
 
+def max_case(root):
+    # Independent exact 256 postimages, including partial edges after
+    # a full old epoch; shadow cannot free it because draft isn't durable.
+    f=max_fixture();base=f[1]
+    raw,s=case(root,'options');t,h,pending=chain(f,raw);assert h==(0,0,0) and not pending;max_raw(f,raw,f[4])
+    prior=max_expected(f,0)[1]
+    desired={n:bytearray(b) for n,b in prior.items()};expected={}
+    for i in range(8):
+        name=NAMES[i//4];lane=i%4*32*B;off=lane+7;length=32*B-17
+        desired[name][off:off+length]=pattern(i,1,length)
+        o,seq=f[3][name];expected[o,off]=(seq,length,f[2][name][lane//B:lane//B+32],bytes(desired[name][lane:lane+32*B]))
+    desired={n:bytes(b) for n,b in desired.items()}
+    raw,s=case(root,'cut');t,h,pending=chain(f,raw)
+    assert t[1:4]==(1,8,258) and t[5]==(0,0,0) and h==(2,16,516) and len(pending)==1
+    assert 'FUSE_PRIOR_ACK=8' in s and 'MAX_NO_FIT_ACK=8' in s
+    assert not any(x in s for x in ('RNTFS_REDO_PACKED_FUSED_FIRST_RETIRE','RNTFS_REDO_PACKED_SHADOW_FIRST_RETIRE','RNTFS_REDO_PACKED_SHADOW_FUSED_FIRST_RETIRE'))
+    c,rows=pending[0];assert c[:7]==(2,9,258,8,256,2,258)
+    for o,seq,off,l,ds,data in rows:assert expected.pop((o,off))==(seq,l,ds,data)
+    assert not expected;max_raw(f,raw,prior)
+    home=set()
+    for ds in f[2].values():
+        for p in ds:home|=sectors(p)
+    # This guest uses the joint max trace, not the standalone shadow trace.
+    label='FUSE_TRACE' if 'FUSE_TRACE_BEGIN' in s else 'MAX_TRACE' if 'MAX_TRACE_BEGIN' in s else 'SHADOW_TRACE'
+    phase_exact(s,label,[home,sectors(base),sectors(payload(base,258),258),sectors(marker(base,2))],[0]*4)
+    raw,s=case(root,'recover');t,h,pending=chain(f,raw);assert t[1:4]==(2,16,516) and t[5]==(0,0,0) and not pending and 'REDO_PACKED_GUEST=PASS' in s
+    max_raw(f,raw,desired)
+    print('INDEPENDENT_SHADOW_MAX_NO_FIT_PASS',root)
+
+def module_sha(p):
+    info=p.lstat();assert stat.S_ISREG(info.st_mode) and info.st_nlink==1
+    return hashlib.sha256(p.read_bytes()).hexdigest()
+
+def crc_compat(root,cpu_root,new_sha,old_sha='3c794739fef7e72d330a7bd9f5e585ea35c12e95e3424d282d11ff58c7f04e82'):
+    f=fixture(S)
+    for tag,sha in [('old-cut-new-recover',new_sha),('new-cut-old-recover',old_sha)]:
+        raw,s=case(root,tag,'recover');recovered(f,raw,s,3,True)
+        assert module_sha(root/tag/'root'/'rust_ntfs.ko')==sha
+        # Recovery guest doesn't dump kmsg; exact loaded module bytes are
+        # the evidence here. CPU cut below does emit the actual flag.
+        assert (b'RNTFS_PACKED_NATIVE_CRC32C' in (root/tag/'root'/'rust_ntfs.ko').read_bytes())==(tag=='old-cut-new-recover')
+    raw,s=case(cpu_root,'accelerated-cut','cut');t,h,pending=chain(f,raw)
+    assert 'RNTFS_PACKED_NATIVE_CRC32C flags=4 optimized=1' in s and t[1:4]==(1,8,25) and t[5]==(2,16,50) and h==(3,24,75)
+    assert all(expected_cert(f,raw,i+1,i,True) for i in range(3));exact(f,raw,f[4])
+    phase_exact(s,'SHADOW_TRACE',[sectors(payload(f[1],50),25),sectors(f[1])|sectors(marker(f[1],3))],[0,0])
+    raw,s=case(cpu_root,'software-recover','recover');recovered(f,raw,s,3,True)
+    assert module_sha(cpu_root/'software-recover'/'root'/'rust_ntfs.ko')==old_sha
+    assert 'RNTFS_PACKED_NATIVE_CRC32C' not in s
+    print('INDEPENDENT_SHADOW_NATIVE_CRC_WIRE_AND_DISPATCH_PASS',root,cpu_root)
+
 if __name__=='__main__':
     assert len(sys.argv)==2;root=P/'rust-ntfs-kernel-packed-shadow/tmp'/sys.argv[1];assert root.parent==P/'rust-ntfs-kernel-packed-shadow/tmp' and root.name.startswith('redo-packed-shadow-')
     if 'normal-suite-' in root.name:normal(root)
