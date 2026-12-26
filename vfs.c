@@ -172,6 +172,9 @@ struct rntfs_sb {
     bool redo_packed_highwater;
     bool redo_packed_fuse;
     bool redo_packed_pool_batch;
+    bool redo_packed_shadow_format;
+    bool redo_packed_shadow_retire;
+    bool redo_packed_shadow_fuse;
     bool redo_epoch_multiowner; /* A2 explicit cross-inode admission */
     bool redo_epoch_bundle;
     bool redo_epoch_queue;
@@ -207,6 +210,7 @@ struct rntfs_sb {
     u64 redo_borrow_full, redo_borrow_partial, redo_borrow_scratch;
     u64 redo_merge_omitted, redo_merge_batches;
     u64 redo_packed_fusions;
+    u64 redo_shadow_fusions_seen;
     struct buffer_head **redo_packed_bhs;
     u64 redo_packed_pool_calls, redo_packed_pool_blocks, redo_packed_pool_wraps, redo_packed_pool_failed;
     u64 redo_overlap_appends, redo_overlap_home_acks, redo_overlap_prefixes;
@@ -243,6 +247,9 @@ struct rntfs_context {
     bool redo_packed_highwater;
     bool redo_packed_fuse;
     bool redo_packed_pool_batch;
+    bool redo_packed_shadow_format;
+    bool redo_packed_shadow_retire;
+    bool redo_packed_shadow_fuse;
     bool redo_epoch_bundle;
     bool redo_epoch_multiowner;
     bool redo_epoch_queue;
@@ -339,11 +346,12 @@ extern size_t rntfs_redo_pending(const void *);
 extern int rntfs_redo_can_admit(const void *, size_t, size_t);
 extern int rntfs_redo_should_checkpoint(const void *,u8);
 extern u64 rntfs_redo_packed_stat(const void *,size_t);
-extern int rntfs_redo_append_cached(void *, const void *, const void *, void *, u64, u16, u64, size_t, const u64 *, size_t, const u8 *, u8 *, u8 *, u8, u8, void *, u8 *, u8 *);
+extern int rntfs_redo_shadow_retire(void *,void *,const u8 *,u8 *,size_t,size_t);
+extern int rntfs_redo_append_cached(void *, const void *, const void *, void *, u64, u16, u64, size_t, const u64 *, size_t, const u8 *, u8 *, u8 *, u8, u8, void *, u8 *, u8 *, u8);
 extern int rntfs_redo_append_epoch_pair(void *, const void *, void *,
                                        const void *, u64, u16, u64, size_t, const u64 *, size_t, const u8 *,
                                        const void *, u64, u16, u64, size_t, const u64 *, size_t, const u8 *,
-                                       u8 *, u8 *, u8, u8 *, u8, void *, u8 *, u8 *);
+                                       u8 *, u8 *, u8, u8 *, u8, void *, u8 *, u8 *, u8);
 /* A3 vector ABI: each original request owns its immutable buffers until
  * durable completion. No arbitrary N inode locks or pointer lifetime beyond
  * this synchronous checked append. x86_64 layout is checked on both sides. */
@@ -371,7 +379,7 @@ static_assert(offsetof(struct rntfs_epoch_member, reserved32) == 60);
 #endif
 extern size_t rntfs_redo_epoch_vector_abi_size(void);
 extern int rntfs_redo_append_epoch_vector(void *, const void *, void *,
-          const struct rntfs_epoch_member *, size_t, size_t, u8 *, u8 *, u8, u8 *, u8, u8, void *, u8 *, u8 *);
+          const struct rntfs_epoch_member *, size_t, size_t, u8 *, u8 *, u8, u8 *, u8, u8, void *, u8 *, u8 *, u8);
 extern int rntfs_redo_anchor_info(const void *, u64 *, u64 *, u16 *);
 extern int rntfs_redo_checkpoint_cached(void *, void *, const u8 *, u8 *, u8);
 extern size_t rntfs_redo_snapshot_size(void);
@@ -2991,6 +2999,10 @@ static void rntfs_redo_snapshot_account_locked(struct rntfs_sb *mnt)
  * proved fit in the OLD free ring, without spending the retiring prefix. */
 static unsigned int rntfs_fuse_delay_ms(struct rntfs_sb *mnt)
 {
+#ifdef RNTFS_TEST_PACKED_SHADOW
+    if (mnt->redo_packed_shadow_retire)
+        return 5000;
+#endif
 #ifdef RNTFS_TEST_PACKED_FUSION
     /* Correctness-only deterministic two-epoch cut module, not timed. */
     if (mnt->redo_packed_fuse)
@@ -2998,29 +3010,53 @@ static unsigned int rntfs_fuse_delay_ms(struct rntfs_sb *mnt)
 #endif
     return RNTFS_REDO_DELAY_MS;
 }
+static int rntfs_redo_policy_trigger(struct rntfs_sb *mnt)
+{
+    lockdep_assert_held(&mnt->write_lock);
+#ifdef RNTFS_TEST_PACKED_SHADOW
+    if (mnt->redo_packed_shadow_retire && rntfs_redo_pending(mnt->redo)>=16) {
+        pr_info_once("RNTFS_TEST_PACKED_SHADOW\n");
+        return 1;
+    }
+#endif
+    return rntfs_redo_should_checkpoint(mnt->redo,mnt->redo_packed_highwater);
+}
 static int rntfs_fuse_ready_locked(struct rntfs_sb *mnt)
 {
     int rc;
     lockdep_assert_held(&mnt->write_lock);
-    if (!mnt->redo_packed_fuse || mnt->redo_checkpointing ||
+    if ((!mnt->redo_packed_fuse&&!mnt->redo_packed_shadow_fuse) || mnt->redo_checkpointing ||
         !rntfs_redo_pending(mnt->redo))
         return 0;
     if (mnt->write_failed || mnt->redo_closing)
         return -EIO;
 #ifdef RNTFS_TEST_PACKED_FUSION
-    pr_info("RNTFS_TEST_PACKED_FUSION\n");
-    return 1;
+    if(mnt->redo_packed_fuse){pr_info("RNTFS_TEST_PACKED_FUSION\n");return 1;}
 #endif
-    rc=rntfs_redo_should_checkpoint(mnt->redo,mnt->redo_packed_highwater);
+    rc=rntfs_redo_policy_trigger(mnt);
     if (rc<0)
         rntfs_redo_checkpoint_error_locked(mnt,rc);
-    return rc;
+    return rc>0&&mnt->redo_packed_shadow_fuse?2:rc;
 }
 #define RNTFS_FUSION_ARGS(m,f) ((f)>0?(m)->redo_snapshot:NULL), \
-    ((f)>0?(m)->redo_snapshot_cache:NULL), ((f)>0?(m)->redo_merge_work:NULL)
-static void rntfs_fuse_account_locked(struct rntfs_sb *mnt)
+    ((f)>0?(m)->redo_snapshot_cache:NULL), ((f)>0?(m)->redo_merge_work:NULL), (u8)((f)>0?(f):0)
+static void rntfs_fuse_account_locked(struct rntfs_sb *mnt,int mode)
 {
     lockdep_assert_held(&mnt->write_lock);
+    if(mode==2){
+        u64 count=rntfs_redo_packed_stat(mnt->redo,9);
+        if(count==mnt->redo_shadow_fusions_seen)return; /* no covered prefix */
+        WARN_ON_ONCE(count!=mnt->redo_shadow_fusions_seen+1);
+        mnt->redo_shadow_fusions_seen=count;
+        if(count==1)pr_info("RNTFS_REDO_PACKED_SHADOW_FUSED_FIRST_RETIRE blocks=%llu\n",(unsigned long long)rntfs_redo_packed_stat(mnt->redo,8));
+        WRITE_ONCE(mnt->redo_progress_epoch,mnt->redo_progress_epoch+1);
+        wake_up_all(&mnt->redo_wait);
+        /* A previously committed suffix remains live. Do not reset its
+         * existing low-traffic deadline merely because a new epoch fused. */
+        if(!mnt->redo_closing&&!mnt->write_failed)
+            queue_delayed_work(mnt->redo_wq,&mnt->redo_work,msecs_to_jiffies(rntfs_fuse_delay_ms(mnt)));
+        return;
+    }
     rntfs_redo_snapshot_account_locked(mnt);
     if (!mnt->redo_packed_fusions)
         pr_info("RNTFS_REDO_PACKED_FUSED_FIRST_RETIRE\n");
@@ -3036,6 +3072,22 @@ static int rntfs_packed_admit_locked(struct rntfs_sb *mnt,size_t members,size_t 
     lockdep_assert_held(&mnt->write_lock);
     rc=rntfs_redo_can_admit(mnt->redo,members,blocks);
     if(rc<0)rntfs_redo_checkpoint_error_locked(mnt,rc);
+    return rc;
+}
+static int rntfs_shadow_retire_locked(struct rntfs_sb *mnt,size_t members,size_t blocks)
+{
+    int rc;
+    lockdep_assert_held(&mnt->write_lock);
+    if(!mnt->redo_packed_shadow_retire)return 0;
+    if(mnt->write_failed||mnt->redo_closing||WARN_ON_ONCE(mnt->redo_checkpointing))return -EIO;
+    rc=rntfs_redo_shadow_retire(mnt->redo_sb,mnt->redo,mnt->redo_cache,mnt->redo_scratch,members,blocks);
+    if(rc<0){rntfs_redo_checkpoint_error_locked(mnt,rc);return rc;}
+    if(rc>0){
+        if(rntfs_redo_packed_stat(mnt->redo,7)==1)
+            pr_info("RNTFS_REDO_PACKED_SHADOW_FIRST_RETIRE blocks=%llu\n",(unsigned long long)rntfs_redo_packed_stat(mnt->redo,8));
+        WRITE_ONCE(mnt->redo_progress_epoch,mnt->redo_progress_epoch+1);
+        wake_up_all(&mnt->redo_wait);
+    }
     return rc;
 }
 static int rntfs_redo_checkpoint_locked(struct rntfs_sb *mnt)
@@ -3068,6 +3120,13 @@ static int rntfs_redo_checkpoint_locked(struct rntfs_sb *mnt)
         rntfs_redo_checkpoint_error_locked(mnt, rc);
     return rc;
 }
+static int rntfs_redo_make_space_locked(struct rntfs_sb *mnt,size_t members,size_t blocks)
+{
+    int rc=rntfs_shadow_retire_locked(mnt,members,blocks);
+    if(rc<0)return rc;
+    if(rc>0)return 0;
+    return rntfs_redo_checkpoint_locked(mnt);
+}
 static void rntfs_redo_worker(struct work_struct *work)
 {
     struct rntfs_sb *mnt = container_of(to_delayed_work(work), struct rntfs_sb, redo_work);
@@ -3076,6 +3135,9 @@ static void rntfs_redo_worker(struct work_struct *work)
     mutex_lock(&mnt->write_lock);
     if (mnt->redo_closing || mnt->write_failed || !rntfs_redo_pending(mnt->redo))
         goto unlock;
+    rc=rntfs_shadow_retire_locked(mnt,0,0);
+    if(rc<0)goto unlock;
+    if(rc>0)goto rearm; /* retained complete suffix remains visible */
     if (!mnt->redo_overlap) {
         rntfs_redo_checkpoint_locked(mnt);
         goto unlock;
@@ -3122,11 +3184,12 @@ static void rntfs_redo_worker(struct work_struct *work)
     wake_up_all(&mnt->redo_wait);
     /* New suffix can have 1..3 records even after a busy worker drained
      * its prefix: explicitly rearm a finite timer, never lose that suffix. */
+rearm:
     pending = rntfs_redo_pending(mnt->redo);
     if (!mnt->redo_closing && !mnt->write_failed && pending) {
-        int trigger=rntfs_redo_should_checkpoint(mnt->redo,mnt->redo_packed_highwater);
+        int trigger=rntfs_redo_policy_trigger(mnt);
         if(trigger<0)rntfs_redo_checkpoint_error_locked(mnt,trigger);
-        else mod_delayed_work(mnt->redo_wq,&mnt->redo_work,(trigger&&!mnt->redo_packed_fuse)?0:msecs_to_jiffies(rntfs_fuse_delay_ms(mnt)));
+        else mod_delayed_work(mnt->redo_wq,&mnt->redo_work,(trigger&&!mnt->redo_packed_fuse&&!mnt->redo_packed_shadow_fuse)?0:msecs_to_jiffies(rntfs_fuse_delay_ms(mnt)));
     }
 unlock:
     mutex_unlock(&mnt->write_lock);
@@ -3139,9 +3202,9 @@ static void rntfs_redo_schedule_locked(struct rntfs_sb *mnt)
         return;
     /* Packed directory/payload occupancy, not the old fixed record count.
      * Low-traffic timer starts on first pending commit, not reset per write. */
-    trigger=rntfs_redo_should_checkpoint(mnt->redo,mnt->redo_packed_highwater);
+    trigger=rntfs_redo_policy_trigger(mnt);
     if(trigger<0){rntfs_redo_checkpoint_error_locked(mnt,trigger);return;}
-    if (trigger && !mnt->redo_packed_fuse)
+    if (trigger && !mnt->redo_packed_fuse && !mnt->redo_packed_shadow_fuse)
         mod_delayed_work(mnt->redo_wq, &mnt->redo_work, 0);
     else if (pending == 1 || mnt->redo_epoch)
         /* An epoch may first make two records visible at once. queue (not
@@ -3403,7 +3466,7 @@ static ssize_t rntfs_write_iter_internal(struct kiocb *iocb, struct iov_iter *fr
         if(rc<0)goto cache_unlock;
         if(!rc){
             /* Prepared exact postimages remain valid under serializer. */
-            rc=rntfs_redo_checkpoint_locked(mnt);if(rc)goto cache_unlock;
+            rc=rntfs_redo_make_space_locked(mnt,1,plan_len/RNTFS_SCRATCH);if(rc)goto cache_unlock;
             rc=rntfs_packed_admit_locked(mnt,1,plan_len/RNTFS_SCRATCH);
             if(rc!=1){if(!rc){rc=-EUCLEAN;rntfs_redo_checkpoint_error_locked(mnt,rc);}goto cache_unlock;}
         }
@@ -3437,7 +3500,7 @@ static ssize_t rntfs_write_iter_internal(struct kiocb *iocb, struct iov_iter *fr
 		} else {
             if (mnt->redo_async) {
                 if (fuse>0)
-                    rntfs_fuse_account_locked(mnt);
+                    rntfs_fuse_account_locked(mnt,fuse);
                 if (mnt->redo_borrow) {
                     if (direct_input)
                         mnt->redo_borrow_full++;
@@ -3710,7 +3773,7 @@ recheck:
     if(rc)goto cache_unlock;
     rc=rntfs_packed_admit_locked(mnt,2,na+nb);
     if(rc<0){*unmerged=false;goto cache_unlock;}
-    if(!rc){rc=rntfs_redo_checkpoint_locked(mnt);if(rc){*unmerged=false;goto cache_unlock;}
+    if(!rc){rc=rntfs_redo_make_space_locked(mnt,2,na+nb);if(rc){*unmerged=false;goto cache_unlock;}
         rc=rntfs_packed_admit_locked(mnt,2,na+nb);if(rc!=1){*unmerged=false;if(!rc){rc=-EUCLEAN;rntfs_redo_checkpoint_error_locked(mnt,rc);}goto cache_unlock;}}
     rc=0;
     *unmerged=false;
@@ -3726,7 +3789,7 @@ recheck:
         if(separate)mapping_set_error(mb,rc);
         pr_info("RNTFS_EPOCH_GROUP_FAILED members=2 err=%d\n",rc);
     }else{
-        if(fuse>0)rntfs_fuse_account_locked(mnt);
+        if(fuse>0)rntfs_fuse_account_locked(mnt,fuse);
         atomic64_inc(&mnt->group_committed);
         if(!mnt->redo_epoch_groups)pr_info("RNTFS_EPOCH_GROUP_COMMITTED members=2\n");
         mnt->redo_epoch_groups++;mnt->redo_epoch_members+=2;
@@ -4005,7 +4068,7 @@ recheck:
         mutex_lock(&mnt->write_lock);
         goto recheck;
     }
-    if(!rc){rc=rntfs_redo_checkpoint_locked(mnt);if(rc){*unmerged=false;goto unlock;}
+    if(!rc){rc=rntfs_redo_make_space_locked(mnt,n,blocks-n);if(rc){*unmerged=false;goto unlock;}
         rc=rntfs_packed_admit_locked(mnt,n,blocks-n);if(rc!=1){*unmerged=false;if(!rc){rc=-EUCLEAN;rntfs_redo_checkpoint_error_locked(mnt,rc);}goto unlock;}}
     rc=0;
     *unmerged = false; /* Never split/retry after entering durable protocol. */
@@ -4055,7 +4118,7 @@ failed:
             mapping_set_error(file_inode(q[i]->base.file)->i_mapping, rc);
         pr_info("RNTFS_EPOCH_QUEUE_FAILED members=%zu err=%d\n", n, rc);
     } else {
-        if(fuse>0)rntfs_fuse_account_locked(mnt);
+        if(fuse>0)rntfs_fuse_account_locked(mnt,fuse);
         if (!mnt->epoch_queue_hist[n])
             pr_info("RNTFS_EPOCH_QUEUE_COMMITTED members=%zu\n", n);
         mnt->epoch_queue_hist[n]++;
@@ -5533,6 +5596,11 @@ static void rntfs_redo_kill_sb(struct super_block *sb)
             pr_info("RNTFS_REDO_PACKED_POOL_BATCH calls=%llu blocks=%llu wraps=%llu failed=%llu\n",
                     (unsigned long long)mnt->redo_packed_pool_calls,(unsigned long long)mnt->redo_packed_pool_blocks,
                     (unsigned long long)mnt->redo_packed_pool_wraps,(unsigned long long)mnt->redo_packed_pool_failed);
+        if (mnt->redo_packed_shadow_format)
+            pr_info("RNTFS_REDO_PACKED_SHADOW retires=%llu blocks=%llu fusions=%llu\n",
+                    (unsigned long long)rntfs_redo_packed_stat(mnt->redo,7),
+                    (unsigned long long)rntfs_redo_packed_stat(mnt->redo,8),
+                    (unsigned long long)rntfs_redo_packed_stat(mnt->redo,9));
         if (mnt->redo_packed_fuse)
             pr_info("RNTFS_REDO_PACKED_FUSION fusions=%llu\n",(unsigned long long)mnt->redo_packed_fusions);
         if (mnt->redo_packed)
@@ -5696,6 +5764,13 @@ static int rntfs_fill_super(struct super_block *sb, struct fs_context *fc)
      * remain untouched; explicit new mode, incompatible format. */
     if (opt->experimental_redo && !opt->redo_packed)
         return -EOPNOTSUPP;
+    if (opt->redo_packed != opt->redo_packed_shadow_format)
+        return -EOPNOTSUPP; /* explicit incompatible witness-capable v2 only */
+    if (opt->redo_packed_pool_batch)
+        return -EOPNOTSUPP; /* not requalified for the new format */
+    if ((opt->redo_packed_shadow_retire && !opt->redo_packed_shadow_format) ||
+        (opt->redo_packed_shadow_fuse && (!opt->redo_packed_shadow_retire || opt->redo_packed_fuse)))
+        return -EINVAL;
     if((opt->redo_packed_highwater||opt->redo_packed_fuse||opt->redo_packed_pool_batch)&&!opt->redo_packed)return -EINVAL;
     if (opt->redo_packed && (!opt->experimental_redo || !opt->redo_epoch || !opt->redo_async ||
         !opt->redo_overlap || !opt->redo_merge || !opt->redo_coalesce || !opt->redo_commit_fence || !opt->redo_batch_payload ||
@@ -5801,6 +5876,9 @@ static int rntfs_fill_super(struct super_block *sb, struct fs_context *fc)
     mount->redo_packed_highwater = opt->redo_packed_highwater;
     mount->redo_packed_fuse = opt->redo_packed_fuse;
     mount->redo_packed_pool_batch = opt->redo_packed_pool_batch;
+    mount->redo_packed_shadow_format = opt->redo_packed_shadow_format;
+    mount->redo_packed_shadow_retire = opt->redo_packed_shadow_retire;
+    mount->redo_packed_shadow_fuse = opt->redo_packed_shadow_fuse;
     mount->redo_epoch_bundle = opt->redo_epoch_bundle;
     mount->redo_epoch_multiowner = opt->redo_epoch_multiowner;
     mount->redo_epoch_queue = opt->redo_epoch_queue;
@@ -5899,6 +5977,13 @@ static int rntfs_get_tree(struct fs_context *fc)
      * remain untouched; explicit new mode, incompatible format. */
     if (opt->experimental_redo && !opt->redo_packed)
         return -EOPNOTSUPP;
+    if (opt->redo_packed != opt->redo_packed_shadow_format)
+        return -EOPNOTSUPP; /* explicit incompatible witness-capable v2 only */
+    if (opt->redo_packed_pool_batch)
+        return -EOPNOTSUPP; /* not requalified for the new format */
+    if ((opt->redo_packed_shadow_retire && !opt->redo_packed_shadow_format) ||
+        (opt->redo_packed_shadow_fuse && (!opt->redo_packed_shadow_retire || opt->redo_packed_fuse)))
+        return -EINVAL;
     if((opt->redo_packed_highwater||opt->redo_packed_fuse||opt->redo_packed_pool_batch)&&!opt->redo_packed)return -EINVAL;
     if (opt->redo_packed && (!opt->experimental_redo || !opt->redo_epoch || !opt->redo_async ||
         !opt->redo_overlap || !opt->redo_merge || !opt->redo_coalesce || !opt->redo_commit_fence || !opt->redo_batch_payload ||
@@ -5956,6 +6041,9 @@ static int rntfs_get_tree(struct fs_context *fc)
          mnt->redo_packed_highwater != opt->redo_packed_highwater ||
          mnt->redo_packed_fuse != opt->redo_packed_fuse ||
          mnt->redo_packed_pool_batch != opt->redo_packed_pool_batch ||
+         mnt->redo_packed_shadow_format != opt->redo_packed_shadow_format ||
+         mnt->redo_packed_shadow_retire != opt->redo_packed_shadow_retire ||
+         mnt->redo_packed_shadow_fuse != opt->redo_packed_shadow_fuse ||
          mnt->redo_epoch_bundle != opt->redo_epoch_bundle ||
          mnt->redo_epoch_multiowner != opt->redo_epoch_multiowner ||
          mnt->redo_epoch_queue != opt->redo_epoch_queue ||
@@ -5994,6 +6082,9 @@ static int rntfs_reconfigure(struct fs_context *fc)
         ((struct rntfs_context *)fc->fs_private)->redo_packed_highwater ||
         ((struct rntfs_context *)fc->fs_private)->redo_packed_fuse ||
         ((struct rntfs_context *)fc->fs_private)->redo_packed_pool_batch ||
+        ((struct rntfs_context *)fc->fs_private)->redo_packed_shadow_format ||
+        ((struct rntfs_context *)fc->fs_private)->redo_packed_shadow_retire ||
+        ((struct rntfs_context *)fc->fs_private)->redo_packed_shadow_fuse ||
         ((struct rntfs_context *)fc->fs_private)->redo_epoch_bundle ||
         ((struct rntfs_context *)fc->fs_private)->redo_epoch_multiowner ||
         ((struct rntfs_context *)fc->fs_private)->redo_epoch_queue ||
@@ -6034,6 +6125,18 @@ static int rntfs_parse_param(struct fs_context *fc, struct fs_parameter *p)
         if(p->type!=fs_value_is_flag)return -EINVAL;
         opt->redo_epoch_multiowner=true;
         return 0;
+    }
+    if (!strcmp(p->key,"experimental_redo_packed_shadow_format")){
+        if(p->type!=fs_value_is_flag)return -EINVAL;
+        opt->redo_packed_shadow_format=true;return 0;
+    }
+    if (!strcmp(p->key,"experimental_redo_packed_shadow_retire")){
+        if(p->type!=fs_value_is_flag)return -EINVAL;
+        opt->redo_packed_shadow_retire=true;return 0;
+    }
+    if (!strcmp(p->key,"experimental_redo_packed_shadow_fuse")){
+        if(p->type!=fs_value_is_flag)return -EINVAL;
+        opt->redo_packed_shadow_fuse=true;return 0;
     }
     if (!strcmp(p->key,"experimental_redo_packed_payload_batch")){
         if(p->type!=fs_value_is_flag)return -EINVAL;

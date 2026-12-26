@@ -41,9 +41,17 @@
 #else
 #define POOL ""
 #endif
+#ifdef Q_SHADOW_V2
+#define FORMAT ",experimental_redo_packed_shadow_format"
+#define POLICY FORMAT ",experimental_redo_packed_shadow_retire,experimental_redo_packed_shadow_fuse"
+#define INIT "experimental_redo_async_init" COMMON MULTI QUEUE POLICY
+#define LIVE "experimental_redo_async" COMMON MULTI QUEUE POLICY
+#define NO_FUSE "experimental_redo_async" COMMON MULTI QUEUE FORMAT
+#else
 #define INIT "experimental_redo_async_init" COMMON MULTI QUEUE POOL ",experimental_redo_packed_fuse"
 #define LIVE "experimental_redo_async" COMMON MULTI QUEUE POOL ",experimental_redo_packed_fuse"
 #define NO_FUSE "experimental_redo_async" COMMON MULTI QUEUE
+#endif
 static const char *names[2]={"/mnt/frag-write.bin","/mnt/second-write.bin"};
 static unsigned char expected[2][SIZE],actual[SIZE],bytes[PRESSURE][FULL];
 static void stop(int good){printf("REDO_PACKED_GUEST=%s\n",good?"PASS":"FAIL");fflush(stdout);sync();reboot(LINUX_REBOOT_CMD_POWER_OFF);for(;;)pause();}
@@ -84,7 +92,11 @@ static void __attribute__((unused)) eio_all(int n){for(int i=0;i<n;i++)ck(qs[i].
 static void __attribute__((unused)) trace_write(const char *path,const char *value){int fd=open(path,O_WRONLY);ck(fd>=0,"open guest tracefs control");ck(write(fd,value,strlen(value))==(ssize_t)strlen(value),"write guest tracefs control");close(fd);}
 static void __attribute__((unused)) trace_start(void){mkdir("/trace",0700);ck(!mount("tracefs","/trace","tracefs",0,NULL)||errno==EBUSY,"guest-only tracefs");trace_write("/trace/tracing_on","0");trace_write("/trace/events/block/block_rq_issue/enable","1");trace_write("/trace/events/block/block_rq_complete/enable","1");int fd=open("/trace/trace",O_WRONLY|O_TRUNC);ck(fd>=0,"clear guest block trace");close(fd);trace_write("/trace/tracing_on","1");}
 static void __attribute__((unused)) trace_end(const char *label){trace_write("/trace/tracing_on","0");int fd=open("/trace/trace",O_RDONLY);ck(fd>=0,"read actual guest block trace");printf("%s_BEGIN\n",label);char b[8192];ssize_t n;while((n=read(fd,b,sizeof(b)))>0)fwrite(b,1,(size_t)n,stdout);ck(n==0,"read complete trace");close(fd);printf("%s_END\n",label);}
+#ifdef Q_SHADOW_V2
+static unsigned long long __attribute__((unused)) fusions(void){int fd=open("/dev/kmsg",O_RDONLY|O_NONBLOCK);ck(fd>=0,"read actual shadow summary");char line[4096];ssize_t n;unsigned long long r=0,b=0,f=0;int found=0;while((n=read(fd,line,sizeof(line)-1))>0){line[n]=0;char *hit=strstr(line,"RNTFS_REDO_PACKED_SHADOW retires=");if(hit){ck(sscanf(hit,"RNTFS_REDO_PACKED_SHADOW retires=%llu blocks=%llu fusions=%llu",&r,&b,&f)==3,"actual shadow counters");found++;}}close(fd);ck(found==1&&!r&&!b&&!f,"no shadow retirement for empty options seed");return f;}
+#else
 static unsigned long long __attribute__((unused)) fusions(void){int fd=open("/dev/kmsg",O_RDONLY|O_NONBLOCK);ck(fd>=0,"open guest kmsg");char line[4096];ssize_t n;unsigned long long v=0;int found=0;while((n=read(fd,line,sizeof(line)-1))>0){line[n]=0;char *hit=strstr(line,"RNTFS_REDO_PACKED_FUSION fusions=");if(hit){ck(sscanf(hit,"RNTFS_REDO_PACKED_FUSION fusions=%llu",&v)==1,"actual fused retirement count");found++;printf("KMSG: %s\n",hit);}}close(fd);ck(found==1,"exact one fusion summary");printf("PACK_FUSIONS=%llu\n",v);return v;}
+#endif
 #define NREQ USERS
 int main(void){setvbuf(stdout,NULL,_IONBF,0);setvbuf(stderr,NULL,_IONBF,0);if(getpid()!=1)return 125;
  mkdir("/dev",0755);mkdir("/mnt",0755);mkdir("/mnt2",0755);ck(!mount("devtmpfs","/dev","devtmpfs",0,NULL)||errno==EBUSY,"guest devtmpfs");baseline();module("/rust_ntfs.ko");
@@ -128,6 +140,9 @@ ck(!has_kmsg("RNTFS_TEST_PACKED_FUSION"),"no test-only fuse trigger");native();s
  #endif
  #else
  ack_all(NREQ);apply_expected(NREQ,1);verify_paths();ck(!has_kmsg("RNTFS_REDO_PACKED_FUSED_FIRST_RETIRE"),"full old capacity cannot fuse; standalone durable drain first");
+#ifdef Q_SHADOW_V2
+ ck(!has_kmsg("RNTFS_REDO_PACKED_SHADOW_FIRST_RETIRE")&&!has_kmsg("RNTFS_REDO_PACKED_SHADOW_FUSED_FIRST_RETIRE"),"full old max cannot shadow, ordinary HOME and tail required");
+#endif
  printf("MAX_NO_FIT_ACK=%d\n",NREQ);cut();
  #endif
 #endif

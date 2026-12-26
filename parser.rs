@@ -4586,21 +4586,22 @@ pub unsafe extern "C" fn rntfs_redo_skipped(storage:*const c_void)->u64{
 // each allocation is initialized, separate from the live draft and read input.
 #[cfg(not(test))]
 unsafe fn packed_fusion_arg<'a>(storage:*mut c_void,cache:*mut u8,scratch:*mut u8,
-    snap:*mut c_void,owned:*mut u8,work:*mut u8)->Res<Option<redo::Fusion<'a>>>{
-    if snap.is_null()&&owned.is_null()&&work.is_null(){return Ok(None);}
+    snap:*mut c_void,owned:*mut u8,work:*mut u8,mode:u8)->Res<Option<redo::Fusion<'a>>>{
+    if mode==0{return if snap.is_null()&&owned.is_null()&&work.is_null(){Ok(None)}else{Err(EINVAL)};}
+    if mode>2{return Err(EINVAL);}
     let ptrs=[storage.cast::<u8>(),cache,scratch,snap.cast::<u8>(),owned,work];
     if ptrs.iter().any(|p|p.is_null())||!snap.cast::<redo::Snapshot>().is_aligned(){return Err(EINVAL);}
     for (i,p) in ptrs.iter().enumerate(){if ptrs.get(..i).ok_or(EINVAL)?.contains(p){return Err(EINVAL);}}
     let snapshot=unsafe{snap.cast::<redo::Snapshot>().as_mut()}.ok_or(EINVAL)?;
     Ok(Some(redo::Fusion{snapshot,owned:unsafe{slice::from_raw_parts_mut(owned,redo::CACHE)},
-        work:unsafe{slice::from_raw_parts_mut(work,redo::WORK)}}))
+        work:unsafe{slice::from_raw_parts_mut(work,redo::WORK)},shadow_only:mode==2}))
 }
 #[cfg(not(test))]
 #[no_mangle]
 pub unsafe extern "C" fn rntfs_redo_append_cached(ctx:*mut c_void,state:*const c_void,
     file_state:*const c_void,storage:*mut c_void,number:u64,seq:u16,off:u64,len:usize,
     caller_plan:*const u64,slots:usize,new_data:*const u8,scratch:*mut u8,cache:*mut u8,batch:u8,marker_fua:u8,
-    snap:*mut c_void,owned:*mut u8,merge_work:*mut u8)->i32{
+    snap:*mut c_void,owned:*mut u8,merge_work:*mut u8,fusion_mode:u8)->i32{
     if ctx.is_null() || storage.is_null() || caller_plan.is_null() || new_data.is_null() ||
         scratch.is_null() || cache.is_null() || !(1..=2).contains(&batch) || marker_fua!=0 || slots==0 || slots>redo::MAX{return EINVAL;}
     let Some(v)=(unsafe{state.cast::<Volume>().as_ref()})else{return EINVAL;};
@@ -4616,7 +4617,7 @@ pub unsafe extern "C" fn rntfs_redo_append_cached(ctx:*mut c_void,state:*const c
     let b=unsafe{slice::from_raw_parts_mut(scratch,redo::BLOCK)};
     let c=unsafe{slice::from_raw_parts_mut(cache,redo::CACHE)};
     let mut io=KernelJournalIo{ctx,limit:v.geometry.volume_bytes};
-    let fusion=match unsafe{packed_fusion_arg(storage,cache,scratch,snap,owned,merge_work)}{Ok(f)=>f,Err(e)=>return e};
+    let fusion=match unsafe{packed_fusion_arg(storage,cache,scratch,snap,owned,merge_work,fusion_mode)}{Ok(f)=>f,Err(e)=>return e};
     match j.append_cached(&mut io,number,seq,off,len as u64,p,new,b,c,batch==2,fusion){Ok(())=>0,Err(e)=>e}
 }
 
@@ -4634,7 +4635,7 @@ pub unsafe extern "C" fn rntfs_redo_append_epoch_pair(ctx:*mut c_void,state:*con
     file_b:*const c_void,number_b:u64,seq_b:u16,
     off_b:u64,len_b:usize,caller_b:*const u64,slots_b:usize,data_b:*const u8,
     scratch:*mut u8,cache:*mut u8,batch:u8,bundle:*mut u8,multi_bio:u8,
-    snap:*mut c_void,owned:*mut u8,merge_work:*mut u8)->i32{
+    snap:*mut c_void,owned:*mut u8,merge_work:*mut u8,fusion_mode:u8)->i32{
     if multi_bio!=0 || !(1..=2).contains(&batch) || !bundle.is_null() {return EINVAL;}
     if ctx.is_null() || storage.is_null() || caller_a.is_null() || caller_b.is_null() ||
         data_a.is_null() || data_b.is_null() || scratch.is_null() || cache.is_null() ||
@@ -4668,7 +4669,7 @@ pub unsafe extern "C" fn rntfs_redo_append_epoch_pair(ctx:*mut c_void,state:*con
     // Distinct mount-owned initialized WORK buffer, exclusively borrowed
     // under the writer serializer; not used by the checkpoint worker.
     let packed=None;
-    let fusion=match unsafe{packed_fusion_arg(storage,cache,scratch,snap,owned,merge_work)}{Ok(f)=>f,Err(e)=>return e};
+    let fusion=match unsafe{packed_fusion_arg(storage,cache,scratch,snap,owned,merge_work,fusion_mode)}{Ok(f)=>f,Err(e)=>return e};
     match j.append_epoch_cached_fused(&mut io,&members,work,c,packed,batch==2,fusion){Ok(())=>0,Err(e)=>e}
 }
 
@@ -4710,7 +4711,7 @@ pub extern "C" fn rntfs_redo_epoch_vector_abi_size()->usize {core::mem::size_of:
 pub unsafe extern "C" fn rntfs_redo_append_epoch_vector(ctx:*mut c_void,state:*const c_void,
     storage:*mut c_void,raw:*const EpochVectorAbi,n:usize,item_size:usize,
     scratch:*mut u8,cache:*mut u8,batch:u8,bundle:*mut u8,multi_bio:u8,partial:u8,
-    snap:*mut c_void,owned:*mut u8,merge_work:*mut u8)->i32{
+    snap:*mut c_void,owned:*mut u8,merge_work:*mut u8,fusion_mode:u8)->i32{
     if multi_bio!=0 || !(1..=2).contains(&batch) || !bundle.is_null() {return EINVAL;}
     if ctx.is_null() || storage.is_null() || raw.is_null() || !raw.is_aligned() ||
         n<2 || n>redo::EPOCH_MAX || item_size!=core::mem::size_of::<EpochVectorAbi>() ||
@@ -4748,7 +4749,7 @@ pub unsafe extern "C" fn rntfs_redo_append_epoch_vector(ctx:*mut c_void,state:*c
     let c=unsafe{slice::from_raw_parts_mut(cache,redo::CACHE)};
     let packed=None;
     let mut io=KernelJournalIo{ctx,limit:v.geometry.volume_bytes};
-    let fusion=match unsafe{packed_fusion_arg(storage,cache,scratch,snap,owned,merge_work)}{Ok(f)=>f,Err(e)=>return e};
+    let fusion=match unsafe{packed_fusion_arg(storage,cache,scratch,snap,owned,merge_work,fusion_mode)}{Ok(f)=>f,Err(e)=>return e};
     match j.append_epoch_cached_fused(&mut io,m,work,c,packed,batch==2,fusion){Ok(())=>0,Err(e)=>e}
 }
 
@@ -4762,6 +4763,24 @@ pub unsafe extern "C" fn rntfs_redo_checkpoint_cached(ctx:*mut c_void,storage:*m
     let b=unsafe{slice::from_raw_parts_mut(scratch,redo::BLOCK)};
     let mut io=KernelJournalIo{ctx,limit:j.desc.volume_bytes};
     match j.checkpoint_cached(&mut io,c,b,coalesce!=0){Ok(())=>0,Err(e)=>e}
+}
+
+// New v2 packed shadow-only exact prefix retirement. All buffers are
+// initialized mount-owned disjoint allocations under the writer serializer.
+// A positive result is actual durable progress, zero means no covered/fit
+// prefix and no persistent I/O. Negative errors are terminal to the mount.
+#[cfg(not(test))]
+#[no_mangle]
+pub unsafe extern "C" fn rntfs_redo_shadow_retire(ctx:*mut c_void,storage:*mut c_void,
+    cache:*const u8,scratch:*mut u8,members:usize,data:usize)->i32{
+    if ctx.is_null()||storage.is_null()||cache.is_null()||scratch.is_null()||!storage.cast::<redo::State>().is_aligned()||(members==0)!=(data==0){return EINVAL;}
+    let spans=[(storage as usize,core::mem::size_of::<redo::State>()),(cache as usize,redo::CACHE),(scratch as usize,redo::BLOCK)];
+    for (i,&(p,n)) in spans.iter().enumerate(){let Some(end)=p.checked_add(n)else{return EINVAL;};for &(q,m) in spans.get(..i).unwrap_or(&[]){let Some(z)=q.checked_add(m)else{return EINVAL;};if p<z&&q<end{return EINVAL;}}}
+    let Some(j)=(unsafe{storage.cast::<redo::State>().as_mut()})else{return EINVAL;};
+    let c=unsafe{slice::from_raw_parts(cache,redo::CACHE)};let b=unsafe{slice::from_raw_parts_mut(scratch,redo::BLOCK)};
+    let mut io=KernelJournalIo{ctx,limit:j.desc.volume_bytes};
+    let result=if members==0{j.shadow_retire(&mut io,c,b)}else{j.shadow_retire_for(&mut io,c,b,Some((members,data)))};
+    match result{Ok(true)=>1,Ok(false)=>0,Err(e)=>e}
 }
 
 // M7: separately allocated and exclusively owned checkpoint snapshot.
