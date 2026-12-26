@@ -137,6 +137,9 @@ def initramfs(kind, guest, old_module=None):
     if kind=="streams-rw":extra.append("-DSTREAMS_RW=1")
     if kind=="large-runs-rw":extra.append("-DLARGE_RUNS_RW=1")
     if kind=="dirlist-rw-refuse":extra.append("-DDIRLIST_RW_REFUSE=1")
+    if kind in tuple("multiowner-bench-"+m for m in ("v3","group","bundle","native")):
+        source="epoch_multi_bench"
+        extra.append("-DMB_"+kind.removeprefix("multiowner-bench-").upper()+"=1")
     if kind in tuple("epoch-bench-"+m for m in ("v2","v3","group","native")):
         source="epoch_bench"
         extra.append("-DEB_"+kind.removeprefix("epoch-bench-").upper()+"=1")
@@ -518,6 +521,8 @@ def initramfs(kind, guest, old_module=None):
         get_native(root/"ntfs3.ko")
     if kind in tuple("redo-epoch-"+m for m in ("options","recover-new","recover-old","clean","overlap-control")):
         get_native(root/"ntfs3.ko")
+    if kind in tuple("multiowner-bench-"+m for m in ("v3","group","bundle","native")):
+        get_native(root/"ntfs3.ko")
     if kind in tuple("epoch-bench-"+m for m in ("v2","v3","group","native")):
         get_native(root/"ntfs3.ko")
     # Python only orchestrates cpio; no host filesystem mounts or device nodes.
@@ -603,6 +608,7 @@ def qemu(archive, paths, log, writable=False, fault_config=None, cut_marker=None
     expected.update({f"redo-bench-{mode}.cpio.gz":1 for mode in ("prep","sync","async","native","coalesce","fence","both","batch","overlap","mixbase","mixoverlap","mixnative","merge","mixmerge","borrow","mixborrow","fua","mixfua")})
     expected.update({f"redo-group-{mode}.cpio.gz":1 for mode in ("options","cut","fail","recover-new","recover-old","nonadj","different","solo","bench-ungrouped","bench-static","bench-adaptive","bench-native","bench-overlapstatic","bench-overlapadaptive","bench-mergestatic","bench-mergeadaptive","bench-borrowstatic","bench-borrowadaptive","bench-fuastatic","bench-fuaadaptive")})
     unlink_faults+=("redo-group-fail.cpio.gz",)
+    expected.update({f"multiowner-bench-{mode}.cpio.gz":1 for mode in ("v3","group","bundle","native")})
     expected.update({f"epoch-bench-{mode}.cpio.gz":1 for mode in ("v2","v3","group","native")})
     expected.update({f"redo-replay-{mode}.cpio.gz":1 for mode in ("warm","warm-home-fail","recover-flush-fail")})
     unlink_faults+=tuple(f"redo-replay-{mode}.cpio.gz" for mode in ("warm","warm-home-fail","recover-flush-fail"))
