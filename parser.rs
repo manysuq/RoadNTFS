@@ -5,8 +5,11 @@
 
 use core::{ffi::c_void, mem::size_of, slice};
 mod journal;
-#[path="packed_redo.rs"]
+#[path="arena_redo.rs"]
 mod redo;
+#[cfg(test)]
+#[path="packed_redo.rs"]
+mod redo_packed_reference;
 #[cfg(test)]
 #[path="redo.rs"]
 mod redo_legacy;
@@ -4440,7 +4443,7 @@ pub extern "C" fn rntfs_redo_state_size()->usize { size_of::<redo::State>() }
 
 #[cfg(not(test))]
 #[no_mangle]
-pub extern "C" fn rntfs_redo_workspace_size()->usize { core::cmp::max(JOURNAL_WORK,redo::WORK) }
+pub extern "C" fn rntfs_redo_workspace_size()->usize { core::cmp::max(JOURNAL_WORK,redo::RECOVER_BYTES) }
 
 #[cfg(not(test))]
 #[no_mangle]
@@ -4479,14 +4482,22 @@ pub unsafe extern "C" fn rntfs_redo_attach(ctx:*mut c_void,state:*const c_void,t
         else {j.open(&mut io,desc,initialize!=0,b)?;}
         // Fixed DATA mappings do not change while replayable records exist.
         // Recompute each pending logical->physical plan, not trust disk list.
-        for record in j.pending()?{
-            let target=FileMapping::new(v,ctx,record.owner,record.owner_seq,f,a)?;
-            verify_write_mapping(v,ctx,record.owner,record.owner_seq,&target,d,a)?;
+        // A streaming arena WB epoch belongs to exactly one fixed inode.
+        // Rebuild and audit its immutable native map once, then independently
+        // re-derive every original member's complete physical plan before
+        // any stable guard or HOME replay. Never infer ownership from CRC.
+        let pending=j.pending()?;
+        if let Some(first)=pending.first(){
+            let target=FileMapping::new(v,ctx,first.owner,first.owner_seq,f,a)?;
+            verify_write_mapping(v,ctx,first.owner,first.owner_seq,&target,d,a)?;
             let mut plan=[0u64;redo::MAX];
-            let p=plan.get_mut(..record.count).ok_or(EIO)?;
-            plan_overwrite(v,record.owner,&target,record.off,
-                usize::try_from(record.len).map_err(|_|OVERFLOW)?,p)?;
-            if p!=record.plan()?{return Err(EUCLEAN);}
+            for record in pending{
+                if record.owner!=first.owner||record.owner_seq!=first.owner_seq{return Err(EUCLEAN);}
+                let p=plan.get_mut(..record.count).ok_or(EIO)?;
+                plan_overwrite(v,record.owner,&target,record.off,
+                    usize::try_from(record.len).map_err(|_|OVERFLOW)?,p)?;
+                if p!=record.plan()?{return Err(EUCLEAN);}
+            }
         }
         // Certificate AND selected retired tail can be only cache-visible
         // following a failed final flush on warm non-init attach. Stabilize
@@ -4696,6 +4707,70 @@ const _: () = {
 #[cfg(not(test))]
 #[no_mangle]
 pub extern "C" fn rntfs_redo_epoch_vector_abi_size()->usize {core::mem::size_of::<EpochVectorAbi>()}
+// Dedicated one-inode streaming writeback vector. The mount's initialized
+// stage, plan, items, live active cache, state and scratch are disjoint.
+// This does not enlarge the old strict queue or old ABI's n<=8.
+#[cfg(not(test))]
+#[no_mangle]
+pub unsafe extern "C" fn rntfs_arena_append_vector(ctx:*mut c_void,state:*const c_void,
+    storage:*mut c_void,raw:*const EpochVectorAbi,n:usize,item_size:usize,
+    scratch:*mut u8,cache:*mut u8)->i32{
+    if ctx.is_null() || state.is_null() || storage.is_null() || raw.is_null() ||
+        !raw.is_aligned() || !storage.cast::<redo::State>().is_aligned() ||
+        n==0 || n>redo::ARENA_MEMBERS || item_size!=core::mem::size_of::<EpochVectorAbi>() ||
+        scratch.is_null() || cache.is_null(){return EINVAL;}
+    let run=||->Res<()>{
+        let caller=unsafe{slice::from_raw_parts(raw,n)};
+        let first=caller.first().ok_or(EINVAL)?;
+        let mut pages=0usize;
+        let stage_base=first.input as usize;let plan_base=first.caller_plan as usize;
+        if first.file_state.is_null() || first.input.is_null() || first.caller_plan.is_null() ||
+            !first.caller_plan.is_aligned() || first.owner_seq==0{return Err(EINVAL);}
+        // C owns one bounded initialized contiguous staging allocation and
+        // one plan array. Check their complete extents before forming any
+        // mutable slice or copying. No N-member object on the kernel stack.
+        for m in caller{
+            if m.file_state!=first.file_state || m.owner!=first.owner || m.owner_seq!=first.owner_seq ||
+                m.reserved16!=0 || m.reserved32!=0 || m.slots==0 || m.slots>redo::MAX ||
+                m.len==0 || m.len>redo::WORK || m.off%redo::BLOCK as u64!=0 ||
+                m.input as usize!=stage_base.checked_add(pages.checked_mul(redo::BLOCK).ok_or(OVERFLOW)?).ok_or(OVERFLOW)? ||
+                m.caller_plan as usize!=plan_base.checked_add(pages.checked_mul(core::mem::size_of::<u64>()).ok_or(OVERFLOW)?).ok_or(OVERFLOW)? ||
+                m.len.checked_add(redo::BLOCK-1).ok_or(OVERFLOW)?/redo::BLOCK!=m.slots{return Err(EINVAL);}
+            pages=pages.checked_add(m.slots).ok_or(OVERFLOW)?;
+            if pages>redo::ARENA_PAGES{return Err(EINVAL);}
+            m.off.checked_add(m.len as u64).ok_or(OVERFLOW)?;
+        }
+        let spans=[(storage as usize,core::mem::size_of::<redo::State>()),
+            (cache as usize,redo::CACHE),(scratch as usize,redo::BLOCK),
+            (raw as usize,n.checked_mul(item_size).ok_or(OVERFLOW)?),
+            (stage_base,pages.checked_mul(redo::BLOCK).ok_or(OVERFLOW)?),
+            (plan_base,pages.checked_mul(core::mem::size_of::<u64>()).ok_or(OVERFLOW)?),
+            (state as usize,core::mem::size_of::<Volume>())];
+        for (i,&(p,n)) in spans.iter().enumerate(){
+            let e=p.checked_add(n).ok_or(OVERFLOW)?;
+            for &(q,m) in spans.get(..i).ok_or(EINVAL)?{let f=q.checked_add(m).ok_or(OVERFLOW)?;if p<f&&q<e{return Err(EINVAL);}}
+        }
+        let v=unsafe{state.cast::<Volume>().as_ref()}.ok_or(EINVAL)?;
+        let j=unsafe{storage.cast::<redo::State>().as_mut()}.ok_or(EINVAL)?;
+        let f=unsafe{cached_mapping(first.file_state)}?;
+        let c=unsafe{slice::from_raw_parts_mut(cache,redo::CACHE)};
+        let work=unsafe{slice::from_raw_parts_mut(scratch,redo::BLOCK)};
+        j.begin_draft(n,pages)?;
+        let mut computed=[0u64;redo::MAX];
+        for m in caller{
+            let plan=unsafe{slice::from_raw_parts(m.caller_plan,m.slots)};
+            let out=computed.get_mut(..m.slots).ok_or(EINVAL)?;
+            plan_overwrite(v,m.owner,&f,m.off,m.len,out)?;
+            if out!=plan{return Err(EUCLEAN);}
+            let data=unsafe{slice::from_raw_parts(m.input,m.slots.checked_mul(redo::BLOCK).ok_or(OVERFLOW)?)};
+            j.add_member(m.owner,m.owner_seq,m.off,m.len as u64,plan,data,c)?;
+        }
+        let mut io=KernelJournalIo{ctx,limit:v.geometry.volume_bytes};
+        j.commit_draft(&mut io,work,c)
+    };
+    match run(){Ok(())=>0,Err(e)=>e}
+}
+
 #[cfg(not(test))]
 #[no_mangle]
 pub unsafe extern "C" fn rntfs_redo_append_epoch_vector(ctx:*mut c_void,state:*const c_void,
