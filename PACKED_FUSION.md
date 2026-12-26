@@ -17,3 +17,18 @@ Pure architecture model `roadntfs-packed-fusion-model` 97a6859 +118d410 independ
 - Smoke15/15 exact `tmp/packed-bench-suite-jyp1wwim/matrix.csv`: all five policies ×3 workloads, diagnostic only. Full repeated matched timing pending. No timing claims from this file yet.
 
 All work confined to separately cloned ordinary regular-file QEMU images, no host device/mount/module install or publication. Prototype restricted to proven fixed mapping DATA writes. Keep exact logs/binaries and report workload-specific tradeoffs.
+
+## Qualified matched timing (180/180 exact)
+
+`results/packed-fusion-matrix.csv` SHA256 `4d808ef1ab59f7f7c2e5bade8e6b8d7617b35a671366c1f1503905ac04a47863`, root `tmp/packed-bench-suite-8wmqxgfd`, transcript `tmp/fusion-matrix.log`. Six randomized rounds, both native physical layouts, all five policies on identical pinned disposable seeds, same normal module for both policies with/without synchronous fusion; native Linux ntfs3 control. Every original O_DSYNC pwrite+fsync+syncfs, full final drain included. All exact raw/native verification; independent peer recomputation. Preboot panic `tmp/unrelated-preboot-panic-e089kf62.log` retained; harness retried only after all image SHAs identical, no test/module loaded. No timings filtered. Actual heavy outliers round2 packed small1 sustained2038.984ms and round5 highwater small32 sustained971.391ms retained; no causal claim.
+
+| workload/runs | sustained half/highwater/fuse/highfuse/native (ms) | paired fused/half | paired highfuse/highwater | paired fused/native |
+|---|---:|---:|---:|---:|
+|8×4KiB / 1|178.081 / 181.578 / 180.111 / 181.322 / 161.817|.989 (3/6)|.971 (4/6)|1.089|
+|8×4KiB / 32|182.241 / 183.316 / 179.198 / 177.665 / 165.765|.985 (5/6)|.978 (5/6)|1.082|
+|8×16KiB / 1|217.807 / 218.638 / 219.726 / 215.660 / 177.904|.998 (3/6)|1.023 (2/6)|1.225|
+|8×16KiB / 32|231.625 / 224.611 / 219.334 / 231.728 / 192.898|.974 (6/6)|.999 (3/6)|1.133|
+|serial128KiB / 1|163.264 / 157.950 / 159.419 / 161.646 / 70.672|.978 (5/6)|1.037 (2/6)|2.254|
+|serial128KiB / 32|166.981 / 162.127 / 167.947 / 165.260 / 91.738|1.001 (3/6)|1.018 (1/6)|1.837|
+
+Half-fusion median actual shared retirements 2 small /4 wide/4 serial. Highwater-fusion 0 small (timer usually wins),2 wide/2 serial. Half→fuse flush I/Os median small39→37 /42→36, wide45→39 /48→37, serial42→34 each; highwater→highfuse wide43→38 /44→42, serial38→34 each. Thus actual barrier reduction established, but no large reliable elapsed gain, likely serialized HOME latency offsets saved barriers, not proven attribution. Half-fuse warm total 7.990/8.173 vs native9.098/8.985 small; wide9.291/9.345 vs9.670/10.390; serial7.790/7.779 vs3.965/4.956. Median sustained ACK p95 fuse small9.998/9.911, wide13.042/14.548, serial12.233/14.953 vs native7.980/8.408,8.996/9.377,3.861/5.228. Highwater standalone still best serial in this matrix (paired 2.231/1.757 native). Keep both explicit fuse policies as correctness-proven experiments, do not claim default speed improvement. User workload with redundant per-call fsync/syncfs is matched, but native O_DSYNC-only may be faster; separate final comparison planned. Host Btrfs compressible deterministic data caveat; no physical media bandwidth claim.
