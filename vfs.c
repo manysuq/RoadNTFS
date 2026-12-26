@@ -2,6 +2,7 @@
 /* Minimal VFS bridge. RO by default; opt-in bounded data-only overwrite. */
 #include <linux/module.h>
 #include <linux/fs.h>
+#include <linux/sort.h>
 #include <linux/fs_context.h>
 #include <linux/fs/super_types.h>
 #include <linux/blkdev.h>
@@ -172,6 +173,7 @@ struct rntfs_sb {
     bool redo_epoch; /* original group protocol, packed format explicit */
     bool redo_packed;
     bool redo_buffered;
+    bool redo_arena;
     bool redo_buffered_wide;
     bool redo_buffered_max;
     bool redo_buffered_full_page;
@@ -215,6 +217,7 @@ struct rntfs_sb {
     /* Buffered pagecache writeback is a distinct policy, never strict ACK. */
     struct mutex buffered_wb_lock;
     struct rntfs_buffered_batch *buffered_work;
+    u64 arena_precommit_drains;
     atomic64_t buffered_calls, buffered_bytes;
     atomic64_t buffered_full_new, buffered_short_fix, buffered_fill_reads;
     u64 buffered_epochs, buffered_members, buffered_pages, buffered_errors;
@@ -251,6 +254,7 @@ struct rntfs_context {
     bool redo_epoch;
     bool redo_packed;
     bool redo_buffered;
+    bool redo_arena;
     bool redo_buffered_wide;
     bool redo_buffered_max;
     bool redo_buffered_full_page;
@@ -382,21 +386,27 @@ static_assert(offsetof(struct rntfs_epoch_member, sequence) == 56);
 static_assert(offsetof(struct rntfs_epoch_member, reserved16) == 58);
 static_assert(offsetof(struct rntfs_epoch_member, reserved32) == 60);
 #endif
-/* One bounded mount-owned writeback batch; never borrow caller/user bytes.
- * Up to the selected 32/128/256 actual order-zero dirty pages, arranged into
- * up to 8 independently mapped runs (each at most 32 pages). Input stays immutable until durable marker.
- * Held folio refs and writeback bits survive releasing their locks. */
+/* Separate large arena WB arrays are mount-owned HEAP, not the legacy
+ * queue arrays. One 4096-page staged batch, up to 128 original exact
+ * mapped runs of <=32 pages. Immutable until durable publication; held
+ * folio refs and writeback bits survive releasing their locks. */
 #define RNTFS_BUFFERED_MEMBER_PAGES (RNTFS_BATCH / RNTFS_SCRATCH)
 #define RNTFS_BUFFERED_MAX_PAGES (RNTFS_REDO_SLOTS * RNTFS_BUFFERED_MEMBER_PAGES)
 #define RNTFS_BUFFERED_WIDE_PAGES (4 * RNTFS_BUFFERED_MEMBER_PAGES)
+#define RNTFS_ARENA_WB_MEMBERS 128
+#define RNTFS_ARENA_WB_PAGES (RNTFS_ARENA_WB_MEMBERS * RNTFS_BUFFERED_MEMBER_PAGES)
+#define RNTFS_ARENA_WB_BYTES (RNTFS_ARENA_WB_PAGES * RNTFS_SCRATCH)
+static_assert(RNTFS_ARENA_WB_PAGES == 4096);
+static_assert(RNTFS_ARENA_WB_BYTES == 16*1024*1024);
 struct rntfs_buffered_batch {
-    size_t capacity,count,nr;
-    struct folio *folios[RNTFS_BUFFERED_MAX_PAGES];
-    struct rntfs_epoch_member items[RNTFS_REDO_SLOTS];
-    u64 plan[RNTFS_BUFFERED_MAX_PAGES];
-    /* Allocate only the selected 128KiB/512KiB/1MiB data capacity. */
+    size_t capacity,member_capacity,count,nr;
+    struct folio *folios[RNTFS_ARENA_WB_PAGES];
+    struct rntfs_epoch_member items[RNTFS_ARENA_WB_MEMBERS];
+    u64 plan[RNTFS_ARENA_WB_PAGES];
+    u64 sorted[RNTFS_ARENA_WB_PAGES]; /* pre-I/O exact no physical alias */
     u8 data[];
 };
+extern int rntfs_arena_append_vector(void *,const void *,void *,const struct rntfs_epoch_member *,size_t,size_t,u8 *,u8 *);
 extern size_t rntfs_redo_epoch_vector_abi_size(void);
 extern int rntfs_redo_append_epoch_vector(void *, const void *, void *,
           const struct rntfs_epoch_member *, size_t, size_t, u8 *, u8 *, u8, u8 *, u8, u8, void *, u8 *, u8 *);
@@ -3004,7 +3014,7 @@ static void rntfs_redo_worker(struct work_struct *work)
     int rc;
     size_t pending;
     mutex_lock(&mnt->write_lock);
-    if (mnt->redo_closing || mnt->write_failed || !rntfs_redo_pending(mnt->redo))
+    if (mnt->redo_arena || mnt->redo_closing || mnt->write_failed || !rntfs_redo_pending(mnt->redo))
         goto unlock;
     if (!mnt->redo_overlap) {
         rntfs_redo_checkpoint_locked(mnt);
@@ -3071,7 +3081,9 @@ static void rntfs_redo_schedule_locked(struct rntfs_sb *mnt)
 {
     size_t pending = rntfs_redo_pending(mnt->redo);
     int trigger;
-    if (mnt->redo_closing || mnt->write_failed || !pending || mnt->redo_checkpointing)
+    /* Single active immutable arena is drained only for next WB or
+     * clean handoff, never by a concurrent background HOME worker. */
+    if (mnt->redo_arena || mnt->redo_closing || mnt->write_failed || !pending || mnt->redo_checkpointing)
         return;
     /* Packed directory/payload occupancy, not the old fixed record count.
      * Low-traffic timer starts on first pending commit, not reset per write. */
@@ -4692,6 +4704,50 @@ static void rntfs_buffered_error_locked(struct rntfs_sb *mnt,struct address_spac
         pr_err("rustntfs: buffered DATA writeback failed (%d); explicit recovery required\n",rc);
     mnt->buffered_errors++;
 }
+static int rntfs_arena_compare_target(const void *a,const void *b)
+{
+    u64 x=*(const u64 *)a,y=*(const u64 *)b;
+    return (x>y)-(x<y);
+}
+static int rntfs_arena_preflight_wb(struct address_space *mapping,struct rntfs_buffered_batch *b)
+{
+    struct inode *inode=mapping->host;
+    struct rntfs_sb *mnt=inode->i_sb->s_fs_info;
+    struct rntfs_file_data *data=inode->i_private;
+    size_t at=0,i;
+    u64 previous=0;
+    int rc;
+    lockdep_assert_held(&mnt->write_lock);
+    lockdep_assert_held(&mnt->buffered_wb_lock);
+    if(!mnt->redo_arena || !data || b->capacity!=RNTFS_ARENA_WB_PAGES ||
+       b->member_capacity!=RNTFS_ARENA_WB_MEMBERS ||
+       !b->nr || b->nr>b->member_capacity || !b->count || b->count>b->capacity)
+        return -EUCLEAN;
+    memset(b->plan,0,sizeof(b->plan));
+    for(i=0;i<b->nr;i++){
+        struct rntfs_epoch_member *m=&b->items[i];
+        u64 end,rounded;
+        if(m->file_state!=data->parser||m->owner!=inode->i_ino||m->sequence!=inode->i_generation||
+           m->reserved16||m->reserved32||!m->len||!m->slots||
+           m->slots>RNTFS_BUFFERED_MEMBER_PAGES||at>b->count||m->slots>b->count-at||
+           m->plan!=b->plan+at||m->input!=b->data+at*RNTFS_SCRATCH||
+           !IS_ALIGNED(m->off,RNTFS_SCRATCH)||m->off<previous||
+           check_add_overflow(m->off,(u64)m->len,&end)||end>i_size_read(inode)||
+           check_add_overflow(m->off,(u64)m->slots*RNTFS_SCRATCH,&rounded)||
+           DIV_ROUND_UP(m->len,RNTFS_SCRATCH)!=m->slots||
+           (m->len%RNTFS_SCRATCH&&end!=i_size_read(inode)))
+            return -EUCLEAN;
+        rc=rntfs_plan_overwrite(mnt->parser,data->parser,inode->i_ino,m->off,m->len,b->plan+at,m->slots);
+        if(rc)return rc;
+        previous=rounded;
+        at+=m->slots;
+    }
+    if(at!=b->count)return -EUCLEAN;
+    memcpy(b->sorted,b->plan,at*sizeof(u64));
+    sort(b->sorted,at,sizeof(u64),rntfs_arena_compare_target,NULL);
+    for(i=1;i<at;i++)if(b->sorted[i-1]==b->sorted[i])return -EUCLEAN;
+    return 0;
+}
 /* Commit exact copied dirty folios as one ordinary packed epoch. Multiple
  * nonadjacent logical runs are independent members, never fill a hole from
  * stale HOME. Only a successful durable cert completes WB; uncertain error
@@ -4716,8 +4772,12 @@ static int rntfs_buffered_commit(struct address_space *mapping,struct rntfs_buff
 recheck:
     if (mnt->write_failed || mnt->redo_closing || sb_rdonly(sb) || bdev_read_only(sb->s_bdev)) {rc=-EIO;goto fail;}
     if (!mnt->redo_buffered || !data || !data->write_verified || data->resident || data->compression_unit ||
-        !b->nr || b->nr>ARRAY_SIZE(b->items) || b->count>b->capacity ||
-        b->capacity>ARRAY_SIZE(b->plan) || !b->capacity) {rc=-EUCLEAN;goto fail;}
+        !b->nr || b->nr>b->member_capacity || b->member_capacity>ARRAY_SIZE(b->items) ||
+        b->count>b->capacity || b->capacity>ARRAY_SIZE(b->plan) || !b->capacity) {rc=-EUCLEAN;goto fail;}
+    if(mnt->redo_arena) {
+        if(mnt->redo_checkpointing){rc=-EUCLEAN;goto fail;}
+        rc=rntfs_arena_preflight_wb(mapping,b);if(rc)goto fail;
+    }
     rc=rntfs_packed_admit_locked(mnt,b->nr,b->count);
     if (rc<0)goto fail;
     if (!rc && mnt->redo_checkpointing) {
@@ -4732,10 +4792,17 @@ recheck:
         mutex_lock(&mnt->write_lock);goto recheck;
     }
     if (!rc) {
+        /* Arena stage is a separate immutable capture of the latest
+         * pagecache bytes. Prior active HOME+clean must complete before
+         * any new arena reuse; on ambiguity fail all staged WB. */
         rc=rntfs_redo_checkpoint_locked(mnt);if(rc)goto fail;
+        if(mnt->redo_arena)mnt->arena_precommit_drains++;
         rc=rntfs_packed_admit_locked(mnt,b->nr,b->count);if(rc!=1){if(!rc)rc=-EUCLEAN;goto fail;}
     }
-    memset(b->plan,0,sizeof(b->plan));
+    /* Arena preflight already checked every source/range/physical target
+     * before prior HOME. Mapping is immutable; restore only EOF slack
+     * from the now durable latest HOME or active overlay below. */
+    if(!mnt->redo_arena)memset(b->plan,0,sizeof(b->plan));
     for(i=0;i<b->nr;i++) {
         struct rntfs_epoch_member *m=&b->items[i];
         u64 end;
@@ -4745,8 +4812,10 @@ recheck:
             m->input!=b->data+at*RNTFS_SCRATCH || check_add_overflow(m->off,(u64)m->len,&end) ||
             end>i_size_read(inode) || !IS_ALIGNED(m->off,RNTFS_SCRATCH) ||
             DIV_ROUND_UP(m->len,RNTFS_SCRATCH)!=m->slots) {rc=-EUCLEAN;goto fail;}
-        rc=rntfs_plan_overwrite(mnt->parser,data->parser,inode->i_ino,m->off,m->len,b->plan+at,m->slots);
-        if (rc)goto fail;
+        if(!mnt->redo_arena) {
+            rc=rntfs_plan_overwrite(mnt->parser,data->parser,inode->i_ino,m->off,m->len,b->plan+at,m->slots);
+            if (rc)goto fail;
+        }
         /* EOF slack is outside cached logical bytes. Recover it from the
          * newest committed postimage (or HOME), never zero it on disk. */
         if (m->len%RNTFS_SCRATCH) {
@@ -4764,7 +4833,10 @@ recheck:
 #ifdef RNTFS_TEST_PACKED_BUFFERED
     pr_info("RNTFS_TEST_PACKED_BUFFERED_WB_READY pages=%zu members=%zu\n",b->count,b->nr);
 #endif
-    if(b->nr==1) {
+    if(mnt->redo_arena) {
+        rc=rntfs_arena_append_vector(sb,mnt->parser,mnt->redo,b->items,b->nr,sizeof(b->items[0]),
+                                      mnt->redo_scratch,mnt->redo_cache);
+    } else if(b->nr==1) {
         struct rntfs_epoch_member *m=&b->items[0];
         rc=rntfs_redo_append_cached(sb,mnt->parser,data->parser,mnt->redo,inode->i_ino,inode->i_generation,
               m->off,m->len,m->plan,m->slots,m->input,mnt->redo_scratch,mnt->redo_cache,1,0,NULL,NULL,NULL);
@@ -4798,7 +4870,8 @@ static int rntfs_buffered_writepages(struct address_space *mapping,struct writeb
      * No inode_lock or mount lock while acquiring folio locks. The worker
      * that retires redo records uses no file folios or buffered workspace. */
     mutex_lock(&mnt->buffered_wb_lock);
-    if(WARN_ON_ONCE(!b || b->count || b->nr || !b->capacity || b->capacity>ARRAY_SIZE(b->folios))) {
+    if(WARN_ON_ONCE(!b || b->count || b->nr || !b->capacity || b->capacity>ARRAY_SIZE(b->folios) ||
+                   !b->member_capacity || b->member_capacity>ARRAY_SIZE(b->items))) {
         saved=-EUCLEAN;mutex_lock(&mnt->write_lock);
         rntfs_buffered_error_locked(mnt,mapping,saved);mutex_unlock(&mnt->write_lock);
     }
@@ -4816,7 +4889,7 @@ static int rntfs_buffered_writepages(struct address_space *mapping,struct writeb
                 last=&b->items[b->nr-1];
                 adjacent=last->slots<RNTFS_BUFFERED_MEMBER_PAGES && last->off+last->len==(u64)pos;
             }
-            if(b->count==b->capacity || (!adjacent && b->nr==ARRAY_SIZE(b->items))) {
+            if(b->count==b->capacity || (!adjacent && b->nr==b->member_capacity)) {
                 saved=rntfs_buffered_commit(mapping,b);adjacent=false;
             }
         }
@@ -5906,10 +5979,16 @@ static void rntfs_redo_kill_sb(struct super_block *sb)
                 atomic64_read(&mnt->buffered_full_new),atomic64_read(&mnt->buffered_short_fix),atomic64_read(&mnt->buffered_fill_reads));
         if (mnt->redo_packed_fuse)
             pr_info("RNTFS_REDO_PACKED_FUSION fusions=%llu\n",(unsigned long long)mnt->redo_packed_fusions);
-        if (mnt->redo_packed)
+        if (mnt->redo_packed && !mnt->redo_arena)
             pr_info("RNTFS_REDO_PACKED_POLICY highwater=%u dir_trigger=%u payload_trigger=%u\n",mnt->redo_packed_highwater,
                     mnt->redo_packed_highwater?12:7,mnt->redo_packed_highwater?193:129);
-        if (mnt->redo_packed)
+        if (mnt->redo_arena)
+            pr_info("RNTFS_REDO_ARENA peak_epochs=%llu peak_members=%llu peak_payload=%llu epochs=%llu headers=%llu payload=%llu retires=%llu precommit_drains=%llu\n",
+                    (unsigned long long)rntfs_redo_packed_stat(mnt->redo,0),(unsigned long long)rntfs_redo_packed_stat(mnt->redo,1),
+                    (unsigned long long)rntfs_redo_packed_stat(mnt->redo,2),(unsigned long long)rntfs_redo_packed_stat(mnt->redo,3),
+                    (unsigned long long)rntfs_redo_packed_stat(mnt->redo,4),(unsigned long long)rntfs_redo_packed_stat(mnt->redo,5),(unsigned long long)rntfs_redo_packed_stat(mnt->redo,6),
+                    (unsigned long long)mnt->arena_precommit_drains);
+        if (mnt->redo_packed && !mnt->redo_arena)
             pr_info("RNTFS_REDO_PACKED peak_epochs=%llu peak_members=%llu peak_payload=%llu epochs=%llu headers=%llu payload=%llu retires=%llu\n",
                     (unsigned long long)rntfs_redo_packed_stat(mnt->redo,0),(unsigned long long)rntfs_redo_packed_stat(mnt->redo,1),
                     (unsigned long long)rntfs_redo_packed_stat(mnt->redo,2),(unsigned long long)rntfs_redo_packed_stat(mnt->redo,3),
@@ -5939,8 +6018,11 @@ static int rntfs_setup_journal(struct super_block *sb, struct rntfs_sb *mnt,
 	int rc = -ENOMEM;
 	if (!mnt->experimental_overwrite && (opt->experimental_journal || opt->experimental_redo))
 		return -EROFS;
-	if (!work_size || work_size > 131072 || !state_size || state_size > (opt->experimental_redo ? 128*1024 : 4096))
-		return -EINVAL;
+    if (opt->redo_arena) {
+        if(work_size != RNTFS_ARENA_WB_BYTES || !state_size || state_size>256*1024)
+            return -EINVAL;
+    } else if (!work_size || work_size > 131072 || !state_size || state_size > (opt->experimental_redo ? 128*1024 : 4096))
+        return -EINVAL;
 	dir = opt->redo_packed ? kzalloc(RNTFS_SCRATCH,GFP_NOFS) : kmalloc(RNTFS_SCRATCH,GFP_NOFS);
 	file = opt->redo_packed ? kzalloc(RNTFS_SCRATCH,GFP_NOFS) : kmalloc(RNTFS_SCRATCH,GFP_NOFS);
 	work = opt->redo_packed ? kvzalloc(work_size,GFP_NOFS) : kvmalloc(work_size,GFP_NOFS);
@@ -5954,17 +6036,20 @@ static int rntfs_setup_journal(struct super_block *sb, struct rntfs_sb *mnt,
             goto out;
         if (mnt->redo_async) {
             size_t cache_size = rntfs_redo_cache_size();
-            if (cache_size != RNTFS_PACKED_POOL * RNTFS_SCRATCH) { rc = -EINVAL; goto out; }
+            if (cache_size != (mnt->redo_arena?RNTFS_ARENA_WB_BYTES:RNTFS_PACKED_POOL*RNTFS_SCRATCH)) { rc = -EINVAL; goto out; }
             mnt->redo_cache = kvzalloc(cache_size, GFP_NOFS);
             mnt->redo_scratch = kzalloc(RNTFS_SCRATCH, GFP_NOFS);
             if (mnt->redo_buffered) {
-                size_t cap=mnt->redo_buffered_max?RNTFS_BUFFERED_MAX_PAGES:
+                size_t cap=mnt->redo_arena?RNTFS_ARENA_WB_PAGES:
+                    mnt->redo_buffered_max?RNTFS_BUFFERED_MAX_PAGES:
                     mnt->redo_buffered_wide?RNTFS_BUFFERED_WIDE_PAGES:RNTFS_BUFFERED_MEMBER_PAGES;
                 size_t bytes;
-                if (check_mul_overflow(cap,(size_t)RNTFS_SCRATCH,&bytes) || bytes>1024*1024) {rc=-EINVAL;goto out;}
+                if (check_mul_overflow(cap,(size_t)RNTFS_SCRATCH,&bytes) ||
+                    bytes>(mnt->redo_arena?RNTFS_ARENA_WB_BYTES:1024*1024)) {rc=-EINVAL;goto out;}
                 mnt->buffered_work=kvzalloc(struct_size(mnt->buffered_work,data,bytes),GFP_NOFS);
                 if(!mnt->buffered_work)goto out;
                 mnt->buffered_work->capacity=cap;
+                mnt->buffered_work->member_capacity=mnt->redo_arena?RNTFS_ARENA_WB_MEMBERS:RNTFS_REDO_SLOTS;
             }
             if (mnt->redo_epoch_queue_partial) {
                 mnt->redo_epoch_rmw_work = kvzalloc(RNTFS_REDO_SLOTS * RNTFS_BATCH, GFP_NOFS);
@@ -6009,7 +6094,7 @@ static int rntfs_setup_journal(struct super_block *sb, struct rntfs_sb *mnt,
         rc = rntfs_redo_attach(sb, mnt->parser, mnt->upcase, dir, file, work,
                               aux, block, mnt->redo, opt->initialize_redo, mnt->redo_epoch,
                               &mnt->journal_number);
-        if (!rc && (mnt->redo_marker_fua || mnt->redo_log_bio_enabled))
+        if (!rc && (mnt->redo_marker_fua || mnt->redo_log_bio_enabled || mnt->redo_arena))
             rc = rntfs_redo_anchor_info(mnt->redo, &mnt->redo_anchor_base,
                                        &mnt->redo_anchor_limit, &mnt->redo_anchor_sequence);
         goto out;
@@ -6068,22 +6153,26 @@ static int rntfs_fill_super(struct super_block *sb, struct fs_context *fc)
         return -EINVAL;
     if (opt->redo_log_bio_multi && (!opt->redo_log_bio_enabled || !opt->redo_epoch || !opt->group_commit || opt->group_adaptive || BITS_PER_LONG!=64))
         return -EINVAL;
-    /* Separate packed-only redo prototype. Existing v2/v3 images/binary
-     * remain untouched; explicit new mode, incompatible format. */
-    if (opt->experimental_redo && !opt->redo_packed)
+    /* Arena-only experimental redo binary. No old packed or fixed
+     * redo mode can reinterpret even a blank arena anchor. Legacy
+     * non-redo driver choices unchanged. */
+    if (opt->experimental_redo && (!opt->redo_packed || !opt->redo_arena))
         return -EOPNOTSUPP;
-    if((opt->redo_packed_highwater||opt->redo_packed_fuse)&&!opt->redo_packed)return -EINVAL;
-    if (opt->redo_buffered && (!opt->redo_packed || opt->redo_packed_fuse ||
-        opt->group_commit || opt->group_adaptive || opt->redo_epoch_queue || opt->redo_epoch_multiowner))
+    if (opt->redo_arena!=opt->redo_packed || opt->redo_buffered!=opt->redo_arena ||
+        ((opt->redo_packed_highwater||opt->redo_packed_fuse)&&!opt->redo_packed) ||
+        ((opt->redo_buffered_wide || opt->redo_buffered_max || opt->redo_buffered_full_page) && !opt->redo_buffered))
         return -EINVAL;
-    if ((opt->redo_buffered_wide || opt->redo_buffered_max || opt->redo_buffered_full_page) && !opt->redo_buffered)return -EINVAL;
-    if (opt->redo_buffered_wide && opt->redo_buffered_max)return -EINVAL;
-    if (opt->redo_buffered && (PAGE_SIZE!=RNTFS_SCRATCH || BITS_PER_LONG!=64 ||
+    if (opt->redo_arena && (!opt->experimental_redo || !opt->redo_epoch || !opt->redo_async ||
+        !opt->redo_commit_fence || !opt->redo_batch_payload ||
+        opt->redo_overlap || opt->redo_merge || opt->redo_coalesce || opt->redo_borrow ||
+        opt->redo_marker_fua || opt->redo_log_bio_enabled || opt->redo_log_bio_multi ||
+        opt->redo_epoch_bundle || opt->redo_epoch_multiowner || opt->redo_epoch_queue ||
+        opt->redo_epoch_queue_partial || opt->redo_epoch_queue_adaptive ||
+        opt->group_commit || opt->group_adaptive || opt->redo_packed_highwater ||
+        opt->redo_packed_fuse || opt->redo_buffered_wide || opt->redo_buffered_max))
+        return -EINVAL;
+    if (opt->redo_arena && (PAGE_SIZE!=RNTFS_SCRATCH || BITS_PER_LONG!=64 ||
         rntfs_redo_epoch_vector_abi_size()!=sizeof(struct rntfs_epoch_member)))return -EOPNOTSUPP;
-    if (opt->redo_packed && (!opt->experimental_redo || !opt->redo_epoch || !opt->redo_async ||
-        !opt->redo_overlap || !opt->redo_merge || !opt->redo_coalesce || !opt->redo_commit_fence || !opt->redo_batch_payload ||
-        opt->redo_borrow || opt->redo_marker_fua || opt->redo_log_bio_enabled || opt->redo_log_bio_multi || opt->redo_epoch_bundle))
-        return -EINVAL;
     /* A1 uses only default ordered group-certificate publication. v2-only
      * marker BIO guard and borrow counters are not reinterpreted. */
     if (opt->redo_epoch && (!opt->redo_async || opt->redo_marker_fua || opt->redo_borrow))
@@ -6182,6 +6271,7 @@ static int rntfs_fill_super(struct super_block *sb, struct fs_context *fc)
     mount->redo_epoch = opt->redo_epoch;
     mount->redo_packed = opt->redo_packed;
     mount->redo_buffered=opt->redo_buffered;
+    mount->redo_arena=opt->redo_arena;
     mount->redo_buffered_wide=opt->redo_buffered_wide;
     mount->redo_buffered_max=opt->redo_buffered_max;
     mount->redo_buffered_full_page=opt->redo_buffered_full_page;
@@ -6244,6 +6334,7 @@ static int rntfs_fill_super(struct super_block *sb, struct fs_context *fc)
 	}
 	kfree(scratch);
 	pr_info("rustntfs: mounted %s, %llu MFT records\n",
+		mount->redo_arena ? "EXPERIMENTAL buffered DATA / single-active 16MiB arena" :
 		mount->redo_buffered ? "EXPERIMENTAL buffered DATA / durable packed writeback" :
         mount->redo_async ? "EXPERIMENTAL redo DATA asynchronous checkpoint" :
             mount->redo ? "EXPERIMENTAL redo DATA synchronous checkpoint" :
@@ -6285,22 +6376,26 @@ static int rntfs_get_tree(struct fs_context *fc)
         return -EINVAL;
     if (opt->redo_log_bio_multi && (!opt->redo_log_bio_enabled || !opt->redo_epoch || !opt->group_commit || opt->group_adaptive || BITS_PER_LONG!=64))
         return -EINVAL;
-    /* Separate packed-only redo prototype. Existing v2/v3 images/binary
-     * remain untouched; explicit new mode, incompatible format. */
-    if (opt->experimental_redo && !opt->redo_packed)
+    /* Arena-only experimental redo binary. No old packed or fixed
+     * redo mode can reinterpret even a blank arena anchor. Legacy
+     * non-redo driver choices unchanged. */
+    if (opt->experimental_redo && (!opt->redo_packed || !opt->redo_arena))
         return -EOPNOTSUPP;
-    if((opt->redo_packed_highwater||opt->redo_packed_fuse)&&!opt->redo_packed)return -EINVAL;
-    if (opt->redo_buffered && (!opt->redo_packed || opt->redo_packed_fuse ||
-        opt->group_commit || opt->group_adaptive || opt->redo_epoch_queue || opt->redo_epoch_multiowner))
+    if (opt->redo_arena!=opt->redo_packed || opt->redo_buffered!=opt->redo_arena ||
+        ((opt->redo_packed_highwater||opt->redo_packed_fuse)&&!opt->redo_packed) ||
+        ((opt->redo_buffered_wide || opt->redo_buffered_max || opt->redo_buffered_full_page) && !opt->redo_buffered))
         return -EINVAL;
-    if ((opt->redo_buffered_wide || opt->redo_buffered_max || opt->redo_buffered_full_page) && !opt->redo_buffered)return -EINVAL;
-    if (opt->redo_buffered_wide && opt->redo_buffered_max)return -EINVAL;
-    if (opt->redo_buffered && (PAGE_SIZE!=RNTFS_SCRATCH || BITS_PER_LONG!=64 ||
+    if (opt->redo_arena && (!opt->experimental_redo || !opt->redo_epoch || !opt->redo_async ||
+        !opt->redo_commit_fence || !opt->redo_batch_payload ||
+        opt->redo_overlap || opt->redo_merge || opt->redo_coalesce || opt->redo_borrow ||
+        opt->redo_marker_fua || opt->redo_log_bio_enabled || opt->redo_log_bio_multi ||
+        opt->redo_epoch_bundle || opt->redo_epoch_multiowner || opt->redo_epoch_queue ||
+        opt->redo_epoch_queue_partial || opt->redo_epoch_queue_adaptive ||
+        opt->group_commit || opt->group_adaptive || opt->redo_packed_highwater ||
+        opt->redo_packed_fuse || opt->redo_buffered_wide || opt->redo_buffered_max))
+        return -EINVAL;
+    if (opt->redo_arena && (PAGE_SIZE!=RNTFS_SCRATCH || BITS_PER_LONG!=64 ||
         rntfs_redo_epoch_vector_abi_size()!=sizeof(struct rntfs_epoch_member)))return -EOPNOTSUPP;
-    if (opt->redo_packed && (!opt->experimental_redo || !opt->redo_epoch || !opt->redo_async ||
-        !opt->redo_overlap || !opt->redo_merge || !opt->redo_coalesce || !opt->redo_commit_fence || !opt->redo_batch_payload ||
-        opt->redo_borrow || opt->redo_marker_fua || opt->redo_log_bio_enabled || opt->redo_log_bio_multi || opt->redo_epoch_bundle))
-        return -EINVAL;
     /* A1 uses only default ordered group-certificate publication. v2-only
      * marker BIO guard and borrow counters are not reinterpreted. */
     if (opt->redo_epoch && (!opt->redo_async || opt->redo_marker_fua || opt->redo_borrow))
@@ -6351,6 +6446,7 @@ static int rntfs_get_tree(struct fs_context *fc)
          mnt->redo_epoch != opt->redo_epoch ||
          mnt->redo_packed != opt->redo_packed ||
          mnt->redo_buffered != opt->redo_buffered ||
+         mnt->redo_arena != opt->redo_arena ||
          mnt->redo_buffered_wide != opt->redo_buffered_wide ||
          mnt->redo_buffered_max != opt->redo_buffered_max ||
          mnt->redo_buffered_full_page != opt->redo_buffered_full_page ||
@@ -6392,6 +6488,7 @@ static int rntfs_reconfigure(struct fs_context *fc)
         ((struct rntfs_context *)fc->fs_private)->redo_epoch ||
         ((struct rntfs_context *)fc->fs_private)->redo_packed ||
         ((struct rntfs_context *)fc->fs_private)->redo_buffered ||
+        ((struct rntfs_context *)fc->fs_private)->redo_arena ||
         ((struct rntfs_context *)fc->fs_private)->redo_buffered_wide ||
         ((struct rntfs_context *)fc->fs_private)->redo_buffered_max ||
         ((struct rntfs_context *)fc->fs_private)->redo_buffered_full_page ||
@@ -6437,6 +6534,10 @@ static int rntfs_parse_param(struct fs_context *fc, struct fs_parameter *p)
         if(p->type!=fs_value_is_flag)return -EINVAL;
         opt->redo_epoch_multiowner=true;
         return 0;
+    }
+    if (!strcmp(p->key,"experimental_redo_buffered_arena")){
+        if(p->type!=fs_value_is_flag)return -EINVAL;
+        opt->redo_arena=true;return 0;
     }
     if (!strcmp(p->key,"experimental_redo_buffered_full_page")){
         if(p->type!=fs_value_is_flag)return -EINVAL;
