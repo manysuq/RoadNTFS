@@ -153,6 +153,8 @@ def initramfs(kind, guest, old_module=None):
         source="epoch_queue_bench"
         mode,work=kind.removeprefix("epoch-queue-bench-").split("-")
         extra.extend(["-DQB_"+mode.upper()+"=1","-DQB_"+work.upper()+"=1"])
+    if kind in tuple("packed-bench-"+m+"-"+w for m in ("fixed","packed","native") for w in ("small","wide4","wide8","multi","serial")):
+        source="epoch_queue_bench";mode,work=kind.removeprefix("packed-bench-").split("-");extra.extend(["-DQB_"+("QUEUE" if mode=="fixed" else mode.upper())+"=1","-DQB_"+work.upper()+"=1"])
     if kind in tuple("redo-epoch-queue-"+m for m in ("options","clean","large","multi-clean","control","serial","cut","multi-cut","payload-fail","marker-fail","postflush-fail","worker-fail","tail-fail","pressure","recover-new","recover-old","recover-multi-new")):
         source="redo_epoch_queue"
         mode=kind.removeprefix("redo-epoch-queue-")
@@ -504,7 +506,11 @@ def initramfs(kind, guest, old_module=None):
             shutil.copyfile(old_module,root/"rust_ntfs.ko")
         elif kind in tuple(f"group-commit-bench-staticprior-{w}-{i}" for w in ("pair","solo","nonadj","different","sync") for i in (1,4,16,32)) and old_module.name=="static-group-baseline.ko":
             shutil.copyfile(old_module,root/"rust_ntfs.ko")
+        elif kind in tuple("packed-bench-fixed-"+w for w in ("small","wide4","wide8","multi","serial")) and old_module.name=="packed-fixed-baseline.ko" and sha(old_module)=="2b3b1a699beb8ad50969fbe6a114367997a9207888d7f14f86595d46a70a8b3c":
+            shutil.copyfile(old_module,root/"rust_ntfs.ko")
         else:raise RuntimeError("Prior module only for explicit synthetic comparison")
+    elif kind in tuple("packed-bench-fixed-"+w for w in ("small","wide4","wide8","multi","serial")):
+        raise RuntimeError("Exact fixed redo build required")
     elif kind in ("readspan-compare","bulk-bench-baseline","bulk-bench-steps","bulk-bench-baseline-write","bulk-bench-prior-write") or kind in tuple(f"small-write-bench-prior-{i}" for i in range(1,7)) or kind in tuple(f"fragment-write-bench-{v}-{i}" for v in ("prior","readprior") for i in (1,4,16,32)) or kind in tuple(f"group-commit-bench-prior-{w}-{i}" for w in ("pair","solo","nonadj","different","sync") for i in (1,4,16,32)) or kind in ("group-commit-recover-old","group-commit-recover-new","group-commit-prime") or kind in tuple(f"group-commit-bench-staticprior-{w}-{i}" for w in ("pair","solo","nonadj","different","sync") for i in (1,4,16,32)):
         raise RuntimeError("Exact prior build required")
 
@@ -568,6 +574,8 @@ def initramfs(kind, guest, old_module=None):
     if kind in ("redo-tail-warm","redo-tail-empty-recover"):
         get_native(root/"ntfs3.ko")
     if kind in tuple("epoch-queue-bench-"+m+"-"+w for m in ("v3","pair","queue","queuebio","queuemulti","native") for w in ("small","wide4","wide8","multi","serial")):
+        get_native(root/"ntfs3.ko")
+    if kind in tuple("packed-bench-"+m+"-"+w for m in ("fixed","packed","native") for w in ("small","wide4","wide8","multi","serial")):
         get_native(root/"ntfs3.ko")
     if kind in tuple("redo-epoch-queue-"+m for m in ("options","clean","large","multi-clean","control","serial","recover-new","recover-old","recover-multi-new")):
         get_native(root/"ntfs3.ko")
@@ -679,6 +687,7 @@ def qemu(archive, paths, log, writable=False, fault_config=None, cut_marker=None
     unlink_faults+=("redo-tail-warm.cpio.gz","redo-tail-empty-fail.cpio.gz")
     unlink_faults+=tuple(f"redo-replay-{mode}.cpio.gz" for mode in ("warm","warm-home-fail","recover-flush-fail"))
     expected.update({f"epoch-queue-bench-{m}-{w}.cpio.gz":1 for m in ("v3","pair","queue","queuebio","queuemulti","native") for w in ("small","wide4","wide8","multi","serial")})
+    expected.update({f"packed-bench-{m}-{w}.cpio.gz":1 for m in ("fixed","packed","native") for w in ("small","wide4","wide8","multi","serial")})
     expected.update({f"redo-epoch-queue-{mode}.cpio.gz":1 for mode in ("options","clean","large","multi-clean","control","serial","cut","multi-cut","payload-fail","marker-fail","postflush-fail","worker-fail","tail-fail","pressure","recover-new","recover-old","recover-multi-new")})
     unlink_faults+=tuple(f"redo-epoch-queue-{mode}.cpio.gz" for mode in ("payload-fail","marker-fail","postflush-fail","worker-fail","tail-fail","pressure"))
     expected.update({f"redo-multibio-max-{mode}.cpio.gz":1 for mode in ("prep","cut","recover")})

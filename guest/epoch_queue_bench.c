@@ -86,8 +86,17 @@ static void stats(void){unsigned long long groups=0,members=0,multi=0,bundles=0,
  ck(!lf&&!vfound&&!bs&&!bb&&!bf&&!be&&!ve&&!vs&&!vb&&!vf&&!verr,"no direct BIO in control");
 #endif
  printf("BIO_SPANS=%llu\nBIO_BLOCKS=%llu\nBIO_FALLBACK=%llu\nBIO_FAILED=%llu\nVECTOR_EPOCHS=%llu\nVECTOR_SPANS=%llu\nVECTOR_BLOCKS=%llu\nVECTOR_FALLBACK=%llu\nVECTOR_FAILED=%llu\n",bs,bb,bf,be,ve,vs,vb,vf,verr);
-#if defined(QB_QUEUEBIO)||defined(QB_QUEUEMULTI)
- /* Already checked exact queue counters and direct payload accounting. */
+ unsigned long long pe=0,pm=0,pp=0,ep=0,hdr=0,pl=0,ret=0;int pfound=0;fd=open("/dev/kmsg",O_RDONLY|O_NONBLOCK);ck(fd>=0,"read actual packed stats");
+ while((k=read(fd,line,sizeof(line)-1))>0){line[k]=0;char*p=strstr(line,"RNTFS_REDO_PACKED peak_epochs=");if(p){ck(sscanf(p,"RNTFS_REDO_PACKED peak_epochs=%llu peak_members=%llu peak_payload=%llu epochs=%llu headers=%llu payload=%llu retires=%llu",&pe,&pm,&pp,&ep,&hdr,&pl,&ret)==7,"actual packed occupancy/log traffic");pfound++;}}close(fd);
+#ifdef QB_PACKED
+ ck(pfound==1&&pe<=14&&pm<=112&&pp<=258&&ep>0&&hdr==ep&&pl==hdr+N*(REPEAT+2)*(PART/B)&&ret<=ep,"exact packed log stats and capacity");
+ ck(found==1&&gfound==1&&!bfound&&qfound==1&&mfound==(FILES==2)&&terminal==0&&max_ready<=16&&max_active<=16,"packed queue counters bounded");
+#else
+ ck(!pfound&&!pe&&!pm&&!pp&&!ep&&!hdr&&!pl&&!ret,"no packed log in comparison control");
+#endif
+ printf("PACK_PEAK_EPOCHS=%llu\nPACK_PEAK_MEMBERS=%llu\nPACK_PEAK_PAYLOAD=%llu\nPACK_EPOCHS=%llu\nPACK_HEADERS=%llu\nPACK_PAYLOAD=%llu\nPACK_RETIRES=%llu\n",pe,pm,pp,ep,hdr,pl,ret);
+#if defined(QB_QUEUEBIO)||defined(QB_QUEUEMULTI)||defined(QB_PACKED)
+ /* Already checked exact queue counters and direct/packed accounting. */
 #elif defined(QB_QUEUE)
  ck(found==1&&gfound==1&&bfound==1&&qfound==1&&mfound==(FILES==2)&&terminal==0&&max_ready<=16&&max_active<=16,"queue counters exact bounded");
 #elif defined(QB_PAIR)
@@ -108,6 +117,8 @@ int main(void){setvbuf(stdout,NULL,_IONBF,0);setvbuf(stderr,NULL,_IONBF,0);if(ge
  module("/rust_ntfs.ko");
 #ifdef QB_V3
  ck(!mount("/dev/vda","/mnt","rustntfs",0,BASE),"v3 singleton control");
+#elif defined(QB_PACKED)
+ ck(!mount("/dev/vda","/mnt","rustntfs",0,BASE ",experimental_redo_packed,experimental_group_commit,experimental_redo_epoch_queue" MULTI),"actual same-anchor packed N queue");
 #elif defined(QB_QUEUEBIO)
  ck(!mount("/dev/vda","/mnt","rustntfs",0,BASE ",experimental_group_commit,experimental_redo_log_bio,experimental_redo_epoch_queue" MULTI),"actual N queue direct sequential payload BIO");
 #elif defined(QB_QUEUEMULTI)
