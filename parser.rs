@@ -5,8 +5,15 @@
 
 use core::{ffi::c_void, mem::size_of, slice};
 mod journal;
+#[cfg(test)]
 #[path="packed_redo.rs"]
 mod redo;
+#[cfg(not(test))]
+#[path="bank_redo.rs"]
+mod redo;
+#[cfg(test)]
+#[path="bank_redo.rs"]
+mod bank_redo;
 #[cfg(test)]
 #[path="redo.rs"]
 mod redo_legacy;
@@ -4481,6 +4488,7 @@ pub unsafe extern "C" fn rntfs_redo_attach(ctx:*mut c_void,state:*const c_void,t
         // Recompute each pending logical->physical plan, not trust disk list.
         for record in j.pending()?{
             let target=FileMapping::new(v,ctx,record.owner,record.owner_seq,f,a)?;
+            if target.size!=redo::WORK as u64 || record.off!=0 || record.len!=redo::WORK as u64{return Err(EUCLEAN);}
             verify_write_mapping(v,ctx,record.owner,record.owner_seq,&target,d,a)?;
             let mut plan=[0u64;redo::MAX];
             let p=plan.get_mut(..record.count).ok_or(EIO)?;
@@ -4545,6 +4553,15 @@ pub extern "C" fn rntfs_redo_cache_size()->usize { redo::CACHE }
 #[no_mangle]
 pub unsafe extern "C" fn rntfs_redo_pending(storage:*const c_void)->usize {
     unsafe{storage.cast::<redo::State>().as_ref()}.map_or(0,redo::State::count)
+}
+// Bank-only checked original target admission, before C attempts any I/O.
+#[cfg(not(test))]
+#[no_mangle]
+pub unsafe extern "C" fn rntfs_bank_target_ok(storage:*const c_void,owner:u64,seq:u16,off:u64,len:usize,plan:*const u64,slots:usize)->i32{
+    if storage.is_null()||!storage.cast::<redo::State>().is_aligned()||plan.is_null()||!plan.is_aligned()||slots==0||slots>redo::MAX{return EINVAL;}
+    let Some(j)=(unsafe{storage.cast::<redo::State>().as_ref()})else{return EINVAL;};
+    let p=unsafe{slice::from_raw_parts(plan,slots)};
+    match j.target_ok(owner,seq,off,len as u64,p){Ok(true)=>1,Ok(false)=>0,Err(e)=>e}
 }
 #[cfg(not(test))]
 #[no_mangle]
