@@ -21,3 +21,7 @@ overflow-checks = true
 [[test]]
 name = "worker_crosscheck"
 path = "worker.rs"
+
+[[test]]
+name = "span_crosscheck"
+path = "span.rs"
