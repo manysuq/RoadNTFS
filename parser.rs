@@ -4554,9 +4554,10 @@ pub unsafe extern "C" fn rntfs_redo_can_admit(storage:*const c_void,members:usiz
 }
 #[cfg(not(test))]
 #[no_mangle]
-pub unsafe extern "C" fn rntfs_redo_should_checkpoint(storage:*const c_void)->i32{
+pub unsafe extern "C" fn rntfs_redo_should_checkpoint(storage:*const c_void,highwater:u8)->i32{
+    if highwater>1{return EINVAL;}
     let Some(j)=(unsafe{storage.cast::<redo::State>().as_ref()})else{return EINVAL;};
-    match j.should_checkpoint(){Ok(true)=>1,Ok(false)=>0,Err(e)=>e}
+    match j.should_checkpoint(highwater!=0){Ok(true)=>1,Ok(false)=>0,Err(e)=>e}
 }
 #[cfg(not(test))]
 #[no_mangle]

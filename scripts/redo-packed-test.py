@@ -50,8 +50,9 @@ def first8(info,raw,multi=False):
     for owner,seq,off,length,ds,d in c[7]:assert length==B and expected.pop((owner,off))==(seq,ds,d)
     assert not expected;return True
 
+HIGHWATER=False
 def guest(mode,img,cut=False,fault=None):
-    q.frag.guard();d=img.parent;kind='redo-packed-'+mode;arc=vm.initramfs(kind,d);log=d/(mode+'.log')
+    q.frag.guard();d=img.parent;kind=('redo-packed-high-' if HIGHWATER else 'redo-packed-')+mode;arc=vm.initramfs(kind,d);log=d/(mode+'.log')
     vm.qemu(arc,[img],log,writable=True,cut_marker='REDO_PACKED_CUT_READY' if cut else None,fault_config=fault)
     s=log.read_text();assert ('REDO_PACKED_CUT_READY' if cut else 'REDO_PACKED_GUEST=PASS') in s,s[-3000:];vm.persist(log,kind);return s
 
@@ -67,6 +68,7 @@ def stats(s,count,part=B,multi=False,expect_group=True,pressure=False):
     groups=sum(hist[1:]);members=sum((i+1)*hist[i] for i in range(1,8));assert f'RNTFS_REDO_EPOCH groups={groups} members={members}' in s
     assert sum((i+1)*v for i,v in enumerate(hist))==count and epochs==sum(hist) and headers==epochs and payloads==headers+count*(part//B)
     assert peak_e<=DIR and peak_m<=112 and peak_p<=POOL and not fall and active<=16 and ready<=16 and retires<=epochs
+    assert ('RNTFS_REDO_PACKED_POLICY highwater=1 dir_trigger=12 payload_trigger=193' if HIGHWATER else 'RNTFS_REDO_PACKED_POLICY highwater=0 dir_trigger=7 payload_trigger=129') in s
     if expect_group:assert groups>0 and peak_e>=2 and peak_m>8,(hist,peak_e,peak_m)
     if pressure:assert term>0 and wait>0 and active==16 and count==0
     else:assert term==0
@@ -86,9 +88,10 @@ def post_trace(s,base):
     assert seen==expected and markers==1,t;print('actual packed 9 payload blocks complete before FF0, one cert WRITE, postflush FF−5',flush=True)
 
 def main():
-    assert os.geteuid()!=0;os.chdir(vm.ROOT);q.frag.guard();p=argparse.ArgumentParser();p.add_argument('--delayed',action='store_true');p.add_argument('--resume-suite',type=pathlib.Path);args=p.parse_args();module=vm.sha(vm.ROOT/'rust_ntfs.ko');mod=(vm.ROOT/'rust_ntfs.ko').read_bytes()
+    assert os.geteuid()!=0;os.chdir(vm.ROOT);q.frag.guard();p=argparse.ArgumentParser();p.add_argument('--delayed',action='store_true');p.add_argument('--highwater',action='store_true');p.add_argument('--resume-suite',type=pathlib.Path);args=p.parse_args();module=vm.sha(vm.ROOT/'rust_ntfs.ko');mod=(vm.ROOT/'rust_ntfs.ko').read_bytes()
     for mark in (b'RNTFS_TEST_EPOCH_QUEUE_DELAY',b'RNTFS_REDO_TEST_SNAPSHOT_DELAY'):assert (mark in mod)==args.delayed
-    pre='redo-packed-'+('delayed-' if args.delayed else 'normal-')+'suite-'
+    global HIGHWATER;HIGHWATER=args.highwater
+    pre=('redo-packed-high-' if HIGHWATER else 'redo-packed-')+('delayed-' if args.delayed else 'normal-')+'suite-'
     if args.resume_suite:root=args.resume_suite.resolve();assert root.parent==vm.TMP.resolve() and root.name.startswith(pre)
     else:root=pathlib.Path(tempfile.mkdtemp(prefix=pre,dir=vm.TMP))
     print('PACKED_SUITE_DIR',root,'MODULE_SHA',module,flush=True);single=q.source_info();multi=q.source_info(True)

@@ -30,7 +30,11 @@
 #define USERS 8
 #define PRESSURE 24
 #define COMMON_BASE ",experimental_redo_epoch,experimental_redo_coalesce_checkpoint,experimental_redo_commit_fence,experimental_redo_batch_payload,experimental_redo_overlap_checkpoint,experimental_redo_merge_checkpoint,experimental_group_commit"
+#ifdef Q_HIGHWATER
+#define COMMON COMMON_BASE ",experimental_redo_packed,experimental_redo_packed_highwater"
+#else
 #define COMMON COMMON_BASE ",experimental_redo_packed"
+#endif
 #ifdef Q_MULTI
 #define MULTI ",experimental_redo_epoch_multiowner"
 #else
@@ -82,7 +86,13 @@ static void __attribute__((unused)) launch(int n,int step){pthread_t ts[PRESSURE
 }
 static void __attribute__((unused)) ack_all(int n){for(int i=0;i<n;i++)ck(qs[i].rc==PART&&!qs[i].fs&&!qs[i].sync,"original pwrite and both durable fences ACK");printf("QUEUE_ALL_ACK=%d\n",n);}
 static void __attribute__((unused)) eio_all(int n){for(int i=0;i<n;i++)ck(qs[i].rc<0&&qs[i].err==EIO,"original caller EIO, no split fallback");printf("QUEUE_ALL_EIO=%d\n",n);}
-static void __attribute__((unused)) stats(void){ck(has_kmsg("RNTFS_REDO_EPOCH_QUEUE h1="),"actual queue histogram and bounded ticket stats");ck(has_kmsg("RNTFS_REDO_EPOCH groups="),"actual durable group counters");ck(has_kmsg("RNTFS_REDO_PACKED peak_epochs="),"actual packed occupancy and log counters");ck(!has_kmsg("RNTFS_REDO_EPOCH_BUNDLE bundles="),"no fixed-slot bundle");
+static void __attribute__((unused)) stats(void){ck(has_kmsg("RNTFS_REDO_EPOCH_QUEUE h1="),"actual queue histogram and bounded ticket stats");ck(has_kmsg("RNTFS_REDO_EPOCH groups="),"actual durable group counters");ck(has_kmsg("RNTFS_REDO_PACKED peak_epochs="),"actual packed occupancy and log counters");
+#ifdef Q_HIGHWATER
+ ck(has_kmsg("RNTFS_REDO_PACKED_POLICY highwater=1 dir_trigger=12 payload_trigger=193"),"actual highwater policy");
+#else
+ ck(has_kmsg("RNTFS_REDO_PACKED_POLICY highwater=0 dir_trigger=7 payload_trigger=129"),"actual half occupancy policy");
+#endif
+ ck(!has_kmsg("RNTFS_REDO_EPOCH_BUNDLE bundles="),"no fixed-slot bundle");
 #ifdef Q_MULTI
  ck(has_kmsg("RNTFS_REDO_EPOCH_MULTIOWNER groups="),"actual distinct-owner groups");
 #endif
@@ -114,6 +124,9 @@ int main(void){setvbuf(stdout,NULL,_IONBF,0);setvbuf(stderr,NULL,_IONBF,0);if(ge
  ck(mount("/dev/vda","/mnt","rustntfs",0,INIT ",experimental_redo_epoch_bundle")<0&&errno==EINVAL,"packed excludes old bundle");
  ck(mount("/dev/vda","/mnt","rustntfs",0,INIT ",experimental_redo_log_bio")<0&&errno==EINVAL,"packed excludes old fixed-span BIO");
  ck(!mount("/dev/vda","/mnt","rustntfs",0,INIT),"explicit packed queue init");
+#ifdef Q_HIGHWATER
+ ck(mount("/dev/vda","/mnt2","rustntfs",0,"experimental_redo_async" COMMON_BASE ",experimental_redo_packed" MULTI QUEUE)<0&&errno==EBUSY,"same SB requires matching highwater policy");
+#endif
  ck(mount("/dev/vda","/mnt2","rustntfs",0,"experimental_redo_async" COMMON MULTI)<0&&errno==EBUSY,"same SB requires matching queue policy");
  ck(!mount("/dev/vda","/mnt2","rustntfs",0,LIVE),"identical packed reattach");ck(!umount("/mnt2"),"second mount clean");
  ck(mount(NULL,"/mnt",NULL,MS_REMOUNT,LIVE)<0,"packed online reconfigure refused");verify_paths();ck(!umount("/mnt"),"clean option seed");native();stop(1);
