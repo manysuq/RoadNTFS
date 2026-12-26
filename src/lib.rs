@@ -1,4 +1,4 @@
-//! Same-capacity packed redo epoch architecture, pure in-memory model.
+//! Combined durable head+tail packed redo architecture, pure in-memory model.
 //! No device, filesystem, kernel, unsafe or external dependency. Two
 //! persistence edges retained; fixed directory, exact absolute cursors.
 #![no_std]
@@ -19,10 +19,10 @@ pub const LOG_BLOCKS: usize = 2 + DIRECTORY + POOL; // exactly old v3 274 blocks
 pub const MEMBERS: usize = 8;
 pub const PER_MEMBER: usize = 32;
 pub const DATA_MAX: usize = MEMBERS * PER_MEMBER;
-const VERSION: u32 = 1;
-const TAIL_MAGIC: &[u8; 8] = b"RNTFPT01";
-const CERT_MAGIC: &[u8; 8] = b"RNTFPC01";
-const HEADER_MAGIC: &[u8; 8] = b"RNTFPH01";
+const VERSION: u32 = 2;
+const TAIL_MAGIC: &[u8; 8] = b"RNTFWT02";
+const DESC_MAGIC: &[u8; 8] = b"RNTFWD02";
+const HEADER_MAGIC: &[u8; 8] = b"RNTFWH02";
 const BASE: usize = 128;
 const MEMBER_BYTES: usize = 40;
 const ITEM_BYTES: usize = 16;
@@ -43,7 +43,7 @@ pub trait Io {
     fn write(&mut self, p: u64, b: &Block) -> Res<()>;
     fn flush(&mut self) -> Res<()>;
     fn write_payloads(&mut self, blocks: &[(u64, &Block)]) -> Res<()> {
-        if blocks.is_empty() || blocks.len() > POOL {
+        if blocks.is_empty() || blocks.len() > POOL + 1 {
             return Err(Error::Invalid);
         }
         for (p, b) in blocks {
@@ -268,26 +268,36 @@ struct Rec {
     targets: Vec<u64>,
     data: Vec<Block>,
 }
+/// The exact absolute end of an epoch; seal is the independently sealed
+/// directory descriptor's CRC, chained from the preceding descriptor.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct Tail {
-    generation: u64,
+struct Point {
     epoch: u64,
     member: u64,
     payload: u64,
+    seal: u32,
 }
-impl Tail {
+const ZERO: Point = Point {
+    epoch: 0,
+    member: 0,
+    payload: 0,
+    seal: 0,
+};
+impl Point {
     fn valid(self) -> Res<()> {
-        if self.generation == 0
-            || self.member < self.epoch
-            || (self.epoch == 0 && (self.member != 0 || self.payload != 0))
-            || self.payload < plus(self.member, self.epoch).map_err(|_| Error::Corrupt)?
-        {
-            return Err(Error::Corrupt);
+        if self.epoch == 0 {
+            return if self == ZERO {
+                Ok(())
+            } else {
+                Err(Error::Corrupt)
+            };
         }
-        if self
-            .epoch
-            .checked_mul(MEMBERS as u64)
-            .is_some_and(|max| self.member > max)
+        if self.member < self.epoch
+            || self.payload < self.member
+            || self
+                .epoch
+                .checked_mul(MEMBERS as u64)
+                .is_some_and(|max| self.member > max)
             || self
                 .member
                 .checked_mul(PER_MEMBER as u64)
@@ -298,30 +308,97 @@ impl Tail {
         }
         Ok(())
     }
-    fn next_after(self, old: Self) -> Res<()> {
+    fn put(self, b: &mut [u8], at: usize) -> Res<()> {
+        self.valid()?;
+        p64(b, at, self.epoch)?;
+        p64(b, at + 8, self.member)?;
+        p64(b, at + 16, self.payload)?;
+        p32(b, at + 24, self.seal)
+    }
+    fn get(b: &[u8], at: usize) -> Res<Self> {
+        let p = Self {
+            epoch: u64_at(b, at)?,
+            member: u64_at(b, at + 8)?,
+            payload: u64_at(b, at + 16)?,
+            seal: u32_at(b, at + 24)?,
+        };
+        zeros(b, at + 28, at + 32)?;
+        p.valid()?;
+        Ok(p)
+    }
+}
+/// Exact monotone movement. Empty movements keep the CRC boundary identical.
+fn movement(old: Point, new: Point, max_epochs: u64) -> Res<(u64, u64, u64)> {
+    old.valid()?;
+    new.valid()?;
+    let e = new.epoch.checked_sub(old.epoch).ok_or(Error::Corrupt)?;
+    let m = new.member.checked_sub(old.member).ok_or(Error::Corrupt)?;
+    let p = new.payload.checked_sub(old.payload).ok_or(Error::Corrupt)?;
+    if e == 0 {
+        return if old == new {
+            Ok((0, 0, 0))
+        } else {
+            Err(Error::Corrupt)
+        };
+    }
+    if e > max_epochs
+        || m < e
+        || m > e * MEMBERS as u64
+        || p < m
+        || p > POOL as u64
+        || p > m * PER_MEMBER as u64 + 2 * e
+    {
+        return Err(Error::Corrupt);
+    }
+    Ok((e, m, p))
+}
+/// This is the ONLY commit/retirement witness. A valid prepared descriptor
+/// beyond head is not a commit. Two alternating blocks; never overwrite
+/// selected current witness until a newer witness is durable.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Witness {
+    generation: u64,
+    tail: Point,
+    head: Point,
+}
+impl Witness {
+    fn valid(self) -> Res<()> {
+        if self.generation == 0
+            || (self.head == ZERO && self.generation > 2)
+            || self.head.epoch > self.generation.saturating_sub(2)
+        {
+            return Err(Error::Corrupt);
+        }
+        movement(self.tail, self.head, DIRECTORY as u64)?;
+        Ok(())
+    }
+    fn follows(self, old: Self) -> Res<()> {
+        self.valid()?;
+        old.valid()?;
         if old.generation.checked_add(1) != Some(self.generation) {
             return Err(Error::Corrupt);
         }
-        let e = self.epoch.checked_sub(old.epoch).ok_or(Error::Corrupt)?;
-        let m = self.member.checked_sub(old.member).ok_or(Error::Corrupt)?;
-        let p = self
-            .payload
-            .checked_sub(old.payload)
-            .ok_or(Error::Corrupt)?;
-        if e == 0 {
-            if old.generation == 1 && self.generation == 2 && self.epoch == 0 && m == 0 && p == 0 {
-                return Ok(());
-            }
-            return Err(Error::Corrupt);
+        let (he, _, hp) = movement(old.head, self.head, 1)?;
+        let (te, _, _) = movement(old.tail, self.tail, DIRECTORY as u64)?;
+        movement(self.tail, old.head, DIRECTORY as u64)?; // cannot retire newly appended data
+        if he == 0 && te == 0 {
+            return if old.generation == 1
+                && self.generation == 2
+                && self.head == ZERO
+                && self.tail == ZERO
+            {
+                Ok(())
+            } else {
+                Err(Error::Corrupt)
+            };
         }
-        if e > DIRECTORY as u64
-            || m < e
-            || m > e * MEMBERS as u64
-            || p < m + e
-            || p > POOL as u64
-            || p > m * PER_MEMBER as u64 + 2 * e
-        {
-            return Err(Error::Corrupt);
+        if he > 0 {
+            let (oe, _, op) = movement(old.tail, old.head, DIRECTORY as u64)?;
+            // Fused append must fit the OLD free ring, not space released
+            // by the proposed new tail. Both ordinary and fused use this.
+            if oe >= DIRECTORY as u64 || plus(op, hp)? > POOL as u64 {
+                return Err(Error::Corrupt);
+            }
         }
         Ok(())
     }
@@ -330,9 +407,8 @@ impl Tail {
         let mut b = [0; B];
         common(l, &mut b, TAIL_MAGIC)?;
         p64(&mut b, 64, self.generation)?;
-        p64(&mut b, 72, self.epoch)?;
-        p64(&mut b, 80, self.member)?;
-        p64(&mut b, 88, self.payload)?;
+        self.tail.put(&mut b, 72)?;
+        self.head.put(&mut b, 104)?;
         seal(&mut b)?;
         Ok(b)
     }
@@ -341,33 +417,39 @@ impl Tail {
             return Ok(None);
         }
         verify_common(l, b, TAIL_MAGIC)?;
-        zeros(b, 96, CRC)?;
-        let t = Self {
+        zeros(b, 136, CRC)?;
+        let w = Self {
             generation: u64_at(b, 64)?,
-            epoch: u64_at(b, 72)?,
-            member: u64_at(b, 80)?,
-            payload: u64_at(b, 88)?,
+            tail: Point::get(b, 72)?,
+            head: Point::get(b, 104)?,
         };
-        t.valid()?;
-        Ok(Some(t))
+        w.valid()?;
+        Ok(Some(w))
     }
 }
-fn header_len(m: usize, d: usize) -> Res<usize> {
+fn metadata_size(m: usize, d: usize) -> Res<usize> {
     if !(1..=MEMBERS).contains(&m) || d < m || d > m * PER_MEMBER || d > DATA_MAX {
         return Err(Error::Invalid);
     }
-    let n = BASE
-        .checked_add(m.checked_mul(MEMBER_BYTES).ok_or(Error::Overflow)?)
+    BASE.checked_add(m.checked_mul(MEMBER_BYTES).ok_or(Error::Overflow)?)
         .and_then(|x| x.checked_add(d.checked_mul(ITEM_BYTES)?))
-        .ok_or(Error::Overflow)?;
+        .ok_or(Error::Overflow)
+}
+fn header_len(m: usize, d: usize) -> Res<usize> {
+    let n = metadata_size(m, d)?;
+    if n <= CRC {
+        return Ok(0);
+    }
     let h = n.div_ceil(B);
     if !(1..=2).contains(&h) {
         return Err(Error::Invalid);
     }
     Ok(h)
 }
+/// Directory descriptors are NOT independently committed. They and the
+/// complete data are durable before the alternate witness can publish head.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct Cert {
+struct Desc {
     epoch: u64,
     first: u64,
     start: u64,
@@ -376,28 +458,50 @@ struct Cert {
     headers: usize,
     total: usize,
     header_crc: u32,
+    previous: u32,
+    fingerprint: u32,
 }
-impl Cert {
+impl Desc {
     fn end(self) -> Res<u64> {
         plus(self.start, self.total as u64)
     }
     fn last(self) -> Res<u64> {
-        if self.members == 0 {
-            return Err(Error::Corrupt);
-        }
-        plus(self.first, self.members as u64 - 1)
+        plus(
+            self.first,
+            self.members.checked_sub(1).ok_or(Error::Corrupt)? as u64,
+        )
+    }
+    fn point(self) -> Res<Point> {
+        Ok(Point {
+            epoch: self.epoch,
+            member: self.last()?,
+            payload: self.end()?,
+            seal: self.fingerprint,
+        })
     }
     fn valid(self) -> Res<()> {
         if self.epoch == 0
             || self.first == 0
-            || header_len(self.members, self.data)? != self.headers
+            || header_len(self.members, self.data).map_err(|_| Error::Corrupt)? != self.headers
             || self.headers.checked_add(self.data) != Some(self.total)
             || self.total > POOL
+            || (self.headers == 0 && self.header_crc != 0)
         {
             return Err(Error::Corrupt);
         }
         self.end()?;
         self.last()?;
+        Ok(())
+    }
+    fn follows(self, p: Point) -> Res<()> {
+        self.valid()?;
+        if self.epoch != plus(p.epoch, 1)?
+            || self.first != plus(p.member, 1)?
+            || self.start != p.payload
+            || self.previous != p.seal
+        {
+            return Err(Error::Corrupt);
+        }
         Ok(())
     }
     fn fields(self, b: &mut [u8]) -> Res<()> {
@@ -407,10 +511,11 @@ impl Cert {
         p32(b, 88, self.members as u32)?;
         p32(b, 92, self.data as u32)?;
         p32(b, 96, self.headers as u32)?;
-        p32(b, 100, self.total as u32)
+        p32(b, 100, self.total as u32)?;
+        p32(b, 108, self.previous)
     }
-    fn from_fields(b: &[u8], header_crc: u32) -> Res<Self> {
-        let c = Self {
+    fn from_fields(b: &[u8], head_crc: u32, fingerprint: u32) -> Res<Self> {
+        let d = Self {
             epoch: u64_at(b, 64)?,
             first: u64_at(b, 72)?,
             start: u64_at(b, 80)?,
@@ -418,47 +523,38 @@ impl Cert {
             data: u32_at(b, 92)? as usize,
             headers: u32_at(b, 96)? as usize,
             total: u32_at(b, 100)? as usize,
-            header_crc,
+            header_crc: head_crc,
+            previous: u32_at(b, 108)?,
+            fingerprint,
         };
-        c.valid().map_err(|_| Error::Corrupt)?;
-        Ok(c)
+        d.valid()?;
+        Ok(d)
     }
-    fn encode(self, l: Layout) -> Res<Block> {
-        self.valid()?;
-        let mut b = [0; B];
-        common(l, &mut b, CERT_MAGIC)?;
-        self.fields(&mut b)?;
-        p32(&mut b, 104, self.header_crc)?;
-        seal(&mut b)?;
-        Ok(b)
-    }
-    fn decode(b: &Block, l: Layout) -> Res<Option<Self>> {
+    fn decode(b: &Block, l: Layout) -> Res<Self> {
         if !sealed(b)? {
-            return Ok(None);
+            return Err(Error::Corrupt);
         }
-        verify_common(l, b, CERT_MAGIC)?;
-        zeros(b, 108, CRC)?;
-        Self::from_fields(b, u32_at(b, 104)?).map(Some)
+        verify_common(l, b, DESC_MAGIC)?;
+        zeros(b, 112, BASE)?;
+        let d = Self::from_fields(b, u32_at(b, 104)?, u32_at(b, CRC)?)?;
+        if d.headers != 0 {
+            zeros(b, BASE, CRC)?;
+        }
+        Ok(d)
     }
 }
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Epoch {
-    cert: Cert,
+    desc: Desc,
     records: Vec<Rec>,
 }
 impl Epoch {
-    fn from_requests(
-        map: &Mapper,
-        epoch: u64,
-        first: u64,
-        start: u64,
-        requests: &[Request],
-    ) -> Res<Self> {
+    fn from_requests(map: &Mapper, prev: Point, requests: &[Request]) -> Res<Self> {
         if !(1..=MEMBERS).contains(&requests.len()) {
             return Err(Error::Invalid);
         }
-        let mut records = Vec::with_capacity(requests.len());
         let mut used = BTreeSet::new();
+        let mut records = Vec::with_capacity(requests.len());
         let mut data = 0usize;
         for q in requests {
             let targets = map.plan(q.owner, q.generation, q.off, q.len)?;
@@ -481,32 +577,29 @@ impl Epoch {
             });
         }
         let headers = header_len(records.len(), data)?;
-        let cert = Cert {
-            epoch,
-            first,
-            start,
+        let desc = Desc {
+            epoch: plus(prev.epoch, 1)?,
+            first: plus(prev.member, 1)?,
+            start: prev.payload,
             members: records.len(),
             data,
             headers,
-            total: headers + data,
+            total: data + headers,
             header_crc: 0,
+            previous: prev.seal,
+            fingerprint: 0,
         };
-        cert.valid()?;
-        Ok(Self { cert, records })
+        desc.follows(prev)?;
+        Ok(Self { desc, records })
     }
-    fn encode_header(&self, l: Layout) -> Res<Vec<u8>> {
-        let c = self.cert;
-        c.valid()?;
-        let mut out = vec![0; c.headers * B];
-        common(l, &mut out, HEADER_MAGIC)?;
-        c.fields(&mut out)?;
-        let mut item = BASE + c.members * MEMBER_BYTES;
+    fn metadata(&self, b: &mut [u8]) -> Res<()> {
+        let d = self.desc;
+        let mut item = BASE + d.members * MEMBER_BYTES;
         let mut seen = 0;
-        if self.records.len() != c.members {
+        if self.records.len() != d.members {
             return Err(Error::Invalid);
         }
         for (i, r) in self.records.iter().enumerate() {
-            let p = BASE + i * MEMBER_BYTES;
             let n = r.targets.len();
             if !(1..=PER_MEMBER).contains(&n)
                 || r.data.len() != n
@@ -516,57 +609,85 @@ impl Epoch {
             {
                 return Err(Error::Invalid);
             }
-            p64(&mut out, p, r.owner)?;
-            p64(&mut out, p + 8, r.generation)?;
-            p64(&mut out, p + 16, r.off)?;
-            p64(&mut out, p + 24, r.len)?;
-            p32(&mut out, p + 32, n as u32)?;
+            let p = BASE + i * MEMBER_BYTES;
+            p64(b, p, r.owner)?;
+            p64(b, p + 8, r.generation)?;
+            p64(b, p + 16, r.off)?;
+            p64(b, p + 24, r.len)?;
+            p32(b, p + 32, n as u32)?;
             for (&target, block) in r.targets.iter().zip(&r.data) {
-                p64(&mut out, item, target)?;
-                p32(&mut out, item + 8, crc32c(block))?;
+                p64(b, item, target)?;
+                p32(b, item + 8, crc32c(block))?;
                 item += ITEM_BYTES;
                 seen += 1;
             }
         }
-        if seen != c.data {
+        if seen != d.data || item != metadata_size(d.members, d.data)? {
             return Err(Error::Invalid);
         }
-        Ok(out)
+        Ok(())
     }
-    fn decode(io: &mut impl Io, l: Layout, map: &Mapper, c: Cert) -> Res<Self> {
-        c.valid()?;
-        let mut h = Vec::with_capacity(c.headers * B);
-        for i in 0..c.headers {
-            h.extend_from_slice(&io.read(l.payload(plus(c.start, i as u64)?)?)?);
+    fn prepare(&mut self, l: Layout) -> Res<(Vec<u8>, Block)> {
+        let mut h = vec![0; self.desc.headers * B];
+        let mut dir = [0; B];
+        if self.desc.headers != 0 {
+            common(l, &mut h, HEADER_MAGIC)?;
+            self.desc.fields(&mut h)?;
+            self.metadata(&mut h)?;
+            self.desc.header_crc = crc32c(&h);
         }
-        if h.len() != c.headers * B || crc32c(&h) != c.header_crc {
-            return Err(Error::Corrupt);
+        common(l, &mut dir, DESC_MAGIC)?;
+        self.desc.fields(&mut dir)?;
+        p32(&mut dir, 104, self.desc.header_crc)?;
+        if self.desc.headers == 0 {
+            self.metadata(&mut dir[..CRC])?;
         }
-        verify_common(l, &h, HEADER_MAGIC)?;
-        if Cert::from_fields(&h, c.header_crc)? != c {
-            return Err(Error::Corrupt);
-        }
-        zeros(&h, 104, BASE)?;
+        self.desc.valid()?;
+        seal(&mut dir)?;
+        self.desc.fingerprint = u32_at(&dir, CRC)?;
+        Ok((h, dir))
+    }
+    fn load(io: &mut impl Io, l: Layout, map: &Mapper, prev: Point, dir: &Block) -> Res<Self> {
+        let d = Desc::decode(dir, l)?;
+        d.follows(prev)?;
+        let h = if d.headers == 0 {
+            dir[..CRC].to_vec()
+        } else {
+            let mut h = Vec::with_capacity(d.headers * B);
+            for i in 0..d.headers {
+                h.extend_from_slice(&io.read(l.payload(plus(d.start, i as u64)?)?)?);
+            }
+            if crc32c(&h) != d.header_crc {
+                return Err(Error::Corrupt);
+            }
+            verify_common(l, &h, HEADER_MAGIC)?;
+            zeros(&h, 104, 108)?;
+            zeros(&h, 112, BASE)?;
+            if Desc::from_fields(&h, d.header_crc, d.fingerprint)? != d {
+                return Err(Error::Corrupt);
+            }
+            h
+        };
+        let mut records = Vec::with_capacity(d.members);
         let mut used = BTreeSet::new();
-        let mut item = BASE + c.members * MEMBER_BYTES;
-        let mut cursor = plus(c.start, c.headers as u64)?;
-        let mut found = 0;
-        let mut records = Vec::with_capacity(c.members);
-        for i in 0..c.members {
+        let mut item = BASE + d.members * MEMBER_BYTES;
+        let mut cursor = plus(d.start, d.headers as u64)?;
+        let mut found = 0usize;
+        for i in 0..d.members {
             let p = BASE + i * MEMBER_BYTES;
             let owner = u64_at(&h, p)?;
             let generation = u64_at(&h, p + 8)?;
             let off = u64_at(&h, p + 16)?;
-            let n = u32_at(&h, p + 32)? as usize;
             let len = u64_at(&h, p + 24)?;
+            let n = u32_at(&h, p + 32)? as usize;
+            zeros(&h, p + 36, p + 40)?;
             if !(1..=PER_MEMBER).contains(&n)
                 || rounded(off, len).map_err(|_| Error::Corrupt)?.1 != n
             {
                 return Err(Error::Corrupt);
             }
-            zeros(&h, p + 36, p + 40)?;
-            found = usize::checked_add(found, n).ok_or(Error::Overflow)?;
-            if found > c.data {
+            found = found.checked_add(n).ok_or(Error::Overflow)?;
+            if found > d.data {
                 return Err(Error::Corrupt);
             }
             let targets = map
@@ -578,7 +699,7 @@ impl Epoch {
                     return Err(Error::Corrupt);
                 }
                 zeros(&h, item + 12, item + 16)?;
-                if cursor >= c.end()? {
+                if cursor >= d.end()? {
                     return Err(Error::Corrupt);
                 }
                 let b = io.read(l.payload(cursor)?)?;
@@ -598,36 +719,55 @@ impl Epoch {
                 data,
             });
         }
-        if found != c.data || cursor != c.end()? {
+        if found != d.data || cursor != d.end()? {
             return Err(Error::Corrupt);
         }
         zeros(&h, item, h.len())?;
-        Ok(Self { cert: c, records })
+        Ok(Self { desc: d, records })
+    }
+    fn writes<'a>(&'a self, l: Layout, h: &'a [u8], dir: &'a Block) -> Res<Vec<(u64, &'a Block)>> {
+        let mut cursor = self.desc.start;
+        let mut v = Vec::with_capacity(self.desc.total + 1);
+        for b in h.chunks_exact(B) {
+            let b: &Block = b.try_into().map_err(|_| Error::Corrupt)?;
+            v.push((l.payload(cursor)?, b));
+            cursor = plus(cursor, 1)?;
+        }
+        for r in &self.records {
+            for b in &r.data {
+                v.push((l.payload(cursor)?, b));
+                cursor = plus(cursor, 1)?;
+            }
+        }
+        if cursor != self.desc.end()? || v.len() != self.desc.total {
+            return Err(Error::Corrupt);
+        }
+        v.push((l.directory(self.desc.epoch)?, dir));
+        Ok(v)
     }
 }
 #[derive(Debug)]
 pub struct Snapshot {
-    tail: Tail,
-    tail_slot: usize,
+    tail: Point,
     epochs: Vec<Epoch>,
 }
 pub struct Applied(Snapshot);
 pub struct State {
     layout: Layout,
     map: Mapper,
-    tail: Tail,
-    tail_slot: usize,
+    witness: Witness,
+    slot: usize,
     pending: VecDeque<Epoch>,
     failed: bool,
     inflight: u8,
 }
 impl State {
-    fn empty(l: Layout, map: Mapper, tail: Tail, slot: usize) -> Self {
+    fn empty(l: Layout, map: Mapper, witness: Witness, slot: usize) -> Self {
         Self {
             layout: l,
             map,
-            tail,
-            tail_slot: slot,
+            witness,
+            slot,
             pending: VecDeque::new(),
             failed: false,
             inflight: 0,
@@ -644,103 +784,90 @@ impl State {
             }
         }
         for i in 0..2 {
-            let t = Tail {
+            let w = Witness {
                 generation: i as u64 + 1,
-                epoch: 0,
-                member: 0,
-                payload: 0,
+                tail: ZERO,
+                head: ZERO,
             };
-            io.write(l.tail(i)?, &t.encode(l)?)?;
+            io.write(l.tail(i)?, &w.encode(l)?)?;
             io.flush()?;
         }
         Ok(Self::empty(
             l,
             map,
-            Tail {
+            Witness {
                 generation: 2,
-                epoch: 0,
-                member: 0,
-                payload: 0,
+                tail: ZERO,
+                head: ZERO,
             },
             1,
         ))
     }
-    /// Independently validate the full pending directory/payload chain before
-    /// any stabilization or home mutation. Read EIO is never end-of-log.
     pub fn open(io: &mut impl Io, l: Layout, map: Mapper) -> Res<Self> {
         l.validate()?;
         if map.layout != l {
             return Err(Error::Invalid);
         }
-        let a = Tail::decode(&io.read(l.tail(0)?)?, l)?;
-        let b = Tail::decode(&io.read(l.tail(1)?)?, l)?;
-        if a.is_some_and(|t| (t.generation - 1) % 2 != 0)
-            || b.is_some_and(|t| (t.generation - 1) % 2 != 1)
+        let a = Witness::decode(&io.read(l.tail(0)?)?, l)?;
+        let b = Witness::decode(&io.read(l.tail(1)?)?, l)?;
+        if a.is_some_and(|w| (w.generation - 1) % 2 != 0)
+            || b.is_some_and(|w| (w.generation - 1) % 2 != 1)
         {
             return Err(Error::Corrupt);
         }
-        let (tail, slot) = match (a, b) {
+        let (w, slot, older) = match (a, b) {
             (Some(a), Some(b)) if a.generation > b.generation => {
-                a.next_after(b)?;
-                (a, 0)
+                a.follows(b)?;
+                (a, 0, Some(b))
             }
             (Some(a), Some(b)) => {
-                b.next_after(a)?;
-                (b, 1)
+                b.follows(a)?;
+                (b, 1, Some(a))
             }
-            (Some(a), None) => (a, 0),
-            (None, Some(b)) => (b, 1),
+            (Some(a), None) => (a, 0, None),
+            (None, Some(b)) => (b, 1, None),
             (None, None) => return Err(Error::Corrupt),
         };
-        let mut certs = Vec::new();
-        let limit = plus(tail.epoch, DIRECTORY as u64)?;
-        for i in 0..DIRECTORY {
-            let p = plus(l.base, 2 + i as u64)?;
-            if let Some(c) = Cert::decode(&io.read(p)?, l)? {
-                if l.directory(c.epoch)? != p {
-                    return Err(Error::Corrupt);
-                }
-                if c.epoch > tail.epoch {
-                    if c.epoch > limit {
-                        return Err(Error::Corrupt);
-                    }
-                    certs.push(c);
-                } else if c.epoch == tail.epoch {
-                    if c.last()? != tail.member || c.end()? != tail.payload {
-                        return Err(Error::Corrupt);
-                    }
-                } else if c.last()? >= tail.member || c.end()? >= tail.payload {
-                    return Err(Error::Corrupt);
-                }
-            }
+        // A sole generation-one witness proves interrupted initialization,
+        // never a completed format, and is not accepted for writable open.
+        if w.generation == 1 {
+            return Err(Error::Corrupt);
         }
-        certs.sort_unstable_by_key(|c| c.epoch);
-        let mut s = Self::empty(l, map, tail, slot);
-        let mut epoch = tail.epoch;
-        let mut member = tail.member;
-        let mut cursor = tail.payload;
-        let end = plus(tail.payload, POOL as u64)?;
-        for c in certs {
-            if c.epoch != plus(epoch, 1)?
-                || c.first != plus(member, 1)?
-                || c.start != cursor
-                || c.end()? > end
+        // A retired directory may have been legitimately reused by a
+        // later prepared epoch. Never require old retired metadata, but
+        // if a sealed exact-boundary descriptor remains, check its seal.
+        if w.tail.epoch != 0 {
+            let retired = io.read(l.directory(w.tail.epoch)?)?;
+            if sealed(&retired)?
+                && bytes(&retired, 0, 8)? == DESC_MAGIC
+                && u64_at(&retired, 64)? == w.tail.epoch
+                && Desc::decode(&retired, l)?.point()? != w.tail
             {
                 return Err(Error::Corrupt);
             }
-            let r = Epoch::decode(io, l, &s.map, c)?;
-            epoch = c.epoch;
-            member = c.last()?;
-            cursor = c.end()?;
-            s.pending.push_back(r);
         }
-        s.tail
-            .generation
-            .checked_add(s.pending.len() as u64)
-            .ok_or(Error::Overflow)?;
-        // A warm failed cert OR tail flush can leave valid volatile bytes.
-        // Stabilize selected tail and whole verified log BEFORE replay,
-        // admission or reuse, even if the selected tail looks empty.
+        let mut s = Self::empty(l, map, w, slot);
+        let mut prev = w.tail;
+        let (count, _, _) = movement(w.tail, w.head, DIRECTORY as u64)?;
+        for _ in 0..count {
+            let epoch = plus(prev.epoch, 1)?;
+            let dir = io.read(l.directory(epoch)?)?;
+            let e = Epoch::load(io, l, &s.map, prev, &dir)?;
+            prev = e.desc.point()?;
+            if prev.payload > w.head.payload
+                || prev.member > w.head.member
+                || older.is_some_and(|o| o.head.epoch == prev.epoch && o.head != prev)
+            {
+                return Err(Error::Corrupt);
+            }
+            s.pending.push_back(e);
+        }
+        if prev != w.head {
+            return Err(Error::Corrupt);
+        }
+        plus(w.generation, count)?;
+        // Valid volatile head OR retired tail can be visible on warm reopen.
+        // Freeze both before exposing pending data or allowing any reuse.
         io.flush()?;
         Ok(s)
     }
@@ -755,34 +882,16 @@ impl State {
         self.pending.len()
     }
     pub fn pending_members(&self) -> usize {
-        self.pending.iter().map(|e| e.cert.members).sum()
+        self.pending.iter().map(|e| e.desc.members).sum()
     }
     pub fn retired_member(&self) -> u64 {
-        self.tail.member
+        self.witness.tail.member
     }
     pub fn committed_member(&self) -> u64 {
-        self.pending
-            .back()
-            .map(|e| e.cert.first + e.cert.members as u64 - 1)
-            .unwrap_or(self.tail.member)
+        self.witness.head.member
     }
     pub fn payload_occupied(&self) -> usize {
-        self.pending.iter().map(|e| e.cert.total).sum()
-    }
-    fn next(&self) -> Res<(u64, u64, u64)> {
-        if let Some(e) = self.pending.back() {
-            Ok((
-                plus(e.cert.epoch, 1)?,
-                plus(e.cert.last()?, 1)?,
-                e.cert.end()?,
-            ))
-        } else {
-            Ok((
-                plus(self.tail.epoch, 1)?,
-                plus(self.tail.member, 1)?,
-                self.tail.payload,
-            ))
-        }
+        self.pending.iter().map(|e| e.desc.total).sum()
     }
     pub fn can_admit(&self, members: usize, data: usize) -> Res<bool> {
         self.active()?;
@@ -794,51 +903,52 @@ impl State {
                 .ok_or(Error::Overflow)?
                 <= POOL)
     }
-    pub fn append(&mut self, io: &mut impl Io, requests: &[Request]) -> Res<u64> {
+    fn next_witness(&self, head: Point, tail: Point) -> Res<(Witness, usize, Block)> {
+        let w = Witness {
+            generation: plus(self.witness.generation, 1)?,
+            head,
+            tail,
+        };
+        w.follows(self.witness)?;
+        let (slot, b) = (1 - self.slot, w.encode(self.layout)?);
+        Ok((w, slot, b))
+    }
+    fn prepare_append(&self, requests: &[Request]) -> Res<(Epoch, Vec<u8>, Block)> {
         self.active()?;
-        let (seq, first, start) = self.next()?;
-        let mut e = Epoch::from_requests(&self.map, seq, first, start, requests)?;
-        if !self.can_admit(e.cert.members, e.cert.data)? {
+        let mut e = Epoch::from_requests(&self.map, self.witness.head, requests)?;
+        if !self.can_admit(e.desc.members, e.desc.data)? {
             return Err(Error::Full);
         }
-        // Reserve one generation for every pending epoch (possible partial retirement).
-        plus(self.tail.generation, self.pending.len() as u64 + 1)?;
-        plus(seq, DIRECTORY as u64)?;
-        plus(e.cert.last()?, (DIRECTORY * MEMBERS) as u64)?;
-        plus(e.cert.end()?, POOL as u64)?;
-        let h = e.encode_header(self.layout)?;
-        e.cert.header_crc = crc32c(&h);
-        let marker = e.cert.encode(self.layout)?;
-        let mut cursor = start;
-        let mut payload = Vec::with_capacity(e.cert.total);
-        for b in h.chunks_exact(B) {
-            let block: &Block = b.try_into().map_err(|_| Error::Corrupt)?;
-            payload.push((self.layout.payload(cursor)?, block));
-            cursor = plus(cursor, 1)?;
-        }
-        for r in &e.records {
-            for b in &r.data {
-                payload.push((self.layout.payload(cursor)?, b));
-                cursor = plus(cursor, 1)?;
-            }
-        }
-        if cursor != e.cert.end()? || payload.len() != e.cert.total {
-            return Err(Error::Corrupt);
-        }
-        let result = (|| {
-            io.write_payloads(&payload)?;
-            io.flush()?;
-            io.write(self.layout.directory(seq)?, &marker)?;
-            io.flush()?;
-            Ok(())
-        })();
+        let (h, d) = e.prepare(self.layout)?;
+        let p = e.desc.point()?;
+        // A commit itself uses a generation, reserve another for every
+        // pending epoch's worst-case later one-by-one retirement.
+        plus(
+            plus(self.witness.generation, 1)?,
+            self.pending.len() as u64 + 1,
+        )?;
+        plus(p.epoch, DIRECTORY as u64)?;
+        plus(p.member, (DIRECTORY * MEMBERS) as u64)?;
+        plus(p.payload, POOL as u64)?;
+        Ok((e, h, d))
+    }
+    pub fn append(&mut self, io: &mut impl Io, requests: &[Request]) -> Res<u64> {
+        let (e, h, d) = self.prepare_append(requests)?;
+        let (w, slot, header) = self.next_witness(e.desc.point()?, self.witness.tail)?;
+        let writes = e.writes(self.layout, &h, &d)?;
+        let result = io
+            .write_payloads(&writes)
+            .and_then(|_| io.flush())
+            .and_then(|_| io.write(self.layout.tail(slot)?, &header))
+            .and_then(|_| io.flush());
         if let Err(err) = result {
             self.failed = true;
             return Err(err);
         }
-        let ack = e.cert.last()?;
+        self.witness = w;
+        self.slot = slot;
         self.pending.push_back(e);
-        Ok(ack)
+        Ok(w.head.member)
     }
     pub fn visible(&self, io: &mut impl Io, owner: u64, index: usize) -> Res<Block> {
         self.active()?;
@@ -859,15 +969,13 @@ impl State {
         }
         self.inflight = 1;
         Ok(Snapshot {
-            tail: self.tail,
-            tail_slot: self.tail_slot,
+            tail: self.witness.tail,
             epochs: self.pending.iter().take(n).cloned().collect(),
         })
     }
     fn same_prefix(&self, s: &Snapshot, phase: u8) -> Res<()> {
         if self.inflight != phase
-            || s.tail != self.tail
-            || s.tail_slot != self.tail_slot
+            || s.tail != self.witness.tail
             || s.epochs.is_empty()
             || s.epochs.len() > self.pending.len()
             || !self.pending.iter().zip(&s.epochs).all(|(a, b)| a == b)
@@ -876,29 +984,37 @@ impl State {
         }
         Ok(())
     }
-    pub fn apply(&mut self, io: &mut impl Io, s: Snapshot) -> Res<Applied> {
-        self.active()?;
-        self.same_prefix(&s, 1)?;
-        // Newest committed image for each distinct physical home in only
-        // the immutable captured prefix. Any live suffix remains overlay.
-        let mut latest = BTreeMap::new();
+    fn latest_home<'a>(&self, s: &'a Snapshot) -> Res<BTreeMap<u64, &'a Block>> {
+        let mut v = BTreeMap::new();
         for e in &s.epochs {
             for r in &e.records {
                 for (&p, b) in r.targets.iter().zip(&r.data) {
-                    latest.insert(p, b);
+                    self.layout.home(p)?;
+                    v.insert(p, b);
                 }
             }
         }
+        Ok(v)
+    }
+    pub fn apply(&mut self, io: &mut impl Io, s: Snapshot) -> Res<Applied> {
+        self.active()?;
+        let validated = self.same_prefix(&s, 1).and_then(|_| self.latest_home(&s));
+        let home = match validated {
+            Ok(h) => h,
+            Err(e) => {
+                self.failed = true;
+                return Err(e);
+            }
+        };
         let result = (|| {
-            for (p, b) in latest {
-                self.layout.home(p)?;
+            for (p, b) in home {
                 io.write(p, b)?;
             }
             io.flush()
         })();
-        if let Err(err) = result {
+        if let Err(e) = result {
             self.failed = true;
-            return Err(err);
+            return Err(e);
         }
         self.inflight = 2;
         Ok(Applied(s))
@@ -906,30 +1022,103 @@ impl State {
     pub fn retire(&mut self, io: &mut impl Io, a: Applied) -> Res<()> {
         self.active()?;
         let s = a.0;
-        self.same_prefix(&s, 2)?;
-        let c = s.epochs.last().ok_or(Error::Corrupt)?.cert;
-        let t = Tail {
-            generation: plus(self.tail.generation, 1)?,
-            epoch: c.epoch,
-            member: c.last()?,
-            payload: c.end()?,
+        let tail = match self
+            .same_prefix(&s, 2)
+            .and_then(|_| s.epochs.last().ok_or(Error::Corrupt)?.desc.point())
+        {
+            Ok(t) => t,
+            Err(e) => {
+                self.failed = true;
+                return Err(e);
+            }
         };
-        let slot = 1 - self.tail_slot;
-        let b = t.encode(self.layout)?;
-        let result = io
+        // Appends may have changed current head AND alternate slot since
+        // capture. Publish current head with exactly the captured tail.
+        let (w, slot, b) = match self.next_witness(self.witness.head, tail) {
+            Ok(v) => v,
+            Err(e) => {
+                self.failed = true;
+                return Err(e);
+            }
+        };
+        if let Err(e) = io
             .write(self.layout.tail(slot)?, &b)
-            .and_then(|_| io.flush());
-        if let Err(err) = result {
+            .and_then(|_| io.flush())
+        {
             self.failed = true;
-            return Err(err);
+            return Err(e);
         }
-        self.tail = t;
-        self.tail_slot = slot;
-        for _ in &s.epochs {
+        self.witness = w;
+        self.slot = slot;
+        for _ in s.epochs {
             self.pending.pop_front().ok_or(Error::Corrupt)?;
         }
         self.inflight = 0;
         Ok(())
+    }
+    pub fn fused_checkpoint_append(
+        &mut self,
+        io: &mut impl Io,
+        s: Snapshot,
+        requests: &[Request],
+    ) -> Res<u64> {
+        self.active()?;
+        if let Err(e) = self.same_prefix(&s, 1) {
+            self.failed = true;
+            return Err(e);
+        }
+        let prepared = (|| {
+            let (e, h, d) = self.prepare_append(requests)?;
+            let (w, slot, b) = self.next_witness(
+                e.desc.point()?,
+                s.epochs.last().ok_or(Error::Corrupt)?.desc.point()?,
+            )?;
+            Ok((e, h, d, w, slot, b))
+        })();
+        let (e, h, d, w, slot, b) = match prepared {
+            Ok(v) => v,
+            Err(e) => {
+                self.inflight = 0;
+                if e == Error::Corrupt {
+                    self.failed = true;
+                }
+                return Err(e);
+            }
+        };
+        let validated = self
+            .latest_home(&s)
+            .and_then(|home| Ok((home, e.writes(self.layout, &h, &d)?)));
+        let (home, writes) = match validated {
+            Ok(v) => v,
+            Err(e) => {
+                self.failed = true;
+                return Err(e);
+            }
+        };
+        // Old HOME + new prepared descriptor/full data complete, then FF1;
+        // one witness publishes BOTH head and tail, then FF2. Until FF2
+        // protected old live range is never reused, including on errors.
+        let result = (|| {
+            for (p, v) in home {
+                io.write(p, v)?;
+            }
+            io.write_payloads(&writes)?;
+            io.flush()?;
+            io.write(self.layout.tail(slot)?, &b)?;
+            io.flush()
+        })();
+        if let Err(e) = result {
+            self.failed = true;
+            return Err(e);
+        }
+        self.witness = w;
+        self.slot = slot;
+        for _ in s.epochs {
+            self.pending.pop_front().ok_or(Error::Corrupt)?;
+        }
+        self.pending.push_back(e);
+        self.inflight = 0;
+        Ok(w.head.member)
     }
     pub fn checkpoint(&mut self, io: &mut impl Io, n: usize) -> Res<()> {
         let s = self.capture(n)?;
@@ -941,15 +1130,13 @@ impl State {
         if self.inflight != 0 {
             return Err(Error::Invalid);
         }
-        let n = self.pending.len();
-        if n == 0 {
+        if self.pending.is_empty() {
             Ok(())
         } else {
-            self.checkpoint(io, n)
+            self.checkpoint(io, self.pending.len())
         }
     }
 }
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1187,41 +1374,51 @@ mod tests {
     const CUTS: [Cut; 4] = [Cut::Before, Cut::Volatile, Cut::Durable, Cut::Torn];
 
     #[test]
-    fn exact_same_capacity_and_maximum_bounds() {
+    fn exact_geometry_inline_external_threshold_and_maximum() {
         assert_eq!(LOG_BLOCKS, 274);
-        assert_eq!(header_len(8, 8), Ok(1));
-        assert_eq!(header_len(8, 256), Ok(2));
-        assert_eq!(header_len(1, 33), Err(Error::Invalid));
-        let (l, map, mut io, mut s, old, g) = fixture();
-        let q = group(8, 32, 1);
-        let new = want(&map, &old, &q);
-        assert_eq!(s.append(&mut io, &q), Ok(8));
         assert_eq!(
             (
-                s.pending_epochs(),
-                s.pending_members(),
-                s.payload_occupied(),
-                io.writes,
-                io.flushes
+                header_len(8, 227),
+                header_len(8, 228),
+                header_len(8, 229),
+                header_len(8, 256)
             ),
-            (1, 8, 258, 259, 2)
+            (Ok(0), Ok(1), Ok(2), Ok(2))
         );
-        assert_eq!(s.append(&mut io, &group(1, 1, 2)), Err(Error::Full));
-        raw(&io, &old, g);
-        visible(&s, &mut io, &map, &new);
-        settle(l, &map, io.crash(), &new, g);
+        assert_eq!(header_len(1, 33), Err(Error::Invalid));
+        for (total, headers) in [(227, 0), (228, 1), (229, 2), (256, 2)] {
+            let (l, map, mut io, mut s, old, g) = fixture();
+            let mut q = group(8, 32, 1);
+            let n = total - 224;
+            q[7].data.truncate(n);
+            q[7].len = (n * B) as u64;
+            let new = want(&map, &old, &q);
+            assert_eq!(s.append(&mut io, &q), Ok(8));
+            assert_eq!(s.payload_occupied(), total + headers);
+            assert_eq!((io.writes, io.flushes), (total + headers + 2, 2));
+            let d = Desc::decode(&io.raw(l.directory(1).unwrap()), l).unwrap();
+            assert_eq!(
+                (d.data, d.headers, d.fingerprint),
+                (total, headers, s.witness.head.seal)
+            );
+            raw(&io, &old, g);
+            visible(&s, &mut io, &map, &new);
+            if total == 256 {
+                assert!(!s.can_admit(1, 1).unwrap());
+            }
+            settle(l, &map, io.crash(), &new, g);
+        }
     }
-
     #[test]
-    fn packed_small_epoch_forward_reverse_all_cuts_and_shared_pool_wrap() {
+    fn append_all_ordered_eager_torn_cuts_after_wrap() {
         let (l, map, mut io, mut s, old, g) = fixture();
-        let mut initial = group(8, 32, 1);
-        initial[7].data.truncate(30);
-        initial[7].len = (30 * B) as u64;
-        let prior = want(&map, &old, &initial);
-        s.append(&mut io, &initial).unwrap();
+        let mut q = group(8, 32, 1);
+        q[7].data.truncate(30);
+        q[7].len = (30 * B) as u64;
+        let prior = want(&map, &old, &q);
+        s.append(&mut io, &q).unwrap();
         s.drain(&mut io).unwrap();
-        assert_eq!(s.tail.payload, 256);
+        assert_eq!(s.witness.tail.payload, 256);
         let base = io.crash();
         let next = group(8, 1, 2);
         let new = want(&map, &prior, &next);
@@ -1236,14 +1433,7 @@ mod tests {
                 c.reverse = reverse;
                 z.append(&mut c, &next).unwrap();
                 assert_eq!(c.step, 12);
-                assert_eq!(z.pending.back().unwrap().cert.start, 256);
-                assert_eq!(
-                    (l.payload(256).unwrap(), l.payload(258).unwrap()),
-                    (
-                        l.base + 2 + DIRECTORY as u64 + 256,
-                        l.base + 2 + DIRECTORY as u64
-                    )
-                );
+                assert_eq!(z.witness.head.payload, 264);
                 for i in 1..=c.step {
                     for cut in CUTS {
                         cuts += 1;
@@ -1255,8 +1445,8 @@ mod tests {
                         assert_eq!(z.append(&mut t, &next), Err(Error::Io));
                         assert_eq!(z.pending_epochs(), 0);
                         let mut t = t.crash();
-                        let z = State::open(&mut t, l, map.clone()).unwrap();
-                        let expect = match z.pending_members() {
+                        let r = State::open(&mut t, l, map.clone()).unwrap();
+                        let e = match r.pending_members() {
                             0 => &prior,
                             8 => {
                                 whole += 1;
@@ -1264,152 +1454,142 @@ mod tests {
                             }
                             x => panic!("partial epoch {x}"),
                         };
-                        settle(l, &map, t, expect, g);
+                        settle(l, &map, t, e, g);
                     }
                 }
             }
         }
         assert!(whole > 0);
-        println!("packed wrapped payload append cuts={cuts}, complete unacked={whole}");
+        println!("combined ordered/reverse/eager/torn wrapped append cuts={cuts}, complete unacked={whole}");
     }
-
     #[test]
-    fn directory_wrap_stale_cert_and_capacity_preflight() {
-        let (l, map, mut io, mut s, old, g) = fixture();
-        let mut expected = old;
+    fn directory_capacity_and_stale_prepared_reuse() {
+        let (l, map, mut io, mut s, mut old, g) = fixture();
         for i in 0..DIRECTORY {
             let q = group(1, 1, i + 1);
-            expected = want(&map, &expected, &q);
+            old = want(&map, &old, &q);
             s.append(&mut io, &q).unwrap();
         }
-        assert_eq!(s.pending_epochs(), 14);
-        assert_eq!(s.payload_occupied(), 28);
-        let steps = io.step;
+        assert_eq!((s.pending_epochs(), s.payload_occupied()), (14, 14));
+        let step = io.step;
         assert_eq!(s.append(&mut io, &group(1, 1, 90)), Err(Error::Full));
-        assert_eq!(io.step, steps);
+        assert_eq!(io.step, step);
         s.drain(&mut io).unwrap();
-        assert_eq!(s.tail.epoch, 14);
+        assert_eq!(s.witness.tail.epoch, 14);
         let base = io.crash();
         let q = group(1, 1, 91);
-        let new = want(&map, &expected, &q);
+        let new = want(&map, &old, &q);
         let mut cuts = 0;
         for i in 1..=5 {
             for cut in CUTS {
                 cuts += 1;
                 let mut t = base.clone();
-                let mut r = State::open(&mut t, l, map.clone()).unwrap();
-                t.arm(i, cut);
-                assert_eq!(r.append(&mut t, &q), Err(Error::Io));
-                let mut t = t.crash();
-                let r = State::open(&mut t, l, map.clone()).unwrap();
-                let w = if r.pending_epochs() == 0 {
-                    &expected
-                } else {
-                    &new
-                };
-                settle(l, &map, t, w, g);
-            }
-        }
-        println!("packed directory reuse cuts={cuts}");
-        let mut t = base.clone();
-        let mut r = State::open(&mut t, l, map.clone()).unwrap();
-        let mut bad = group(2, 1, 2);
-        bad[1] = bad[0].clone();
-        t.reset();
-        assert_eq!(r.append(&mut t, &bad), Err(Error::Invalid));
-        assert_eq!(t.step, 0);
-    }
-
-    #[test]
-    fn immutable_prefix_suffix_checkpoint_and_all_cuts() {
-        let (l, map, mut io, mut s, old, g) = fixture();
-        let q1 = group(8, 1, 1);
-        let q2 = group(8, 1, 2);
-        let q3 = group(8, 1, 3);
-        s.append(&mut io, &q1).unwrap();
-        s.append(&mut io, &q2).unwrap();
-        let base = io.crash();
-        let final_w = want(&map, &old, &q3);
-        let prefix = want(&map, &old, &q2);
-        let mut c = base.clone();
-        let mut z = State::open(&mut c, l, map.clone()).unwrap();
-        let snap = z.capture(2).unwrap();
-        z.append(&mut c, &q3).unwrap();
-        c.reset();
-        let applied = z.apply(&mut c, snap).unwrap();
-        raw(&c, &prefix, g);
-        visible(&z, &mut c, &map, &final_w);
-        z.retire(&mut c, applied).unwrap();
-        assert_eq!(
-            (z.pending_members(), z.retired_member(), c.step),
-            (8, 16, 11)
-        );
-        let mut cuts = 0;
-        for i in 1..=c.step {
-            for cut in CUTS {
-                cuts += 1;
-                let mut t = base.clone();
                 let mut z = State::open(&mut t, l, map.clone()).unwrap();
-                let snap = z.capture(2).unwrap();
-                z.append(&mut t, &q3).unwrap();
                 t.arm(i, cut);
-                let result = z.apply(&mut t, snap).and_then(|a| z.retire(&mut t, a));
-                assert_eq!(result, Err(Error::Io));
-                settle(l, &map, t.crash(), &final_w, g);
+                assert_eq!(z.append(&mut t, &q), Err(Error::Io));
+                let mut t = t.crash();
+                let z = State::open(&mut t, l, map.clone()).unwrap();
+                settle(
+                    l,
+                    &map,
+                    t,
+                    if z.pending_epochs() == 0 { &old } else { &new },
+                    g,
+                );
             }
         }
-        println!("packed concurrent suffix checkpoint cuts={cuts}");
+        println!("combined directory wrap cuts={cuts}");
     }
-
     #[test]
-    fn warm_marker_and_retired_tail_stabilized_before_reuse() {
+    fn valid_head_missing_or_corrupt_descriptor_payload_is_fail_closed() {
         let (l, map, mut io, mut s, old, g) = fixture();
-        let next = group(8, 32, 1);
-        let acknowledged = want(&map, &old, &next);
-        s.append(&mut io, &next).unwrap();
-        let snap = s.capture(1).unwrap();
-        let a = s.apply(&mut io, snap).unwrap();
-        raw(&io, &acknowledged, g);
-        io.arm(2, Cut::Before);
-        assert_eq!(s.retire(&mut io, a), Err(Error::Io));
-        let failed_tail = io.clone();
-        // Counterfactual without guard: old durable tail still references full pool, while
-        // a new reused first payload sector becomes durable independently of volatile tail.
-        let mut bad = failed_tail.clone();
-        let p = l.payload(0).unwrap();
-        bad.stable.insert(p, [0xab; B]);
-        let mut bad = bad.crash();
+        let q = group(8, 1, 1);
+        s.append(&mut io, &q).unwrap();
+        let base = io.crash();
+        let p = l.directory(1).unwrap();
+        for mode in 0..6 {
+            let mut t = base.clone();
+            let mut d = t.raw(p);
+            match mode {
+                0 => d.fill(0),
+                1 => d[BASE] ^= 1,
+                2 => {
+                    d[BASE] ^= 1;
+                    seal(&mut d).unwrap();
+                }
+                3 => {
+                    p32(&mut d, 108, 0xdead).unwrap();
+                    seal(&mut d).unwrap();
+                }
+                4 => {
+                    p32(&mut d, 96, 1).unwrap();
+                    seal(&mut d).unwrap();
+                }
+                5 => {
+                    d[CRC - 1] = 1;
+                    seal(&mut d).unwrap();
+                }
+                _ => unreachable!(),
+            }
+            t.stable.insert(p, d);
+            t.live.insert(p, d);
+            assert!(matches!(
+                State::open(&mut t, l, map.clone()),
+                Err(Error::Corrupt)
+            ));
+            assert_eq!((t.writes, t.flushes), (0, 0));
+            raw(&t, &old, g);
+        }
+        let mut t = base.clone();
+        let p0 = l.payload(0).unwrap();
+        let mut d = t.raw(p0);
+        d[123] ^= 1;
+        t.stable.insert(p0, d);
+        t.live.insert(p0, d);
         assert!(matches!(
-            State::open(&mut bad, l, map.clone()),
+            State::open(&mut t, l, map.clone()),
             Err(Error::Corrupt)
         ));
-        // Existing durable old tail remains fully recoverable when guard itself fails.
-        let mut failed = failed_tail.clone();
-        failed.arm(1, Cut::Before);
+        assert_eq!((t.writes, t.flushes), (0, 0));
+        let mut t = base.clone();
+        t.read_fail = Some(p);
         assert!(matches!(
-            State::open(&mut failed, l, map.clone()),
+            State::open(&mut t, l, map.clone()),
             Err(Error::Io)
         ));
-        assert_eq!((failed.writes, failed.flushes), (0, 1));
-        settle(l, &map, failed.crash(), &acknowledged, g);
-        let mut warm = failed_tail;
-        warm.reset();
-        let mut z = State::open(&mut warm, l, map.clone()).unwrap();
-        assert_eq!(
-            (
-                z.pending_epochs(),
-                z.retired_member(),
-                warm.writes,
-                warm.flushes
-            ),
-            (0, 8, 0, 1)
-        );
-        warm.arm(1, Cut::Durable);
-        assert_eq!(z.append(&mut warm, &group(1, 1, 5)), Err(Error::Io));
-        settle(l, &map, warm.crash(), &acknowledged, g);
-        // Also complete volatile certificate, no acknowledged new epoch yet.
+        assert_eq!((t.writes, t.flushes), (0, 0));
+        // Independent witness also protects an external full metadata header.
+        let (l, map, mut io, mut s, _, _) = fixture();
+        s.append(&mut io, &group(8, 32, 2)).unwrap();
+        let mut t = io.crash();
+        let p = l.payload(0).unwrap();
+        let mut b = t.raw(p);
+        b[200] ^= 1;
+        t.live.insert(p, b);
+        t.stable.insert(p, b);
+        assert!(matches!(State::open(&mut t, l, map), Err(Error::Corrupt)));
+        assert_eq!((t.writes, t.flushes), (0, 0));
+    }
+    #[test]
+    fn complete_prepared_descriptor_beyond_authoritative_head_is_not_committed() {
         let (l, map, mut io, mut s, old, g) = fixture();
-        let q = group(8, 1, 2);
+        let q = group(8, 1, 1);
+        io.arm(11, Cut::Before);
+        assert_eq!(s.append(&mut io, &q), Err(Error::Io));
+        let mut t = io.crash();
+        assert!(Desc::decode(&t.raw(l.directory(1).unwrap()), l).is_ok());
+        let mut z = State::open(&mut t, l, map.clone()).unwrap();
+        assert_eq!(z.pending_epochs(), 0);
+        visible(&z, &mut t, &map, &old);
+        let next = group(8, 1, 9);
+        let new = want(&map, &old, &next);
+        z.append(&mut t, &next).unwrap();
+        settle(l, &map, t.crash(), &new, g);
+    }
+    #[test]
+    fn selected_warm_head_and_empty_tail_stabilized_before_reuse() {
+        let (l, map, mut io, mut s, old, g) = fixture();
+        let q = group(8, 1, 1);
         let new = want(&map, &old, &q);
         io.arm(12, Cut::Before);
         assert_eq!(s.append(&mut io, &q), Err(Error::Io));
@@ -1419,115 +1599,178 @@ mod tests {
             State::open(&mut t, l, map.clone()),
             Err(Error::Io)
         ));
+        assert_eq!((t.writes, t.flushes), (0, 1));
         raw(&t, &old, g);
         settle(l, &map, t.crash(), &old, g);
         io.reset();
         let z = State::open(&mut io, l, map.clone()).unwrap();
         assert_eq!((z.pending_members(), io.writes, io.flushes), (8, 0, 1));
         settle(l, &map, io.crash(), &new, g);
-    }
-
-    #[test]
-    fn invalid_tail_boundaries_io_errors_and_format_discrimination() {
-        let (l, map, mut io, mut s, _, _) = fixture();
-        s.append(&mut io, &group(8, 1, 1)).unwrap();
-        s.drain(&mut io).unwrap();
-        let latest = s.tail;
-        let slot = s.tail_slot;
-        let base = io.crash();
-        for bad in [
-            Tail {
-                member: 7,
-                ..latest
-            },
-            Tail {
-                payload: latest.payload + 1,
-                ..latest
-            },
-            Tail {
-                generation: latest.generation + 2,
-                ..latest
-            },
-        ] {
-            let mut t = base.clone();
-            let b = bad.encode(l).unwrap();
-            let p = l.tail(slot).unwrap();
-            t.live.insert(p, b);
-            t.stable.insert(p, b);
-            assert!(matches!(
-                State::open(&mut t, l, map.clone()),
-                Err(Error::Corrupt)
-            ));
-            assert_eq!((t.writes, t.flushes), (0, 0));
-        }
-        let mut t = base.clone();
-        t.read_fail = Some(l.directory(1).unwrap());
+        let (l, map, mut io, mut s, old, g) = fixture();
+        let q = group(8, 32, 2);
+        let new = want(&map, &old, &q);
+        s.append(&mut io, &q).unwrap();
+        let snap = s.capture(1).unwrap();
+        let a = s.apply(&mut io, snap).unwrap();
+        io.arm(2, Cut::Before);
+        assert_eq!(s.retire(&mut io, a), Err(Error::Io));
+        let mut bad = io.clone();
+        let p = l.payload(0).unwrap();
+        bad.stable.insert(p, [0xab; B]);
+        let mut bad = bad.crash();
         assert!(matches!(
-            State::open(&mut t, l, map.clone()),
-            Err(Error::Io)
-        ));
-        assert_eq!((t.writes, t.flushes), (0, 0));
-        let mut t = base.clone();
-        assert!(matches!(
-            State::format(&mut t, l, map.clone()),
+            State::open(&mut bad, l, map.clone()),
             Err(Error::Corrupt)
         ));
-        assert_eq!((t.writes, t.flushes), (0, 0));
+        let mut failed = io.clone();
+        failed.arm(1, Cut::Before);
+        assert!(matches!(
+            State::open(&mut failed, l, map.clone()),
+            Err(Error::Io)
+        ));
+        assert_eq!((failed.writes, failed.flushes), (0, 1));
+        settle(l, &map, failed.crash(), &new, g);
+        io.reset();
+        let mut z = State::open(&mut io, l, map.clone()).unwrap();
+        assert_eq!(
+            (
+                z.pending_members(),
+                z.retired_member(),
+                io.writes,
+                io.flushes
+            ),
+            (0, 8, 0, 1)
+        );
+        io.arm(1, Cut::Durable);
+        assert_eq!(z.append(&mut io, &group(1, 1, 5)), Err(Error::Io));
+        settle(l, &map, io.crash(), &new, g);
     }
-
     #[test]
-    fn capacity_only_cost_same_requests_hot_small_and_wide() {
-        for count in [1, 4, 32] {
-            let (_l, map, mut io, mut s, mut expected, g) = fixture();
-            let mut drains = 0;
-            let mut occupancy = 0;
-            let mut epoch_count = 0;
-            for i in 0..18 {
-                let q = group(8, count, i + 1);
-                expected = want(&map, &expected, &q);
-                if !s.can_admit(8, 8 * count).unwrap() {
-                    s.drain(&mut io).unwrap();
-                    drains += 1;
+    fn captured_prefix_retirement_uses_current_head_and_slot() {
+        let (l, map, mut io, mut s, old, g) = fixture();
+        let q1 = group(8, 1, 1);
+        let q2 = group(8, 1, 2);
+        s.append(&mut io, &q1).unwrap();
+        let slot = s.slot;
+        let snap = s.capture(1).unwrap();
+        s.append(&mut io, &q2).unwrap();
+        assert_ne!(s.slot, slot);
+        let head = s.witness.head;
+        let a = s.apply(&mut io, snap).unwrap();
+        let prior = want(&map, &old, &q1);
+        raw(&io, &prior, g);
+        let latest = want(&map, &old, &q2);
+        visible(&s, &mut io, &map, &latest);
+        s.retire(&mut io, a).unwrap();
+        assert_eq!(s.witness.head, head);
+        assert_eq!((s.retired_member(), s.pending_members()), (8, 8));
+        settle(l, &map, io.crash(), &latest, g);
+    }
+    #[test]
+    fn fused_single_witness_all_ordinary_cuts_with_durable_suffix() {
+        let (l, map, mut io, mut s, old, g) = fixture();
+        let q1 = group(8, 1, 1);
+        let q2 = group(8, 1, 2);
+        let q3 = group(8, 1, 3);
+        s.append(&mut io, &q1).unwrap();
+        s.append(&mut io, &q2).unwrap();
+        let earlier = want(&map, &old, &q2);
+        let latest = want(&map, &old, &q3);
+        let base = io.crash();
+        let mut cuts = 0;
+        let mut oldchosen = 0;
+        let mut newchosen = 0;
+        for eager in [false, true] {
+            for reverse in [false, true] {
+                let mut c = base.clone();
+                let mut z = State::open(&mut c, l, map.clone()).unwrap();
+                let snap = z.capture(1).unwrap();
+                c.reset();
+                c.eager = eager;
+                c.reverse = reverse;
+                z.fused_checkpoint_append(&mut c, snap, &q3).unwrap();
+                assert_eq!((c.step, c.writes, c.flushes), (20, 18, 2));
+                assert_eq!(
+                    (
+                        z.retired_member(),
+                        z.committed_member(),
+                        z.pending_members()
+                    ),
+                    (8, 24, 16)
+                );
+                for i in 1..=c.step {
+                    for cut in CUTS {
+                        cuts += 1;
+                        let mut t = base.clone();
+                        let mut z = State::open(&mut t, l, map.clone()).unwrap();
+                        let snap = z.capture(1).unwrap();
+                        t.eager = eager;
+                        t.reverse = reverse;
+                        t.arm(i, cut);
+                        assert_eq!(z.fused_checkpoint_append(&mut t, snap, &q3), Err(Error::Io));
+                        let mut t = t.crash();
+                        let z = State::open(&mut t, l, map.clone()).unwrap();
+                        let wanted = match (z.retired_member(), z.committed_member()) {
+                            (0, 16) => {
+                                oldchosen += 1;
+                                &earlier
+                            }
+                            (8, 24) => {
+                                newchosen += 1;
+                                &latest
+                            }
+                            x => panic!("partial combined frontier {x:?}"),
+                        };
+                        settle(l, &map, t, wanted, g);
+                    }
                 }
-                s.append(&mut io, &q).unwrap();
-                occupancy = occupancy.max(s.payload_occupied());
-                epoch_count = epoch_count.max(s.pending_epochs());
-            }
-            s.drain(&mut io).unwrap();
-            drains += 1;
-            raw(&io, &expected, g);
-            let data = 8 * count;
-            let fixed_writes = 18 * (8 + data + 1 + data + 1);
-            let fixed_flush = 4 * 18;
-            let max_pending = match count {
-                1 => 14,
-                4 => 7,
-                32 => 1,
-                _ => 0,
-            };
-            assert_eq!(epoch_count, max_pending);
-            assert_eq!(io.flushes, 2 * 18 + 2 * drains);
-            println!("8x{}KiB 18 epochs: fixed cap8 writes={fixed_writes} flushes={fixed_flush}, packed same274 cap{epoch_count} writes={} flushes={} drains={drains}, peak payload={occupancy}",count*4,io.writes,io.flushes);
-            if count == 1 {
-                assert_eq!((io.writes, io.flushes, drains), (198, 40, 2));
-            }
-            if count == 4 {
-                assert_eq!((io.writes, io.flushes, drains), (711, 42, 3));
-            }
-            if count == 32 {
-                assert_eq!(io.flushes, fixed_flush);
             }
         }
+        assert!(oldchosen > 0 && newchosen > 0);
+        println!("combined fused cuts={cuts}, old={oldchosen}, new={newchosen}; one witness vs independently persisted two publications");
+        let mut t = base.clone();
+        let mut z = State::open(&mut t, l, map.clone()).unwrap();
+        let snap = z.capture(1).unwrap();
+        t.arm(20, Cut::Before);
+        assert_eq!(z.fused_checkpoint_append(&mut t, snap, &q3), Err(Error::Io));
+        let mut fail = t.clone();
+        fail.arm(1, Cut::Before);
+        assert!(matches!(
+            State::open(&mut fail, l, map.clone()),
+            Err(Error::Io)
+        ));
+        assert_eq!((fail.writes, fail.flushes), (0, 1));
+        settle(l, &map, fail.crash(), &earlier, g);
+        t.reset();
+        let z = State::open(&mut t, l, map.clone()).unwrap();
+        assert_eq!((z.retired_member(), z.committed_member()), (8, 24));
+        settle(l, &map, t.crash(), &latest, g);
     }
     #[test]
-    fn exact_partial_edges_use_latest_overlay_and_disjoint_rounded_members() {
+    fn fused_full_old_capacity_preflight_never_writes_home_or_descriptor() {
         let (l, map, mut io, mut s, old, g) = fixture();
-        let prior = group(1, 1, 1);
-        s.append(&mut io, &prior).unwrap();
+        let q = group(8, 32, 1);
+        let new = want(&map, &old, &q);
+        s.append(&mut io, &q).unwrap();
+        let snap = s.capture(1).unwrap();
+        io.reset();
+        assert_eq!(
+            s.fused_checkpoint_append(&mut io, snap, &group(1, 1, 2)),
+            Err(Error::Full)
+        );
+        assert_eq!((io.writes, io.flushes), (0, 0));
+        raw(&io, &old, g);
+        s.drain(&mut io).unwrap();
+        settle(l, &map, io.crash(), &new, g);
+    }
+    #[test]
+    fn exact_partial_edges_and_rounded_alias_refusal() {
+        let (l, map, mut io, mut s, old, g) = fixture();
+        let q = group(1, 1, 1);
+        s.append(&mut io, &q).unwrap();
         let mut a = s.visible(&mut io, 1, 0).unwrap();
-        let b = s.visible(&mut io, 2, 0).unwrap();
+        let mut b = s.visible(&mut io, 2, 0).unwrap();
         a[101..130].fill(0xae);
-        let mut b = b;
         b[B - 59..B - 1].fill(0xd1);
         let qs = [
             Request {
@@ -1545,10 +1788,10 @@ mod tests {
                 data: vec![b],
             },
         ];
-        let expected = want(&map, &want(&map, &old, &prior), &qs);
+        let expected = want(&map, &want(&map, &old, &q), &qs);
         s.append(&mut io, &qs).unwrap();
-        assert_eq!(s.visible(&mut io, 1, 0).unwrap(), a);
         raw(&io, &old, g);
+        visible(&s, &mut io, &map, &expected);
         let step = io.step;
         let dup = [
             qs[0].clone(),
@@ -1562,9 +1805,8 @@ mod tests {
         assert_eq!(io.step, step);
         settle(l, &map, io.crash(), &expected, g);
     }
-
     #[test]
-    fn repeated_recovery_cuts_preserve_full_prefix() {
+    fn repeat_recovery_cuts_keep_acknowledged_full_prefix() {
         let (l, map, mut io, mut s, old, g) = fixture();
         for i in 1..=3 {
             s.append(&mut io, &group(8, 1, i)).unwrap();
@@ -1581,89 +1823,230 @@ mod tests {
             for cut in CUTS {
                 let mut t = base.clone();
                 t.arm(i, cut);
-                let result = State::open(&mut t, l, map.clone()).and_then(|mut s| s.drain(&mut t));
-                assert_eq!(result, Err(Error::Io));
+                assert_eq!(
+                    State::open(&mut t, l, map.clone()).and_then(|mut s| s.drain(&mut t)),
+                    Err(Error::Io)
+                );
                 let first = t.crash();
                 let mut ctrl = first.clone();
                 let mut r = State::open(&mut ctrl, l, map.clone()).unwrap();
                 r.drain(&mut ctrl).unwrap();
-                let ops = ctrl.step;
-                for j in 1..=ops {
+                for j in 1..=ctrl.step {
                     for again in CUTS {
                         cuts += 1;
                         let mut t = first.clone();
                         t.arm(j, again);
-                        let result =
-                            State::open(&mut t, l, map.clone()).and_then(|mut s| s.drain(&mut t));
-                        assert_eq!(result, Err(Error::Io));
+                        assert_eq!(
+                            State::open(&mut t, l, map.clone()).and_then(|mut s| s.drain(&mut t)),
+                            Err(Error::Io)
+                        );
                         settle(l, &map, t.crash(), &expected, g);
                     }
                 }
             }
         }
-        println!("packed recovery recuts={cuts}");
+        println!("combined recovery recuts={cuts}");
     }
-
     #[test]
-    fn generation_budget_exhaustion_never_accepts_unretirable_epoch() {
+    fn generation_reserve_and_format_discrimination() {
         let (l, map, mut io, _, _, _) = fixture();
-        for (slot, t) in [
-            (
-                0,
-                Tail {
-                    generation: u64::MAX - 2,
-                    epoch: 1,
-                    member: 1,
-                    payload: 2,
-                },
-            ),
-            (
-                1,
-                Tail {
-                    generation: u64::MAX - 1,
-                    epoch: 2,
-                    member: 2,
-                    payload: 4,
-                },
-            ),
-        ] {
-            let b = t.encode(l).unwrap();
+        let p = Point {
+            epoch: 1,
+            member: 1,
+            payload: 1,
+            seal: 0xdead,
+        };
+        let a = Witness {
+            generation: u64::MAX - 4,
+            tail: ZERO,
+            head: p,
+        };
+        let b = Witness {
+            generation: u64::MAX - 3,
+            tail: p,
+            head: p,
+        };
+        for (slot, w) in [(0, a), (1, b)] {
+            let x = w.encode(l).unwrap();
             let p = l.tail(slot).unwrap();
-            io.live.insert(p, b);
-            io.stable.insert(p, b);
+            io.live.insert(p, x);
+            io.stable.insert(p, x);
         }
         let mut s = State::open(&mut io, l, map.clone()).unwrap();
-        assert_eq!(s.append(&mut io, &group(1, 1, 8)), Ok(3));
-        let step = io.step;
-        assert_eq!(s.append(&mut io, &group(1, 1, 9)), Err(Error::Overflow));
-        assert_eq!(io.step, step);
+        assert_eq!(s.append(&mut io, &group(1, 1, 2)), Ok(2));
         s.drain(&mut io).unwrap();
-        assert_eq!(s.tail.generation, u64::MAX);
+        assert_eq!(s.witness.generation, u64::MAX - 1);
         let mut io = io.crash();
         let mut s = State::open(&mut io, l, map.clone()).unwrap();
-        assert_eq!(s.retired_member(), 3);
-        let step = io.step;
-        assert_eq!(s.append(&mut io, &group(1, 1, 10)), Err(Error::Overflow));
-        assert_eq!(io.step, step);
+        io.reset();
+        assert_eq!(s.append(&mut io, &group(1, 1, 3)), Err(Error::Overflow));
+        assert_eq!(io.step, 0);
+        let (mut t, slot) = (io.crash(), s.slot);
+        let p = l.tail(slot).unwrap();
+        let mut b = t.raw(p);
+        put(&mut b, 0, b"RNTFPT01").unwrap();
+        p32(&mut b, 8, 1).unwrap();
+        seal(&mut b).unwrap();
+        t.live.insert(p, b);
+        t.stable.insert(p, b);
+        assert!(matches!(
+            State::open(&mut t, l, map.clone()),
+            Err(Error::Corrupt)
+        ));
+        assert!(matches!(State::format(&mut t, l, map), Err(Error::Corrupt)));
+        assert_eq!((t.writes, t.flushes), (0, 0));
     }
-
     #[test]
-    fn cost_nonoverlapping_targets_no_coalescing_bonus() {
-        let (_l, map, mut io, mut s, mut expected, g) = fixture();
-        for i in 0..18 {
-            let mut q = group(8, 1, i + 1);
-            for x in &mut q {
-                x.off = (i * B) as u64;
+    fn malformed_even_crc_valid_frontier_and_old_free_transition_rejected() {
+        let (l, map, mut io, mut s, _, _) = fixture();
+        s.append(&mut io, &group(8, 1, 1)).unwrap();
+        let base = io.crash();
+        let p = l.tail(s.slot).unwrap();
+        for mode in 0..4 {
+            let mut t = base.clone();
+            let mut b = t.raw(p);
+            match mode {
+                0 => p64(&mut b, 64, s.witness.generation + 2).unwrap(),
+                1 => p64(&mut b, 112, 7).unwrap(),
+                2 => p64(&mut b, 120, 0).unwrap(),
+                3 => p32(&mut b, 128, s.witness.head.seal ^ 1).unwrap(),
+                _ => unreachable!(),
             }
-            expected = want(&map, &expected, &q);
-            if !s.can_admit(8, 8).unwrap() {
-                s.drain(&mut io).unwrap();
-            }
-            s.append(&mut io, &q).unwrap();
+            seal(&mut b).unwrap();
+            t.live.insert(p, b);
+            t.stable.insert(p, b);
+            assert!(matches!(
+                State::open(&mut t, l, map.clone()),
+                Err(Error::Corrupt)
+            ));
+            assert_eq!((t.writes, t.flushes), (0, 0));
         }
+        let p = Point {
+            epoch: 1,
+            member: 8,
+            payload: 258,
+            seal: 1,
+        };
+        let old = Witness {
+            generation: 3,
+            tail: ZERO,
+            head: p,
+        };
+        let new = Witness {
+            generation: 4,
+            tail: p,
+            head: Point {
+                epoch: 2,
+                member: 9,
+                payload: 259,
+                seal: 2,
+            },
+        };
+        assert!(new.valid().is_ok());
+        assert_eq!(new.follows(old), Err(Error::Corrupt));
+    }
+    #[test]
+    fn crc_valid_intermediate_and_retired_boundary_witness_mismatch_fail_closed() {
+        let (l, map, mut io, mut s, _, _) = fixture();
+        for i in 1..=3 {
+            s.append(&mut io, &group(8, 1, i)).unwrap();
+        }
+        let mut t = io.crash();
+        let p = l.tail(1 - s.slot).unwrap();
+        let mut b = t.raw(p);
+        let old = Witness::decode(&b, l).unwrap().unwrap();
+        assert_eq!(old.head.epoch, 2);
+        p32(&mut b, 128, old.head.seal ^ 1).unwrap();
+        seal(&mut b).unwrap();
+        let wrong = Witness::decode(&b, l).unwrap().unwrap();
+        assert!(s.witness.follows(wrong).is_ok());
+        t.stable.insert(p, b);
+        t.live.insert(p, b);
+        assert!(matches!(
+            State::open(&mut t, l, map.clone()),
+            Err(Error::Corrupt)
+        ));
+        assert_eq!((t.writes, t.flushes), (0, 0));
+        let (l, map, mut io, mut s, _, _) = fixture();
+        s.append(&mut io, &group(1, 1, 1)).unwrap();
         s.drain(&mut io).unwrap();
-        raw(&io, &expected, g);
-        assert_eq!((io.writes, io.flushes), (326, 40));
-        println!("nonoverlapping 18×8×4K: fixed468/72 packed326/40, no home coalescing bonus");
+        let mut t = io.crash();
+        let p = l.directory(s.witness.tail.epoch).unwrap();
+        let mut b = t.raw(p);
+        let good = Desc::decode(&b, l).unwrap();
+        p32(&mut b, 108, good.previous ^ 1).unwrap();
+        seal(&mut b).unwrap();
+        let wrong = Desc::decode(&b, l).unwrap();
+        assert_eq!(wrong.epoch, s.witness.tail.epoch);
+        assert_ne!(wrong.point().unwrap(), s.witness.tail);
+        t.stable.insert(p, b);
+        t.live.insert(p, b);
+        assert!(matches!(State::open(&mut t, l, map), Err(Error::Corrupt)));
+        assert_eq!((t.writes, t.flushes), (0, 0));
+    }
+    #[test]
+    fn generation_and_interrupted_initialization_witness_bounds() {
+        let (l, map, mut io, _, _, _) = fixture();
+        let wrong = Witness {
+            generation: 3,
+            tail: ZERO,
+            head: Point {
+                epoch: 2,
+                member: 2,
+                payload: 2,
+                seal: 1,
+            },
+        };
+        assert_eq!(wrong.valid(), Err(Error::Corrupt));
+        let wrong = Witness {
+            generation: 5,
+            tail: ZERO,
+            head: ZERO,
+        };
+        assert_eq!(wrong.valid(), Err(Error::Corrupt));
+        let p = l.tail(1).unwrap();
+        io.stable.insert(p, [0; B]);
+        io.live.insert(p, [0; B]);
+        io.reset();
+        assert!(matches!(State::open(&mut io, l, map), Err(Error::Corrupt)));
+        assert_eq!((io.writes, io.flushes), (0, 0));
+    }
+    #[test]
+    fn mismatched_snapshot_is_terminal_before_home_io() {
+        let (l, map, mut io, mut s, _, _) = fixture();
+        s.append(&mut io, &group(1, 1, 1)).unwrap();
+        let mut wrong = s.capture(1).unwrap();
+        wrong.tail.seal ^= 1;
+        io.reset();
+        assert!(matches!(s.apply(&mut io, wrong), Err(Error::Corrupt)));
+        assert_eq!(s.append(&mut io, &group(1, 1, 2)), Err(Error::Latched));
+        assert_eq!((io.writes, io.flushes), (0, 0));
+        drop(map);
+        let _ = l;
+    }
+    #[test]
+    fn matched_model_block_flush_cost_no_hidden_drain() {
+        for (count, expected, old_writes, old_flush) in
+            [(1, (178, 36, 2), 178, 36), (4, (610, 36, 2), 643, 38)]
+        {
+            let (_l, map, mut io, mut s, mut want_data, g) = fixture();
+            let mut drains = 0;
+            let mut peak = 0;
+            for i in 0..16 {
+                let q = group(8, count, i + 1);
+                want_data = want(&map, &want_data, &q);
+                if !s.can_admit(8, 8 * count).unwrap() {
+                    s.drain(&mut io).unwrap();
+                    drains += 1;
+                }
+                s.append(&mut io, &q).unwrap();
+                peak = peak.max(s.pending_epochs());
+            }
+            s.drain(&mut io).unwrap();
+            drains += 1;
+            raw(&io, &want_data, g);
+            assert_eq!((io.writes, io.flushes, drains), expected);
+            println!("16x8x{}KiB strict model same274 old packed writes/flush={old_writes}/{old_flush}, combined={}/{}, peak epochs={peak}, drains={drains}",count*4,io.writes,io.flushes);
+        }
     }
 }

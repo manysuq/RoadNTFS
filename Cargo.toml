@@ -1,5 +1,5 @@
 [package]
-name = "roadntfs-packed-redo-model"
+name = "roadntfs-combined-frontier-model"
 version = "0.1.0"
 edition = "2021"
 
