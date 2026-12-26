@@ -172,6 +172,9 @@ struct rntfs_sb {
     bool redo_epoch; /* original group protocol, packed format explicit */
     bool redo_packed;
     bool redo_buffered;
+    bool redo_buffered_wide;
+    bool redo_buffered_max;
+    bool redo_buffered_full_page;
     bool redo_packed_highwater;
     bool redo_packed_fuse;
     bool redo_epoch_multiowner; /* A2 explicit cross-inode admission */
@@ -213,6 +216,7 @@ struct rntfs_sb {
     struct mutex buffered_wb_lock;
     struct rntfs_buffered_batch *buffered_work;
     atomic64_t buffered_calls, buffered_bytes;
+    atomic64_t buffered_full_new, buffered_short_fix, buffered_fill_reads;
     u64 buffered_epochs, buffered_members, buffered_pages, buffered_errors;
     u64 buffered_max_pages, buffered_max_members;
     u64 redo_overlap_appends, redo_overlap_home_acks, redo_overlap_prefixes;
@@ -247,6 +251,9 @@ struct rntfs_context {
     bool redo_epoch;
     bool redo_packed;
     bool redo_buffered;
+    bool redo_buffered_wide;
+    bool redo_buffered_max;
+    bool redo_buffered_full_page;
     bool redo_packed_highwater;
     bool redo_packed_fuse;
     bool redo_epoch_bundle;
@@ -376,16 +383,19 @@ static_assert(offsetof(struct rntfs_epoch_member, reserved16) == 58);
 static_assert(offsetof(struct rntfs_epoch_member, reserved32) == 60);
 #endif
 /* One bounded mount-owned writeback batch; never borrow caller/user bytes.
- * Up to 32 actual order-zero dirty pages, arranged into up to 8 independently
- * mapped contiguous logical runs. Input stays immutable until durable marker.
+ * Up to the selected 32/128/256 actual order-zero dirty pages, arranged into
+ * up to 8 independently mapped runs (each at most 32 pages). Input stays immutable until durable marker.
  * Held folio refs and writeback bits survive releasing their locks. */
-#define RNTFS_BUFFERED_PAGES (RNTFS_BATCH / RNTFS_SCRATCH)
+#define RNTFS_BUFFERED_MEMBER_PAGES (RNTFS_BATCH / RNTFS_SCRATCH)
+#define RNTFS_BUFFERED_MAX_PAGES (RNTFS_REDO_SLOTS * RNTFS_BUFFERED_MEMBER_PAGES)
+#define RNTFS_BUFFERED_WIDE_PAGES (4 * RNTFS_BUFFERED_MEMBER_PAGES)
 struct rntfs_buffered_batch {
-    size_t count, nr;
-    struct folio *folios[RNTFS_BUFFERED_PAGES];
+    size_t capacity,count,nr;
+    struct folio *folios[RNTFS_BUFFERED_MAX_PAGES];
     struct rntfs_epoch_member items[RNTFS_REDO_SLOTS];
-    u64 plan[RNTFS_BUFFERED_PAGES];
-    u8 data[RNTFS_BATCH];
+    u64 plan[RNTFS_BUFFERED_MAX_PAGES];
+    /* Allocate only the selected 128KiB/512KiB/1MiB data capacity. */
+    u8 data[];
 };
 extern size_t rntfs_redo_epoch_vector_abi_size(void);
 extern int rntfs_redo_append_epoch_vector(void *, const void *, void *,
@@ -3012,6 +3022,12 @@ static void rntfs_redo_worker(struct work_struct *work)
     WRITE_ONCE(mnt->redo_checkpointing, true);
     WRITE_ONCE(mnt->redo_home_inflight, true);
     mutex_unlock(&mnt->write_lock);
+#ifdef RNTFS_TEST_PACKED_BUFFERED
+    if(mnt->redo_buffered && (mnt->redo_buffered_wide || mnt->redo_buffered_max)) {
+        pr_info("RNTFS_TEST_PACKED_BUFFERED_HOME_CAPTURE\n");
+        msleep(1500);
+    }
+#endif
 #ifdef RNTFS_TEST_SNAPSHOT_DELAY
     /* Dedicated correctness-only guest binary: hold an immutable prefix
      * outstanding long enough to deterministically fill the free slots.
@@ -4254,7 +4270,7 @@ static ssize_t rntfs_buffered_write_iter(struct kiocb *iocb, struct iov_iter *fr
     struct rntfs_sb *mnt=sb->s_fs_info;
     struct rntfs_file_data *data=inode->i_private;
     size_t count=iov_iter_count(from), slots;
-    u64 start,end,rounded,plan[RNTFS_BUFFERED_PAGES]={};
+    u64 start,end,rounded,plan[RNTFS_BUFFERED_MEMBER_PAGES]={};
     u8 *bitmap=NULL;
     ssize_t rc=-EOPNOTSUPP;
     const int allowed=IOCB_WRITE|IOCB_DSYNC|IOCB_SYNC;
@@ -4523,7 +4539,10 @@ static int rntfs_file_setattr(struct mnt_idmap *idmap, struct dentry *dentry,
  * redo DATA. On PFN/size mismatch fail before exposing a partially filled
  * folio. All regular files can be read; only verified plain initialized,
  * fixed allocated files can acquire dirty pages. */
-static int rntfs_buffered_fill_locked(struct folio *folio)
+/* preserve is the successfully copied prefix of a previously cold full
+ * page. In the short-copy case, never overwrite that prefix and never
+ * expose/dirty the missing suffix until it has been reconstructed. */
+static int rntfs_buffered_fill_locked(struct folio *folio,size_t preserve)
 {
     struct inode *inode=folio->mapping->host;
     struct super_block *sb=inode->i_sb;
@@ -4536,10 +4555,12 @@ static int rntfs_buffered_fill_locked(struct folio *folio)
     if (!mnt->redo_buffered || folio_size(folio)!=RNTFS_SCRATCH || pos<0 || size<0 || !data)
         return -EOPNOTSUPP;
     n=pos<size?min_t(loff_t,size-pos,RNTFS_SCRATCH):0;
+    if(preserve>n || (preserve && n!=RNTFS_SCRATCH))return -EUCLEAN;
     mutex_lock(&mnt->write_lock);
     if (mnt->write_failed || mnt->redo_closing) {rc=-EIO;goto out;}
     memset(mnt->redo_scratch,0,RNTFS_SCRATCH);
     if (n) {
+        atomic64_inc(&mnt->buffered_fill_reads);
         if (data->compression_unit) {
             mutex_lock(&data->compression_lock);
             rc=rntfs_read_compressed(sb,mnt->parser,data->parser,pos,mnt->redo_scratch,n,
@@ -4554,9 +4575,10 @@ static int rntfs_buffered_fill_locked(struct folio *folio)
     /* No sleeping while kmap_local is held. Pagecache slack is zero,
      * independent on-disk EOF slack is preserved at actual WB below. */
     addr=kmap_local_folio(folio,0);
-    memcpy(addr,mnt->redo_scratch,n);
+    memcpy(addr+preserve,mnt->redo_scratch+preserve,n-preserve);
     memset(addr+n,0,RNTFS_SCRATCH-n);
     kunmap_local(addr);
+    flush_dcache_folio(folio);
     folio_mark_uptodate(folio);
     rc=0;
 out:
@@ -4569,10 +4591,11 @@ out:
 }
 static int rntfs_buffered_read_folio(struct file *file, struct folio *folio)
 {
-    int rc=rntfs_buffered_fill_locked(folio);
+    int rc=rntfs_buffered_fill_locked(folio,0);
     folio_unlock(folio);
     return rc;
 }
+static const char rntfs_buffered_full_marker;
 static int rntfs_buffered_write_begin(const struct kiocb *iocb,struct address_space *mapping,
         loff_t pos,unsigned int len,struct folio **foliop,void **fsdata)
 {
@@ -4600,18 +4623,55 @@ static int rntfs_buffered_write_begin(const struct kiocb *iocb,struct address_sp
 #endif
     folio_wait_writeback(folio);
     if (READ_ONCE(mnt->write_failed) || READ_ONCE(mnt->redo_closing)) {rc=-EIO;goto fail;}
-    if (!folio_test_uptodate(folio)) {rc=rntfs_buffered_fill_locked(folio);if(rc)goto fail;}
-    *foliop=folio;*fsdata=NULL;return 0;
+    *fsdata=NULL;
+    if (!folio_test_uptodate(folio)) {
+        if (mnt->redo_buffered_full_page && len==RNTFS_SCRATCH && IS_ALIGNED(pos,RNTFS_SCRATCH)) {
+            if (folio_test_dirty(folio)){rc=-EUCLEAN;goto fail;}
+            /* Full overwrite of an uninitialized cache page needs no old
+             * bytes IF copy actually succeeds. Still locked, not uptodate,
+             * not dirty; generic readers and WB cannot expose this page. */
+            *fsdata=(void *)&rntfs_buffered_full_marker;
+        } else {rc=rntfs_buffered_fill_locked(folio,0);if(rc)goto fail;}
+    }
+    *foliop=folio;return 0;
 fail:
+    if(rc==-EUCLEAN) {
+        mutex_lock(&mnt->write_lock);rntfs_latch_write_failed_locked(mnt);
+        mapping_set_error(mapping,rc);mutex_unlock(&mnt->write_lock);
+    }
     folio_unlock(folio);folio_put(folio);return rc;
 }
 static int rntfs_buffered_write_end(const struct kiocb *iocb,struct address_space *mapping,
         loff_t pos,unsigned int len,unsigned int copied,struct folio *folio,void *fsdata)
 {
-    /* write_begin initialized the entire folio even on a short user copy.
-     * Logical size never changes. VM owns the ordinary dirty tag/counters. */
+    struct rntfs_sb *mnt=mapping->host->i_sb->s_fs_info;
+    int rc=copied;
+    if (copied>len || (fsdata && fsdata!=(void *)&rntfs_buffered_full_marker)) {rc=-EUCLEAN;goto out;}
+    if (fsdata==(void *)&rntfs_buffered_full_marker) {
+        if (len!=RNTFS_SCRATCH || !IS_ALIGNED(pos,RNTFS_SCRATCH) || folio_test_uptodate(folio) || folio_test_dirty(folio)) {rc=-EUCLEAN;goto out;}
+        if (copied==RNTFS_SCRATCH) {
+            flush_dcache_folio(folio);
+            folio_mark_uptodate(folio);
+            atomic64_inc(&mnt->buffered_full_new);
+        } else if (copied) {
+            /* User copy can end in EFAULT. Restore exact old suffix from
+             * the latest durable overlay, retain copied prefix, then make
+             * this full page visible/dirty. If the read fails leave it
+             * not uptodate and clean, return error, never expose garbage. */
+            rc=rntfs_buffered_fill_locked(folio,copied);
+            if (rc)goto out;
+            atomic64_inc(&mnt->buffered_short_fix);
+            rc=copied;
+        }
+    }
+    /* Logical size never changes. VM owns ordinary dirty tag/counters. */
     if (copied)folio_mark_dirty(folio);
-    folio_unlock(folio);folio_put(folio);return copied;
+out:
+    if(rc==-EUCLEAN) {
+        mutex_lock(&mnt->write_lock);rntfs_latch_write_failed_locked(mnt);
+        mapping_set_error(mapping,rc);mutex_unlock(&mnt->write_lock);
+    }
+    folio_unlock(folio);folio_put(folio);return rc;
 }
 static void rntfs_buffered_release_batch(struct rntfs_buffered_batch *b)
 {
@@ -4656,12 +4716,16 @@ static int rntfs_buffered_commit(struct address_space *mapping,struct rntfs_buff
 recheck:
     if (mnt->write_failed || mnt->redo_closing || sb_rdonly(sb) || bdev_read_only(sb->s_bdev)) {rc=-EIO;goto fail;}
     if (!mnt->redo_buffered || !data || !data->write_verified || data->resident || data->compression_unit ||
-        !b->nr || b->nr>ARRAY_SIZE(b->items) || b->count>ARRAY_SIZE(b->plan)) {rc=-EUCLEAN;goto fail;}
+        !b->nr || b->nr>ARRAY_SIZE(b->items) || b->count>b->capacity ||
+        b->capacity>ARRAY_SIZE(b->plan) || !b->capacity) {rc=-EUCLEAN;goto fail;}
     rc=rntfs_packed_admit_locked(mnt,b->nr,b->count);
     if (rc<0)goto fail;
     if (!rc && mnt->redo_checkpointing) {
         u64 observed=mnt->redo_progress_epoch;
         mnt->redo_overlap_waits++;
+#ifdef RNTFS_TEST_PACKED_BUFFERED
+        pr_info("RNTFS_TEST_PACKED_BUFFERED_RING_WAIT\n");
+#endif
         mutex_unlock(&mnt->write_lock);
         wait_event(mnt->redo_wait,READ_ONCE(mnt->redo_progress_epoch)!=observed ||
                    READ_ONCE(mnt->write_failed)||READ_ONCE(mnt->redo_closing));
@@ -4676,7 +4740,8 @@ recheck:
         struct rntfs_epoch_member *m=&b->items[i];
         u64 end;
         if (m->file_state!=data->parser || m->owner!=inode->i_ino || m->sequence!=inode->i_generation ||
-            !m->len || !m->slots || m->slots>b->count-at || m->plan!=b->plan+at ||
+            !m->len || !m->slots || m->slots>RNTFS_BUFFERED_MEMBER_PAGES || at>b->count ||
+            m->slots>b->count-at || m->plan!=b->plan+at ||
             m->input!=b->data+at*RNTFS_SCRATCH || check_add_overflow(m->off,(u64)m->len,&end) ||
             end>i_size_read(inode) || !IS_ALIGNED(m->off,RNTFS_SCRATCH) ||
             DIV_ROUND_UP(m->len,RNTFS_SCRATCH)!=m->slots) {rc=-EUCLEAN;goto fail;}
@@ -4733,7 +4798,7 @@ static int rntfs_buffered_writepages(struct address_space *mapping,struct writeb
      * No inode_lock or mount lock while acquiring folio locks. The worker
      * that retires redo records uses no file folios or buffered workspace. */
     mutex_lock(&mnt->buffered_wb_lock);
-    if(WARN_ON_ONCE(!b || b->count || b->nr)) {
+    if(WARN_ON_ONCE(!b || b->count || b->nr || !b->capacity || b->capacity>ARRAY_SIZE(b->folios))) {
         saved=-EUCLEAN;mutex_lock(&mnt->write_lock);
         rntfs_buffered_error_locked(mnt,mapping,saved);mutex_unlock(&mnt->write_lock);
     }
@@ -4747,8 +4812,11 @@ static int rntfs_buffered_writepages(struct address_space *mapping,struct writeb
         if (!saved && (!data || !READ_ONCE(data->write_verified) || !folio_test_uptodate(folio) ||
             folio_size(folio)!=RNTFS_SCRATCH || pos<0 || pos>=size || folio->mapping!=mapping))saved=-EUCLEAN;
         if(!saved) {
-            if(b->nr) {last=&b->items[b->nr-1];adjacent=last->off+last->len==(u64)pos;}
-            if(b->count==ARRAY_SIZE(b->folios) || (!adjacent && b->nr==ARRAY_SIZE(b->items))) {
+            if(b->nr) {
+                last=&b->items[b->nr-1];
+                adjacent=last->slots<RNTFS_BUFFERED_MEMBER_PAGES && last->off+last->len==(u64)pos;
+            }
+            if(b->count==b->capacity || (!adjacent && b->nr==ARRAY_SIZE(b->items))) {
                 saved=rntfs_buffered_commit(mapping,b);adjacent=false;
             }
         }
@@ -4773,7 +4841,7 @@ static int rntfs_buffered_writepages(struct address_space *mapping,struct writeb
         }
         folio_get(folio);b->folios[b->count++]=folio;
         folio_start_writeback(folio);folio_unlock(folio);
-        if(b->count==ARRAY_SIZE(b->folios)) {saved=rntfs_buffered_commit(mapping,b);if(saved)error=saved;}
+        if(b->count==b->capacity) {saved=rntfs_buffered_commit(mapping,b);if(saved)error=saved;}
     }
     /* Iterator cleanup must always run to NULL. Last partial batch error
      * is explicitly propagated even though iteration has already ended. */
@@ -5829,11 +5897,13 @@ static void rntfs_redo_kill_sb(struct super_block *sb)
                     (unsigned long long)mnt->redo_epoch_bundles,
                     (unsigned long long)mnt->redo_epoch_bundle_large);
         if (mnt->redo_buffered)
-            pr_info("RNTFS_BUFFERED calls=%lld bytes=%lld wb_epochs=%llu wb_members=%llu wb_pages=%llu errors=%llu max_pages=%llu max_members=%llu\n",
+            pr_info("RNTFS_BUFFERED calls=%lld bytes=%lld wb_epochs=%llu wb_members=%llu wb_pages=%llu errors=%llu max_pages=%llu max_members=%llu capacity=%zu full_new=%lld short_fix=%lld fill_reads=%lld\n",
                 atomic64_read(&mnt->buffered_calls),atomic64_read(&mnt->buffered_bytes),
                 (unsigned long long)mnt->buffered_epochs,(unsigned long long)mnt->buffered_members,
                 (unsigned long long)mnt->buffered_pages,(unsigned long long)mnt->buffered_errors,
-                (unsigned long long)mnt->buffered_max_pages,(unsigned long long)mnt->buffered_max_members);
+                (unsigned long long)mnt->buffered_max_pages,(unsigned long long)mnt->buffered_max_members,
+                mnt->buffered_work?mnt->buffered_work->capacity:0,
+                atomic64_read(&mnt->buffered_full_new),atomic64_read(&mnt->buffered_short_fix),atomic64_read(&mnt->buffered_fill_reads));
         if (mnt->redo_packed_fuse)
             pr_info("RNTFS_REDO_PACKED_FUSION fusions=%llu\n",(unsigned long long)mnt->redo_packed_fusions);
         if (mnt->redo_packed)
@@ -5888,8 +5958,13 @@ static int rntfs_setup_journal(struct super_block *sb, struct rntfs_sb *mnt,
             mnt->redo_cache = kvzalloc(cache_size, GFP_NOFS);
             mnt->redo_scratch = kzalloc(RNTFS_SCRATCH, GFP_NOFS);
             if (mnt->redo_buffered) {
-                mnt->buffered_work=kvzalloc(sizeof(*mnt->buffered_work),GFP_NOFS);
+                size_t cap=mnt->redo_buffered_max?RNTFS_BUFFERED_MAX_PAGES:
+                    mnt->redo_buffered_wide?RNTFS_BUFFERED_WIDE_PAGES:RNTFS_BUFFERED_MEMBER_PAGES;
+                size_t bytes;
+                if (check_mul_overflow(cap,(size_t)RNTFS_SCRATCH,&bytes) || bytes>1024*1024) {rc=-EINVAL;goto out;}
+                mnt->buffered_work=kvzalloc(struct_size(mnt->buffered_work,data,bytes),GFP_NOFS);
                 if(!mnt->buffered_work)goto out;
+                mnt->buffered_work->capacity=cap;
             }
             if (mnt->redo_epoch_queue_partial) {
                 mnt->redo_epoch_rmw_work = kvzalloc(RNTFS_REDO_SLOTS * RNTFS_BATCH, GFP_NOFS);
@@ -6001,6 +6076,8 @@ static int rntfs_fill_super(struct super_block *sb, struct fs_context *fc)
     if (opt->redo_buffered && (!opt->redo_packed || opt->redo_packed_fuse ||
         opt->group_commit || opt->group_adaptive || opt->redo_epoch_queue || opt->redo_epoch_multiowner))
         return -EINVAL;
+    if ((opt->redo_buffered_wide || opt->redo_buffered_max || opt->redo_buffered_full_page) && !opt->redo_buffered)return -EINVAL;
+    if (opt->redo_buffered_wide && opt->redo_buffered_max)return -EINVAL;
     if (opt->redo_buffered && (PAGE_SIZE!=RNTFS_SCRATCH || BITS_PER_LONG!=64 ||
         rntfs_redo_epoch_vector_abi_size()!=sizeof(struct rntfs_epoch_member)))return -EOPNOTSUPP;
     if (opt->redo_packed && (!opt->experimental_redo || !opt->redo_epoch || !opt->redo_async ||
@@ -6105,8 +6182,12 @@ static int rntfs_fill_super(struct super_block *sb, struct fs_context *fc)
     mount->redo_epoch = opt->redo_epoch;
     mount->redo_packed = opt->redo_packed;
     mount->redo_buffered=opt->redo_buffered;
+    mount->redo_buffered_wide=opt->redo_buffered_wide;
+    mount->redo_buffered_max=opt->redo_buffered_max;
+    mount->redo_buffered_full_page=opt->redo_buffered_full_page;
     mutex_init(&mount->buffered_wb_lock);
     atomic64_set(&mount->buffered_calls,0);atomic64_set(&mount->buffered_bytes,0);
+    atomic64_set(&mount->buffered_full_new,0);atomic64_set(&mount->buffered_short_fix,0);atomic64_set(&mount->buffered_fill_reads,0);
     mount->redo_packed_highwater = opt->redo_packed_highwater;
     mount->redo_packed_fuse = opt->redo_packed_fuse;
     mount->redo_epoch_bundle = opt->redo_epoch_bundle;
@@ -6212,6 +6293,8 @@ static int rntfs_get_tree(struct fs_context *fc)
     if (opt->redo_buffered && (!opt->redo_packed || opt->redo_packed_fuse ||
         opt->group_commit || opt->group_adaptive || opt->redo_epoch_queue || opt->redo_epoch_multiowner))
         return -EINVAL;
+    if ((opt->redo_buffered_wide || opt->redo_buffered_max || opt->redo_buffered_full_page) && !opt->redo_buffered)return -EINVAL;
+    if (opt->redo_buffered_wide && opt->redo_buffered_max)return -EINVAL;
     if (opt->redo_buffered && (PAGE_SIZE!=RNTFS_SCRATCH || BITS_PER_LONG!=64 ||
         rntfs_redo_epoch_vector_abi_size()!=sizeof(struct rntfs_epoch_member)))return -EOPNOTSUPP;
     if (opt->redo_packed && (!opt->experimental_redo || !opt->redo_epoch || !opt->redo_async ||
@@ -6268,6 +6351,9 @@ static int rntfs_get_tree(struct fs_context *fc)
          mnt->redo_epoch != opt->redo_epoch ||
          mnt->redo_packed != opt->redo_packed ||
          mnt->redo_buffered != opt->redo_buffered ||
+         mnt->redo_buffered_wide != opt->redo_buffered_wide ||
+         mnt->redo_buffered_max != opt->redo_buffered_max ||
+         mnt->redo_buffered_full_page != opt->redo_buffered_full_page ||
          mnt->redo_packed_highwater != opt->redo_packed_highwater ||
          mnt->redo_packed_fuse != opt->redo_packed_fuse ||
          mnt->redo_epoch_bundle != opt->redo_epoch_bundle ||
@@ -6306,6 +6392,9 @@ static int rntfs_reconfigure(struct fs_context *fc)
         ((struct rntfs_context *)fc->fs_private)->redo_epoch ||
         ((struct rntfs_context *)fc->fs_private)->redo_packed ||
         ((struct rntfs_context *)fc->fs_private)->redo_buffered ||
+        ((struct rntfs_context *)fc->fs_private)->redo_buffered_wide ||
+        ((struct rntfs_context *)fc->fs_private)->redo_buffered_max ||
+        ((struct rntfs_context *)fc->fs_private)->redo_buffered_full_page ||
         ((struct rntfs_context *)fc->fs_private)->redo_packed_highwater ||
         ((struct rntfs_context *)fc->fs_private)->redo_packed_fuse ||
         ((struct rntfs_context *)fc->fs_private)->redo_epoch_bundle ||
@@ -6348,6 +6437,18 @@ static int rntfs_parse_param(struct fs_context *fc, struct fs_parameter *p)
         if(p->type!=fs_value_is_flag)return -EINVAL;
         opt->redo_epoch_multiowner=true;
         return 0;
+    }
+    if (!strcmp(p->key,"experimental_redo_buffered_full_page")){
+        if(p->type!=fs_value_is_flag)return -EINVAL;
+        opt->redo_buffered_full_page=true;return 0;
+    }
+    if (!strcmp(p->key,"experimental_redo_buffered_wide")){
+        if(p->type!=fs_value_is_flag)return -EINVAL;
+        opt->redo_buffered_wide=true;return 0;
+    }
+    if (!strcmp(p->key,"experimental_redo_buffered_max")){
+        if(p->type!=fs_value_is_flag)return -EINVAL;
+        opt->redo_buffered_max=true;return 0;
     }
     if (!strcmp(p->key,"experimental_redo_buffered")){
         if(p->type!=fs_value_is_flag)return -EINVAL;
