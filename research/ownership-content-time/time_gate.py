@@ -23,13 +23,15 @@ def instrument(dst,f):
  s=R(s,'    if (copied)folio_mark_dirty(folio);','''    if (copied){
         /* The folio lock binds its exact successful mutation to the timestamp.
          * The writer also holds inode_lock until generic_perform_write ends. */
-        struct timespec64 now=rntfs_ntfs_timestamp(mnt->time_call.ticks);
-        mnt->time_folio[folio_pos(folio)/RNTFS_SCRATCH]=mnt->time_call;
-        inode_set_mtime_to_ts(mapping->host,now);inode_set_ctime_to_ts(mapping->host,now);
+        if(mnt->typed_ready){
+            struct timespec64 now=rntfs_ntfs_timestamp(mnt->time_call.ticks);
+            mnt->time_folio[folio_pos(folio)/RNTFS_SCRATCH]=mnt->time_call;
+            inode_set_mtime_to_ts(mapping->host,now);inode_set_ctime_to_ts(mapping->host,now);
+        }
         folio_mark_dirty(folio);
     }''')
  s=R(s,'    b->count=0;b->nr=0;','    b->count=0;b->nr=0;b->time_batch=(struct rntfs_dirtystamp){};')
- s=R(s,'        addr=kmap_local_folio(folio,0);memcpy(b->data+', '''        {struct rntfs_dirtystamp mark=mnt->time_folio[pos/RNTFS_SCRATCH];
+ s=R(s,'        addr=kmap_local_folio(folio,0);memcpy(b->data+', '''        if(mnt->typed_ready){struct rntfs_dirtystamp mark=mnt->time_folio[pos/RNTFS_SCRATCH];
          if(mark.rank>b->time_batch.rank)b->time_batch=mark;}
         addr=kmap_local_folio(folio,0);memcpy(b->data+''')
  s=R(s,'    if(mnt->buffered_work) {','    kvfree(mnt->time_folio);mnt->time_folio=NULL;\n    if(mnt->buffered_work) {')
