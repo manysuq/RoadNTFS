@@ -28,7 +28,7 @@ def generate(t,split,values,reserved):
     # The size-qualified small-pool COW fixture shares this positive
     # native scanner, not the equal-sized swap generator. Legacy callers
     # still pass N and get the identical full-twin groups.
-    reserve_n=len(reserved);assert len(values[0])==N and reserve_n in (N,64*B)
+    reserve_n=len(reserved);assert len(values[0])==N and reserve_n in (N,64*B,256*B)
     d=t/'baseline.img'
     with d.open('xb') as f:f.truncate(V)
     nt.cli('mkntfs','-F','-q','-Q','-s','512','-c','4096','-L','ROADTYPED',str(d))
