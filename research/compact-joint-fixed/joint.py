@@ -18,8 +18,11 @@ def generate(t,split,v,res):
         out.flush();os.fsync(out.fileno())
     return f
 def setup(dst,f):
-    pg.instrument(dst,f);p=dst/'session_wire.h';s=p.read_text()
-    for a,b in zip(pg.MAGIC,MAGIC):s=s.replace(a.decode(),b.decode())
+    pg.instrument(dst,f);surgery(dst)
+def surgery(dst,original=None):
+    p=dst/'session_wire.h';s=p.read_text()
+    for a,b in zip(pg.MAGIC if original is None else original,MAGIC):
+        assert s.count(a.decode())==2;s=s.replace(a.decode(),b.decode())
     s=R(s,'u32 sum,base_tag,whole,prev_tag,checked_tag;','u32 sum,base_tag,whole,prev_tag,checked_tag,first,pages;')
     s=R(s,'memcpy(p+1120,r->base_mask,RMASK);','memcpy(p+1120,r->base_mask,RMASK);put_unaligned_le32(r->first,p+1640);put_unaligned_le32(r->pages,p+1644);')
     s=R(s,'memcpy(r->prior,p+64,RMASK);','r->first=get_unaligned_le32(p+1640);r->pages=get_unaligned_le32(p+1644); memcpy(r->prior,p+64,RMASK);')

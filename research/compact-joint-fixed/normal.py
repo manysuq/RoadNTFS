@@ -60,6 +60,15 @@ def normal(split,*,module=None,init=None,layout_fmt=None):
         # Independent complete native/file/control oracle, not the kernel's converter.
         base=[q//B for q in f['ranges'][:2]];mft=nt.data(nt.rec_decode(seed[nt.get(seed,48,'Q')*B:nt.get(seed,48,'Q')*B+1024],512))[3]
         pos=[nt.mapstart(mft,i*1024,1024,B) for i in f['ids'][:2]];rec=[seed[p:p+1024] for p in pos];slots=[None]*K;tag=0
+        if 'origins' in f:
+            origin=[]
+            for runs,length in zip(f['origins'],[N,K]):
+                spans=[]
+                for vx,lcn,np in runs:
+                    assert vx==len(spans) and np>0 and lcn>0;spans.extend(range(lcn,lcn+np))
+                assert len(spans)==length;origin.append(spans)
+        else:origin=[list(range(a,a+n))for a,n in zip(base,(N,K))]
+        assert len(set(origin[0]+origin[1]))==N+K
         physical=[bytearray(v[0]),bytearray(res)];target=bytearray(v[0]);spare=bytearray(res)
         def pair(off,page):ctl[off*B:(off+2)*B]=page*2
         layout=0
@@ -83,7 +92,9 @@ def normal(split,*,module=None,init=None,layout_fmt=None):
                 body=header+old+new;digest=rg.typed.crc(body);at=(12+5*(e%2))*B;ctl[at:at+len(body)]=body
                 for ix in range(pages):
                     vx=first+ix;which,p=(1,slots.index(vx)) if vx in slots else (0,vx);physical[which][p*B:(p+1)*B]=new[ix*B:(ix+1)*B]
-            now=pool.mask(slots);loc=pool.mapped(slots,base)
+            now=pool.mask(slots);loc=[x.copy() for x in origin]
+            for jx,vx in enumerate(slots):
+                if vx is not None:loc[0][vx],loc[1][jx]=origin[1][jx],origin[0][vx]
             if not layout_fmt or kind=="S":rec=[rg.pairs.new_record(rec[i],pool.runs(loc[i]),[N,K][i]) for i in (0,1)]
             whole=rg.typed.crc(b''.join(struct.pack('<I',rg.typed.crc(target[b:b+B])) for b in range(0,len(target),B)))
             d=encode(f['cookie'],0,sess,e,digest,mask,now,layout_no=layout,base_no=old_layout,first=first,pages=pages,base_epoch=e-1,base_serial=e-1,base_tag=prev,whole=whole,prev=prev,base_mask=mask)
@@ -91,7 +102,9 @@ def normal(split,*,module=None,init=None,layout_fmt=None):
             if e in (3,8):pair(0,encode(f['cookie'],1,sess+1,e,tag,after=now,layout_no=layout))
         raw=img.read_bytes();expected=bytearray(seed)
         for p,z in zip(pos,rec):expected[p:p+1024]=z
-        for p,z in zip(f['ranges'],physical+[ctl]):expected[p:p+len(z)]=z
+        for spans,z in zip(origin,physical):
+            for vx,lcn in enumerate(spans):expected[lcn*B:(lcn+1)*B]=z[vx*B:(vx+1)*B]
+        cp=f['ranges'][2];expected[cp:cp+len(ctl)]=ctl
         assert raw==expected, 'joint whole image differs at '+str(next(i for i,(a,b) in enumerate(zip(raw,expected)) if a!=b))
         for q,z in [('stream.bin',target),('lab-reserved.bin',spare),('$Bitmap',bitmap)]:assert nt.cli('ntfscat',str(img),'/'+q)==z
         rd=rg.typed.native_init(t,k,native.read_bytes(),[target,spare]);rg.base.runvm(k,img,rd,readonly=True);assert img.read_bytes()==raw
