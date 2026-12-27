@@ -18,16 +18,17 @@ def marker(T,Q):
  w=bytearray(512);w[:8]=b'PM01'+bytes([len(a),len(b),0,0])
  for i,pair in enumerate(a+b):struct.pack_into('<HH',w,8+4*i,*pair)
  return bytes(w)
-def snapshot(f,seed,original,res,jobs):
+def snapshot(f,seed,original,res,jobs,call_pages=32,make_marker=marker,make_wire=fw.wire,content_times=None):
+ N,K=len(original)//B,len(res)//B
  root=list(map(flatten,f['origins']));lcn=root[0]+root[1];mft=nt.get(seed,48,'Q')*B;ml=nt.data(nt.rec_decode(seed[mft:mft+1024],512))[3]
  pos=[nt.mapstart(ml,i*1024,1024,B) for i in f['ids'][:2]]
  rec=[seed[p:p+1024] for p in pos];truth=bytearray(seed)
- target=bytearray(original);spare=bytearray(res);T=list(range(N));Q=list(range(N,N+K));ms=[marker(T,Q)];tags={0:0};pages={};sizes=[];runs=[];call=0
+ target=bytearray(original);spare=bytearray(res);T=list(range(N));Q=list(range(N,N+K));ms=[make_marker(T,Q)];tags={0:0};pages={};sizes=[];runs=[];call=0;selected_rank=0
  for group in jobs:
-  dirty={}
+  dirty={};last_writer={}
   for start in group:
    call+=1
-   for i in range(32):dirty[start+i]=bytes((call*31+i*37+b*11)&255 for b in range(256))*16
+   for i in range(call_pages):last_writer[start+i]=call;dirty[start+i]=bytes((call*31+i*37+b*11)&255 for b in range(256))*16
   windows=[]
   for i in sorted(dirty):
    if windows and i==windows[-1][-1]+1 and len(windows[-1])<K:windows[-1].append(i)
@@ -40,14 +41,25 @@ def snapshot(f,seed,original,res,jobs):
    assert len(set(Q+T))==N+K
    maps=[compact([lcn[i] for i in row]) for row in (T,Q)];runs.append(list(map(len,maps)))
    rec=[rg.pairs.new_record(rec[i],maps[i],(N,K)[i]) for i in (0,1)]
-   ms.append(marker(T,Q));sizes.append(len(win))
+   mark=make_marker(T,Q)
+   if content_times is not None:
+    selected_rank=max(selected_rank,max(last_writer[q] for q in win));ticks=content_times[selected_rank]
+    # The independently parsed resident SI value is before the first sector
+    # tail in this native fixture. Patch only the two eight-byte time fields;
+    # the mapping encoder has already updated the real record's fixup word.
+    decoded=nt.rec_decode(rec[0],512);matches=[(p,n)for kind,p,n in nt.attrs(decoded)if kind==16];assert len(matches)==1
+    ap,sz=matches[0];assert decoded[ap+8]==0 and nt.get(decoded,ap+16,'I')>=32
+    si=ap+nt.get(decoded,ap+20,'H');assert si>=48 and si+24<510 and si+24<=ap+sz
+    out=bytearray(rec[0]);struct.pack_into('<QQ',out,si+8,ticks,ticks);rec[0]=bytes(out)
+    mark=bytearray(mark);assert not any(mark[496:]);struct.pack_into('<QQ',mark,496,selected_rank,ticks);mark=bytes(mark)
+   ms.append(mark);sizes.append(len(win))
    whole=crc(b''.join(struct.pack('<I',crc(target[q:q+B])) for q in range(0,len(target),B)))
-   raw=fw.wire(f['cookie'],0,1 if epoch<=3 else 3,epoch,crc(b''.join(delta)),ms[-2],ms[-1],base_epoch=at,base_serial=0 if at==0 else 1,base_tag=tags[at],whole=whole,prev=tags[epoch-1],base_mask=ms[at])
+   raw=make_wire(f['cookie'],0,1 if epoch<=3 else 3,epoch,crc(b''.join(delta)),ms[-2],ms[-1],base_epoch=at,base_serial=0 if at==0 else 1,base_tag=tags[at],whole=whole,prev=tags[epoch-1],base_mask=ms[at])
    tags[epoch]=struct.unpack_from('<I',raw,B-4)[0];pages[4+2*(epoch%2)]=raw
  for p,r in zip(pos,rec):truth[p:p+1024]=r
- assert sizes==[64,32,32,32,32,32,32] and call==8
+ assert sizes==[2*call_pages]+[call_pages]*6 and call==8
  for kind,serial,epoch in [(1,3,3),(1,4,7),(2,1,3),(2,2,7)]:
-  pages[(0 if kind==1 else 8)+2*(serial%2)]=fw.wire(f['cookie'],kind,serial,epoch,tags[epoch],after=ms[epoch])
+  pages[(0 if kind==1 else 8)+2*(serial%2)]=make_wire(f['cookie'],kind,serial,epoch,tags[epoch],after=ms[epoch])
  for i,raw in pages.items():
   p=f['ranges'][2]+i*B;truth[p:p+2*B]=raw*2
  return truth,target,spare,sizes,runs

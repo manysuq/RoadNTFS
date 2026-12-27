@@ -11,7 +11,7 @@ sys.path.insert(0,str(HERE.parent/'ownership-swap'))
 import guest_swap_gate as base
 import ownership_swap_fixture as nt
 from guest_native_read import newc
-N=base.N;B=4096;V=base.V;DP=9;CTL=(4+2*DP)*B
+N=base.N;DEFAULT_TARGET_BYTES=base.N;B=4096;V=base.V;DP=9;CTL=(4+2*DP)*B
 INIT,GUARD,ACTIVE,CLEAN_OLD,CLEAN_NEW=range(5)
 def crc(z):return binascii.crc32(z)&0xffffffff
 def marker(cookie,state,seq,attempt,epoch,digest):
@@ -24,11 +24,17 @@ def dirty_block(raw):
     off=p+nt.get(rec,p+20,'H');nt.ck(rec[off+8:off+10]==b'\x03\x01' and nt.get(rec,off+10,'H')==0,'native clean version')
     nt.p16(rec,off+10,1)
     return raw[:3*1024]+nt.rec_encode(rec,512)
-def generate(t,split,values,reserved,*,fragmented=False,fragment_profile=0):
+def generate(t,split,values,reserved,*,fragmented=False,fragment_profile=0,registered_pages=None):
     # The size-qualified small-pool COW fixture shares this positive
     # native scanner, not the equal-sized swap generator. Legacy callers
     # still pass N and get the identical full-twin groups.
-    reserve_n=len(reserved);assert len(values[0])==N and reserve_n in (N,64*B)
+    size_bytes=DEFAULT_TARGET_BYTES;reserve_n=len(reserved)
+    if registered_pages is None:assert len(values[0])==size_bytes and reserve_n in (size_bytes,64*B)
+    else:
+        n,k=registered_pages
+        assert fragmented and 1<=k<=min(256,n) and 256<=n<=8192
+        size_bytes=n*B;assert reserve_n==k*B and len(values[0])==size_bytes
+    N=size_bytes
     d=t/'baseline.img'
     with d.open('xb') as f:f.truncate(V)
     nt.cli('mkntfs','-F','-q','-Q','-s','512','-c','4096','-L','ROADTYPED',str(d))
@@ -42,8 +48,11 @@ def generate(t,split,values,reserved,*,fragmented=False,fragment_profile=0):
             for i in range(3):add(f'pad-a-{i}',bytes([i+1])*73)
         add('lab-reserved.bin',reserved)
     else:
-        assert reserve_n==64*B and fragment_profile in (0,1)
+        assert (reserve_n==64*B or registered_pages is not None) and fragment_profile in (0,1)
         a,b,c,g,h,k=(512,2048,16,1024,512,256) if not fragment_profile else (384,1536,24,703,929,177)
+        if registered_pages is not None:
+            n,kp=registered_pages
+            a,b,c=(n//5,3*n//5,max(1,kp//3)) if not fragment_profile else (n//7,4*n//7,max(1,kp//2))
         # Get genuinely non-contiguous extents from the normal NTFS allocator.
         # Grow files through a sequence of fully initialized native writes.
         add('stream.bin',values[0][:a*B])

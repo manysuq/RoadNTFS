@@ -1,0 +1,170 @@
+{
+  "contract": "Opt-in page-aligned preallocated DATA COW, strict cold whole-target checksum and native owner validation. Clean writes only.",
+  "runs": [
+    {
+      "module_sha256": "a9a0da60c153c969b810f17093c5fcb5553de9fa65613af75830a2c458cb1613",
+      "target_pages": 1537,
+      "reserve_pages": 47,
+      "call_bytes": 94208,
+      "decision_pages": [
+        46,
+        23,
+        23,
+        23,
+        23,
+        23,
+        23
+      ],
+      "fsync": 6,
+      "pwrite": 8,
+      "run_counts": [
+        [
+          5,
+          3
+        ],
+        [
+          7,
+          4
+        ],
+        [
+          5,
+          3
+        ],
+        [
+          5,
+          4
+        ],
+        [
+          6,
+          5
+        ],
+        [
+          9,
+          4
+        ],
+        [
+          11,
+          3
+        ]
+      ],
+      "origin": [
+        [
+          [
+            0,
+            16896,
+            307
+          ],
+          [
+            307,
+            18242,
+            615
+          ],
+          [
+            922,
+            19657,
+            615
+          ]
+        ],
+        [
+          [
+            0,
+            17203,
+            15
+          ],
+          [
+            15,
+            19369,
+            32
+          ]
+        ]
+      ],
+      "whole_128MiB_sha256": "f1eea01a700abec403a70e3e70ab94aaaef3e042c2d80899855d48969971a3aa"
+    },
+    {
+      "module_sha256": "a9a0da60c153c969b810f17093c5fcb5553de9fa65613af75830a2c458cb1613",
+      "target_pages": 4099,
+      "reserve_pages": 83,
+      "call_bytes": 167936,
+      "decision_pages": [
+        82,
+        41,
+        41,
+        41,
+        41,
+        41,
+        41
+      ],
+      "fsync": 6,
+      "pwrite": 8,
+      "run_counts": [
+        [
+          5,
+          3
+        ],
+        [
+          7,
+          4
+        ],
+        [
+          5,
+          3
+        ],
+        [
+          5,
+          3
+        ],
+        [
+          5,
+          5
+        ],
+        [
+          8,
+          4
+        ],
+        [
+          10,
+          3
+        ]
+      ],
+      "origin": [
+        [
+          [
+            0,
+            16896,
+            585
+          ],
+          [
+            585,
+            18225,
+            1757
+          ],
+          [
+            2342,
+            4420,
+            1757
+          ]
+        ],
+        [
+          [
+            0,
+            17481,
+            41
+          ],
+          [
+            41,
+            4201,
+            42
+          ]
+        ]
+      ],
+      "whole_128MiB_sha256": "0e12b31af9cefe7bc4b03e7066779b99c49cfaf88aaadaa164a7def5a463ec1f"
+    }
+  ],
+  "oracle": {
+    "shapes": 11,
+    "ordinary_inputs": 704,
+    "legal": 578,
+    "explicit_capacity": 126
+  },
+  "basis_host_tests": 5
+}
