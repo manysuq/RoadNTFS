@@ -24,7 +24,7 @@ def dirty_block(raw):
     off=p+nt.get(rec,p+20,'H');nt.ck(rec[off+8:off+10]==b'\x03\x01' and nt.get(rec,off+10,'H')==0,'native clean version')
     nt.p16(rec,off+10,1)
     return raw[:3*1024]+nt.rec_encode(rec,512)
-def generate(t,split,values,reserved,*,fragmented=False):
+def generate(t,split,values,reserved,*,fragmented=False,fragment_profile=0):
     # The size-qualified small-pool COW fixture shares this positive
     # native scanner, not the equal-sized swap generator. Legacy callers
     # still pass N and get the identical full-twin groups.
@@ -42,18 +42,19 @@ def generate(t,split,values,reserved,*,fragmented=False):
             for i in range(3):add(f'pad-a-{i}',bytes([i+1])*73)
         add('lab-reserved.bin',reserved)
     else:
-        assert reserve_n==64*B
+        assert reserve_n==64*B and fragment_profile in (0,1)
+        a,b,c,g,h,k=(512,2048,16,1024,512,256) if not fragment_profile else (384,1536,24,703,929,177)
         # Get genuinely non-contiguous extents from the normal NTFS allocator.
         # Grow files through a sequence of fully initialized native writes.
-        add('stream.bin',values[0][:512*B])
+        add('stream.bin',values[0][:a*B])
         if split:
             for i in range(3):add(f'pad-a-{i}',bytes([i+1])*73)
-        add('lab-reserved.bin',reserved[:16*B])
-        add('fragment-anchor-A',bytes([26])*1024*B)
-        add('stream.bin',values[0][:2048*B])
-        add('fragment-anchor-B',bytes([27])*512*B)
+        add('lab-reserved.bin',reserved[:c*B])
+        add('fragment-anchor-A',bytes([26])*g*B)
+        add('stream.bin',values[0][:b*B])
+        add('fragment-anchor-B',bytes([27])*h*B)
         add('lab-reserved.bin',reserved)
-        add('fragment-anchor-C',bytes([28])*256*B)
+        add('fragment-anchor-C',bytes([28])*k*B)
         add('stream.bin',values[0])
     for i in range(3-names['lab-reserved.bin']%4):add(f'pad-b-{i}',bytes([i+5])*147)
     add('lab-control.bin',bytes(CTL))

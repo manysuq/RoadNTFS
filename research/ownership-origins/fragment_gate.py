@@ -11,8 +11,8 @@ R=pg.R;rg=pg.rg;B=rg.B;nt=rg.nt
 TAGS=[b'RNFGMF01',b'RNFGHD01',b'RNFGCK01']
 def wire(cookie,kind,*a,**kw):
     d=bytearray(pg.wire(cookie,kind,*a,**kw));d[:8]=TAGS[kind];struct.pack_into('<I',d,B-4,rg.typed.crc(d[:-4]));return bytes(d)
-def generate(t,split,v,res):
-    f=rg.typed.generate(t,split,v,res,fragmented=True);c=f['ranges'][2]
+def generate(t,split,v,res,*,fragment_profile=0):
+    f=rg.typed.generate(t,split,v,res,fragmented=True,fragment_profile=fragment_profile);c=f['ranges'][2]
     with f['image'].open('r+b') as out:
         out.seek(c);out.write(bytes(rg.typed.CTL))
         for kind,n in [(1,0),(0,4),(2,8)]:
