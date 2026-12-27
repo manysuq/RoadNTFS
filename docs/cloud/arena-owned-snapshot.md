@@ -102,7 +102,7 @@ With only five contended TCG groups these ratios are descriptive, not a
 claim about physical hardware, all modes, or a statistically established 1.3%.
 
 Independent, untimed guest /proc/diskstats (512-byte accounting sectors) from
-just after mount until final umount, single private vda, no discard/read sectors:
+just after mount until final umount, single private vda, zero measured read sectors:
 
 | mode | through ACK: sectors / writes / flushes | after ACK: sectors / writes / flushes |
 | --- | ---: | ---: |
