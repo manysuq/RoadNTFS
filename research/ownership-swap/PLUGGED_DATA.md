@@ -8,4 +8,42 @@ The earlier whole-overwrite prototype issued and waited on one synchronous 4 KiB
 * Source-only, ordinary fresh regular images, original source and host mounts not touched. Power-cut model is virtual device with honest flush, no Windows or media-level durability claims. Hidden reservation and native privacy limitations remain.
 
 ### Matched timing
-guest_swap_timing.py --triples --pairs 6 rebuilds the exact original per-4KiB header (pinned SHA-256 from the earlier gated commit) and the candidate against the same seed and source, includes both modules and native in each trial's initrd, and rotates all six driver permutations. Compare durable pwrite+fsync and combined close/umount, never fsync alone. The following qualification is about correctness, not a measured timing improvement until the trials complete.
+guest_swap_timing.py --triples --pairs 6 rebuilds the exact original per-4KiB header (pinned SHA-256 from the earlier gated commit) and the candidate against the same seed and source, includes both modules and native in each trial's initrd, and rotates all six driver permutations. Compare durable pwrite+fsync and combined close/umount, never fsync alone. Report the observed timing separately from the crash gates.
+
+## Completed six matched triples
+18 independently verified, freshly booted runs. Rotated all six permutations. QEMU TCG, shared cloud CPU also used by a separate correctness experiment; guest timings are noisy. Do not extrapolate to physical hardware. Following are **medians of within-triple elapsed-time ratios**, not a ratio of unpaired bests.
+
+| elapsed ratio | durable write 1 | durable write 2 | total with drain |
+|---|---:|---:|---:|
+| batch/native | 1.923× | 3.488× | 2.822× |
+| batch/serial | 0.315× | 0.381× | 0.367× |
+| serial/native | 6.246× | 10.402× | 7.507× |
+
+Guest block-device counters through each 16 MiB overwrite (requests/flushes exclude mount; distinct from sectors and NAND writes):
+* ntfs3: [(32784, 32784, 0, 7, 7, 1, 1, 1, 1)] (sectors 1/2/drain, completed writes 1/2/drain, completed flushes 1/2/drain).
+* Serial one-copy: [(32832, 32832, 0, 4111, 4111, 0, 7, 7, 0)] (sectors 1/2/drain, completed writes 1/2/drain, completed flushes 1/2/drain).
+* Batched one-copy: [(32832, 32832, 0, 143, 143, 0, 7, 7, 0)] (sectors 1/2/drain, completed writes 1/2/drain, completed flushes 1/2/drain).
+
+Raw guest milliseconds, boot/mount and correctness checks excluded.
+| Triple | Driver | write1 | fsync1 | write2 | fsync2 | close+umount |
+|---|---|---:|---:|---:|---:|---:|
+| 1 | native | 107.328 | 54.826 | 81.658 | 19.698 | 18.190 |
+| 1 | serial | 1377.327 | 1.764 | 1548.795 | 0.263 | 142.403 |
+| 1 | batch | 221.333 | 0.673 | 226.866 | 0.230 | 77.118 |
+| 2 | serial | 1241.664 | 0.844 | 846.950 | 4.125 | 121.440 |
+| 2 | batch | 298.299 | 1.079 | 343.111 | 0.816 | 123.946 |
+| 2 | native | 156.870 | 67.546 | 82.145 | 30.528 | 16.915 |
+| 3 | batch | 320.390 | 1.137 | 483.627 | 0.482 | 139.637 |
+| 3 | native | 111.202 | 51.672 | 60.362 | 30.604 | 15.325 |
+| 3 | serial | 861.887 | 0.558 | 774.753 | 0.279 | 98.169 |
+| 4 | native | 157.477 | 73.149 | 77.396 | 36.247 | 26.935 |
+| 4 | batch | 529.398 | 0.955 | 444.997 | 0.990 | 116.894 |
+| 4 | serial | 1581.719 | 0.962 | 1467.849 | 0.477 | 131.337 |
+| 5 | batch | 293.287 | 3.708 | 434.727 | 0.433 | 106.245 |
+| 5 | serial | 1003.726 | 1.012 | 944.538 | 0.986 | 109.113 |
+| 5 | native | 106.936 | 51.646 | 56.070 | 20.896 | 20.510 |
+| 6 | serial | 867.626 | 2.177 | 879.252 | 0.355 | 132.655 |
+| 6 | native | 101.717 | 39.589 | 77.178 | 29.456 | 22.019 |
+| 6 | batch | 313.022 | 2.529 | 313.930 | 0.376 | 98.610 |
+
+Both experimental variants commit the data and redo-protected mapping before pwrite returns, unlike stock buffered ntfs3; comparing fsync alone would reverse the real conclusion. They also reserve old user data, do not implement general native metadata/timestamps, and do not support general mixed-mode inode mutation. The actual number of block requests fell without weakening the seven observed flushes.
