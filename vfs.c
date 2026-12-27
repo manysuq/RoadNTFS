@@ -473,7 +473,8 @@ int rntfs_write_disk_run(void *, u64, const u8 *, size_t);
 int rntfs_write_arena_extent(void *, u64, const u8 *,size_t,u32);
 /* Opt-in independently controlled recipes; default is historical scalar
  * CRC + BH. Both booleans are readonly after the module is loaded. */
-static bool arena_phase_io, arena_kernel_crc;
+static bool arena_phase_io, arena_kernel_crc,arena_sliced_crc;
+module_param(arena_sliced_crc,bool,0444);
 module_param(arena_phase_io,bool,0444);
 module_param(arena_kernel_crc,bool,0444);
 /* Diagnostic counters for a single isolated module-load only. Off in timed trials.
@@ -491,7 +492,7 @@ void rntfs_arena_trace_end(u32 kind,u64 start){
 }
 int rntfs_arena_kernel_crc_enabled(void);
 u32 rntfs_arena_kernel_crc(const u8 *,size_t);
-int rntfs_arena_kernel_crc_enabled(void){return arena_kernel_crc;}
+int rntfs_arena_kernel_crc_enabled(void){return arena_sliced_crc?2:arena_kernel_crc?1:0;}
 u32 rntfs_arena_kernel_crc(const u8 *p,size_t n){return ~crc32c(~0U,p,n);}
 
 int rntfs_write_disk_blocks(void *, const u64 *, size_t, const u8 *);
@@ -6032,6 +6033,7 @@ static void rntfs_redo_kill_sb(struct super_block *sb)
                     (unsigned long long)mnt->redo_overlap_prefixes,
                     (unsigned long long)mnt->redo_overlap_suffix,
                     (unsigned long long)mnt->redo_overlap_waits);
+        if(mnt->redo_arena)pr_notice("ARENA_CPU crc32c_arch=%u sliced=%u\n",!!(crc32_optimizations()&CRC32C_OPTIMIZATION),arena_sliced_crc);
         if(mnt->redo_arena && arena_trace) {
             unsigned int k;for(k=0;k<ARRAY_SIZE(phase_ns);k++)pr_notice("ARENA_PROFILE k=%u calls=%lld ns=%lld\n",k,atomic64_read(&phase_counts[k]),atomic64_read(&phase_ns[k]));
         }

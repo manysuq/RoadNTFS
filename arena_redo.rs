@@ -13,12 +13,46 @@ unsafe extern "C" {
     fn rntfs_arena_kernel_crc_enabled() -> i32;
     fn rntfs_arena_kernel_crc(p:*const u8,n:usize) -> u32;
 }
+const fn slice_tables()->[[u32;256];8] {
+    let mut t=[[0u32;256];8];let mut i=0;
+    while i<256 {let mut v=i as u32;let mut k=0;
+        while k<8 {v=(v>>1)^((0u32.wrapping_sub(v&1))&0x82f63b78);k+=1;}
+        t[0][i]=v;i+=1;
+    }
+    let mut row=1;
+    while row<8{let mut i=0;while i<256{
+        let v=t[row-1][i];t[row][i]=(v>>8)^t[0][(v&255) as usize];i+=1;
+    }row+=1;}t
+}
+static CRC_SLICES:[[u32;256];8]=slice_tables();
+fn sliced_crc(data:&[u8])->u32 {
+    let mut crc=!0u32;let mut chunks=data.chunks_exact(8);
+    for a in &mut chunks{
+        let l=u32::from_le_bytes([a[0],a[1],a[2],a[3]])^crc;
+        crc=CRC_SLICES[7][(l&255)as usize]^CRC_SLICES[6][((l>>8)&255)as usize]^
+            CRC_SLICES[5][((l>>16)&255)as usize]^CRC_SLICES[4][(l>>24)as usize]^
+            CRC_SLICES[3][a[4]as usize]^CRC_SLICES[2][a[5]as usize]^
+            CRC_SLICES[1][a[6]as usize]^CRC_SLICES[0][a[7]as usize];
+    }
+    for &b in chunks.remainder(){crc=(crc>>8)^CRC_SLICES[0][((crc as u8)^b)as usize];}
+    !crc
+}
+#[test]
+fn independent_crc_equivalence() {
+    assert_eq!(sliced_crc(b"123456789"),0xe3069283);
+    let mut x=1u64;let mut v=[0u8;4104];
+    for b in &mut v{x^=x<<13;x^=x>>7;x^=x<<17;*b=x as u8;}
+    for off in 0..8{for n in [0,1,3,7,8,9,15,16,31,128,255,512,1023,4095,4096]{
+        assert_eq!(sliced_crc(&v[off..off+n]),journal::crc32c(&v[off..off+n]));
+    }}
+}
 fn crc32c(data:&[u8])->u32 {
     // All on-disk fields retain identical CRC-32C convention. Only the
     // implementation may vary; no checks or repeated validation are removed.
     #[cfg(not(test))] {
         let start=unsafe{rntfs_arena_trace_begin()};
-        let result=if unsafe{rntfs_arena_kernel_crc_enabled()}!=0 {
+        let mode=unsafe{rntfs_arena_kernel_crc_enabled()};
+        let result=if mode==2{sliced_crc(data)}else if mode==1 {
             unsafe{rntfs_arena_kernel_crc(data.as_ptr(),data.len())}
         }else{journal::crc32c(data)};
         unsafe{rntfs_arena_trace_end(0,start)};result

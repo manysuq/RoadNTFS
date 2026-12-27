@@ -547,9 +547,10 @@ def initramfs(kind, guest, old_module=None):
     if kind in arena_modes:
         source="arena_cloud_gate"
         extra=["-DARENA_"+arena_modes[kind].upper()+"=1"]
-        settings={"baseline":(0,0),"io":(1,0),"crc":(0,1),"both":(1,1)}
+        settings={"baseline":(0,0),"io":(1,0),"crc":(0,1),"both":(1,1),"sliced":(1,0)}
         v=settings[os.environ.get("RNTFS_ARENA_VARIANT","baseline")]
         extra+=["-DARENA_IO_VALUE="+str(v[0]),"-DARENA_CRC_VALUE="+str(v[1])]
+        extra+=["-DARENA_SLICED_VALUE="+str(int(os.environ.get("RNTFS_ARENA_VARIANT")=="sliced"))]
         extra+=["-DARENA_TRACE_VALUE="+str(int(os.environ.get("RNTFS_ARENA_TRACE")=="1"))]
     run("cc","-Wall","-Wextra","-O2","-static","-pthread",*extra,ROOT/"guest"/(source+".c"),"-o",root/"init")
     if kind not in ("prepare","attrlist-prepare","prepare-dirperf","arena-cloud-native"):
@@ -852,6 +853,10 @@ def qemu(archive, paths, log, writable=False, fault_config=None, cut_marker=None
           "-display","none","-serial","stdio","-monitor","none","-net","none",
           "-no-reboot","-kernel",str(KERNEL),"-initrd",str(archive),
           "-append","console=ttyS0 rdinit=/init panic=3 loglevel="+("6" if archive.name.startswith("arena-cloud-") else "5")]
+    if archive.name.startswith("arena-cloud-"):
+        cpu=os.environ.get("RNTFS_ARENA_CPU","default")
+        if cpu not in ("default","max"):raise ValueError("supported cloud CPU models: default, max")
+        if cpu=="max":args.extend(["-cpu","max"])
     cpus=os.environ.get("RNTFS_CPUSET")
     if cpus:
         args=["taskset","-c",cpus]+args
