@@ -4,6 +4,9 @@
 #![allow(missing_docs)]
 
 use core::{ffi::c_void, mem::size_of, slice};
+// Shared compact mapping vocabulary; default mount does not enable experimental writes.
+#[cfg(test)]
+mod compact_ownership;
 mod journal;
 #[path="arena_redo.rs"]
 mod redo;

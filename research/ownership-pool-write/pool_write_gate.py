@@ -19,7 +19,7 @@ def generate(t,split,v,res):
         out.flush();os.fsync(out.fileno())
     return f
 def instrument(dst,f):
-    sg.instrument(dst,f);shutil.copyfile(HERE/'pool.rs',dst/'pool_map.rs');shutil.copyfile(HERE/'pool_map.h',dst/'pool_map.h')
+    sg.instrument(dst,f);shutil.copyfile(HERE.parents[1]/'compact_ownership.rs',dst/'pool_map.rs');shutil.copyfile(HERE/'pool_map.h',dst/'pool_map.h')
     p=dst/'guest_swap_rust.rs';s=p.read_text()
     s=R(s,'if i==2{ctl_len}else{length}','if i==2{ctl_len}else if i==1{64*B as u64}else{length}')
     # Keep independently registered owner/claim census and complete records
@@ -39,14 +39,15 @@ fn ps_map(bytes:&[u8;PS_MASK])->Res<pool_map::Map>{
     s=R(s,'let len=(range_codec::PAGES*B) as u64;', 'let map=ps_map(mask)?;let pages=[pool_map::N,pool_map::K][owner];let len=(pages*B) as u64;')
     s=R(s,'range_codec::encode(mask,owner,bases,&mut enc,MAX_RUNS)','map.encode(owner,bases,&mut enc,MAX_RUNS)')
     s=R(s,'range_codec::PlanError::Capacity','pool_map::Error::Capacity')
+    s=R(s,'    let mut j=0;\n    for r in runs.all()?{', '    let mut expected=map.spans(owner,bases).map_err(|_|EUCLEAN)?.verifier();\n    let mut j=0usize;\n    for r in runs.all()?{')
     i=s.index('        if j>=range_codec::PAGES');j=s.index('    let at=usize::from',i)
-    s=s[:i]+'''        let count=usize::try_from(r.bytes/(B as u64)).map_err(|_|OVERFLOW)?;
-        if count>pages-j||r.disk==SPARSE||r.disk%B as u64!=0{return Err(EUCLEAN);}
-        for n in 0..count{if r.disk/B as u64+n as u64!=map.phys(owner,j+n,bases).map_err(|_|EUCLEAN)?{return Err(EUCLEAN);}}
-        j+=count;
+    s=s[:i]+"""        let count=usize::try_from(r.bytes/(B as u64)).map_err(|_|OVERFLOW)?;
+        if r.disk==SPARSE||r.disk%B as u64!=0{return Err(EUCLEAN);}
+        expected.consume(j,r.disk/B as u64,count).map_err(|_|EUCLEAN)?;
+        j=j.checked_add(count).ok_or(OVERFLOW)?;
     }
-    if j!=pages{return Err(EUCLEAN);}
-'''+s[j:]
+    expected.finish().map_err(|_|EUCLEAN)?;
+"""+s[j:]
     s=R(s,'(range_codec::PAGES*B) as u64','([pool_map::N,pool_map::K][i]*B) as u64')
     s=R(s,'if bases[0].abs_diff(bases[1])<range_codec::PAGES as u64{return Err(EUCLEAN);}','''if !(bases[0].checked_add(pool_map::N as u64).ok_or(OVERFLOW)?<=bases[1] ||
        bases[1].checked_add(pool_map::K as u64).ok_or(OVERFLOW)?<=bases[0]){return Err(EUCLEAN);}

@@ -21,3 +21,11 @@ Reproduce with the private pinned kernel/QEMU environment and the same timing lo
     POOL_TIMING_LOCK=/path/to/private/timing.lock python3 "$q/pool_write_bench.py"
 
 The pool codec is the same independently tested implementation from the small-reserve admission prototype; source is duplicated here to keep these sibling private draft branches independently reproducible. Optional POOL_FREEZE_DIR saves an immutable, previously nonexistent synthetic snapshot and manifest only after native closed-state verification. Never run these experimental kernel modules on a host or a real user's filesystem.
+
+## Owned spans as a common interface
+
+The kernel fixture emitter and native postimage validator now share a single compact ownership module, at `compact_ownership.rs`. Its target and scratch span iterators expose the *complete* affine mapping of the two enrolled extents, not a few sampled addresses. The native span verifier accepts a native run split into equivalent smaller runs, checks all emitted clusters against that frozen view, and requires complete logical coverage before returning success. It does not retain an authority guard between calls. This interface cannot interpret arbitrary future formats as the same mapping, nor authorize a second writer that doesn't update the same H/D/C and contents witnesses.
+
+An independent read-only driver decoded the stock-readable CLEAN image after the real #28 kernel writer (`0a45a74dd1eb3a36c6fd94ffdf43e6fd7b2c8de786c320cd23fd608fedc625f0`). It checked both full native FILE mappings and 16,628 overlapping 1–4 page windows across both unequal file sizes; the source hash was unchanged. Four Rust unit tests include independently decoded mapping encodings and full per-page comparisons over 424 deterministic ordinary mapping shapes. This is a factoring and normal-mapping check, not a new speed or durability result.
+
+Ordinary kernel gate with this same module: four actual buffered 8 KiB fsyncs over two writable sessions, each normal native checkpoint and cold reopen, split MFT geometry, exact expected physical and logical target/scratch contents, stable untouched bytes followed by a fresh stock ntfs3 read of both files. This is the unchanged #28 transaction policy using the shared span interface.
