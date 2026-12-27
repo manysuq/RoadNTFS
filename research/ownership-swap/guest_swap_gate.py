@@ -118,12 +118,19 @@ def mkinit(tmp,values,ko,exe,mode,cut,first):
       ('init',0o100755,exe,0,0),('rust_ntfs.ko',0o100400,ko,0,0),('mode',0o100400,f'{mode} {cut} {first}'.encode(),0,0)]
     if mode!=2:entries += [(f'expected-{i}',0o100400,z,0,0) for i,z in enumerate(values)]
     out=tmp/f'init-{mode}-{cut}-{first}.cpio.gz';out.write_bytes(newc(entries));return out
-def runvm(kernel,img,rd,cut=0,readonly=False):
+def runvm(kernel,img,rd,cut=0,readonly=False,private_fault=None):
     nt.ck(img.is_file() and not img.is_symlink() and img.stat().st_nlink==1 and img.stat().st_size==V,'only new regular lab images')
+    # Used only by the independently seeded error gate. No passthrough
+    # device; image and config both regular, privately created neighbors.
+    jsonfmt=None
+    if private_fault is not None:
+        import json
+        nt.ck(not cut and not readonly and private_fault.parent==img.parent and private_fault.name=='middata.conf' and private_fault.is_file() and not private_fault.is_symlink() and private_fault.stat().st_nlink==1,'private synthetic fault configuration')
+        jsonfmt='json:'+json.dumps({'driver':'raw','file':{'driver':'blkdebug','config':str(private_fault),'image':{'driver':'file','filename':str(img)}}},separators=(',',':'))
     qargs=[]
     for env,option in [('RK_SWAP_BIOS','-bios'),('RK_SWAP_QEMU_L','-L')]:
         if env in os.environ:qargs += [option,os.environ[env]]
-    cmd=['qemu-system-x86_64','-machine','pc,accel=tcg','-cpu','max','-smp','2','-m','512','-nodefaults','-display','none','-serial','stdio','-monitor','none','-nic','none','-no-reboot',*qargs,'-kernel',kernel/'vmlinuz','-initrd',rd,'-append','console=ttyS0 rdinit=/init panic=3 loglevel=7','-drive',f'if=none,id=rd0,file={img},format=raw,cache=none,readonly={ "on" if readonly else "off" }','-device','virtio-blk-pci,drive=rd0,logical_block_size=512,physical_block_size=4096']
+    cmd=['qemu-system-x86_64','-machine','pc,accel=tcg','-cpu','max','-smp','2','-m','512','-nodefaults','-display','none','-serial','stdio','-monitor','none','-nic','none','-no-reboot',*qargs,'-kernel',kernel/'vmlinuz','-initrd',rd,'-append','console=ttyS0 rdinit=/init panic=3 loglevel=7','-drive',(f'if=none,id=rd0,file={img},format=raw,cache=none,readonly={ "on" if readonly else "off" }' if jsonfmt is None else 'if=none,id=rd0,cache=none,file='+jsonfmt.replace(',',',,')),'-device','virtio-blk-pci,drive=rd0,logical_block_size=512,physical_block_size=4096']
     p=sp.Popen(cmd,stdout=sp.PIPE,stderr=sp.STDOUT);s=selectors.DefaultSelector();s.register(p.stdout,selectors.EVENT_READ)
     log=b'';seen=False;deadline=time.monotonic()+240
     try:

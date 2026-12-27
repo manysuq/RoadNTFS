@@ -206,9 +206,20 @@ static ssize_t swap_write(struct kiocb *iocb,struct iov_iter *from)
     /* Re-stabilize both old CLEAN copies before reusing prior selector
      * bank or old physical home. The new DATA is not yet a user file. */
     rc=swap_pair(sb,b,g,0);if(rc)goto out;
-    for(i=0;i<count;i+=SWAP_BLOCK) {
-        rc=rntfs_write_disk_raw(sb,phys+i,input+i,SWAP_BLOCK);if(rc)goto out;
+    /* Immutable source, independently proven exact scratch ownership. Only
+     * scratch DATA is batched, never a marker/metadata block. rntfs_write_
+     * disk_run holds every target BH, takes ascending locks, submits each
+     * clean BH under a bounded plug, then waits *all* completions. No
+     * retry on an EIO: before ACTIVE the former target remains unchanged.
+     * Each call is completion only, not a durable joint commit. */
+    if (phys != swap_ranges[epoch%2] || count != SWAP_BYTES ||
+        count % RNTFS_BATCH || RNTFS_BATCH % SWAP_BLOCK) {
+        rc=-EUCLEAN;goto out;
     }
+    for(i=0;i<count;i+=RNTFS_BATCH) {
+        rc=rntfs_write_disk_run(sb,phys+i,input+i,RNTFS_BATCH);if(rc)goto out;
+    }
+    pr_info("OWNERSHIP_DATA_RUNS=%zu block=%u bytes=%zu\n",count/RNTFS_BATCH,(unsigned)RNTFS_BATCH,count);
     rc=swap_fence(sb);if(rc)goto out;
     swap_pause(1);
     sum=swap_crc(input,count);

@@ -82,6 +82,13 @@ int main(void) {
   int r=open("/mnt/stream.bin",O_RDONLY),w=open("/mnt/stream.bin",O_RDWR);
   unsigned char *buf=malloc(N);check(r>=0&&w>=0&&buf,"retained file FDs");
   same(r,first,buf);
+  if(mode==3) {
+    errno=0;ssize_t amt=pwrite(w,expected[1],N,0);int err=errno;
+    check(amt==-1&&err==EIO,"injected real DATA request error reported by pwrite");
+    printf("SWAP_DATA_EIO amount=%zd errno=%d no-ACK\n",amt,err);
+    /* Power off without explicit remount or additional user write. */
+    stop(1);
+  }
   if(mode==1){close(r);close(w);free(buf);check(!umount("/mnt"),"recovery clean umount");stop(1);}
   check(mmap(NULL,4096,PROT_READ,MAP_PRIVATE,r,0)==MAP_FAILED,"mmap forbidden");
   int pfd[2];check(!pipe(pfd),"pipe");check(splice(r,NULL,pfd[1],NULL,4096,0)<0,"splice forbidden");close(pfd[0]);close(pfd[1]);
