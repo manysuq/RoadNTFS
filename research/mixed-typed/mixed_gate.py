@@ -8,13 +8,13 @@ import ledger_gate as t
 g=t.base;B=t.B;N=t.N;OFF=123*B;patch=bytes((17+i*29)%256 for i in range(B))
 def once(s,old,new):
  assert s.count(old)==1,old;return s.replace(old,new)
-def instrument(dst,f):
+def instrument(dst,f,*,fixed_dir=H):
  t.instrument(dst,f)
- shutil.copy(H/'fixed_capture.rs',dst/'fixed_capture.rs')
+ shutil.copy(fixed_dir/'fixed_capture.rs',dst/'fixed_capture.rs')
  p=dst/'parser.rs';p.write_text(once(p.read_text(),'mod swap_group_lab;','mod swap_group_lab;\n#[path="fixed_capture.rs"] mod fixed_capture_lab;'))
  p=dst/'guest_swap_kernel.h'
- p.write_text(mixed_kernel(p.read_text()))
-def mixed_kernel(s):
+ p.write_text(mixed_kernel(p.read_text(),fixed_dir=fixed_dir))
+def mixed_kernel(s,*,fixed_dir=H):
  s=s.replace('RNSW4K02','RNMX4K03').replace('put_unaligned_le32(2,out+40);','put_unaligned_le32(3,out+40);')
  s=once(s,'#define LIMIT_EPOCH','#define FIX_GUARD 5U\n#define FIX_ACTIVE 6U\n#define FIX_CLEAN 7U\n#define FIX_ABORT 8U\n#define LIMIT_EPOCH')
  s=once(s,'static bool valid_choice(', (H/'mixed_history.h').read_text()+'\nstatic bool valid_choice(')
@@ -26,7 +26,7 @@ def mixed_kernel(s):
             return -EUCLEAN;
     return 0;''')
  s=once(s,'        if(memcmp(w->a,"RNMX4K03",8)','        if(!memcmp(w->a,"RNSW4K02",8))return -EUCLEAN; /* no silent old-format downgrade */\n        if(memcmp(w->a,"RNMX4K03",8)')
- s=once(s,'static int prepare_view(', (H/'fixed_ops.h').read_text()+'\nstatic int prepare_view(')
+ s=once(s,'static int prepare_view(', (fixed_dir/'fixed_ops.h').read_text()+'\nstatic int prepare_view(')
  s=once(s,'    if(s->state==INIT){','    if(s->state>=FIX_GUARD)return fx_prepare(sb,w,s,guard_clean);\n    if(s->state==INIT){')
  s=once(s,'if(s->state==ACTIVE||s->state==CLEAN_NEW){','if(s->state==ACTIVE){ /* only in-flight payload remains the active redo obligation */')
  s=once(s,'    if(s.state==GUARD){','''    if(s.state==FIX_ACTIVE){
@@ -35,7 +35,7 @@ def mixed_kernel(s):
         s.seq++;s.state=FIX_ABORT;rc=pair(sb,w,&s);if(rc)goto out;
         if(!clean){rc=guard_write(sb,w,false,false);if(rc)goto out;}
     } else if(s.state==GUARD){''')
- s=once(s,'static ssize_t swap_write(', (H/'fixed_write.h').read_text()+'\nstatic ssize_t swap_write(')
+ s=once(s,'static ssize_t swap_write(', (fixed_dir/'fixed_write.h').read_text()+'\nstatic ssize_t swap_write(')
  s=once(s,'    bool consumed=false,mutating=false,invalidating=false,clean=false;ssize_t rc=-EOPNOTSUPP;','    bool consumed=false,mutating=false,invalidating=false,clean=false;ssize_t rc=-EOPNOTSUPP;\n    if(count==B)return fx_write(iocb,from);')
  s=once(s,'selected.state==GUARD||selected.state==ACTIVE||selected.attempt','selected.state==GUARD||selected.state==ACTIVE||selected.state==FIX_GUARD||selected.state==FIX_ACTIVE||selected.attempt')
  return s
