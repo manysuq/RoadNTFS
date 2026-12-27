@@ -1,0 +1,48 @@
+{
+  "max_native_runs": 32,
+  "reserve_pages": 64,
+  "rows": [
+    {
+      "first_nonfit_1based": null,
+      "needs_independent_fallback": 0,
+      "peak_bound_slots": 2,
+      "pool_fit": 96,
+      "requests": 96,
+      "workload": "same_two_discontiguous_pages"
+    },
+    {
+      "first_nonfit_1based": 33,
+      "needs_independent_fallback": 64,
+      "peak_bound_slots": 64,
+      "pool_fit": 32,
+      "requests": 96,
+      "workload": "adjacent_pairs_moving_forward"
+    },
+    {
+      "first_nonfit_1based": 8,
+      "needs_independent_fallback": 88,
+      "peak_bound_slots": 14,
+      "pool_fit": 8,
+      "requests": 96,
+      "workload": "uniform_discontiguous_pair"
+    },
+    {
+      "first_nonfit_1based": null,
+      "needs_independent_fallback": 0,
+      "peak_bound_slots": 12,
+      "pool_fit": 96,
+      "requests": 96,
+      "workload": "two_among_sixteen_hot_pages"
+    },
+    {
+      "first_nonfit_1based": 40,
+      "needs_independent_fallback": 57,
+      "peak_bound_slots": 14,
+      "pool_fit": 39,
+      "requests": 96,
+      "workload": "eight_hot_pairs_then_two_new"
+    }
+  ],
+  "scope": "native two-FILE admission only; no fixed-WAL execution, no timing or durability claim",
+  "target_pages": 4096
+}
