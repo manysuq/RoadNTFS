@@ -18,3 +18,15 @@ The unaligned ordinary seven-write real guest + two clean sessions passed
 with full 88 KiB control bytes, both native files, unchanged bitmap and stock
 ntfs3. This says nothing yet about faster fsyncs; paired.py rotates separate
 and shared calls in the *same* binary against stock and includes final drain.
+
+## Matched 64 × 16 KiB results
+
+Three rotated triples; one fsync per call; every trial checked full native files and bitmap through the final unmount. Total work and p95 are trial medians, latency ratio is paired within each round.
+
+|mode|warm through close (ms)|within-trial p95 (ms)|writes (KiB)|flushes|
+|---|---:|---:|---:|---:|
+|separate|1340.8|34.9|3872|133|
+|shared|1076.6|20.5|3872|133|
+|ntfs3|330.1|6.7|1536|65|
+
+Shared/separate full elapsed: 0.479, 0.863, 0.889× (all three lower; median 0.863). Shared/ntfs3: 2.76, 3.26, 3.18× (median 3.18). No physical device or general workload inference. Source and raw per-call times accompany this result.
