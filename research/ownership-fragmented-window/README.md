@@ -23,3 +23,15 @@ The same kernel module wrote two independently created 128 MiB volumes: 1,537+47
 A separate versioned registration/record family joins the per-volume path above with the S content-time semantics from #43. Each successful mutating pwrite is ranked under the inode write lock and its actual bytes and wall time are associated under the relevant folio lock. For a selected writeback window the newest covered revision (or the previously durable one) gets stamped, independent of VCN order or wall-clock reversal. Target SI mtime/ctime participate in the same native FILE image; reserve timestamps and unrelated attributes are unchanged. This costs a dirty-stamp array of 16 bytes per registered target page, not another disk fence. It is not generic namespace, ownership/allocation or crash-recovery qualification.
 
 On both dynamic fragment configurations, all eight genuine pwrite stamps matched the deliberately decreasing clock in fstat and survived cold remounts. The independent physical image reconstruction includes native SI, both replicas of H/D/C, DATA, maps and unrelated disk bytes; each full 128 MiB post-close volume matched byte-for-byte, and stock ntfs3 then read both native files. [Full ordinary evidence](stamped-geometries.json), [guest](stamped_positive.py). Historical timing rows without working SI are not relabeled.
+
+### 16 MiB sequential, valid native SI, regular cold-close
+
+On one initial genuinely fragmented split-FILE image, each round overwrote all 16 MiB in 128 × 128 KiB buffered writes and paid for 16 fsyncs plus final clean close/unmount (including native DATA and both SI fields). Only the deliberately versioned private control records differ between the two Road starting images. Latin order, freshly cloned volumes each time; before and after each run we checked full logical target and scratch, native runlists, native timestamps and unchanged bitmap. Both Road variants additionally handed off to a fresh stock ntfs3 reader. Stock writes do not rotate scratch; its actual native SI is checked rather than imitated.
+
+| QEMU TCG variant | warm elapsed by paired round (ms) | cold through clean close (ms) | actual disk writes KiB / flushes |
+| --- | --- | --- | --- |
+| Road without SI (control) | 470, 361, 515 | 1126, 727, 784 | 16560 / 38 |
+| Road with SI | 609, 473, 411 | 1002, 806, 1028 | 16560 / 38 |
+| Stock ntfs3 | 201, 213, 218 | 238, 259, 260 | 16512 / 17 |
+
+Stamped/stock warm elapsed **3.026, 2.225, 1.884×** (median 2.225×). Relative to the unstamped control it was **1.294, 1.311, 0.799×**; unchanged media traffic does not promise equal latency. Strict Road cold admission read 33,368 sectors vs stock 448. This is not a full-feature NTFS or physical-SSD comparison. [Raw timings, all 1,152 writes and 144 fsyncs](stamped-stream-latin.json).
