@@ -27,7 +27,13 @@ static ssize_t fx_write(struct kiocb *iocb,struct iov_iter *from)
      * Drained folios and page invalidation precede acquiring the volume lock.
      * Block refaults from caching pre-F data until HOME is complete. */
     filemap_invalidate_lock(mapping);invalidating=true;
-    rc=filemap_write_and_wait(mapping);if(!rc)rc=invalidate_inode_pages2(mapping);if(rc)goto out;
+    /* Commit all earlier buffered S pages and report writeback errors as
+     * before. F changes neither i_size nor the native runlist. Only these
+     * proven 1..4 fixed DATA pages can acquire different logical bytes;
+     * evicting unrelated clean pages punishes ordinary warm readers. */
+    rc=filemap_write_and_wait(mapping);
+    if(!rc)rc=invalidate_inode_pages2_range(mapping,r.off/B,r.off/B+r.n-1);
+    if(rc)goto out;
     mutex_lock(&mnt->write_lock);locked=true;
     if(mnt->write_failed||mnt->redo_closing||!mnt->typed_ready){rc=-EIO;goto out;}
     if((mnt->typed_pin&&mnt->typed_pin!=inode)||typed_map(inode,mnt->typed_epoch)){rc=-EUCLEAN;goto out;}
