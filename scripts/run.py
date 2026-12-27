@@ -550,6 +550,7 @@ def initramfs(kind, guest, old_module=None):
         settings={"baseline":(0,0),"io":(1,0),"crc":(0,1),"both":(1,1),"sliced":(1,0)}
         v=settings[os.environ.get("RNTFS_ARENA_VARIANT","baseline")]
         extra+=["-DARENA_IO_VALUE="+str(v[0]),"-DARENA_CRC_VALUE="+str(v[1])]
+        extra+=["-DARENA_BUDGET_VALUE="+str(int(os.environ.get("RNTFS_ARENA_BUDGET")=="1"))]
         extra+=["-DARENA_OWNED_VALUE="+str(int(os.environ.get("RNTFS_ARENA_OWNED")=="1"))]
         extra+=["-DARENA_SLICED_VALUE="+str(int(os.environ.get("RNTFS_ARENA_VARIANT")=="sliced"))]
         extra+=["-DARENA_TRACE_VALUE="+str(int(os.environ.get("RNTFS_ARENA_TRACE")=="1"))]

@@ -37,6 +37,26 @@ static void check_tail(int post) {
  check(t[j]==(post?(j*23+3)%251:(i*37+(i>>9)+13)%251),"tail content");}check(!close(fd),"tail close");
 }
 #endif
+#if ARENA_BUDGET_VALUE
+/* Independent kernel whole-disk counters for this single-purpose guest.
+ * Do not interpret these as host-drive write amplification. */
+struct budget {unsigned long long rd,wr,sec,flush;};
+static struct budget disk_budget(void) {
+ FILE *fp=fopen("/proc/diskstats","r");check(fp!=NULL,"open diskstats");
+ char line[1024],name[48];struct budget r={0};
+ while(fgets(line,sizeof(line),fp)){
+  int major,minor;unsigned long long v[17];
+  int n=sscanf(line,"%d %d %47s %llu %llu %llu %llu %llu %llu %llu %llu %llu %llu %llu %llu %llu %llu %llu %llu %llu",
+    &major,&minor,name,&v[0],&v[1],&v[2],&v[3],&v[4],&v[5],&v[6],&v[7],&v[8],&v[9],&v[10],&v[11],&v[12],&v[13],&v[14],&v[15],&v[16]);
+  if(n==20&&!strcmp(name,"vda")){r.rd=v[2];r.wr=v[4];r.sec=v[6];r.flush=v[15];fclose(fp);return r;}
+ }
+ fclose(fp);check(0,"no whole virtio diskstats row");return r;
+}
+static void budget_delta(const char *phase,struct budget a,struct budget b) {
+ check(b.wr>=a.wr && b.sec>=a.sec && b.rd>=a.rd && b.flush>=a.flush,"monotonic diskstats");
+ printf("ARENA_DISK phase=%s read_sectors=%llu completed_writes=%llu write_sectors=%llu flushes=%llu\n",phase,b.rd-a.rd,b.wr-a.wr,b.sec-a.sec,b.flush-a.flush);
+}
+#endif
 int main(void){
  if(getpid()!=1)return 125;
  setvbuf(stdout,NULL,_IONBF,0);setvbuf(stderr,NULL,_IONBF,0);mkdir("/dev",0755);mkdir("/proc",0755);mkdir("/mnt",0755);
@@ -59,12 +79,18 @@ int main(void){
 #endif
 #if !defined(ARENA_RECOVER) && !defined(ARENA_OLD) && !defined(ARENA_SWAPRECOVER)
  int fd=open("/mnt/stream.bin",O_RDWR);check(fd>=0,"stream");int flags=fcntl(fd,F_GETFL);check(flags>=0&&!(flags&(O_SYNC|O_DIRECT|O_APPEND)),"ordinary fd");
+#if ARENA_BUDGET_VALUE
+ struct budget initial=disk_budget();
+#endif
  uint64_t a=ns();for(size_t i=0;i<BYTES;i+=UNIT){check(pwrite(fd,expected+i,UNIT,i)==UNIT,"full write");}uint64_t b=ns();
 #ifdef ARENA_LOGFAIL
  errno=0;int fr=fsync(fd);printf("ARENA_LOG_EIO rc=%d errno=%d\n",fr,errno);
  check(fr==-1&&errno==EIO,"failed WAL must not acknowledge fsync");puts("ARENA_LOG_EIO_CUT");for(;;)pause();
 #endif
  check(!fsync(fd),"fsync");uint64_t c=ns();
+#if ARENA_BUDGET_VALUE
+ struct budget acknowledged=disk_budget();
+#endif
 #ifdef ARENA_SWAPCUT
  int reader=open("/mnt/stream.bin",O_RDONLY);check(reader>=0,"earlier reader open");
  mutate();
@@ -95,6 +121,9 @@ int main(void){
  puts("ARENA_HOME_EIO_CUT");for(;;)pause();
 #endif
 #if !defined(ARENA_RECOVER) && !defined(ARENA_OLD) && !defined(ARENA_SWAPRECOVER)
+#if ARENA_BUDGET_VALUE
+ struct budget final=disk_budget();budget_delta("through_ack",initial,acknowledged);budget_delta("drain",acknowledged,final);
+#endif
  uint64_t d=ns();printf("ARENA_TIME acceptance_ns=%llu fsync_ns=%llu drain_ns=%llu total_ns=%llu\n",(unsigned long long)(b-a),(unsigned long long)(c-b),(unsigned long long)(d-c),(unsigned long long)(d-a));
 #endif
 #ifdef ARENA_NATIVE

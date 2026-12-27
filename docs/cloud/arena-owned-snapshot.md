@@ -60,3 +60,58 @@ Trace off is required for comparative timing.
   copied and owned on identical seed clones; both arena variants use the same
   sliced CRC and bounded BIOs. Assert one real handoff vs zero via on-mount
   counters. Distinguish fsync from unmount drain; report every timing.
+
+## Verified results (one shared cloud TCG machine)
+167 regular Rust tests passed. Both image-gated tests that normally skip were
+run **separately** against native short-name aliases/attribute-list and 16/64 KiB
+directory indexes, and both passed (169 tests total across three invocations).
+Run `scripts/arena-parser-native-extras.py SUITE_DIR` on the generated suite.
+Full 16 MiB post-ACK cut, all three reuse epochs, independent byte checks,
+separate latent corruption cases and both midpoint device EIO gates passed.
+A mid-WAL physical EIO was not ACKed and preserved old HOME; a mid-HOME
+physical EIO after ACK left a replayable valid ACTIVE, restoring new HOME.
+
+Rotating order, five groups, isolated 16 MiB sequential ordinary writes; native
+stock driver, same CRC/BIO copied overlay, same CRC/BIO owned overlay. Durations
+in ms, tracing and counter instrumentation disabled during timing:
+
+| group | mode | accept | fsync | drain | total |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 1 | native | 61.216 | 58.819 | 32.368 | 152.403 |
+| 1 | sliced | 139.856 | 276.247 | 247.907 | 664.010 |
+| 1 | owned | 48.050 | 148.102 | 188.850 | 385.003 |
+| 2 | sliced | 38.344 | 204.422 | 214.937 | 457.703 |
+| 2 | owned | 60.255 | 185.962 | 205.698 | 451.915 |
+| 2 | native | 67.236 | 50.215 | 16.097 | 133.547 |
+| 3 | owned | 41.944 | 177.647 | 149.587 | 369.178 |
+| 3 | native | 40.159 | 53.735 | 23.711 | 117.605 |
+| 3 | sliced | 42.848 | 165.150 | 149.210 | 357.208 |
+| 4 | native | 43.432 | 51.948 | 15.977 | 111.357 |
+| 4 | sliced | 43.777 | 218.819 | 261.122 | 523.718 |
+| 4 | owned | 79.911 | 195.934 | 269.959 | 545.803 |
+| 5 | sliced | 98.714 | 204.574 | 250.599 | 553.887 |
+| 5 | owned | 45.399 | 160.350 | 199.751 | 405.500 |
+| 5 | native | 52.563 | 66.005 | 28.217 | 146.785 |
+
+Native/owned separate medians: acceptance 52.56/48.05 ms; fsync 53.73/177.65
+ms; drain 23.71/199.75 ms; total 133.55/405.50 ms. Median **paired** owned/native
+ratios were 0.896/3.306/7.079/3.139 respectively. Against the identically
+checksummed copied overlay, owned/copy ratios were 0.979/0.895/0.957/0.987:
+the removed copy and CRC pass did not supply near-native full-lifecycle time.
+With only five contended TCG groups these ratios are descriptive, not a
+claim about physical hardware, all modes, or a statistically established 1.3%.
+
+Independent, untimed guest /proc/diskstats (512-byte accounting sectors) from
+just after mount until final umount, single private vda, no discard/read sectors:
+
+| mode | through ACK: sectors / writes / flushes | after ACK: sectors / writes / flushes |
+| --- | ---: | ---: |
+| native ntfs3 | 32784 / 7 / 1 | 0 / 1 / 1 |
+| copied full-data WAL | 32920 / 36 / 2 | 32776 / 35 / 2 |
+| immutable full-data WAL | 32920 / 36 / 2 | 32776 / 35 / 2 |
+
+This is 16.008 MiB vs 32.078 MiB across the virtual guest device, not SSD NAND
+telemetry. The snapshot removes *RAM* duplication but cannot avoid the second
+physical data placement. Eliminating the latter requires a different ownership
+or recovery design; the separate native-mapping experiment addresses that.
+Reproduce with `python3 scripts/arena-physical-budget.py SEED`.
