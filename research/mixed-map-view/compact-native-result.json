@@ -1,0 +1,21 @@
+{
+  "image_sha256": "92218ebf678e429723a601e9257415bee335e7d3abf568a5777ba37a7b6883f3",
+  "target_clusters": 4096,
+  "reserve_clusters": 64,
+  "native_target_runs": 12,
+  "native_reserve_runs": 9,
+  "actual_slot_map": {
+    "0": 17,
+    "1": 3000,
+    "2": 4001,
+    "3": 500,
+    "6": 4000,
+    "11": 507
+  },
+  "target_sha256": "59f7085149d3554aa75bb73909d331db38d877b04981d2a85e53b9c4cc207349",
+  "reserve_sha256": "22370cc90d9bfe57a0f5e748f41e17fe7473cd747783731c600afb1c6fcf4bf3",
+  "checked_overlapping_F_windows": 16378,
+  "ordinary_file_unchanged": true,
+  "persisted_epoch": null,
+  "scope": "offline regular native NTFS layout reopened; no kernel F-write or WAL for this compact pool claimed"
+}
