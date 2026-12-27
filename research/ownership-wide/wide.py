@@ -19,24 +19,30 @@ def model(orig,res,group,repeat):
   staged.clear()
  assert not staged and len(set(T+Q))==N+K
  return bytes(target),bytes(spare),T,Q,sizes
-def test(group,layout,rounds):
- assert group in (1,8) and layout in ('linear','repeat') and 1<=rounds<=3
+def test(group,layout,rounds,variant=None,*,c=C):
+ assert c in (16,128)
+ C=c;K=variant.K if variant else 64
+ assert group in (1,8) and layout in (('linear','repeat','gaps') if variant else ('linear','repeat')) and 1<=rounds<=3
+ assert layout!='gaps' or c==16
  repeat=layout=='repeat';v,res=rg.payload();res=res[:K*B];k=Path(os.environ['RK_SWAP_MODULES']).resolve()
- goal,spare,T,Q,sizes=model(v[0],res,group,repeat);steady=[];modes=('vector','scalar','stock');sha_by_driver={}
+ modes=('span256','span64','stock') if variant else ('vector','scalar','stock')
+ local=({d:variant.goal(v[0],res,group,layout,C,64 if d=='span64' else 256) for d in modes} if variant else dict.fromkeys(modes,model(v[0],res,group,repeat)))
+ assert len({hashlib.sha256(z[0]).digest() for z in local.values()})==1
+ steady=[];sha_by_driver={}
  with tempfile.TemporaryDirectory(prefix='rntfs-private-wide-')as name:
-  t=Path(name);f=sl.gen(t,True,v,res);s=t/'module';w.instrument(s,f);ko=rg.base.build(s,k)
+  t=Path(name);f=(variant.gen if variant else sl.gen)(t,True,v,res);s=t/'module';(variant.setup if variant else w.instrument)(s,f);ko=rg.base.build(s,k)
   seed=f['image'].read_bytes();bitmap=nt.cli('ntfscat',str(f['image']),'/$Bitmap')
   mft=nt.data(nt.rec_decode(seed[nt.get(seed,48,'Q')*B:nt.get(seed,48,'Q')*B+1024],512))[3]
   pos=[nt.mapstart(mft,i*1024,1024,B) for i in f['ids'][:2]];anchors=[p//B for p in f['ranges'][:2]]
   def mapped(codes):return [anchors[0]+x if x<N else anchors[1]+x-N for x in codes]
-  prefix=(rg.HERE/'range_bench_init.c').read_text().split('int main(void)')[0];source=t/'wide.c';source.write_text(prefix+(w.HERE/'body.c').read_text());exe=t/'pid1'
+  prefix=(rg.HERE/'range_bench_init.c').read_text().split('int main(void)')[0];source=t/'wide.c';source.write_text(prefix.replace('#define ITERS 16',f'#define ITERS {C}')+(variant.body() if variant else (w.HERE/'body.c').read_text()));exe=t/'pid1'
   p=t/'native.c';nt_read=(rg.HERE.parent/'ownership-swap'/'guest_native_init.c').read_text()
-  p.write_text(nt_read.replace('st.st_size==16777216&&st.st_size==ref.st_size','st.st_size==(!strcmp(native,"/mnt/stream.bin")?16777216:262144)&&st.st_size==ref.st_size').replace('for(int j=0;j<256;j++)','for(off_t j=0;j<st.st_size;j+=sizeof(a))'))
+  p.write_text(nt_read.replace('st.st_size==16777216&&st.st_size==ref.st_size','st.st_size==(!strcmp(native,"/mnt/stream.bin")?16777216:'+str(K*B)+')&&st.st_size==ref.st_size').replace('for(int j=0;j<256;j++)','for(off_t j=0;j<st.st_size;j+=sizeof(a))'))
   stock_reader=t/'native';cc=['cc','-static','-O2','-Wall','-Wextra','-Werror','-Wno-unused-function']
   for a,b in [(source,exe),(p,stock_reader)]:sp.run(cc+[a,'-o',b],check=True)
   def disk(d):
    ds=[('dev',0o40755,b'',0,0),('dev/console',0o20600,b'',5,1),('mnt',0o40755,b'',0,0),('proc',0o40755,b'',0,0),('init',0o100755,exe.read_bytes(),0,0)]
-   for flag,yes in [('group8',group==8),('scalar',d=='scalar'),('repeat',repeat)]:
+   for flag,yes in [('group8',group==8),('scalar',d in ('scalar','span64')),('repeat',repeat),('gaps',layout=='gaps')]:
     if yes:ds.append((flag,0o100444,b'1',0,0))
    if d=='stock':
     for rel in ('fs/nls/nls_utf8.ko.zst','fs/ntfs3/ntfs3.ko.zst'):
@@ -48,6 +54,7 @@ def test(group,layout,rounds):
    fcntl.flock(lock,fcntl.LOCK_EX)
    for trial in range(rounds):
     for d in modes[trial:]+modes[:trial]:
+     goal,spare,T,Q,sizes=local[d]
      case=t/'case.img';shutil.copyfile(f['image'],case);log=rg.base.runvm(k,case,rds[d])
      obs=re.search(r'WIDE_RESULT mode=(\w+) ([^\r\n]+)',log);assert obs and obs[1]==d
      z={a:int(b)for a,b in re.findall(r'(\w+)=(\d+)',obs[2])}
@@ -57,15 +64,16 @@ def test(group,layout,rounds):
      wc=[(int(i),int(n))for i,n in re.findall(r'WRITE_CLOCK e=(\d+) ns=(\d+)',log)];assert [a for a,b,c in clk]==list(range(C//group)) and [a for a,b in wc]==list(range(C))
      actual=case.read_bytes();sha=hashlib.sha256(actual).hexdigest()
      if d!='stock':
-      if 'road' in sha_by_driver:assert sha==sha_by_driver['road']
-      sha_by_driver['road']=sha
+      key=d if variant else 'road'
+      if key in sha_by_driver:assert sha==sha_by_driver[key]
+      sha_by_driver[key]=sha
      for i,arr in enumerate((T,Q) if d!='stock' else (list(range(N)),list(range(N,N+K)))):
       rr=nt.data(nt.rec_decode(actual[pos[i]:pos[i]+1024],512))[3];lcns=[p+h for _,p,n in rr for h in range(n)];assert lcns==mapped(arr)
      expected=[goal,res if d=='stock' else spare]
      for n,pay in zip(('stream.bin','lab-reserved.bin','$Bitmap'),expected+[bitmap]):assert nt.cli('ntfscat',str(case),'/'+n)==pay
-     if d=='vector' and trial==rounds-1:
+     if d in (('span64','span256') if variant else ('vector',)) and trial==rounds-1:
       rd=rg.typed.native_init(t,k,stock_reader.read_bytes(),expected);rg.base.runvm(k,case,rd,readonly=True);assert case.read_bytes()==actual
      steady.append(dict(trial=trial+1,mode=d,**z,ack_ns=[b for a,b,c in clk],fsync_ns=[c for a,b,c in clk],pwrite_ns=[b for a,b in wc],decisions=wb))
      print('WIDE_CASE_OK',trial+1,d,z['warm_ns'],len(wb),flush=True);case.unlink()
- print('RESULT '+json.dumps(dict(group=group,layout=layout,scope='single 128KiB O_RDWR pwrite each; 16 calls; fsync per group; mounted+warm/clean drain reported separately; clean stock ntfs3 full readback; matched TCG only',full_road_volume_sha256=sha_by_driver['road'],target_sha256=hashlib.sha256(goal).hexdigest(),cases=steady)),flush=True)
+ print('RESULT '+json.dumps(dict(group=group,layout=layout,scope='single 128KiB O_RDWR pwrite each; fsync per group; mounted+warm/clean drain reported separately; clean stock ntfs3 full readback; matched TCG only',full_road_volume_sha256=sha_by_driver if variant else sha_by_driver['road'],target_sha256=hashlib.sha256(goal).hexdigest(),cases=steady)),flush=True)
 if __name__=='__main__':test(int(sys.argv[1]),sys.argv[2],int(sys.argv[3]))
