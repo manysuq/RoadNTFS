@@ -1,0 +1,63 @@
+/* SPDX-License-Identifier: GPL-2.0-only
+ * Isolated QEMU PID1. No path or device input and no host mounting. */
+#define _GNU_SOURCE
+#include <errno.h>
+#include <fcntl.h>
+#include <linux/reboot.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/mount.h>
+#include <sys/reboot.h>
+#include <sys/stat.h>
+#include <sys/syscall.h>
+#include <time.h>
+#include <unistd.h>
+#define BLK 4096
+#define UNIT (32*BLK)
+#define BYTES (128*UNIT)
+#define COMMON ",experimental_redo_epoch,experimental_redo_packed,experimental_redo_buffered,experimental_redo_buffered_arena,experimental_redo_commit_fence,experimental_redo_batch_payload,experimental_redo_buffered_full_page"
+static unsigned char expected[BYTES], chunk[UNIT];
+static void end(int ok) { printf("ARENA_CLOUD_GUEST=%s\n",ok?"PASS":"FAIL"); fflush(NULL); reboot(LINUX_REBOOT_CMD_POWER_OFF); for(;;)pause(); }
+static void check(int v, const char *why) { if(!v){printf("FAIL %s errno=%d (%s)\n",why,errno,strerror(errno));end(0);} }
+static void module(const char *p){int fd=open(p,O_RDONLY);check(fd>=0,"open module");int rc=syscall(SYS_finit_module,fd,"",0);check(rc==0,p);close(fd);}
+static uint64_t ns(void){struct timespec t;check(!clock_gettime(CLOCK_MONOTONIC,&t),"clock");return (uint64_t)t.tv_sec*1000000000+t.tv_nsec;}
+static void verify(void){int fd=open("/mnt/stream.bin",O_RDONLY);check(fd>=0,"readback");struct stat st;check(!fstat(fd,&st)&&st.st_size==BYTES,"size");for(size_t i=0;i<BYTES;i+=UNIT){check(pread(fd,chunk,UNIT,i)==UNIT,"read unit");check(!memcmp(chunk,expected+i,UNIT),"byte equality");}check(!pread(fd,chunk,1,BYTES),"eof");check(!close(fd),"close read");}
+int main(void){
+ if(getpid()!=1)return 125;
+ setvbuf(stdout,NULL,_IONBF,0);setvbuf(stderr,NULL,_IONBF,0);mkdir("/dev",0755);mkdir("/proc",0755);mkdir("/mnt",0755);
+ check(!mount("devtmpfs","/dev","devtmpfs",0,NULL)||errno==EBUSY,"devtmpfs");check(!mount("proc","/proc","proc",0,NULL),"proc");
+ uint64_t x=UINT64_C(0xb037295dc3a4e1f1);for(size_t i=0;i<BYTES;i+=8){x^=x>>12;x^=x<<25;x^=x>>27;uint64_t v=x*UINT64_C(2685821657736338717);memcpy(expected+i,&v,8);}
+#if defined(ARENA_NATIVE)
+ module("/ntfs3.ko");check(!mount("/dev/vda","/mnt","ntfs3",0,"iocharset=utf8"),"native mount");
+#else
+ module("/rust_ntfs.ko");
+#ifdef ARENA_RECOVER
+ check(!mount("/dev/vda","/mnt","rustntfs",0,"experimental_redo_async" COMMON),"arena recovery");
+#else
+ check(!mount("/dev/vda","/mnt","rustntfs",0,"experimental_redo_async_init" COMMON),"arena init");
+#endif
+#endif
+#ifndef ARENA_RECOVER
+ int fd=open("/mnt/stream.bin",O_RDWR);check(fd>=0,"stream");int flags=fcntl(fd,F_GETFL);check(flags>=0&&!(flags&(O_SYNC|O_DIRECT|O_APPEND)),"ordinary fd");
+ uint64_t a=ns();for(size_t i=0;i<BYTES;i+=UNIT){check(pwrite(fd,expected+i,UNIT,i)==UNIT,"full write");}uint64_t b=ns();
+ check(!fsync(fd),"fsync");uint64_t c=ns();
+#ifdef ARENA_CUT
+ puts("ARENA_FSYNC_ACK_CUT");for(;;)pause();
+#endif
+ check(!close(fd),"close writer");
+#else
+ verify();
+#endif
+ check(!umount("/mnt"),"drain");
+#ifndef ARENA_RECOVER
+ uint64_t d=ns();printf("ARENA_TIME acceptance_ns=%llu fsync_ns=%llu drain_ns=%llu total_ns=%llu\n",(unsigned long long)(b-a),(unsigned long long)(c-b),(unsigned long long)(d-c),(unsigned long long)(d-a));
+#endif
+#ifdef ARENA_NATIVE
+ check(!syscall(SYS_delete_module,"ntfs3",0),"unload native writer");
+#else
+ check(!syscall(SYS_delete_module,"rust_ntfs",0),"unload arena");
+#endif
+ module("/ntfs3.ko");check(!mount("/dev/vda","/mnt","ntfs3",MS_RDONLY,"iocharset=utf8"),"native read after drain");verify();check(!umount("/mnt"),"unmount native");end(1);
+}
