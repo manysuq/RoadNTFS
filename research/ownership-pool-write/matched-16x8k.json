@@ -1,0 +1,169 @@
+{
+  "scope": "QEMU TCG tmp regular file matched pwrite+fsync, not physical hardware",
+  "cases": [
+    {
+      "driver": "road",
+      "trial": 1,
+      "epochs": 16,
+      "pwrites": 32,
+      "user_bytes": 131072,
+      "fsync_ns": 334787151,
+      "total_ns": 418519002,
+      "fsync_rd": 0,
+      "fsync_wr": 544,
+      "fsync_flushes": 34,
+      "total_rd": 0,
+      "total_wr": 608,
+      "total_flushes": 38,
+      "mount_open_ns": 714837988,
+      "mount_open_rd": 33320,
+      "mount_to_drain_ns": 1133356990
+    },
+    {
+      "driver": "ntfs3",
+      "trial": 1,
+      "epochs": 16,
+      "pwrites": 32,
+      "user_bytes": 131072,
+      "fsync_ns": 144540152,
+      "total_ns": 172186718,
+      "fsync_rd": 0,
+      "fsync_wr": 512,
+      "fsync_flushes": 16,
+      "total_rd": 0,
+      "total_wr": 512,
+      "total_flushes": 17,
+      "mount_open_ns": 167946703,
+      "mount_open_rd": 448,
+      "mount_to_drain_ns": 340133421
+    },
+    {
+      "driver": "ntfs3",
+      "trial": 2,
+      "epochs": 16,
+      "pwrites": 32,
+      "user_bytes": 131072,
+      "fsync_ns": 59040847,
+      "total_ns": 85380703,
+      "fsync_rd": 0,
+      "fsync_wr": 512,
+      "fsync_flushes": 16,
+      "total_rd": 0,
+      "total_wr": 512,
+      "total_flushes": 17,
+      "mount_open_ns": 126318453,
+      "mount_open_rd": 448,
+      "mount_to_drain_ns": 211699156
+    },
+    {
+      "driver": "road",
+      "trial": 2,
+      "epochs": 16,
+      "pwrites": 32,
+      "user_bytes": 131072,
+      "fsync_ns": 162786400,
+      "total_ns": 201548613,
+      "fsync_rd": 0,
+      "fsync_wr": 544,
+      "fsync_flushes": 34,
+      "total_rd": 0,
+      "total_wr": 608,
+      "total_flushes": 38,
+      "mount_open_ns": 491171032,
+      "mount_open_rd": 33320,
+      "mount_to_drain_ns": 692719645
+    },
+    {
+      "driver": "road",
+      "trial": 3,
+      "epochs": 16,
+      "pwrites": 32,
+      "user_bytes": 131072,
+      "fsync_ns": 325011785,
+      "total_ns": 362866931,
+      "fsync_rd": 0,
+      "fsync_wr": 544,
+      "fsync_flushes": 34,
+      "total_rd": 0,
+      "total_wr": 608,
+      "total_flushes": 38,
+      "mount_open_ns": 954359826,
+      "mount_open_rd": 33320,
+      "mount_to_drain_ns": 1317226757
+    },
+    {
+      "driver": "ntfs3",
+      "trial": 3,
+      "epochs": 16,
+      "pwrites": 32,
+      "user_bytes": 131072,
+      "fsync_ns": 102768970,
+      "total_ns": 123838571,
+      "fsync_rd": 0,
+      "fsync_wr": 480,
+      "fsync_flushes": 16,
+      "total_rd": 0,
+      "total_wr": 480,
+      "total_flushes": 17,
+      "mount_open_ns": 139515923,
+      "mount_open_rd": 448,
+      "mount_to_drain_ns": 263354494
+    }
+  ],
+  "median": {
+    "ntfs3": {
+      "epochs": 16,
+      "pwrites": 32,
+      "user_bytes": 131072,
+      "fsync_ns": 102768970,
+      "total_ns": 123838571,
+      "fsync_rd": 0,
+      "fsync_wr": 512,
+      "fsync_flushes": 16,
+      "total_rd": 0,
+      "total_wr": 512,
+      "total_flushes": 17,
+      "mount_open_ns": 139515923,
+      "mount_open_rd": 448,
+      "mount_to_drain_ns": 263354494
+    },
+    "road": {
+      "epochs": 16,
+      "pwrites": 32,
+      "user_bytes": 131072,
+      "fsync_ns": 325011785,
+      "total_ns": 362866931,
+      "fsync_rd": 0,
+      "fsync_wr": 544,
+      "fsync_flushes": 34,
+      "total_rd": 0,
+      "total_wr": 608,
+      "total_flushes": 38,
+      "mount_open_ns": 714837988,
+      "mount_open_rd": 33320,
+      "mount_to_drain_ns": 1133356990
+    }
+  },
+  "road_over_ntfs3_trial_ratios": {
+    "total_ns": [
+      2.430611413361163,
+      2.360587415168039,
+      2.9301608381769846
+    ],
+    "fsync_ns": [
+      2.3162224915883582,
+      2.7571826671118047,
+      3.162547848830245
+    ],
+    "mount_to_drain_ns": [
+      3.3320953485485334,
+      3.2721889784010285,
+      5.001725001890418
+    ]
+  },
+  "median_of_paired_ratios": {
+    "total_ns": 2.430611413361163,
+    "fsync_ns": 2.7571826671118047,
+    "mount_to_drain_ns": 3.3320953485485334
+  }
+}

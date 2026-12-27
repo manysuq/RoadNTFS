@@ -8,6 +8,10 @@ An occupied j exchanges its original R[j] with a target O[v]. A new page edit ca
 
 Ordinary verified split-MFT test: four real 8 KiB fsyncs over two writer sessions and two no-edit cold remounts. Repeated and discontiguous pages move in either direction. A separate independent native FILE encoder and independent physical-page oracle reproduced both complete final FILEs and every physical byte of both extents; H/D/C replicas and the remaining image matched. Both complete files and unchanged bitmap passed ntfscat; stock ntfs3 then read exactly 16 MiB and 256 KiB respectively, without writing the image. No fault qualification for this stacked format. Additional case/benchmark results must be reported separately.
 
+The shared-native-MFT-group case also passed the same four writes, both cold epochs, byte-exact physical/native oracle, and stock ntfs3 RO. A separately generated split pass provided a clean read-only witness after the actual four writable decisions. These are normal transactions, not crash qualification.
+
+A matched lower-concurrency 16×8 KiB comparison ([all six trial records](matched-16x8k.json)) showed a footprint reduction, **not an equivalent throughput win**: median paired Road/ntfs3 duration from pwrite through final close/unmount **2.43×** (2.43, 2.36, 2.93), and from cold mount through final drain **3.33×**. Median writes 304 KiB vs 256 KiB; 38 vs 17 guest-reported flushes; strict cold read 33,320 vs 448 sectors. Host scheduling/TCG make wall clock noisy. Each benchmark checks full known user data, exact expected scratch data for each individual driver (native does not move scratch), unchanged allocation bitmap, identical workload/order of operations. No physical media or performance promise.
+
 Reproduce with the private pinned kernel/QEMU environment and the same timing lock as other runners:
 
     q=research/ownership-pool-write
