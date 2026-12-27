@@ -36,12 +36,14 @@ fn range_record(v:&Volume,rec:&mut [u8],mask:&[u8;range_codec::MASK],
     let mut j=0;
     for r in runs.all()?{
         if r.logical!=j as u64*B as u64||r.bytes==0||r.bytes%B as u64!=0{return Err(EUCLEAN);}
-        for i in 0..(r.bytes/B as u64)as usize{
-            if j>=range_codec::PAGES{return Err(EUCLEAN);}
-            let want=(bases[owner^range_codec::side(mask,j)]+j as u64)*B as u64;
-            if r.disk.checked_add(i as u64*B as u64)!=Some(want){return Err(EUCLEAN);}
-            j+=1;
-        }
+        if j>=range_codec::PAGES{return Err(EUCLEAN);}
+        let end=range_codec::run_end(mask,j);
+        let want=bases[owner^range_codec::side(mask,j)].checked_add(j as u64)
+            .and_then(|l|l.checked_mul(B as u64)).ok_or(OVERFLOW)?;
+        // Native run is affine; equality of base, logical start and full
+        // length against a constant-owner interval certifies EVERY VCN.
+        if r.disk!=want||r.bytes!=(end-j)as u64*B as u64{return Err(EUCLEAN);}
+        j=end;
     }
     if j!=range_codec::PAGES{return Err(EUCLEAN);}
     let at=usize::from(u16_at(rec,4)?);let seed=u64::from(u16_at(rec,at)?);

@@ -82,9 +82,18 @@ struct typed_work {
     rc=expected(mnt,w,epoch);if(rc)goto out;
     rc=home_check(sb,w,w->expected_old,w->expected_old,false);if(rc)goto out;
 ''')
-    s=between(s,'    rc=rntfs_map_direct_span(mnt->parser,future','    rc=audit(sb,w,epoch+1','''    for(i=0;i<SWAP_BYTES/B;i++){
-        rc=rntfs_map_direct_span(mnt->parser,future,i*B,B,&phys,&span);
-        if(rc!=1||phys!=rphys(w->next,i)||span<B){rc=-EUCLEAN;goto out;}
+    s=between(s,'    rc=rntfs_map_direct_span(mnt->parser,future','    rc=audit(sb,w,epoch+1','''    {
+        unsigned int proof_runs=0;
+        for(i=0;i<SWAP_BYTES/B;){
+            size_t end=i+1;unsigned int side=rside(w->next,i);u8 all=side?0xff:0;
+            while(end<SWAP_BYTES/B&&(end&7)&&rside(w->next,end)==side)end++;
+            if(!(end&7))while(end<SWAP_BYTES/B&&w->next[end>>3]==all)end+=8;
+            while(end<SWAP_BYTES/B&&rside(w->next,end)==side)end++;
+            rc=rntfs_map_direct_span(mnt->parser,future,i*B,B,&phys,&span);
+            if(rc!=1||phys!=rphys(w->next,i)||span!=(end-i)*B||++proof_runs>32){rc=-EUCLEAN;goto out;}
+            i=end;
+        }
+        pr_debug("RANGE_PROOF segments=%u pages=%u\\n",proof_runs,(unsigned int)(SWAP_BYTES/B));
     }
 ''')
     s=replace1(s,'typed_crc(input,SWAP_BYTES))','typed_crc(batch->data,batch->count*B),w->prior,w->next)')
