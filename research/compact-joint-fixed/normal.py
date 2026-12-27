@@ -35,22 +35,26 @@ int main(void){
  }puts("JOINT_ALL_PASS");stop(1);return 0;
 }
 '''.replace('ARR',arr)
-def normal(split,*,module=None,init=None):
+def normal(split,*,module=None,init=None,layout_fmt=None):
+    engine=layout_fmt or j
     assert __debug__ and os.geteuid()!=0
     v,res=rg.payload();res=res[:K*B];k=Path(os.environ['RK_SWAP_MODULES']).resolve()
     with tempfile.TemporaryDirectory(prefix='rntfs-private-joint-') as name:
         t=Path(name);c=t/'app.c';app=t/'app';st=t/'stock.c';native=t/'stock'
-        s=(rg.HERE/'range_bench_init.c').read_text();c.write_text(s[:s.index('int main(void)')]+cbody())
+        s=(rg.HERE/'range_bench_init.c').read_text();c.write_text(s[:s.index('int main(void)')]+(cbody().replace('typed_delay_ms=60000','typed_delay_ms=60000 joint_auto=0') if layout_fmt else cbody()))
         st.write_text((rg.HERE.parent/'ownership-swap/guest_native_init.c').read_text().replace('st.st_size==16777216&&st.st_size==ref.st_size','st.st_size==(!strcmp(native,"/mnt/stream.bin")?16777216:262144)&&st.st_size==ref.st_size').replace('for(int j=0;j<256;j++)','for(off_t j=0;j<st.st_size;j+=sizeof(a))'))
         for p,q in [(c,app),(st,native)]:sp.run(['cc','-static','-O2','-Wall','-Wextra','-Werror','-Wno-unused-function','-Wno-misleading-indentation',p,'-o',q],check=True)
-        f=j.generate(t,split,v,res);img=f['image'];seed=img.read_bytes();cpos=f['ranges'][2];ctl=bytearray(seed[cpos:cpos+22*B]);bitmap=nt.cli('ntfscat',str(img),'/$Bitmap')
+        f=engine.generate(t,split,v,res);img=f['image'];seed=img.read_bytes();cpos=f['ranges'][2];ctl=bytearray(seed[cpos:cpos+22*B]);bitmap=nt.cli('ntfscat',str(img),'/$Bitmap')
         if module is None:
-            j.setup(t/'src',f);ko=rg.base.build(t/'src',k);rd=rg.base.mkinit(t,[v[0]],ko,app.read_bytes(),0,0,0)
+            engine.setup(t/'src',f);ko=rg.base.build(t/'src',k);rd=rg.base.mkinit(t,[v[0]],ko,app.read_bytes(),0,0,0)
         else:
             assert init is not None
             rd=init(t,f,module,app.read_bytes(),v[0])
-        log=rg.base.runvm(k,img,rd);assert 'JOINT_ALL_PASS' in log and log.count('JOINT_USER_ACK ')==8 and log.count('JOINT_FIXED epoch=')==5 and log.count('TYPED_BUFFERED_ACTIVE attempt=')==3
+        log=rg.base.runvm(k,img,rd);assert 'JOINT_ALL_PASS' in log and log.count('JOINT_USER_ACK ')==8 and log.count('JOINT_FIXED epoch=')==sum(k=='F' for k,_,_ in EVENT) and log.count('TYPED_BUFFERED_ACTIVE attempt=')==sum(k=='S' for k,_,_ in EVENT)
         assert 'WARNING:' not in log and 'TYPED_UNCLEAN_SHUTDOWN' not in log
+        if layout_fmt:
+            expected_logs=[(i,sum(k=='S' for k,_,_ in EVENT[:i])) for i,(k,_,_) in enumerate(EVENT,1) if k=='F']
+            for epoch,layout in expected_logs:assert f'JOINT_NATIVE_LAYOUT epoch={epoch} layout={layout} fixed_mft_pages=0' in log
         if module is not None:assert f'JOINT_ENROLLED_SYNTHETIC groups={len(f["plans"])} owners={f["ids"][0]}/{f["ids"][1]}' in log
         for i in [3,8]:assert f'SS_MOUNT epoch={i} ' in log
         # Independent complete native/file/control oracle, not the kernel's converter.
@@ -58,9 +62,12 @@ def normal(split,*,module=None,init=None):
         pos=[nt.mapstart(mft,i*1024,1024,B) for i in f['ids'][:2]];rec=[seed[p:p+1024] for p in pos];slots=[None]*K;tag=0
         physical=[bytearray(v[0]),bytearray(res)];target=bytearray(v[0]);spare=bytearray(res)
         def pair(off,page):ctl[off*B:(off+2)*B]=page*2
+        layout=0
+        def encode(*a,layout_no=0,base_no=0,**kw):
+            return engine.wire(*a,**kw,**(dict(layout=layout_no,base_layout=base_no) if layout_fmt else {}))
         for e,(kind,a,b) in enumerate(EVENT,1):
-            prev=tag;before=list(slots);mask=pool.mask(before);first=pages=0;sess=1 if e<=3 else 3
-            if e in (1,4):pair(2,j.wire(f['cookie'],1,sess,e-1,prev,after=mask))
+            prev=tag;old_layout=layout;layout+=int(kind=="S");before=list(slots);mask=pool.mask(before);first=pages=0;sess=1 if e<=3 else 3
+            if e in (1,4):pair(2,encode(f['cookie'],1,sess,e-1,prev,after=mask,layout_no=old_layout))
             if kind=='S':
                 available=iter(i for i,x in enumerate(before) if x is None);delta=[]
                 for vx in sorted((a,b)):
@@ -76,11 +83,12 @@ def normal(split,*,module=None,init=None):
                 body=header+old+new;digest=rg.typed.crc(body);at=(12+5*(e%2))*B;ctl[at:at+len(body)]=body
                 for ix in range(pages):
                     vx=first+ix;which,p=(1,slots.index(vx)) if vx in slots else (0,vx);physical[which][p*B:(p+1)*B]=new[ix*B:(ix+1)*B]
-            now=pool.mask(slots);loc=pool.mapped(slots,base);rec=[rg.pairs.new_record(rec[i],pool.runs(loc[i]),[N,K][i]) for i in (0,1)]
+            now=pool.mask(slots);loc=pool.mapped(slots,base)
+            if not layout_fmt or kind=="S":rec=[rg.pairs.new_record(rec[i],pool.runs(loc[i]),[N,K][i]) for i in (0,1)]
             whole=rg.typed.crc(b''.join(struct.pack('<I',rg.typed.crc(target[b:b+B])) for b in range(0,len(target),B)))
-            d=j.wire(f['cookie'],0,sess,e,digest,mask,now,first=first,pages=pages,base_epoch=e-1,base_serial=e-1,base_tag=prev,whole=whole,prev=prev,base_mask=mask)
-            tag=struct.unpack_from('<I',d,B-4)[0];pair(4+2*(e%2),d);pair(8+2*(e%2),j.wire(f['cookie'],2,e,e,tag,after=now))
-            if e in (3,8):pair(0,j.wire(f['cookie'],1,sess+1,e,tag,after=now))
+            d=encode(f['cookie'],0,sess,e,digest,mask,now,layout_no=layout,base_no=old_layout,first=first,pages=pages,base_epoch=e-1,base_serial=e-1,base_tag=prev,whole=whole,prev=prev,base_mask=mask)
+            tag=struct.unpack_from('<I',d,B-4)[0];pair(4+2*(e%2),d);pair(8+2*(e%2),encode(f['cookie'],2,e,e,tag,after=now,layout_no=layout))
+            if e in (3,8):pair(0,encode(f['cookie'],1,sess+1,e,tag,after=now,layout_no=layout))
         raw=img.read_bytes();expected=bytearray(seed)
         for p,z in zip(pos,rec):expected[p:p+1024]=z
         for p,z in zip(f['ranges'],physical+[ctl]):expected[p:p+len(z)]=z
