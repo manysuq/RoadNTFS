@@ -14,3 +14,5 @@ Private disposable QEMU TCG, Linux 7.3.8, virtio-blk, ordinary raw regular image
 
 ## Limits
 Only one checksum-detectable erasure of a replica is covered. This is not a mirror of payload or descriptor, not two independent devices, not a security primitive, and not a guarantee against simultaneous loss, false flush acknowledgments or arbitrary media faults. No Windows replay claim. Never mount this experimental driver on the host or attach real data. The old format's illustrated fault remains. There is no new speed claim.
+
+Parser gate accounting: the exact v2 Rust test binary passed 168 default tests. Its two optional native-image tests were then run with fresh checked NTFS directory fixtures (DOS aliases and 16/64 KiB index geometry via the separate fixture helper). Both passed: all 170 tests passed across the default and two explicit invocations. This is separate from the QEMU recovery evidence and is not a Windows interoperability assertion.
