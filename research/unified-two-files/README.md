@@ -1,0 +1,9 @@
+# Two native owners in one mixed DATA ledger (v7 lab)
+
+The main v6 experiment has one logical user inode that can use either partial exchange S or fixed F with a full-size private reserve. This independent fixture also admits fixed F on one *other*, named, independently owned native file. Both share the one ordered on-disk selector. It does not expose a generic namespace or accept arbitrary inode numbers.
+
+Each selected F descriptor binds its actual owner ID and sequence, offset and exact physical home list; it also retains the primary file's full current owner map, even if the last surviving records are *all* for the second file. Reopening checks both native primary/reserve DATA maps and the selected F target's own native mapping/sole-ownership/bitmap coverage, rejects overlapping homes, and checks all page addresses before any HOME. Secondary F does not pin the primary parser as if it were the same inode. It cannot change the primary layout epoch.
+
+Ordinary gate: on one mounted kernel, ten S/F commitments across the primary and secondary, including three consecutive secondary F writes that retire earlier primary markers, a later primary S and a final secondary F. With retained handles/refaults both complete files matched. Clean cold RoadNTFS found the final v7 secondary descriptor naming owner 76 generation 1 and the primary fragmented layout at epoch 2. Stock ntfs3 then read the whole primary, secondary and reserve; the raw bitmap, other native records and unrelated ranges were unchanged. User-file SHA-256 prefixes: primary f3195c2b0bafdb03, secondary e33fb3d254634324. This is a fixed test profile, not a power-loss qualification or performance result. Its fresh v7 seed is not a migration from v6.
+
+Run `python3 research/unified-two-files/two_files.py` in the same private cloud QEMU SDK as the other ordinary tests. No host device or real user files.
