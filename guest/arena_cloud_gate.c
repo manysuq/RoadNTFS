@@ -23,7 +23,7 @@
 static unsigned char expected[BYTES], chunk[UNIT];
 static void end(int ok) { printf("ARENA_CLOUD_GUEST=%s\n",ok?"PASS":"FAIL"); fflush(NULL); reboot(LINUX_REBOOT_CMD_POWER_OFF); for(;;)pause(); }
 static void check(int v, const char *why) { if(!v){printf("FAIL %s errno=%d (%s)\n",why,errno,strerror(errno));end(0);} }
-static void module(const char *p){int fd=open(p,O_RDONLY);check(fd>=0,"open module");int rc=syscall(SYS_finit_module,fd,strstr(p,"rust_ntfs")?"arena_phase_io=" S(ARENA_IO_VALUE) " arena_kernel_crc=" S(ARENA_CRC_VALUE) " arena_trace=" S(ARENA_TRACE_VALUE) " arena_sliced_crc=" S(ARENA_SLICED_VALUE) " arena_owned_snapshot=" S(ARENA_OWNED_VALUE) :"",0);check(rc==0,p);close(fd);}
+static void module(const char *p){int fd=open(p,O_RDONLY);check(fd>=0,"open module");int rc=syscall(SYS_finit_module,fd,strstr(p,"rust_ntfs")?"arena_phase_io=" S(ARENA_IO_VALUE) " arena_kernel_crc=" S(ARENA_CRC_VALUE) " arena_trace=" S(ARENA_TRACE_VALUE) " arena_sliced_crc=" S(ARENA_SLICED_VALUE) " arena_owned_snapshot=" S(ARENA_OWNED_VALUE) " arena_mirror_v2=" S(ARENA_MIRROR_VALUE) :"",0);check(rc==0,p);close(fd);}
 static uint64_t ns(void){struct timespec t;check(!clock_gettime(CLOCK_MONOTONIC,&t),"clock");return (uint64_t)t.tv_sec*1000000000+t.tv_nsec;}
 static void verify(void){int fd=open("/mnt/stream.bin",O_RDONLY);check(fd>=0,"readback");struct stat st;check(!fstat(fd,&st)&&st.st_size==BYTES,"size");for(size_t i=0;i<BYTES;i+=UNIT){check(pread(fd,chunk,UNIT,i)==UNIT,"read unit");check(!memcmp(chunk,expected+i,UNIT),"byte equality");}check(!pread(fd,chunk,1,BYTES),"eof");check(!close(fd),"close read");}
 #if defined(ARENA_SWAPCUT) || defined(ARENA_SWAPRECOVER)
@@ -46,7 +46,10 @@ int main(void){
  module("/ntfs3.ko");check(!mount("/dev/vda","/mnt","ntfs3",0,"iocharset=utf8"),"native mount");
 #else
  module("/rust_ntfs.ko");
-#if defined(ARENA_REFUSE)
+#if defined(ARENA_FORMATREFUSE)
+ errno=0;int mr=mount("/dev/vda","/mnt","rustntfs",0,"experimental_redo_async" COMMON);
+ printf("ARENA_FORMAT_REFUSAL rc=%d errno=%d\n",mr,errno);check(mr==-1 && errno==EOPNOTSUPP,"wrong anchor layout must refuse before data writes");end(1);
+#elif defined(ARENA_REFUSE)
  errno=0;int mr=mount("/dev/vda","/mnt","rustntfs",0,"experimental_redo_async" COMMON);
  int e=errno;printf("ARENA_MEDIA_REFUSAL rc=%d errno=%d\n",mr,e);
  check(mr==-1 && (e==EUCLEAN||e==EIO),"bad ACTIVE payload/description must refuse before HOME");

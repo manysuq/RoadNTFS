@@ -4,7 +4,7 @@ import hashlib,importlib.util,json,os,pathlib,re,tempfile
 import run as vm
 def load(name):
  p=pathlib.Path(__file__).with_name(name+'.py');sp=importlib.util.spec_from_file_location(name,p);m=importlib.util.module_from_spec(sp);sp.loader.exec_module(m);return m
-stream=load('packed-buffered-stream');m2=stream.m2;frag=stream.frag;B=4096;MAX=4096;J=4116*B;SIZE=MAX*B;TAIL=255123
+stream=load('packed-buffered-stream');m2=stream.m2;frag=stream.frag;B=4096;MAX=4096;J=(4118 if os.environ.get("RNTFS_ARENA_MIRROR")=="1" else 4116)*B;SIZE=MAX*B;TAIL=255123
 def owner(path,name,size):
  text=vm.run('ntfsinfo','-F','/'+name,path,capture_output=True,text=True).stdout
  num=int(re.search(r'Dumping Inode (\d+)',text)[1]);seq=int(re.search(r'MFT Record Seq\. Numb\.:\s*(\d+)',text)[1]);runs=m2.mapping(path,name);ds=[];off=0

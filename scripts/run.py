@@ -543,13 +543,14 @@ def initramfs(kind, guest, old_module=None):
         extra.append("-DMETABENCH_NAMEEDIT=1")
     if source in ("bulk","promote","large","allocate","grow","free_one","two","mapped","many","release") and os.environ.get("RNTFS_BATCH_ALLOC_TEST")=="1":
         extra.append("-DRNTFS_BATCH_ALLOC_TEST=1")
-    arena_modes = {"arena-cloud-"+m: m for m in ("clean","native","cut","recover","refuse","old","logfail","homefail","swapcut","swaprecover")}
+    arena_modes = {"arena-cloud-"+m: m for m in ("clean","native","cut","recover","refuse","old","logfail","homefail","swapcut","swaprecover","formatrefuse")}
     if kind in arena_modes:
         source="arena_cloud_gate"
         extra=["-DARENA_"+arena_modes[kind].upper()+"=1"]
         settings={"baseline":(0,0),"io":(1,0),"crc":(0,1),"both":(1,1),"sliced":(1,0)}
         v=settings[os.environ.get("RNTFS_ARENA_VARIANT","baseline")]
         extra+=["-DARENA_IO_VALUE="+str(v[0]),"-DARENA_CRC_VALUE="+str(v[1])]
+        extra+=["-DARENA_MIRROR_VALUE="+str(int(os.environ.get("RNTFS_ARENA_MIRROR")=="1"))]
         extra+=["-DARENA_OWNED_VALUE="+str(int(os.environ.get("RNTFS_ARENA_OWNED")=="1"))]
         extra+=["-DARENA_SLICED_VALUE="+str(int(os.environ.get("RNTFS_ARENA_VARIANT")=="sliced"))]
         extra+=["-DARENA_TRACE_VALUE="+str(int(os.environ.get("RNTFS_ARENA_TRACE")=="1"))]
@@ -837,7 +838,7 @@ def qemu(archive, paths, log, writable=False, fault_config=None, cut_marker=None
     unlink_faults+=("redo-m3-success-cut.cpio.gz","redo-m3-worker-fail.cpio.gz")
     expected.update({f"redo-m2-{mode}.cpio.gz":1 for mode in ("init","fail","recover-old","recover-new")})
     unlink_faults+=("redo-m2-fail.cpio.gz",)
-    expected.update({f"arena-cloud-{m}.cpio.gz":1 for m in ("clean","native","cut","recover","refuse","old","logfail","homefail","swapcut","swaprecover")})
+    expected.update({f"arena-cloud-{m}.cpio.gz":1 for m in ("clean","native","cut","recover","refuse","old","logfail","homefail","swapcut","swaprecover","formatrefuse")})
     if writable and (expected.get(archive.name)!=len(paths) or
                      any(p.resolve().parent!=archive.resolve().parent for p in paths)):
         raise RuntimeError("Unsafe writable guest request")
@@ -845,6 +846,7 @@ def qemu(archive, paths, log, writable=False, fault_config=None, cut_marker=None
         write_fault=writable and archive.name in ("linkwc-add-fail.cpio.gz","linkwc-remove-fail.cpio.gz","linkwc-recovery-fail.cpio.gz","audit-cut-create.cpio.gz","fault.cpio.gz","faultpart.cpio.gz","journal-fail.cpio.gz","journal-read-fail.cpio.gz","journal-recovery-fail.cpio.gz","resident-fail.cpio.gz","resident-recovery-fail.cpio.gz","create-fail.cpio.gz","create-recovery-fail.cpio.gz","resize-fail.cpio.gz","resize-recovery-fail.cpio.gz","nameedit-rename-fail.cpio.gz","nameedit-unlink-fail.cpio.gz","nameedit-recovery-fail.cpio.gz","diredit-mkdir-fail.cpio.gz","diredit-rmdir-fail.cpio.gz","diredit-recovery-fail.cpio.gz","allocate-fail.cpio.gz","allocate-recovery-fail.cpio.gz","moveedit-fail.cpio.gz","moveedit-recovery-fail.cpio.gz","grow-fail.cpio.gz","grow-shrink-fail.cpio.gz","grow-recovery-fail.cpio.gz","free-witness.cpio.gz","free-fail.cpio.gz","free-recovery-fail.cpio.gz","index-create-fail.cpio.gz","index-create-recovery-fail.cpio.gz","index-resize-fail.cpio.gz","index-resize-recovery-fail.cpio.gz","index-name-rename-fail.cpio.gz","index-name-unlink-fail.cpio.gz","index-name-recovery-fail.cpio.gz","index-deep-fail.cpio.gz","index-promote-fail.cpio.gz","index-promote-recovery-fail.cpio.gz","index-split-fail.cpio.gz","index-split-recovery-fail.cpio.gz","timesw-fail.cpio.gz","timesw-recovery-fail.cpio.gz","index-dir-mkdir-fail.cpio.gz","index-dir-rename-fail.cpio.gz","index-dir-rmdir-fail.cpio.gz","index-dir-recovery-fail.cpio.gz","index-crossleaf-fail.cpio.gz","index-crossleaf-recovery-fail.cpio.gz","linkw-add-fail.cpio.gz","linkw-remove-fail.cpio.gz","linkw-recovery-fail.cpio.gz","two-fail.cpio.gz","two-recovery-fail.cpio.gz","two-back-fail.cpio.gz","two-adj-fail.cpio.gz","mapped-fail.cpio.gz","mapped-shrink-fail.cpio.gz","mapped-three-fail.cpio.gz","mapped-four-fail.cpio.gz","mapped-recovery-fail.cpio.gz","many-fail.cpio.gz","many-back-fail.cpio.gz","many-recovery-fail.cpio.gz","release-zero-fail-2.cpio.gz","release-zero-fail-3.cpio.gz","release-zero-fail-4.cpio.gz","release-tail-fail-2.cpio.gz","release-tail-fail-3.cpio.gz","release-tail-fail-4.cpio.gz","release-recovery-fail-2.cpio.gz","release-recovery-fail-3.cpio.gz","release-recovery-fail-4.cpio.gz","index-separator-resize-fail.cpio.gz","index-separator-rename-fail.cpio.gz","index-separator-recovery-fail.cpio.gz","index-deepgrow-root-fail.cpio.gz","index-deepgrow-deep-fail.cpio.gz","index-deepgrow-recovery-fail.cpio.gz")
         write_fault=write_fault or (writable and archive.name in unlink_faults)
         write_fault=write_fault or (writable and archive.name in ("arena-cloud-logfail.cpio.gz","arena-cloud-homefail.cpio.gz") and fault_config.name=="fault.conf")
+        write_fault=write_fault or (writable and archive.name=="arena-cloud-refuse.cpio.gz" and fault_config.name=="fault.conf" and os.environ.get("RNTFS_ARENA_MIRROR")=="1")
         read_fault=not writable and archive.name in ("readfault.cpio.gz","readfault-once.cpio.gz","mftfault.cpio.gz","readspan-fault.cpio.gz","readspan-once.cpio.gz")
         read_fault=read_fault or (writable and archive.name=="redo-buffered-wide-fast-short-read-fail.cpio.gz")
         if not (write_fault or read_fault) or fault_config.resolve().parent!=archive.resolve().parent:

@@ -475,6 +475,10 @@ int rntfs_write_arena_extent(void *, u64, const u8 *,size_t,u32);
 /* Opt-in independently controlled recipes; default is historical scalar
  * CRC + BH. Both booleans are readonly after the module is loaded. */
 static bool arena_phase_io, arena_kernel_crc,arena_sliced_crc,arena_owned_snapshot;
+static bool arena_mirror_v2;
+module_param(arena_mirror_v2,bool,0444);
+int rntfs_arena_mirror_enabled(void);
+int rntfs_arena_mirror_enabled(void){return arena_mirror_v2;}
 module_param(arena_owned_snapshot,bool,0444);
 module_param(arena_sliced_crc,bool,0444);
 module_param(arena_phase_io,bool,0444);
@@ -1706,7 +1710,7 @@ int rntfs_write_arena_extent(void *ctx,u64 off,const u8 *src,size_t len,u32 wal)
     struct rntfs_sb *mnt=sb->s_fs_info;
     struct buffer_head **bhs=NULL;
     struct bio *bio=NULL;
-    u64 end,ab,ae,payload;
+    u64 end,ab,ae,payload,full_end;
     size_t i,n=len/RNTFS_SCRATCH,nrefs=0,nlocks=0;
     int rc=-EIO;
     if(!mnt || !mnt->redo_arena || !mnt->redo_async || !mnt->experimental_overwrite ||
@@ -1721,8 +1725,9 @@ int rntfs_write_arena_extent(void *ctx,u64 off,const u8 *src,size_t len,u32 wal)
     ab=mnt->redo_anchor_base;
     if(check_add_overflow(ab,(u64)4116*RNTFS_SCRATCH,&ae) ||
        check_add_overflow(ab,(u64)20*RNTFS_SCRATCH,&payload) ||
-       ae>mnt->redo_anchor_limit || end>mnt->redo_anchor_limit ||
-       (wal?(off<payload||end>ae):(off<ae&&end>ab)))return -EUCLEAN;
+       check_add_overflow(ae,arena_mirror_v2?(u64)(2*RNTFS_SCRATCH):0,&full_end) ||
+       full_end>mnt->redo_anchor_limit || end>mnt->redo_anchor_limit ||
+       (wal?(off<payload||end>ae):(off<full_end&&end>ab)))return -EUCLEAN;
     bhs=kcalloc(n,sizeof(*bhs),GFP_NOFS);
     if(!bhs)return -ENOMEM;
     bio=bio_alloc(sb->s_bdev,n,REQ_OP_WRITE|REQ_SYNC,GFP_NOFS);
@@ -6043,6 +6048,7 @@ static void rntfs_redo_kill_sb(struct super_block *sb)
                     (unsigned long long)mnt->redo_overlap_prefixes,
                     (unsigned long long)mnt->redo_overlap_suffix,
                     (unsigned long long)mnt->redo_overlap_waits);
+        if(mnt->redo_arena && arena_mirror_v2)pr_notice("ARENA_MIRROR selected=%llu repairs=%llu\n",rntfs_redo_packed_stat(mnt->redo,7),rntfs_redo_packed_stat(mnt->redo,8));
         if(mnt->redo_arena)pr_notice("ARENA_SNAPSHOT owned=%u handoffs=%llu\n",arena_owned_snapshot,mnt->arena_snapshot_handoffs);
         if(mnt->redo_arena)pr_notice("ARENA_CPU crc32c_arch=%u sliced=%u\n",!!(crc32_optimizations()&CRC32C_OPTIMIZATION),arena_sliced_crc);
         if(mnt->redo_arena && arena_trace) {

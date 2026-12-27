@@ -72,7 +72,7 @@ pub(crate) const RECOVER_BYTES: usize = CACHE;
 pub(crate) const BYTES: u64 = ((2 + HEADER_PAGES + ARENA_PAGES) * BLOCK) as u64;
 const MAGIC: &[u8; 8] = b"RNTFAS01";
 const HEADER_MAGIC: &[u8; 8] = b"RNTFAD01";
-const VERSION: u32 = 1;
+pub(crate) const MIRRORED_BYTES:u64=BYTES+2*BLOCK as u64;
 const SEAL: usize = BLOCK - 4;
 const START: usize = 128;
 const MEMBER: usize = 40;
@@ -84,6 +84,7 @@ pub(crate) struct Desc {
     pub serial: u64,
     pub number: u64,
     pub sequence: u16,
+    pub mirrored: bool,
 }
 #[cfg(test)]
 const EMPTY_DESC: Desc = Desc {
@@ -91,7 +92,7 @@ const EMPTY_DESC: Desc = Desc {
     volume_bytes: 0,
     serial: 0,
     number: 0,
-    sequence: 0,
+    sequence: 0,mirrored:false,
 };
 fn plus(a: u64, b: u64) -> Res<u64> {
     a.checked_add(b).ok_or(OVERFLOW)
@@ -122,18 +123,28 @@ fn zeros(b: &[u8], p: usize, e: usize) -> Res<()> {
     }
 }
 impl Desc {
+    pub(crate) fn bytes(&self)->u64{if self.mirrored{MIRRORED_BYTES}else{BYTES}}
+    fn version(&self)->u32{if self.mirrored{2}else{1}}
+    fn control_block(&self,slot:usize,replica:usize)->Res<u64>{
+        if slot>1 || replica>usize::from(self.mirrored){return Err(EINVAL);}
+        self.block(if replica==0 {slot}else{BYTES as usize/BLOCK+slot})
+    }
+    fn write_control(&self,io:&mut impl Io,slot:usize,bytes:&[u8])->Res<()>{
+        for r in 0..=usize::from(self.mirrored){io.write(self.control_block(slot,r)?,bytes)?;}
+        io.flush()
+    }
     fn check(&self) -> Res<()> {
         if self.base % BLOCK as u64 != 0
             || self.sequence == 0
             || self.number < 16
-            || plus(self.base, BYTES)? > self.volume_bytes
+            || plus(self.base, self.bytes())? > self.volume_bytes
         {
             return Err(EUCLEAN);
         }
         Ok(())
     }
     fn block(&self, i: usize) -> Res<u64> {
-        if i >= 2 + HEADER_PAGES + ARENA_PAGES {
+        if i >= self.bytes() as usize/BLOCK {
             return Err(EUCLEAN);
         }
         plus(self.base, (i * BLOCK) as u64)
@@ -148,7 +159,7 @@ impl Desc {
         let e = plus(p, BLOCK as u64)?;
         if p % BLOCK as u64 != 0
             || e > self.volume_bytes
-            || (p < plus(self.base, BYTES)? && e > self.base)
+            || (p < plus(self.base, self.bytes())? && e > self.base)
         {
             return Err(EUCLEAN);
         }
@@ -158,9 +169,9 @@ impl Desc {
         self.check()?;
         b.fill(0);
         copy(b.get_mut(..8).ok_or(EINVAL)?, magic)?;
-        put32(b, 8, VERSION)?;
+        put32(b, 8, self.version())?;
         put64(b, 16, self.base)?;
-        put64(b, 24, BYTES)?;
+        put64(b, 24, self.bytes())?;
         put64(b, 32, self.volume_bytes)?;
         put64(b, 40, self.serial)?;
         put64(b, 48, self.number)?;
@@ -169,9 +180,9 @@ impl Desc {
     fn decode(&self, b: &[u8], magic: &[u8; 8]) -> Res<()> {
         self.check()?;
         if b.get(..8) != Some(magic.as_slice())
-            || u32_at(b, 8)? != VERSION
+            || u32_at(b, 8)? != self.version()
             || u64_at(b, 16)? != self.base
-            || u64_at(b, 24)? != BYTES
+            || u64_at(b, 24)? != self.bytes()
             || u64_at(b, 32)? != self.volume_bytes
             || u64_at(b, 40)? != self.serial
             || u64_at(b, 48)? != self.number
@@ -381,6 +392,8 @@ const EMPTY_INDEX: Index = Index {
 pub(crate) struct State {
     pub desc: Desc,
     sel: Selector,
+    attach_generation:u64,repairs:u64,
+    repair:u8, /* missing or stale replicas of the selected generation only */
     count: usize,
     draft_count: usize,
     draft_pages: usize,
@@ -420,7 +433,7 @@ impl State {
     fn new() -> Self {
         Self {
             desc: EMPTY_DESC,
-            sel: EMPTY_SEL,
+            sel: EMPTY_SEL,repair:0,attach_generation:0,repairs:0,
             count: 0,
             draft_count: 0,
             draft_pages: 0,
@@ -455,6 +468,7 @@ impl State {
             4 => self.headers,
             5 => self.payload,
             6 => self.retires,
+            7=>self.attach_generation, 8=>self.repairs,
             _ => 0,
         }
     }
@@ -559,7 +573,7 @@ impl State {
         }
         d.check()?;
         self.desc = d;
-        self.sel = EMPTY_SEL;
+        self.sel = EMPTY_SEL;self.repair=0;self.attach_generation=0;self.repairs=0;
         self.count = 0;
         self.peak_members = 0;
         self.peak_payload = 0;
@@ -572,7 +586,7 @@ impl State {
         self.want_count = 0;
         self.want_pages = 0;
         if init {
-            for i in 0..2 + HEADER_PAGES + ARENA_PAGES {
+            for i in 0..d.bytes() as usize/BLOCK {
                 io.read(d.block(i)?, scratch)?;
                 if scratch.iter().any(|&v| v != 0) {
                     return Err(EUCLEAN);
@@ -581,42 +595,57 @@ impl State {
             for i in 0..2 {
                 let s = Selector::clean(i as u64 + 1);
                 s.encode(&d, scratch)?;
-                io.write(d.block(i)?, scratch)?;
-                io.flush()?;
+                d.write_control(io,i,scratch)?;
                 self.sel = s;
             }
             return Ok(());
         }
-        io.read(d.block(0)?, scratch)?;
-        let a = Selector::decode(&d, scratch, 0)?;
-        io.read(d.block(1)?, scratch)?;
-        let b = Selector::decode(&d, scratch, 1)?;
-        let s = match (a, b) {
-            (Some(a), Some(b)) => {
-                let (old, new) = if a.generation < b.generation {
-                    (a, b)
-                } else {
-                    (b, a)
-                };
-                if plus(old.generation, 1)? != new.generation {
-                    return Err(EUCLEAN);
+        let mut current=[None,None];
+        let mut copies=[[None;2];2];
+        for slot in 0..2{
+            for replica in 0..=usize::from(d.mirrored){
+                io.read(d.control_block(slot,replica)?,scratch)?; // real read errors propagate, never inferred torn
+                let ctl=Selector::decode(&d,scratch,slot)?;
+                copies[slot][replica]=ctl;
+                if let Some(new)=ctl {
+                    if let Some(old)=current[slot]{
+                        let old:Selector=old;
+                        if new.generation==old.generation && new!=old {return Err(EUCLEAN);}
+                        // The same physical bank is not reused twice without a successful
+                        // publication in the other bank and epoch-wide ownership validation.
+                        if old.generation.abs_diff(new.generation)>2 {return Err(EUCLEAN);}
+                        if old.generation>=new.generation{continue;}
+                    }
+                    current[slot]=Some(new);
                 }
+            }
+        }
+        let s=match (current[0],current[1]){
+            (Some(a),Some(b))=>{
+                let (old,new)=if a.generation<b.generation{(a,b)}else{(b,a)};
+                if plus(old.generation,1)?!=new.generation{return Err(EUCLEAN);}
                 new
             }
-            (Some(a), None) | (None, Some(a)) => a,
-            (None, None) => return Err(EUCLEAN),
+            (Some(a),None)|(None,Some(a))=>a,
+            (None,None)=>return Err(EUCLEAN)
         };
+        if d.mirrored{
+            for (r,observed) in copies[s.slot()?].iter().enumerate(){
+                if *observed!=Some(s){self.repair|=1<<r;}
+            }
+        }
         if s.generation < 2 {
             return Err(EUCLEAN);
         }
         if s.active() {
             self.load_header(io, s, scratch)?;
         }
-        self.sel = s;
+        self.sel = s;self.attach_generation=s.generation;
         self.count = s.members;
         Ok(())
     }
     pub(crate) fn begin_draft(&mut self, m: usize, d: usize) -> Res<()> {
+        if self.repair!=0{return Err(EUCLEAN);}
         if !self.can_admit(m, d)? {
             return Err(EOPNOTSUPP);
         }
@@ -730,7 +759,7 @@ impl State {
         }
         s.header_crc = crc32c(h);
         s.encode(&self.desc, scratch)?;
-        let marker = self.desc.block(s.slot()?)?;
+        let slot=s.slot()?;
         let data = cache.get(..d * BLOCK).ok_or(EUCLEAN)?;
         if let CommitPayload::Copied(_) = payload {
         for x in self.index.get(..d).ok_or(EUCLEAN)? {
@@ -746,8 +775,7 @@ impl State {
         io.write_run(self.desc.block(2)?, h)?;
         io.arena_data_extent(self.desc.data(0)?,data,true)?;
         io.flush()?;
-        io.write(marker, scratch)?;
-        io.flush()?;
+        self.desc.write_control(io,slot,scratch)?;
         self.sel = s;
         self.count = m;
         self.peak_members = self.peak_members.max(m as u64);
@@ -820,12 +848,13 @@ impl State {
             return Err(EINVAL);
         }
         self.cache_valid(cache)?;
+        if self.repair!=0{return Err(EUCLEAN);}
         if self.count == 0 {
             return Ok(());
         }
         let clean = Selector::clean(plus(self.sel.generation, 1)?);
         clean.encode(&self.desc, scratch)?;
-        let marker = self.desc.block(clean.slot()?)?;
+        let slot=clean.slot()?;
         // A run is eligible only when every authenticated index entry maps
         // physical-target order to the SAME payload order. Never infer nominal
         // physical contiguity from adjacent file offsets or record ownership.
@@ -839,8 +868,7 @@ impl State {
             for r in self.pending()? {io.write_blocks(r.plan()?,r.cache(cache)?)?;}
         }
         io.flush()?;
-        io.write(marker, scratch)?;
-        io.flush()?;
+        self.desc.write_control(io,slot,scratch)?;
         self.sel = clean;
         self.count = 0;
         self.retires = self.retires.saturating_add(1);
@@ -865,7 +893,14 @@ impl State {
             io.read(self.desc.data(i)?, b)?;
         }
         self.cache_valid(c)?; /* Selected ACTIVE or CLEAN may be only volatile on warm attach. */
-        io.flush()?;
+        io.flush()?; // stabilize the readable good witness before repair or reuse
+        if self.repair!=0 {
+            if !self.desc.mirrored || self.repair.count_ones()!=1{return Err(EUCLEAN);}
+            let slot=self.sel.slot()?;self.sel.encode(&self.desc,scratch)?;
+            for r in 0..2{if self.repair&(1<<r)!=0{io.write(self.desc.control_block(slot,r)?,scratch)?;}}
+            io.flush()?; // never overwrite the sole good latest copy; failed repair cannot admit a draft
+            self.repair=0;self.repairs+=1;
+        }
         self.checkpoint_cached(io, c, scratch, false)
     }
     pub(crate) fn checkpoint_one(&mut self, _: &mut impl Io, _: &[u8], _: &mut [u8]) -> Res<()> {
@@ -966,7 +1001,7 @@ mod tests {
         volume_bytes: 64 * 1024 * 1024,
         serial: 123,
         number: 45,
-        sequence: 1,
+        sequence: 1,mirrored:false,
     };
     const PH: [u64; 3] = [
         32 * 1024 * 1024,
@@ -1189,6 +1224,50 @@ mod tests {
             assert_eq!(v, new);
         }
         new
+    }
+    #[test]
+    fn mirror_two_banks_cut_fault_and_interrupted_repair() {
+        let md=Desc{mirrored:true,..D};
+        let (mut original,mut s,mut c,mut scratch)=init();
+        let mut d=Sim::new();for &p in &PH {d.stable.insert(p,Box::new(original.block(p)));}
+        s.open_mode(&mut d,md,true,true,&mut scratch).unwrap();d.reset_trace(true);
+        assert!(md.target(md.control_block(1,1).unwrap()).is_err());
+        stage(&mut s,&mut c);s.commit_draft(&mut d,&mut scratch,&c).unwrap();
+        let active=d.stable.clone();let pre=core::mem::take(&mut d.cuts);
+        assert_eq!(d.flushes,2);
+        d.reset_trace(true);s.checkpoint_cached(&mut d,&c,&mut scratch,false).unwrap();
+        let clean=d.stable.clone();let home=core::mem::take(&mut d.cuts);
+        let mut w=vec![0;RECOVER_BYTES];let mut r=Box::new(State::new());
+        let before=pre.len();let after=home.len();
+        for (images,require_new) in [(pre,false),(home,true)]{
+            for disk in images {
+                let mut x=Sim::cold(disk);r.open_mode(&mut x,md,false,true,&mut scratch).unwrap();
+                mapping(&r).unwrap();let new=r.count()!=0||x.block(PH[0])==post(0);
+                assert!(new||!require_new);
+                r.recover_all(&mut x,&mut w,&mut scratch).unwrap();exact(&x,new);
+            }
+        }
+        let mut recuts=0;
+        for (stable,slot,generation) in [(active,0,3),(clean,1,4)] {
+            for missing in 0..2 {
+                let mut x=Sim::cold(stable.clone());let p=md.control_block(slot,missing).unwrap();
+                x.stable.insert(p,Box::new([0xab;BLOCK]));
+                r.open_mode(&mut x,md,false,true,&mut scratch).unwrap();
+                assert_eq!(r.attach_generation,generation);assert_eq!(r.repair,1<<missing);
+                assert_eq!(r.begin_draft(1,1),Err(EUCLEAN));
+                mapping(&r).unwrap();x.reset_trace(true);r.recover_all(&mut x,&mut w,&mut scratch).unwrap();
+                assert_eq!(r.repairs,1);exact(&x,true);
+                for disk in x.cuts.drain(..){
+                    let mut y=Sim::cold(disk);
+                    r.open_mode(&mut y,md,false,true,&mut scratch).unwrap();mapping(&r).unwrap();
+                    r.recover_all(&mut y,&mut w,&mut scratch).unwrap();exact(&y,true);recuts+=1;
+                }
+            }
+        }
+        assert!(before>0&&after>0&&recuts>0);
+        println!("v2 append cuts {before}, post-ACK HOME cuts {after}, interrupted repair+recovery recuts {recuts}");
+        // v1 was not migrated in place: v2 parser refuses genuine v1 control bytes.
+        assert_eq!(r.open_mode(&mut original,md,false,true,&mut scratch),Err(EUCLEAN));
     }
     #[test]
     fn immutable_epoch_exact_wire_and_cached_integrity() {

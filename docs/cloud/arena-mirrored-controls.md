@@ -1,0 +1,16 @@
+# Optional dual-witness control format, v2
+A v1 ACTIVE and its predecessor CLEAN are two *different* generations. Losing the sole post-fsync ACTIVE to a checksum-detectable fault before HOME can silently select older CLEAN. This media-corruption limitation is different from a normal cut before acknowledgment.
+
+Only an explicit read-only module choice `arena_mirror_v2=1` accepts a v2 anchor (4118 × 4096 bytes). v1 remains the default 4116-block format. The two extra pages at the end mirror slots 0 and 1. Version and exact size are bound to header and selector checksums; there is no implicit migration. Each publication writes both same-generation copies before the existing fence. OPEN validates both banks and rejects conflicting authenticated copies or generation gaps. A cut may leave an older and a newer copy in one bank; the latest valid authenticated witness wins.
+
+A missing, torn or stale replica of the selected generation is rebuilt only after the selected header, mappings and payload pass checks and a flush stabilizes the surviving witness. Never overwrite the survivor during repair. Flush the repaired copy before HOME or a new draft can reuse the bank. Read errors propagate instead of being called checksum erasures. Failed repair cannot authorize checkpoint. An ordinary undamaged append/clean still has the same ordering edges; it writes one extra control page at each transition.
+
+## Evidence and reproduction
+Private disposable QEMU TCG, Linux 7.3.8, virtio-blk, ordinary raw regular images only. Generate separate seeds with scripts/arena-stream-seed.py and RNTFS_ARENA_MIRROR=0 or 1. Use the Arch kernel/module and userspace NTFS tools of the preceding qualification.
+
+* scripts/arena-mirror-media.py MIRRORED/volume.img: 16 MiB acknowledged overwrite, abrupt process cut; corrupt each of two ACTIVE/g3 and two CLEAN/g4 copies separately. Each chose the surviving generation and repaired exactly one replica. Complete resulting image matched the independently checked clean image and the target read correctly with native tools. Committed payload and descriptor corruption gave EUCLEAN with no byte changed.
+* scripts/arena-mirror-refusal.py LEGACY/volume.img MIRRORED/volume.img: wrong opt-in on either seed gave EOPNOTSUPP with whole image unchanged. QEMU blkdebug failure of the specific repair-sector write gave EIO on mount and neither HOME nor a single unrelated/control byte changed. Fresh retry restored acknowledged bytes, verified every selector/descriptor/target mapping and passed the native file read.
+* redo::tests::mirror_two_banks_cut_fault_and_interrupted_repair: 308 modeled append cut states, 140 post-ACK HOME cuts and 1,308 repair/recovery recuts. Models 512-byte sector subsets; not a physical power-loss experiment.
+
+## Limits
+Only one checksum-detectable erasure of a replica is covered. This is not a mirror of payload or descriptor, not two independent devices, not a security primitive, and not a guarantee against simultaneous loss, false flush acknowledgments or arbitrary media faults. No Windows replay claim. Never mount this experimental driver on the host or attach real data. The old format's illustrated fault remains. There is no new speed claim.

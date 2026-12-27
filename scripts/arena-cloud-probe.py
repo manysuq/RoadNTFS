@@ -26,12 +26,12 @@ def crc32c(buf):
 assert crc32c(b'123456789')==0xe3069283
 def wire(raw,src,info,home,want,drained=False):
  # Construct the exact bytes independently. Do not call the writer's decoder.
- B=4096;base=info['anchor_base'];n=4116*B
+ B=4096;base=info['anchor_base'];n=info['anchor_bytes'];assert n in (4116*B,4118*B);mirror=n==4118*B
  tr=vm.run('ntfsinfo','-F','/'+seedmod.m2.JNAME,src,capture_output=True,text=True).stdout
  ino=int(re.search(r'Dumping Inode (\d+)',tr)[1]); seq=int(re.search(r'MFT Record Seq\. Numb\.:\s*(\d+)',tr)[1])
  volume=struct.unpack_from('<Q',raw,40)[0]*struct.unpack_from('<H',raw,11)[0];serial=struct.unpack_from('<Q',raw,72)[0]
  def make(size,magic,g,m,d,h):
-  b=bytearray(size);struct.pack_into('<8sI4xQQQQQH6xQIII',b,0,magic,1,base,n,volume,serial,ino,seq,g,m,d,h);return b
+  b=bytearray(size);struct.pack_into('<8sI4xQQQQQH6xQIII',b,0,magic,2 if mirror else 1,base,n,volume,serial,ino,seq,g,m,d,h);return b
  h=make(18*B,b'RNTFAD01',3,128,4096,18)
  for j in range(128):
   struct.pack_into('<QQQQI4x',h,128+40*j,info['stream_owner'],info['stream_sequence'],j*32*B,32*B,32)
@@ -41,7 +41,8 @@ def wire(raw,src,info,home,want,drained=False):
  for slot,g,m,d,k,cs in ((0,3,128,4096,18,crc32c(h)),(1,4 if drained else 2,0,0,0,0)):
   b=make(B,b'RNTFAS01',g,m,d,k);struct.pack_into('<I',b,84,cs);struct.pack_into('<I',b,B-4,crc32c(b[:-4]))
   assert raw[base+slot*B:base+(slot+1)*B]==b, ('bad selector',slot,g)
- assert raw[base+20*B:base+n]==want
+  if mirror:assert raw[base+(4116+slot)*B:base+(4117+slot)*B]==b, ('bad mirror',slot,g)
+ assert raw[base+20*B:base+4116*B]==want
 def guest(mode,img,cut=False):
  d=img.parent;arc=vm.initramfs('arena-cloud-'+mode,d);log=d/(mode+'.log')
  vm.qemu(arc,[img],log,writable=True,cut_marker='ARENA_FSYNC_ACK_CUT' if cut else None)
@@ -52,8 +53,8 @@ def main():
  if os.geteuid()==0 or not __debug__: raise RuntimeError('Run unprivileged with assertions')
  src=vm.regular(a.seed.resolve());assert src.name=='volume.img' and src.parent.parent==vm.TMP.resolve() and src.parent.name.startswith('arena-native-seed-')
  info=json.loads(vm.regular(src.parent/'identity.json').read_text());before=vm.sha(src)
- assert before==info['seed_sha'] and src.stat().st_size==128<<20 and info['anchor_bytes']==4116*4096
- assert seedmod.m2.mapping(src,seedmod.m2.JNAME)==[(0,info['anchor_base'],4116*4096)]
+ assert before==info['seed_sha'] and src.stat().st_size==128<<20 and info['anchor_bytes']==(4118 if os.environ.get('RNTFS_ARENA_MIRROR')=='1' else 4116)*4096
+ assert seedmod.m2.mapping(src,seedmod.m2.JNAME)==[(0,info['anchor_base'],info['anchor_bytes'])]
  runs=seedmod.m2.mapping(src,'stream.bin');assert len(runs)==1 and runs[0][0]==0 and runs[0][2]==16<<20
  home=runs[0][1];base=info['anchor_base'];want=expected();seed=src.read_bytes()
  assert hashlib.sha256(seed[home:home+len(want)]).hexdigest()==info['stream_logical_sha']
@@ -64,6 +65,7 @@ def main():
   wire(raw,src,info,home,want)
   assert raw[home:home+len(want)]==seed[home:home+len(want)],'unexpected HOME before ACK cut'
   if a.mode=='media':
+   if info['anchor_bytes']!=4116*4096:raise RuntimeError('use arena-mirror-media.py for dedicated v2 oracle')
    # These are latent one-byte faults AFTER acknowledged fsync, not an
    # interrupted write before ACK. CRC is for accident detection only.
    for name,byte,exp in (('data',base+20*4096+512,'refuse'),('descriptor',base+2*4096+512,'refuse'),('selector',base+4095,'old')):

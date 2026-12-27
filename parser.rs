@@ -4489,16 +4489,19 @@ pub unsafe extern "C" fn rntfs_redo_attach(ctx:*mut c_void,state:*const c_void,t
         let (n,i)=journal_find(v,ctx,t,d,f,w.get_mut(..INDEX_WORK).ok_or(EINVAL)?)?.ok_or(ENOENT)?;
         if i.directory!=0{return Err(EUCLEAN);}
         let map=FileMapping::new(v,ctx,n,i.sequence,f,a)?;
-        if map.size!=redo::BYTES || map.initialized!=map.size || map.resident_len.is_some() || map.runs.count!=1 {
+        unsafe extern "C" {fn rntfs_arena_mirror_enabled()->i32;}
+        let mirrored=unsafe{rntfs_arena_mirror_enabled()}!=0;
+        let bytes=if mirrored {redo::MIRRORED_BYTES}else{redo::BYTES};
+        if map.size!=bytes || map.initialized!=map.size || map.resident_len.is_some() || map.runs.count!=1 {
             return Err(EOPNOTSUPP);
         }
         let r=*map.runs.values.first().ok_or(EIO)?;
-        if r.logical!=0 || r.disk==SPARSE || r.bytes!=redo::BYTES{return Err(EOPNOTSUPP);}
+        if r.logical!=0 || r.disk==SPARSE || r.bytes!=bytes{return Err(EOPNOTSUPP);}
         check_volume_info(v.record(ctx,3,d)?)?;
         verify_write_mapping(v,ctx,n,i.sequence,&map,d,a)?;
         namespace::metadata_audit::prove(v,ctx,None,d,f,a)?;
         let desc=redo::Desc{base:r.disk,volume_bytes:v.geometry.volume_bytes,
-            serial:v.geometry.serial,number:n,sequence:i.sequence};
+            serial:v.geometry.serial,number:n,sequence:i.sequence,mirrored};
         let mut io=KernelJournalIo{ctx,limit:v.geometry.volume_bytes};
         if epoch!=0 {j.open_mode(&mut io,desc,initialize!=0,true,b)?;}
         else {j.open(&mut io,desc,initialize!=0,b)?;}
