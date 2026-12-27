@@ -47,3 +47,6 @@ Raw guest milliseconds, boot/mount and correctness checks excluded.
 | 6 | batch | 313.022 | 2.529 | 313.930 | 0.376 | 98.610 |
 
 Both experimental variants commit the data and redo-protected mapping before pwrite returns, unlike stock buffered ntfs3; comparing fsync alone would reverse the real conclusion. They also reserve old user data, do not implement general native metadata/timestamps, and do not support general mixed-mode inode mutation. The actual number of block requests fell without weakening the seven observed flushes.
+
+### Separate, traced diagnosis (not part of the 18 timing runs)
+guest_swap_profile.py boots a fresh ordinary image and enables Linux tracefs function profiling for the two real writes only; it checks final images independently. In one traced run, 256 rntfs_write_disk_batch calls totaled ~459 ms across two guest CPUs; 14 blkdev_issue_flush calls totaled ~10 ms. The two instrumented writes+fsync together took ~787 ms. These are inclusive, potentially nested and instrumented buckets, not an additive model or untraced timing baseline. Only ftrace-listed kernel symbols are covered: Rust ownership audit and CRC costs cannot be read from missing rows. This points to per-page buffer-head staging/request setup and serial completion groups as the next transport experiment, not deleting durability fences.
