@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 /* Minimal VFS bridge. RO by default; opt-in bounded data-only overwrite. */
+#include <linux/crc32.h>
 #include <linux/module.h>
 #include <linux/fs.h>
 #include <linux/sort.h>
@@ -217,7 +218,7 @@ struct rntfs_sb {
     /* Buffered pagecache writeback is a distinct policy, never strict ACK. */
     struct mutex buffered_wb_lock;
     struct rntfs_buffered_batch *buffered_work;
-    u64 arena_precommit_drains;
+    u64 arena_precommit_drains,arena_wal_bulk,arena_home_bulk;
     atomic64_t buffered_calls, buffered_bytes;
     atomic64_t buffered_full_new, buffered_short_fix, buffered_fill_reads;
     u64 buffered_epochs, buffered_members, buffered_pages, buffered_errors;
@@ -469,6 +470,17 @@ int rntfs_write_redo_record(void *, u64, const u8 *, const u8 *, size_t);
 int rntfs_write_redo_spans(void *, const struct rntfs_redo_span_abi *, size_t, size_t);
 int rntfs_write_redo_marker_fua(void *, u64, const u8 *, size_t);
 int rntfs_write_disk_run(void *, u64, const u8 *, size_t);
+int rntfs_write_arena_extent(void *, u64, const u8 *,size_t,u32);
+/* Opt-in independently controlled recipes; default is historical scalar
+ * CRC + BH. Both booleans are readonly after the module is loaded. */
+static bool arena_phase_io, arena_kernel_crc;
+module_param(arena_phase_io,bool,0444);
+module_param(arena_kernel_crc,bool,0444);
+int rntfs_arena_kernel_crc_enabled(void);
+u32 rntfs_arena_kernel_crc(const u8 *,size_t);
+int rntfs_arena_kernel_crc_enabled(void){return arena_kernel_crc;}
+u32 rntfs_arena_kernel_crc(const u8 *p,size_t n){return ~crc32c(~0U,p,n);}
+
 int rntfs_write_disk_blocks(void *, const u64 *, size_t, const u8 *);
 int rntfs_flush_disk(void *);
 extern int rntfs_cached_read(void *, const void *, const void *, const u8 *, u64, u8 *, size_t);
@@ -1666,6 +1678,71 @@ int rntfs_write_disk_blocks(void *ctx, const u64 *plan, size_t count,
     if (!plan)
         return -EINVAL;
     return rntfs_write_disk_batch(ctx, 0, plan, count, src, NULL);
+}
+
+/* Single strictly bounded contiguous DATA BIO. Kernel cache coherence is
+ * maintained with the same block-device buffer heads as the existing reader.
+ * No HOME/anchor publication fence is removed. An error after submit never
+ * returns EOPNOTSUPP: the Rust caller must fail closed, not retry. */
+int rntfs_write_arena_extent(void *ctx,u64 off,const u8 *src,size_t len,u32 wal)
+{
+    struct super_block *sb=ctx;
+    struct rntfs_sb *mnt=sb->s_fs_info;
+    struct buffer_head **bhs=NULL;
+    struct bio *bio=NULL;
+    u64 end,ab,ae,payload;
+    size_t i,n=len/RNTFS_SCRATCH,nrefs=0,nlocks=0;
+    int rc=-EIO;
+    if(!mnt || !mnt->redo_arena || !mnt->redo_async || !mnt->experimental_overwrite ||
+       mnt->write_failed || sb_rdonly(sb) || bdev_read_only(sb->s_bdev) || !src || wal>1 ||
+       !len || n>128 || !IS_ALIGNED(len,RNTFS_SCRATCH) || !IS_ALIGNED(off,RNTFS_SCRATCH) ||
+       check_add_overflow(off,(u64)len,&end) || end>bdev_nr_bytes(sb->s_bdev))return -EIO;
+    /* At recovery attach the private descriptor may not yet be installed
+     * on the C mount. Use the already-tested synchronous fallback then. */
+    if(!arena_phase_io || !mnt->redo_anchor_limit || PAGE_SIZE!=RNTFS_SCRATCH || sb->s_blocksize!=RNTFS_SCRATCH ||
+       !IS_ALIGNED((unsigned long)src,PAGE_SIZE))return -EOPNOTSUPP;
+    ab=mnt->redo_anchor_base;
+    if(check_add_overflow(ab,(u64)4116*RNTFS_SCRATCH,&ae) ||
+       check_add_overflow(ab,(u64)20*RNTFS_SCRATCH,&payload) ||
+       ae>mnt->redo_anchor_limit || end>mnt->redo_anchor_limit ||
+       (wal?(off<payload||end>ae):(off<ae&&end>ab)))return -EUCLEAN;
+    bhs=kcalloc(n,sizeof(*bhs),GFP_NOFS);
+    if(!bhs)return -ENOMEM;
+    bio=bio_alloc(sb->s_bdev,n,REQ_OP_WRITE|REQ_SYNC,GFP_NOFS);
+    if(!bio){rc=-ENOMEM;goto out;}
+    bio->bi_iter.bi_sector=off>>SECTOR_SHIFT;
+    for(i=0;i<n;i++) {
+        const void *p=src+i*PAGE_SIZE;
+        struct page *page;
+        if(is_vmalloc_addr(p))page=vmalloc_to_page(p);
+        else if(virt_addr_valid(p))page=virt_to_page(p);
+        else {rc=-EOPNOTSUPP;goto out;}
+        if(!page || bio_add_page(bio,page,PAGE_SIZE,0)!=PAGE_SIZE){rc=-EOPNOTSUPP;goto out;}
+        bhs[i]=sb_getblk(sb,(off>>sb->s_blocksize_bits)+i);
+        if(!bhs[i]){rc=-ENOMEM;goto out;}nrefs++;
+    }
+    if(bio->bi_iter.bi_size!=len){rc=-EOPNOTSUPP;goto out;}
+    /* All refs before any target locks. Physical order is increasing. */
+    for(i=0;i<n;i++){
+        lock_buffer(bhs[i]);nlocks++;
+        if(buffer_dirty(bhs[i]))goto out;
+        if(folio_size(bhs[i]->b_folio)!=PAGE_SIZE || folio_test_uptodate(bhs[i]->b_folio)){
+            rc=-EOPNOTSUPP;goto out;
+        }
+    }
+    for(i=0;i<n;i++)clear_buffer_uptodate(bhs[i]);
+    if(submit_bio_wait(bio))goto out;
+    for(i=0;i<n;i++){
+        memcpy(bhs[i]->b_data,src+i*PAGE_SIZE,PAGE_SIZE);
+        clear_buffer_write_io_error(bhs[i]);set_buffer_uptodate(bhs[i]);
+    }
+    if(wal)mnt->arena_wal_bulk+=n;else mnt->arena_home_bulk+=n;
+    rc=0;
+out:
+    while(nlocks)unlock_buffer(bhs[--nlocks]);
+    while(nrefs)brelse(bhs[--nrefs]);
+    if(bio)bio_put(bio);
+    kfree(bhs);return rc;
 }
 
 /* Complete ONE exact private redo descriptor+payload span in one
@@ -5940,6 +6017,8 @@ static void rntfs_redo_kill_sb(struct super_block *sb)
                     (unsigned long long)mnt->redo_overlap_prefixes,
                     (unsigned long long)mnt->redo_overlap_suffix,
                     (unsigned long long)mnt->redo_overlap_waits);
+        if(mnt->redo_arena)pr_notice("RNTFS_ARENA_BULK enabled=%u kernel_crc=%u wal_pages=%llu home_pages=%llu\n",arena_phase_io,arena_kernel_crc,
+            (unsigned long long)mnt->arena_wal_bulk,(unsigned long long)mnt->arena_home_bulk);
         if (mnt->redo_merge)
             pr_info("RNTFS_REDO_MERGED omitted=%llu batches=%llu\n",
                     (unsigned long long)mnt->redo_merge_omitted,

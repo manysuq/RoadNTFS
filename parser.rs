@@ -67,6 +67,8 @@ extern "C" {
     #[cfg(not(test))]
     fn rntfs_write_disk_run(ctx: *mut c_void, offset: u64, buf: *const u8, len: usize) -> i32;
     #[cfg(not(test))]
+    fn rntfs_write_arena_extent(ctx:*mut c_void, off:u64, data:*const u8, len:usize, wal:u32)->i32;
+    #[cfg(not(test))]
     fn rntfs_write_disk_raw(ctx: *mut c_void, offset: u64, buf: *const u8, len: usize) -> i32;
     #[cfg(not(test))]
     fn rntfs_flush_disk(ctx: *mut c_void) -> i32;
@@ -4121,6 +4123,26 @@ impl journal::Io for KernelJournalIo {
         } else {
             Err(if rc < 0 { rc } else { EIO })
         }
+    }
+    fn arena_data_extent(&mut self,off:u64,buf:&[u8],wal:bool)->Res<()> {
+        if buf.is_empty() || buf.len()>redo::ARENA_PAGES*journal::BLOCK ||
+           buf.len()%journal::BLOCK!=0 || off%journal::BLOCK as u64!=0 ||
+           off.checked_add(buf.len() as u64).ok_or(OVERFLOW)?>self.limit {return Err(EIO);}
+        let mut at=off;
+        for part in buf.chunks(128*journal::BLOCK) {
+            // SAFETY: immutable ACTIVE/staging memory remains live until C has
+            // waited for its one BIO, even on error. EOPNOTSUPP is reserved for
+            // pre-submission refusal only: never retry uncertain device writes.
+            let rc=unsafe{rntfs_write_arena_extent(self.ctx,at,part.as_ptr(),part.len(),u32::from(wal))};
+            if rc==EOPNOTSUPP {
+                let mut sub=at;
+                for small in part.chunks(journal::MAX_BLOCKS*journal::BLOCK) {
+                    self.write_run(sub,small)?;sub+=small.len() as u64;
+                }
+            } else if rc!=0{return Err(if rc<0 {rc}else{EIO});}
+            at+=part.len() as u64;
+        }
+        Ok(())
     }
     fn write_blocks(&mut self, plan: &[u64], buf: &[u8]) -> Res<()> {
         if plan.is_empty()
