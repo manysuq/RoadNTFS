@@ -1,0 +1,139 @@
+{
+  "module_sha256": "aa7f695519492bd0a8f0da7cff138e92df96ff028a66dfd1d554def00bad5a74",
+  "pins": [
+    "b8140a32b4625d10ddea413602c5bb6a10d997bc16258c4bb5e31401c18e79b2",
+    "9ce3f8ac15a25a59dafc0df72272d15c6e1b4d2772294efa5aef14636e649d76"
+  ],
+  "cases": [
+    {
+      "split": false,
+      "fragment_profile": 0,
+      "origin_runs": [
+        [
+          [
+            0,
+            16896,
+            512
+          ],
+          [
+            512,
+            18448,
+            1536
+          ],
+          [
+            2048,
+            4201,
+            2048
+          ]
+        ],
+        [
+          [
+            0,
+            17408,
+            16
+          ],
+          [
+            16,
+            20496,
+            48
+          ]
+        ]
+      ],
+      "per_epoch_native_run_counts": [
+        [
+          4,
+          4
+        ],
+        [
+          5,
+          6
+        ],
+        [
+          8,
+          6
+        ],
+        [
+          8,
+          6
+        ],
+        [
+          9,
+          7
+        ],
+        [
+          13,
+          8
+        ]
+      ],
+      "fsyncs": 6,
+      "complete_volume_exact": true,
+      "target_sha256": "d618528b95287dcfc3ff78ef99c69910a11b10d06da6924ce8b72c6f85be6bf5",
+      "scratch_sha256": "0f1e4eefff3194b1a0fc7e95eacf4b82518b0c1c3698009e126a6fdc556ee635"
+    },
+    {
+      "split": true,
+      "fragment_profile": 1,
+      "origin_runs": [
+        [
+          [
+            0,
+            16896,
+            384
+          ],
+          [
+            384,
+            18007,
+            1152
+          ],
+          [
+            1536,
+            20305,
+            2560
+          ]
+        ],
+        [
+          [
+            0,
+            17280,
+            24
+          ],
+          [
+            24,
+            20088,
+            40
+          ]
+        ]
+      ],
+      "per_epoch_native_run_counts": [
+        [
+          4,
+          4
+        ],
+        [
+          5,
+          6
+        ],
+        [
+          7,
+          7
+        ],
+        [
+          7,
+          7
+        ],
+        [
+          8,
+          8
+        ],
+        [
+          12,
+          9
+        ]
+      ],
+      "fsyncs": 6,
+      "complete_volume_exact": true,
+      "target_sha256": "549f894f72ce6dad39eed826b3523bfa4cd8443bd01da9796b418cc61aec013f",
+      "scratch_sha256": "c287096e9917ffe4f76ce17e7cf73ec2c49e698e32b12a91ae6b61bc0b2a0158"
+    }
+  ]
+}
