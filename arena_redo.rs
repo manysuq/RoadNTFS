@@ -8,18 +8,56 @@
 use super::journal::{self, Io};
 #[cfg(not(test))]
 unsafe extern "C" {
+    pub(crate) fn rntfs_arena_trace_begin()->u64;
+    pub(crate) fn rntfs_arena_trace_end(kind:u32,start:u64);
     fn rntfs_arena_kernel_crc_enabled() -> i32;
     fn rntfs_arena_kernel_crc(p:*const u8,n:usize) -> u32;
+}
+const fn slice_tables()->[[u32;256];8] {
+    let mut t=[[0u32;256];8];let mut i=0;
+    while i<256 {let mut v=i as u32;let mut k=0;
+        while k<8 {v=(v>>1)^((0u32.wrapping_sub(v&1))&0x82f63b78);k+=1;}
+        t[0][i]=v;i+=1;
+    }
+    let mut row=1;
+    while row<8{let mut i=0;while i<256{
+        let v=t[row-1][i];t[row][i]=(v>>8)^t[0][(v&255) as usize];i+=1;
+    }row+=1;}t
+}
+static CRC_SLICES:[[u32;256];8]=slice_tables();
+fn sliced_crc(data:&[u8])->u32 {
+    let mut crc=!0u32;let mut chunks=data.chunks_exact(8);
+    for a in &mut chunks{
+        let l=u32::from_le_bytes([a[0],a[1],a[2],a[3]])^crc;
+        crc=CRC_SLICES[7][(l&255)as usize]^CRC_SLICES[6][((l>>8)&255)as usize]^
+            CRC_SLICES[5][((l>>16)&255)as usize]^CRC_SLICES[4][(l>>24)as usize]^
+            CRC_SLICES[3][a[4]as usize]^CRC_SLICES[2][a[5]as usize]^
+            CRC_SLICES[1][a[6]as usize]^CRC_SLICES[0][a[7]as usize];
+    }
+    for &b in chunks.remainder(){crc=(crc>>8)^CRC_SLICES[0][((crc as u8)^b)as usize];}
+    !crc
+}
+#[test]
+fn independent_crc_equivalence() {
+    assert_eq!(sliced_crc(b"123456789"),0xe3069283);
+    let mut x=1u64;let mut v=[0u8;4104];
+    for b in &mut v{x^=x<<13;x^=x>>7;x^=x<<17;*b=x as u8;}
+    for off in 0..8{for n in [0,1,3,7,8,9,15,16,31,128,255,512,1023,4095,4096]{
+        assert_eq!(sliced_crc(&v[off..off+n]),journal::crc32c(&v[off..off+n]));
+    }}
 }
 fn crc32c(data:&[u8])->u32 {
     // All on-disk fields retain identical CRC-32C convention. Only the
     // implementation may vary; no checks or repeated validation are removed.
-    #[cfg(not(test))]
-    if unsafe {rntfs_arena_kernel_crc_enabled()}!=0 {
-        // SAFETY: C reads precisely this immutable slice; no retained pointers.
-        return unsafe {rntfs_arena_kernel_crc(data.as_ptr(),data.len())};
+    #[cfg(not(test))] {
+        let start=unsafe{rntfs_arena_trace_begin()};
+        let mode=unsafe{rntfs_arena_kernel_crc_enabled()};
+        let result=if mode==2{sliced_crc(data)}else if mode==1 {
+            unsafe{rntfs_arena_kernel_crc(data.as_ptr(),data.len())}
+        }else{journal::crc32c(data)};
+        unsafe{rntfs_arena_trace_end(0,start)};result
     }
-    journal::crc32c(data)
+    #[cfg(test)] {journal::crc32c(data)}
 }
 use super::{u16_at, u32_at, u64_at, Res, EINVAL, EOPNOTSUPP, EUCLEAN, OVERFLOW};
 pub(crate) const BLOCK: usize = journal::BLOCK;
@@ -358,6 +396,25 @@ pub(crate) struct State {
     index: [Index; ARENA_PAGES],
     header: [u8; HEADER_PAGES * BLOCK],
 }
+// A sealed epoch cannot extract or replace its source. Its per-page CRCs and
+// the submitted data come from one shared slice held for the whole operation.
+enum CommitPayload<'a> { Copied(&'a [u8]), Immutable(&'a [u8]) }
+pub(crate) struct ImmutableEpoch<'a> { state:&'a mut State, source:&'a [u8] }
+impl<'a> ImmutableEpoch<'a> {
+    pub(crate) fn new(state:&'a mut State,source:&'a [u8],members:usize,pages:usize)->Res<Self>{
+        if source.len()!=CACHE{return Err(EINVAL);}
+        state.begin_draft(members,pages)?;Ok(Self{state,source})
+    }
+    pub(crate) fn member(&mut self,owner:u64,seq:u16,off:u64,len:u64,plan:&[u64])->Res<()>{
+        let at=self.state.draft_pages.checked_mul(BLOCK).ok_or(OVERFLOW)?;
+        let end=at.checked_add(plan.len().checked_mul(BLOCK).ok_or(OVERFLOW)?).ok_or(OVERFLOW)?;
+        let data=self.source.get(at..end).ok_or(EINVAL)?;
+        self.state.record_member(owner,seq,off,len,plan,data)
+    }
+    pub(crate) fn commit(self,io:&mut impl Io,scratch:&mut [u8])->Res<()>{
+        self.state.commit_payload(io,scratch,CommitPayload::Immutable(self.source))
+    }
+}
 impl State {
     #[cfg(test)]
     fn new() -> Self {
@@ -569,7 +626,7 @@ impl State {
         self.want_pages = d;
         Ok(())
     }
-    pub(crate) fn add_member(
+    fn record_member(
         &mut self,
         owner: u64,
         seq: u16,
@@ -577,14 +634,12 @@ impl State {
         len: u64,
         plan: &[u64],
         data: &[u8],
-        cache: &mut [u8],
     ) -> Res<()> {
         if self.count != 0
             || self.draft_count >= self.want_count
             || plan.is_empty()
             || plan.len() > MAX
             || data.len() != plan.len() * BLOCK
-            || cache.len() != CACHE
             || self.draft_pages.checked_add(plan.len()).ok_or(OVERFLOW)? > self.want_pages
         {
             return Err(EINVAL);
@@ -606,16 +661,25 @@ impl State {
                 .checked_sub(1)
                 .and_then(|i| self.records.get(i)),
         )?;
-        copy(
-            cache
-                .get_mut(r.start * BLOCK..(r.start + r.count) * BLOCK)
-                .ok_or(EINVAL)?,
-            data,
-        )?;
         *self.records.get_mut(self.draft_count).ok_or(EINVAL)? = r;
         self.draft_count += 1;
         self.draft_pages += r.count;
         Ok(())
+    }
+    pub(crate) fn add_member(
+        &mut self,
+        owner: u64,
+        seq: u16,
+        off: u64,
+        len: u64,
+        plan: &[u64],
+        data: &[u8],
+        cache: &mut [u8],
+    ) -> Res<()> {
+        if cache.len()!=CACHE {return Err(EINVAL);}
+        let start = self.draft_pages.checked_mul(BLOCK).ok_or(OVERFLOW)?;
+        self.record_member(owner,seq,off,len,plan,data)?;
+        copy(cache.get_mut(start..start.checked_add(data.len()).ok_or(OVERFLOW)?).ok_or(EINVAL)?,data)
     }
     pub(crate) fn commit_draft(
         &mut self,
@@ -623,6 +687,10 @@ impl State {
         scratch: &mut [u8],
         cache: &[u8],
     ) -> Res<()> {
+        self.commit_payload(io,scratch,CommitPayload::Copied(cache))
+    }
+    fn commit_payload(&mut self,io:&mut impl Io,scratch:&mut [u8],payload:CommitPayload<'_>)->Res<()> {
+        let cache=match &payload {CommitPayload::Copied(c)|CommitPayload::Immutable(c)=>*c};
         if self.count != 0
             || self.draft_count != self.want_count
             || self.draft_pages != self.want_pages
@@ -664,6 +732,7 @@ impl State {
         s.encode(&self.desc, scratch)?;
         let marker = self.desc.block(s.slot()?)?;
         let data = cache.get(..d * BLOCK).ok_or(EUCLEAN)?;
+        if let CommitPayload::Copied(_) = payload {
         for x in self.index.get(..d).ok_or(EUCLEAN)? {
             let b = cache
                 .get(x.page * BLOCK..(x.page + 1) * BLOCK)
@@ -671,6 +740,7 @@ impl State {
             if crc32c(b) != x.crc {
                 return Err(EUCLEAN);
             }
+        }
         }
         // Header and DATA complete before independent marker; no HOME or reuse.
         io.write_run(self.desc.block(2)?, h)?;
@@ -1119,6 +1189,30 @@ mod tests {
             assert_eq!(v, new);
         }
         new
+    }
+    #[test]
+    fn immutable_epoch_exact_wire_and_cached_integrity() {
+        let (mut d,mut live,mut c,mut scratch)=init();
+        stage(&mut live,&mut c);
+        live.commit_draft(&mut d,&mut scratch,&c).unwrap();
+        let (mut other,mut owner,mut stage,mut b)=init();
+        for i in 0..3{stage[i*BLOCK..(i+1)*BLOCK].copy_from_slice(&post(i));}
+        let mut partial=ImmutableEpoch::new(&mut owner,&stage,2,3).unwrap();
+        partial.member(64,1,0,(2*BLOCK) as u64,&PH[..2]).unwrap();
+        assert_eq!(partial.commit(&mut other,&mut b),Err(EINVAL));
+        assert_eq!(other.writes,0);
+        let mut snap=ImmutableEpoch::new(&mut owner,&stage,2,3).unwrap();
+        snap.member(64,1,0,(2*BLOCK) as u64,&PH[..2]).unwrap();
+        snap.member(64,1,(3*BLOCK) as u64,(BLOCK-17) as u64,&PH[2..]).unwrap();
+        snap.commit(&mut other,&mut b).unwrap();
+        assert_eq!(other.stable,d.stable);assert_eq!(other.trace,d.trace);
+        stage[511]^=1;let writes=other.writes;
+        assert_eq!(owner.checkpoint_cached(&mut other,&stage,&mut b,false),Err(EUCLEAN));
+        assert_eq!(other.writes,writes);
+        stage[511]^=1;
+        owner.checkpoint_cached(&mut other,&stage,&mut b,false).unwrap();
+        live.checkpoint_cached(&mut d,&c,&mut scratch,false).unwrap();
+        assert_eq!(other.stable,d.stable);assert_eq!(other.trace,d.trace);
     }
     #[test]
     fn ordinary_append_and_home_cuts() {

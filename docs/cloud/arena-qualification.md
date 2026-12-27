@@ -51,3 +51,8 @@ QEMU 10.0.13; guest Linux 7.3.8-arch1-1 (image SHA256 bd29bdc2a71924ae76a60fc7fc
 The ACK-cut followed by a fresh guest boot passed. The independent oracle required original HOME at the cut, full exact ACTIVE selector/description/payload including all target addresses and CRCs, then new HOME plus CLEAN generation four after replay; stock kernel ntfs3 and ntfscat both read exact bytes.
 
 Mode `media` additionally damages exactly one byte of **copies** of the acknowledged image. Payload or descriptor damage produced EUCLEAN (117) before HOME and no bytes changed. Damage to the only latest ACTIVE selector caused the old CLEAN to be chosen, confirmed by unchanged old HOME. This intentionally failing persistence property is **outside** the original power-cut-only contract. A generation with independent redundant copies needs separate proof before extending the fault model. There is no claim of general media-fault or Windows qualification.
+
+### Source-only full parser suite
+`python3 scripts/arena-parser-gate.py` creates a separate scratch image set instead of requiring a historical disk image on GitHub. Requires a C compiler, libntfs-3g development headers/library, guest NTFS3/QEMU described above, and Rust (`RNTFS_PARSER_RUSTC` optional). It uses mkntfs/ntfscp plus the native library on a regular file, verifies every sparse run and all 4 MiB of logical data using independent ntfsinfo/ntfscat. The recreated fixture is not the historical fixed-SHA image. Legacy `test-vm.sh` still checks its original fixture hash unchanged.
+
+Fresh execution of this source-only gate: **165 passed, 0 failed, 2 intentionally ignored**. Native sparse mapping contained four allocated clusters alternating with four 255-cluster holes; all logical data independently matched.
