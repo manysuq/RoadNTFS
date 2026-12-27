@@ -11,3 +11,7 @@ Linux 7.3.8, QEMU virtio 512-byte logical / 4 KiB physical, cache=none, fresh 12
 Physical control bytes show that **both** descriptor banks held F records with the same correct fragmented owner mask before the final S. Checked unmount and a fresh cold read for every stage (no image writes); final read-only stock ntfs3 returned the complete target **and** reservation byte-for-byte, also without changing the image digest. Independent native FILE encoding, allocation bitmap, full physical seed ranges and untouched image bytes match; normal guest reports no I/O error.
 
 These figures have no power-loss or throughput implication. The same-mount dispatcher and automatic fallback are separate follow-on experiments until independently verified.
+
+## Same mounted kernel instance and retained application handles
+
+The live transition qualification subsequently passed on split MFT geometry: two buffered S transactions and four F transactions in one mount, including a mixed-native-extent F immediately following unsynced S, and another F immediately following an fsync-acknowledged but not yet homed S. Both paths emitted an actual synchronous native drain before F (epochs 1, 2). Six real attempts completed, retained FD/refault checks matched, cold RoadNTFS changed no bytes, stock ntfs3 read the entire target and reservation. Final target SHA-256 prefix f3195c2b0bafdb03. Experimental family selection here is explicit by O_DSYNC/ordinary handle, not automatic. See LIVE.md. Still not power-loss qualification.
