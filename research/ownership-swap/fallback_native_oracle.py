@@ -4,7 +4,7 @@ changes after ownership exchange. Native ntfscat after both alternatives.
 Separate from the abstract coordinator and a kernel integration or WAL test.
 """
 from pathlib import Path
-import tempfile,random,os,shutil
+import tempfile,random,os,shutil,zlib
 from on_image_decision import create,Media,nt
 B=4096
 def main():
@@ -29,6 +29,13 @@ def main():
    target=new if stale else new[:pos]+patch+new[pos+B:]
    scratch=old[:pos]+patch+old[pos+B:] if stale else old
    assert read(d,'stream.bin')==target and read(d,'lab-reserved.bin')==scratch and read(d,'$Bitmap')==bmp
+   # Deliberately model the over-strict cross-protocol checker, not a call
+   # to a mixed kernel. Last transfer's payload hash is correct at CLEAN,
+   # but a subsequent legitimate fixed write does not advance map epoch.
+   with Media(d,root) as reopened:
+    assert reopened.checked_clean()==2 and physical(reopened)==after
+   assert (zlib.crc32(target)==zlib.crc32(new))==stale
+   if not stale:print('RETIRED_DIGEST_NEGATIVE: valid replanned fixed write changed user digest; clean layout unchanged. Stale CLEAN payload checker would false-refuse.')
    base=bytearray(im.read_bytes());base[off+pos:off+pos+B]=patch;assert d.read_bytes()==base
   print('NATIVE_STALE_PLAN_PASS: old LCN silently changes reserved file, current LCN changes intended target; full streams, bitmap, every image byte checked on both clones. Not a mixed kernel gate.')
 if __name__=='__main__':main()
