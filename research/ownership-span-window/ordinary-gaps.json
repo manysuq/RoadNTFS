@@ -1,0 +1,162 @@
+{
+  "group": 8,
+  "layout": "gaps",
+  "scope": "single 128KiB O_RDWR pwrite each; fsync per group; mounted+warm/clean drain reported separately; clean stock ntfs3 full readback; matched TCG only",
+  "full_road_volume_sha256": {
+    "span256": "65451fe332bb55f915cd59cc2d54e5b524faca6d6ec2a84fbb23b884e131a0ec",
+    "span64": "65451fe332bb55f915cd59cc2d54e5b524faca6d6ec2a84fbb23b884e131a0ec"
+  },
+  "target_sha256": "d08383b0e6ab6d76fbf1af65add51d6e5645e95f6cabe8b91f394144cb30e959",
+  "cases": [
+    {
+      "trial": 1,
+      "mode": "span256",
+      "group": 8,
+      "repeat": 0,
+      "calls": 16,
+      "size": 131072,
+      "acks": 2,
+      "mount_open_ns": 482372648,
+      "mount_open_rd": 33320,
+      "warm_ns": 190961134,
+      "drain_ns": 81937556,
+      "cold_total_ns": 673333782,
+      "rd": 0,
+      "wr": 4320,
+      "flush": 22,
+      "ack_ns": [
+        64928016,
+        44095562
+      ],
+      "fsync_ns": [
+        50142103,
+        34289720
+      ],
+      "pwrite_ns": [
+        4513333,
+        2204175,
+        1040411,
+        1405278,
+        1459679,
+        1390347,
+        1173157,
+        1497764,
+        1466489,
+        1237662,
+        1227887,
+        1086019,
+        1132396,
+        1096584,
+        1295537,
+        1201778
+      ],
+      "decisions": [
+        64,
+        64,
+        64,
+        64,
+        64,
+        64,
+        64,
+        64
+      ]
+    },
+    {
+      "trial": 1,
+      "mode": "span64",
+      "group": 8,
+      "repeat": 0,
+      "calls": 16,
+      "size": 131072,
+      "acks": 2,
+      "mount_open_ns": 477129063,
+      "mount_open_rd": 33320,
+      "warm_ns": 175438147,
+      "drain_ns": 48977967,
+      "cold_total_ns": 652567210,
+      "rd": 0,
+      "wr": 4320,
+      "flush": 22,
+      "ack_ns": [
+        83876199,
+        42583981
+      ],
+      "fsync_ns": [
+        65390180,
+        33554473
+      ],
+      "pwrite_ns": [
+        7467457,
+        2995971,
+        1017368,
+        1223381,
+        900206,
+        1653716,
+        2202839,
+        968757,
+        1258384,
+        1074062,
+        1222170,
+        905674,
+        936299,
+        1530534,
+        1029226,
+        1037609
+      ],
+      "decisions": [
+        64,
+        64,
+        64,
+        64,
+        64,
+        64,
+        64,
+        64
+      ]
+    },
+    {
+      "trial": 1,
+      "mode": "stock",
+      "group": 8,
+      "repeat": 0,
+      "calls": 16,
+      "size": 131072,
+      "acks": 2,
+      "mount_open_ns": 54581454,
+      "mount_open_rd": 448,
+      "warm_ns": 54067852,
+      "drain_ns": 10644385,
+      "cold_total_ns": 108649306,
+      "rd": 0,
+      "wr": 4128,
+      "flush": 3,
+      "ack_ns": [
+        30006339,
+        13417128
+      ],
+      "fsync_ns": [
+        17563886,
+        6065462
+      ],
+      "pwrite_ns": [
+        6176966,
+        1347675,
+        783804,
+        786317,
+        835831,
+        738378,
+        812777,
+        914286,
+        1272584,
+        1258914,
+        677567,
+        1051528,
+        812166,
+        727501,
+        774531,
+        745228
+      ],
+      "decisions": []
+    }
+  ]
+}
