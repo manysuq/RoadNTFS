@@ -78,6 +78,14 @@ int main(void) {
   }
   check(!mount("/dev/vda","/mnt","rustntfs",MS_NOSUID|MS_NODEV,"experimental_overwrite"),"RoadNTFS lab mount");
   hidden();
+  if(mode==4) {
+    /* Real block-device pagecache prepopulation within this disposable
+     * guest, serial and CLOSED before any writable FD/epoch starts. */
+    unsigned char *warm=malloc(1U<<20);int vr=open("/dev/vda",O_RDONLY);
+    check(warm&&vr>=0,"warm checked scratch volume");
+    for(int w=0;w<128;w++)check(pread(vr,warm,1U<<20,(off_t)w<<20)==1<<20,"warm all physical folios");
+    check(!close(vr),"close prewarm FD");free(warm);
+  }
   for(int j=0;j<3;j++){char p[32];snprintf(p,sizeof(p),"/expected-%d",j);fd=open(p,O_RDONLY);check(fd>=0,"oracle open");exact_fd(fd,expected[j],N);close(fd);}
   int r=open("/mnt/stream.bin",O_RDONLY),w=open("/mnt/stream.bin",O_RDWR);
   unsigned char *buf=malloc(N);check(r>=0&&w>=0&&buf,"retained file FDs");

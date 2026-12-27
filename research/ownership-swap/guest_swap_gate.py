@@ -82,6 +82,7 @@ def instrument(dst,header):
         if p.suffix in ('.rs','.c') or p.name=='Makefile':shutil.copyfile(p,dst/p.name)
     (dst/'swap_fixture.h').write_text(header)
     shutil.copyfile(HERE/'guest_swap_kernel.h',dst/'guest_swap_kernel.h')
+    shutil.copyfile(HERE/'guest_swap_extent.h',dst/'guest_swap_extent.h')
     shutil.copyfile(HERE/'guest_swap_rust.rs',dst/'guest_swap_rust.rs')
     parser=dst/'parser.rs';rust=parser.read_text();nt.ck(rust.count('mod journal;')==1,'parser source drift')
     parser.write_text(rust.replace('mod journal;','mod journal;\n#[path="guest_swap_rust.rs"]\nmod swap_group_lab;'))
@@ -184,7 +185,7 @@ def main():
             buildroot=t/'src';instrument(buildroot,header);ko=build(buildroot,kernel)
             clean=mkinit(t,values,ko,init.read_bytes(),0,0,0);rec={i:mkinit(t,values,ko,init.read_bytes(),1,0,i) for i in (0,1)}
             img=t/'clean.img';shutil.copyfile(image,img)
-            log=runvm(kernel,img,clean);nt.ck('SWAP_GUEST_ACK=2' in log and log.count('rust_group=1')==2,'two real Rust-planned VFS epochs')
+            log=runvm(kernel,img,clean);nt.ck(log.count('OWNERSHIP_EXTENT windows=4 fallback=0 bytes=16777216')==2,'fast extent IO actually used for both generations');nt.ck('SWAP_GUEST_ACK=2' in log and log.count('rust_group=1')==2,'two real Rust-planned VFS epochs')
             sector_count=32768+6*8+len(base)*8
             observed=re.findall(r'OWNERSHIP_SECTORS epoch=(\d+) sectors=(\d+)',log)
             nt.ck(observed==[('1',str(sector_count)),('2',str(sector_count))],'unexpected guest block write amplification')
