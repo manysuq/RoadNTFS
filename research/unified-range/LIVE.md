@@ -1,0 +1,7 @@
+# Test-only, same-mount family transition
+
+An optional static module parameter enables a single admitted file and two simultaneous file descriptors: ordinary buffered writes use S; aligned synchronous (O_DSYNC) writes up to 16 KiB use F. This is a test policy, not a production recommendation to change user-visible durability semantics.
+
+Under the inode lock, F excludes new user S writers, acquires the invalidate lock, waits for already dirty writeback **without** holding the volume lock, and discards stale clean folios. It then takes the volume lock and drains any ACKed-but-not-native S before validating the real MFT/runlists and starting fixed HOME. Error/closing checks precede selection; a former write error is not turned into a successful F. Its invalidation lock stays held through durable fixed HOME, and locks are released in reverse order. Native-map epoch does not advance on F.
+
+The normal QEMU test leaves two S pages dirty and immediately replaces a four-page mixed-ownership span through a retained O_DSYNC FD. It then retires both earlier S slots, permits a second S fsync without waiting for its worker, and immediately writes another F. Assertions cover the explicit old-S drain for both epochs, warm and evicted retained-FD reads, all logical and physical bytes in both files, full native metadata, bitmap, bystanders, cold RoadNTFS and native ntfs3 read-only. This says nothing about power-loss behavior.
