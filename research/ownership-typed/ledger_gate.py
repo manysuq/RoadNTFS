@@ -25,6 +25,10 @@ def dirty_block(raw):
     nt.p16(rec,off+10,1)
     return raw[:3*1024]+nt.rec_encode(rec,512)
 def generate(t,split,values,reserved):
+    # The size-qualified small-pool COW fixture shares this positive
+    # native scanner, not the equal-sized swap generator. Legacy callers
+    # still pass N and get the identical full-twin groups.
+    reserve_n=len(reserved);assert len(values[0])==N and reserve_n in (N,64*B)
     d=t/'baseline.img'
     with d.open('xb') as f:f.truncate(V)
     nt.cli('mkntfs','-F','-q','-Q','-s','512','-c','4096','-L','ROADTYPED',str(d))
@@ -52,7 +56,7 @@ def generate(t,split,values,reserved):
         raws=tuple(rd(p,1024) for p in pos)
         dec=tuple(nt.rec_decode(z,512) for z in raws)
         runs=[nt.data(z)[3] for z in dec]
-        nt.ck(all(len(rr)==1 and rr[0][0]==0 for rr in runs) and [rr[0][2]*B for rr in runs]==[N,N,CTL],'prealloc')
+        nt.ck(all(len(rr)==1 and rr[0][0]==0 for rr in runs) and [rr[0][2]*B for rr in runs]==[N,reserve_n,CTL],'prealloc')
         nt.ck(all(nt.get(z,18,'H')==1 and nt.get(z,44,'I')==i for z,i in zip(dec,ids)),'fixture identity')
         ranges=[rr[0][1]*B for rr in runs];ctl=ranges[2]
         guard=nt.mapstart(mft,0,B,B);nt.ck(guard==mft_base,'primary dirty group')
@@ -60,7 +64,7 @@ def generate(t,split,values,reserved):
         nt.ck(mm==[(0,mirror//B,1)],'independent mirror owner geometry')
         clean=[rd(guard,B),rd(mirror,B)];dirty=[dirty_block(x) for x in clean]
         control=rd(cp,B);groups=[tuple(rd(p,B) for p in plans)]
-        for epoch in range(1,4):
+        for epoch in (range(1,4) if reserve_n==N else ()):
             prev=groups[-1];ps=[]
             for j in range(2):
                 k=plans.index(pos[j]//B*B);start=pos[j]%B
@@ -84,7 +88,7 @@ def generate(t,split,values,reserved):
         mblen=int.from_bytes(mb_dec[j+1:j+1+(typ&15)],'little')
         mblcn=int.from_bytes(mb_dec[j+1+(typ&15):j+1+(typ&15)+(typ>>4)],'little',signed=True)
         nt.ck(mblen>=1 and mblcn>0,'MFT bitmap locator')
-        intervals=sorted(list(zip(ranges,[N,N,CTL]))+[(p,B) for p in plans+[cp,guard,mirror]]+[(al_lcn*B,N)])
+        intervals=sorted(list(zip(ranges,[N,reserve_n,CTL]))+[(p,B) for p in plans+[cp,guard,mirror]]+[(al_lcn*B,N)])
         nt.ck(all(x>=16*1024 and x+l<=y for (x,l),(y,_) in zip(intervals,intervals[1:])) and intervals[-1][0]+intervals[-1][1]<V,'anchor aliases or bounds')
         seq=tuple(nt.get(z,16,'H') for z in dec)
         cookie=hashlib.sha256(boot+struct.pack('<'+str(len(plans)+11)+'Q',*plans,*ranges,*ids,*seq,guard,mirror)+control+b''.join(groups[0])+b''.join(clean)).digest()
