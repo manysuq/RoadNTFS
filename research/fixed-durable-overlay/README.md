@@ -44,3 +44,25 @@ device power-loss behavior, general-volume support, or faster sustained
 writes. Single-slot reuse still waits for the previous native checkpoint.
 The head is not for merge or deployment. Run overlay.py, partial.py and
 paired.py only with the synthetic regular-file guest SDK used by #22.
+
+### Timing: semantics yes, sustained performance **not** established
+
+One unchanged module, fixed-session guard ON in both RoadNTFS arms,
+60s delayed worker, one prepared seed cloned for each guest, three
+rotated triples. 64 × 16 KiB sequential each followed by fsync: 1 MiB
+per run. Timer includes final close, clean native unmount and drain.
+Every result also passed complete offline target, reserve and bitmap.
+
+| Paired total, including native drain | Trial 1 | Trial 2 | Trial 3 | Median ratio |
+|---|---:|---:|---:|---:|
+| Overlay / immediate HOME | 1.290 | 1.222 | 0.808 | **1.222** |
+| Overlay / stock ntfs3 | 4.682 | 4.249 | 5.432 | **4.682** |
+
+Each RoadNTFS variant wrote 4880 KiB with 450 flushes; native wrote
+1536 KiB with 65. Early ACK doesn't remove any native I/O here. Across
+the three runs the medians of first-call latencies were 138.5 ms overlay,
+153.7 ms immediate, 140.0 ms native; those individual startup numbers
+are too noisy to promote as a speedup. Median within-run p95s were
+36.1, 41.4, and 8.5 ms respectively. All 576 epoch samples and raw
+device counters are in paired-results.json. Paired total ratios, not a
+division of independently sorted marginal timings, are the primary result.
