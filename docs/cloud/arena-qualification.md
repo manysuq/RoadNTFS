@@ -18,7 +18,7 @@ Run as an ordinary user. Do not copy test binaries into this source repository.
    A single exact run is not a performance result.
 
 ## Fault model boundary
-This initial gate tests a power cut on an otherwise readable device. Do not infer tolerance of a newly corrupted latest selector after its acknowledged fsync:
+This initial gate tests a QEMU process cut on an otherwise readable synthetic backing file. Do not infer tolerance of a newly corrupted latest selector after its acknowledged fsync:
 with one valid older clean selector and a now-checksum-invalid newly damaged active selector, that media fault can be indistinguishable from an interrupted publication.
 Power-cut atomicity, deliberate media corruption, post-disconnect data retention, and Windows compatibility are distinct claims. No generic filesystem durability claim is made here.
 
@@ -27,3 +27,27 @@ Power-cut atomicity, deliberate media corruption, post-disconnect data retention
 Disk images (including a tracked synthetic sparse fixture), binary modules, build output directories, raw logs, and local paths were not transferred.
 The original unmodified histories stay on their original computer. This repository contains committed project states, not uncommitted side experiments.
 The sparse legacy fixture is not needed by this arena probe. The default `main` is the original baseline, not a merge of every experimental branch.
+
+## Measured cloud baseline (single guest, TCG, no KVM)
+Ordinary buffered O_RDWR, one 16 MiB contiguous overwrite in 128 × 128 KiB pwrite calls, one fsync, then close + unmount. Each trial starts from the same synthetic native fixture, separate clone. Five alternating pairs, not five parallel writers. Times in ms, readback outside timers. The two filesystems do not claim identical durability.
+
+|Pair|Driver|Accept|fsync|drain|total|
+|---:|:---|---:|---:|---:|---:|
+|1|ntfs3|44.247|57.539|34.457|136.243|
+|1|RoadNTFS|51.309|431.617|319.917|802.843|
+|2|RoadNTFS|52.213|377.513|342.592|772.317|
+|2|ntfs3|41.998|37.632|22.118|101.747|
+|3|ntfs3|49.507|58.410|22.575|130.491|
+|3|RoadNTFS|45.893|348.218|358.734|752.845|
+|4|RoadNTFS|40.080|310.915|263.904|614.900|
+|4|ntfs3|34.502|42.307|16.329|93.137|
+|5|ntfs3|33.742|38.739|13.338|85.818|
+|5|RoadNTFS|43.883|321.041|288.328|653.252|
+
+Median paired elapsed RoadNTFS / ntfs3 ratios: accept 1.16×, fsync 7.50×, drain 15.89×, total 6.60×. Do not extrapolate TCG numbers to a physical NVMe.
+
+QEMU 10.0.13; guest Linux 7.3.8-arch1-1 (image SHA256 bd29bdc2a71924ae76a60fc7fc5eb1794fb224e6dd8c70bc0b0811c351a79f7c). Module built with Arch rustc 1.100.1, Debian GCC 14.2; its SHA256 is 6b1b28d1a6024be3bb4001f47b7612f4d672f61e2aa75f185f5d8b5b27bc1c29. Guest image differs from host, Kbuild reported this kernel was originally built using GCC 16.2.1.
+
+The ACK-cut followed by a fresh guest boot passed. The independent oracle required original HOME at the cut, full exact ACTIVE selector/description/payload including all target addresses and CRCs, then new HOME plus CLEAN generation four after replay; stock kernel ntfs3 and ntfscat both read exact bytes.
+
+Mode `media` additionally damages exactly one byte of **copies** of the acknowledged image. Payload or descriptor damage produced EUCLEAN (117) before HOME and no bytes changed. Damage to the only latest ACTIVE selector caused the old CLEAN to be chosen, confirmed by unchanged old HOME. This intentionally failing persistence property is **outside** the original power-cut-only contract. A generation with independent redundant copies needs separate proof before extending the fault model. There is no claim of general media-fault or Windows qualification.

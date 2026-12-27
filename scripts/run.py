@@ -543,12 +543,12 @@ def initramfs(kind, guest, old_module=None):
         extra.append("-DMETABENCH_NAMEEDIT=1")
     if source in ("bulk","promote","large","allocate","grow","free_one","two","mapped","many","release") and os.environ.get("RNTFS_BATCH_ALLOC_TEST")=="1":
         extra.append("-DRNTFS_BATCH_ALLOC_TEST=1")
-    arena_modes = {"arena-cloud-"+m: m for m in ("clean","native","cut","recover")}
+    arena_modes = {"arena-cloud-"+m: m for m in ("clean","native","cut","recover","refuse","old")}
     if kind in arena_modes:
         source="arena_cloud_gate"
         extra=["-DARENA_"+arena_modes[kind].upper()+"=1"]
     run("cc","-Wall","-Wextra","-O2","-static","-pthread",*extra,ROOT/"guest"/(source+".c"),"-o",root/"init")
-    if kind not in ("prepare","attrlist-prepare","prepare-dirperf"):
+    if kind not in ("prepare","attrlist-prepare","prepare-dirperf","arena-cloud-native"):
         shutil.copyfile(ROOT/"rust_ntfs.ko",root/"rust_ntfs.ko")
     if old_module is not None:
         old_module=regular(old_module)
@@ -831,7 +831,7 @@ def qemu(archive, paths, log, writable=False, fault_config=None, cut_marker=None
     unlink_faults+=("redo-m3-success-cut.cpio.gz","redo-m3-worker-fail.cpio.gz")
     expected.update({f"redo-m2-{mode}.cpio.gz":1 for mode in ("init","fail","recover-old","recover-new")})
     unlink_faults+=("redo-m2-fail.cpio.gz",)
-    expected.update({f"arena-cloud-{m}.cpio.gz":1 for m in ("clean","native","cut","recover")})
+    expected.update({f"arena-cloud-{m}.cpio.gz":1 for m in ("clean","native","cut","recover","refuse","old")})
     if writable and (expected.get(archive.name)!=len(paths) or
                      any(p.resolve().parent!=archive.resolve().parent for p in paths)):
         raise RuntimeError("Unsafe writable guest request")

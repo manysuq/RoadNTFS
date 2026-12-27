@@ -33,13 +33,18 @@ int main(void){
  module("/ntfs3.ko");check(!mount("/dev/vda","/mnt","ntfs3",0,"iocharset=utf8"),"native mount");
 #else
  module("/rust_ntfs.ko");
-#ifdef ARENA_RECOVER
+#if defined(ARENA_REFUSE)
+ errno=0;int mr=mount("/dev/vda","/mnt","rustntfs",0,"experimental_redo_async" COMMON);
+ int e=errno;printf("ARENA_MEDIA_REFUSAL rc=%d errno=%d\n",mr,e);
+ check(mr==-1 && (e==EUCLEAN||e==EIO),"bad ACTIVE payload/description must refuse before HOME");
+ end(1);
+#elif defined(ARENA_RECOVER) || defined(ARENA_OLD)
  check(!mount("/dev/vda","/mnt","rustntfs",0,"experimental_redo_async" COMMON),"arena recovery");
 #else
  check(!mount("/dev/vda","/mnt","rustntfs",0,"experimental_redo_async_init" COMMON),"arena init");
 #endif
 #endif
-#ifndef ARENA_RECOVER
+#if !defined(ARENA_RECOVER) && !defined(ARENA_OLD)
  int fd=open("/mnt/stream.bin",O_RDWR);check(fd>=0,"stream");int flags=fcntl(fd,F_GETFL);check(flags>=0&&!(flags&(O_SYNC|O_DIRECT|O_APPEND)),"ordinary fd");
  uint64_t a=ns();for(size_t i=0;i<BYTES;i+=UNIT){check(pwrite(fd,expected+i,UNIT,i)==UNIT,"full write");}uint64_t b=ns();
  check(!fsync(fd),"fsync");uint64_t c=ns();
@@ -47,11 +52,11 @@ int main(void){
  puts("ARENA_FSYNC_ACK_CUT");for(;;)pause();
 #endif
  check(!close(fd),"close writer");
-#else
+#elif defined(ARENA_RECOVER)
  verify();
 #endif
  check(!umount("/mnt"),"drain");
-#ifndef ARENA_RECOVER
+#if !defined(ARENA_RECOVER) && !defined(ARENA_OLD)
  uint64_t d=ns();printf("ARENA_TIME acceptance_ns=%llu fsync_ns=%llu drain_ns=%llu total_ns=%llu\n",(unsigned long long)(b-a),(unsigned long long)(c-b),(unsigned long long)(d-c),(unsigned long long)(d-a));
 #endif
 #ifdef ARENA_NATIVE
@@ -59,5 +64,9 @@ int main(void){
 #else
  check(!syscall(SYS_delete_module,"rust_ntfs",0),"unload arena");
 #endif
- module("/ntfs3.ko");check(!mount("/dev/vda","/mnt","ntfs3",MS_RDONLY,"iocharset=utf8"),"native read after drain");verify();check(!umount("/mnt"),"unmount native");end(1);
+ module("/ntfs3.ko");check(!mount("/dev/vda","/mnt","ntfs3",MS_RDONLY,"iocharset=utf8"),"native read after drain");
+#ifndef ARENA_OLD
+ verify();
+#endif
+ check(!umount("/mnt"),"unmount native");end(1);
 }

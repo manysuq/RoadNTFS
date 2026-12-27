@@ -48,7 +48,7 @@ def guest(mode,img,cut=False):
  s=log.read_text(errors='replace');assert ('ARENA_FSYNC_ACK_CUT' if cut else 'ARENA_CLOUD_GUEST=PASS') in s,s[-4000:]
  return s
 def main():
- ap=argparse.ArgumentParser();ap.add_argument('seed',type=pathlib.Path);ap.add_argument('--mode',choices=('clean','native','cut'),required=True);a=ap.parse_args()
+ ap=argparse.ArgumentParser();ap.add_argument('seed',type=pathlib.Path);ap.add_argument('--mode',choices=('clean','native','cut','media'),required=True);a=ap.parse_args()
  if os.geteuid()==0 or not __debug__: raise RuntimeError('Run unprivileged with assertions')
  src=vm.regular(a.seed.resolve());assert src.name=='volume.img' and src.parent.parent==vm.TMP.resolve() and src.parent.name.startswith('arena-native-seed-')
  info=json.loads(vm.regular(src.parent/'identity.json').read_text());before=vm.sha(src)
@@ -58,11 +58,24 @@ def main():
  home=runs[0][1];base=info['anchor_base'];want=expected();seed=src.read_bytes()
  assert hashlib.sha256(seed[home:home+len(want)]).hexdigest()==info['stream_logical_sha']
  d=pathlib.Path(tempfile.mkdtemp(prefix='arena-private-'+a.mode+'-',dir=vm.TMP));img=vm.clone(src,d/'volume.img');print('PRIVATE_GUEST',d,flush=True)
- s=guest(a.mode,img,a.mode=='cut');raw=img.read_bytes()
- if a.mode=='cut':
+ is_cut=a.mode in ('cut','media');s=guest('cut' if is_cut else a.mode,img,is_cut);raw=img.read_bytes()
+ if is_cut:
   # Latest published marker has generation 3; old second selector is clean 2.
   wire(raw,src,info,home,want)
   assert raw[home:home+len(want)]==seed[home:home+len(want)],'unexpected HOME before ACK cut'
+  if a.mode=='media':
+   # These are latent one-byte faults AFTER acknowledged fsync, not an
+   # interrupted write before ACK. CRC is for accident detection only.
+   for name,byte,exp in (('data',base+20*4096+512,'refuse'),('descriptor',base+2*4096+512,'refuse'),('selector',base+4095,'old')):
+    case=d/name;case.mkdir();variant=vm.clone(img,case/'volume.img');assert vm.regular(variant)==variant
+    with variant.open('r+b') as f:
+     f.seek(byte);v=f.read(1);assert len(v)==1;f.seek(byte);assert f.write(bytes([v[0]^0x80]))==1;f.flush();os.fsync(f.fileno())
+    tampered=vm.sha(variant);msg=guest(exp,variant)
+    if exp=='refuse':assert 'ARENA_MEDIA_REFUSAL rc=-1' in msg
+    assert vm.sha(variant)==tampered,'refusal or old-clean attach changed data'
+    assert vm.run('ntfscat',variant,'/stream.bin',capture_output=True).stdout==seed[home:home+len(want)]
+    print('ARENA_CLOUD_MEDIA',name,'mount refused' if exp=='refuse' else 'older CLEAN selected; acknowledged overwrite absent',flush=True)
+   assert vm.sha(src)==before;return
   rec=d/'recover';rec.mkdir();img=vm.clone(img,rec/'volume.img');guest('recover',img);raw=img.read_bytes()
  assert raw[home:home+len(want)]==want and vm.run('ntfscat',img,'/stream.bin',capture_output=True).stdout==want
  assert seedmod.m2.mapping(img,'stream.bin')==runs
