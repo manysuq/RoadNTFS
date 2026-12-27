@@ -69,3 +69,22 @@ For the NTFS gate, use optional repeated `--phase` selectors (8, 9, 3,
 11, 6), layouts `shared`, `split`, or `both`, and `--report` for a new JSON
 summary. Large disk images, binaries and write traces are temporary and
 must not be committed. No performance numbers can be inferred while tracing.
+
+## First verified QEMU run
+
+Base `0699b0e`, QEMU 10.0.13 TCG, Linux 7.3.8-arch1-1, split physical
+MFT groups, 128 MiB disposable image and one aligned 16 MiB overwrite. One
+test invocation checked phases 8/9/3; a second checked 11/6 after narrowing
+the phase-11 instrumentation to the new CLEAN generation (not a warm
+rewrite of INIT). 18 separate crash-image cold boots matched their oracle.
+
+| Cut | Observed device WRITE/FLUSH | Volatile sectors | Outcome |
+|---|---:|---:|---|
+| Before DATA fence | 130/1 | 32768 | Old in all four snapshots |
+| Before ACTIVE fence | 132/2 | 16 | Old if no ACTIVE copy survives; new with one complete or both |
+| Before first HOME fence | 133/3 | 8 | New in drop, all, and both parity subsets |
+| Before new CLEAN fence | 136/4 | 16 | New in drop, all, and both parity subsets |
+| After VFS fsync ACK | 136/5 | 0 | New; separate stock ntfs3 RO compared both complete files, image unchanged |
+
+The [machine-readable results](ownership-split-verified.json) contain only
+counts and phase results. No backing image, executable or payload is included.

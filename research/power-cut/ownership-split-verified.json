@@ -1,0 +1,130 @@
+[
+  {
+    "ack": false,
+    "cases": {
+      "all-survive": {
+        "recovered_epoch": 0,
+        "retained": 32768
+      },
+      "drop-all": {
+        "recovered_epoch": 0,
+        "retained": 0
+      },
+      "even-sectors": {
+        "recovered_epoch": 0,
+        "retained": 16384
+      },
+      "odd-sectors": {
+        "recovered_epoch": 0,
+        "retained": 16384
+      }
+    },
+    "description": "unflushed DATA",
+    "flushes": 1,
+    "layout": "split",
+    "phase": 8,
+    "volatile_sectors": 32768,
+    "writes": 130
+  },
+  {
+    "ack": false,
+    "cases": {
+      "all-survive": {
+        "recovered_epoch": 1,
+        "retained": 16
+      },
+      "drop-all": {
+        "recovered_epoch": 0,
+        "retained": 0
+      },
+      "even-sectors": {
+        "recovered_epoch": 0,
+        "retained": 8
+      },
+      "odd-sectors": {
+        "recovered_epoch": 0,
+        "retained": 8
+      },
+      "one-active-replica": {
+        "recovered_epoch": 1,
+        "retained": 8
+      }
+    },
+    "description": "unflushed ACTIVE replicas",
+    "flushes": 2,
+    "layout": "split",
+    "phase": 9,
+    "volatile_sectors": 16,
+    "writes": 132
+  },
+  {
+    "ack": false,
+    "cases": {
+      "all-survive": {
+        "recovered_epoch": 1,
+        "retained": 8
+      },
+      "drop-all": {
+        "recovered_epoch": 1,
+        "retained": 0
+      },
+      "even-sectors": {
+        "recovered_epoch": 1,
+        "retained": 4
+      },
+      "odd-sectors": {
+        "recovered_epoch": 1,
+        "retained": 4
+      }
+    },
+    "description": "unflushed first HOME",
+    "flushes": 3,
+    "layout": "split",
+    "phase": 3,
+    "volatile_sectors": 8,
+    "writes": 133
+  },
+  {
+    "ack": false,
+    "cases": {
+      "all-survive": {
+        "recovered_epoch": 1,
+        "retained": 16
+      },
+      "drop-all": {
+        "recovered_epoch": 1,
+        "retained": 0
+      },
+      "even-sectors": {
+        "recovered_epoch": 1,
+        "retained": 8
+      },
+      "odd-sectors": {
+        "recovered_epoch": 1,
+        "retained": 8
+      }
+    },
+    "description": "unflushed CLEAN replicas",
+    "flushes": 4,
+    "layout": "split",
+    "phase": 11,
+    "volatile_sectors": 16,
+    "writes": 136
+  },
+  {
+    "ack": true,
+    "cases": {
+      "drop-all": {
+        "recovered_epoch": 1,
+        "retained": 0
+      }
+    },
+    "description": "confirmed VFS fsync",
+    "flushes": 5,
+    "layout": "split",
+    "phase": 6,
+    "stock_probe": "native ntfs3 RO exact target and reserve; image unchanged",
+    "volatile_sectors": 0,
+    "writes": 136
+  }
+]
