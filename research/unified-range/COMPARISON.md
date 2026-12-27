@@ -25,3 +25,22 @@ Per-branch timings used three separate paired trials, not a direct A/B race betw
 2. **Bring the session checkpoint identity into the combined format before inheriting #23 latency claims.** #23 can distinguish the latest user-visible S mapping from lagging native HOME; the mixed v6 F must not write new data to stale native homes. Drain and re-open both FILE records before the first F, bind its owner/view to the selected checkpoint, then verify F→S again. Warm guard reuse in this branch does not by itself integrate #23's S or change its visibility model.
 3. **Reservation size determines admission, not merely footprint.** [#24](https://github.com/manysuq/RoadNTFS/pull/24) can represent a 16 MiB target with a real 256 KiB reciprocal reserve on the tested native layouts. It is an offline transfer/native kernel preflight, not a mixed kernel writer. A frozen example had six occupied slots, 12 target runs, 9 reserve runs. [#19](https://github.com/manysuq/RoadNTFS/pull/19) independently checked all 16,378 candidate F spans of 1–4 pages against the actual mappings. Room in *both* native FILE records or a free slot can run out before accepting a new S write. Neither the old twin mask nor epoch parity identifies compact-pool pages; the persisted decision must encode slot→VCN.
 4. **Practicality gates:** no per-volume recompilation, no hard-coded single owner as a pretend general driver, a common cold/native profile, exact ordinary namespace/bitmap/contents after clean handoff, honest cold-start and warm workloads, and separately qualified recovery. The [runtime profile pilot](../unified-enrollment/README.md) removes one recompile dependency but still requires a trusted test seed. None of these research PRs should be merged as a production driver on the strength of the normal-path numbers.
+
+## Additional matched evidence (separate arms, not pooled)
+
+* Unmodified [generic packed DATA](../packed-baseline/README.md) vs native,
+  64×16 KiB with fsync and clean unmount: 2.42× median paired elapsed
+  (range 0.92–4.57); 2816/1536 KiB writes and 256/65 flush. This existing
+  general path is real, but is not yet a jointly selected S/F format.
+* Holding the native dirty guard across registered F calls (#22):
+  4880 vs prior 5888 KiB and 450 vs 576 flush in the same 64×16 KiB
+  workload. Returning F ACK before its HOME (#27) did not change those
+  counts, nor did it show a consistent elapsed advantage. Do not select
+  single-slot early ACK as a throughput optimization.
+* Compact native S writer (#28): 16 MiB target, 256 KiB reserve (64× less
+  reserve), 16×8 KiB ordinary fsyncs, paired 2.43× native incl final
+  drain, 304/256 KiB written and 38/17 flush. This is **not** the 64×16 KiB
+  workload above, nor a universal compact-reserve capacity guarantee.
+* Strict S cold verification (#25) still reads the complete target; #26
+  also validated explicit immutable read-time mode on an actual closed
+  writer epoch. The full-scrub and lazy contracts must be described separately.
