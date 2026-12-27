@@ -1,0 +1,99 @@
+[
+  {
+    "phase": 6,
+    "description": "confirmed VFS fsync with old HOME",
+    "writes": 39,
+    "flushes": 4,
+    "volatile_sectors": 0,
+    "cases": {
+      "drop-all": {
+        "retained": 0,
+        "recovered_epoch": 1
+      }
+    },
+    "ack": true,
+    "stock_probe": "stock ntfs3 RO 16MiB exact; recovered image unchanged"
+  },
+  {
+    "phase": 1,
+    "description": "completed WAL payload before fence",
+    "writes": 37,
+    "flushes": 2,
+    "volatile_sectors": 32912,
+    "cases": {
+      "drop-all": {
+        "retained": 0,
+        "recovered_epoch": 0
+      },
+      "even-sectors": {
+        "retained": 16456,
+        "recovered_epoch": 0
+      },
+      "odd-sectors": {
+        "retained": 16456,
+        "recovered_epoch": 0
+      },
+      "keep-all": {
+        "retained": 32912,
+        "recovered_epoch": 0
+      }
+    },
+    "ack": false
+  },
+  {
+    "phase": 2,
+    "description": "completed ACTIVE copies before fence",
+    "writes": 39,
+    "flushes": 3,
+    "volatile_sectors": 16,
+    "cases": {
+      "drop-all": {
+        "retained": 0,
+        "recovered_epoch": 0
+      },
+      "even-sectors": {
+        "retained": 8,
+        "recovered_epoch": 0
+      },
+      "odd-sectors": {
+        "retained": 8,
+        "recovered_epoch": 0
+      },
+      "keep-all": {
+        "retained": 16,
+        "recovered_epoch": 1
+      },
+      "one-active-replica": {
+        "retained": 8,
+        "recovered_epoch": 1
+      }
+    },
+    "ack": false
+  },
+  {
+    "phase": 3,
+    "description": "completed HOME before fence",
+    "writes": 71,
+    "flushes": 4,
+    "volatile_sectors": 32768,
+    "cases": {
+      "drop-all": {
+        "retained": 0,
+        "recovered_epoch": 1
+      },
+      "even-sectors": {
+        "retained": 16384,
+        "recovered_epoch": 1
+      },
+      "odd-sectors": {
+        "retained": 16384,
+        "recovered_epoch": 1
+      },
+      "keep-all": {
+        "retained": 32768,
+        "recovered_epoch": 1
+      }
+    },
+    "ack": true
+  }
+]

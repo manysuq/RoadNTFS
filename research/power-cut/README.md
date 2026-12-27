@@ -42,3 +42,22 @@ or host mount is part of the test.
 Optional repeated `--phase` selectors: 1, 2, 3, 6.
 Use `--report` for a new JSON result file; do not commit guest images,
 archives, or raw block traces.
+
+## First verified mirrored-v2 run
+
+Base `79f2add`, QEMU 10.0.13 TCG, Linux 7.3.8-arch1-1, fresh
+native 128 MiB regular synthetic seed. Four actual trace cuts yielded
+14 independently checked cold reconstructed boots.
+
+| Cut | Observed device WRITE/FLUSH | Volatile sectors | Outcome |
+|---|---:|---:|---|
+| Before WAL payload fence | 37/2 | 32912 | Old in all four snapshots |
+| Before ACTIVE publication fence | 39/3 | 16 | Old if no complete ACTIVE survives; new with one complete or both |
+| After VFS fsync with HOME still old | 39/4 | 0 | New after cold replay; independent stock ntfs3 RO 16 MiB exact |
+| Before HOME fence, after VFS fsync | 71/4 | 32768 | New in drop, all, and both parity subsets |
+
+The [machine-readable results](arena-v2-verified.json) contain only counts
+and outcomes. The old-HOME post-ACK image really contained the complete
+stable 128-member/4096-page WAL, not already checkpointed user data. No
+modified driver sources, backing image, executable or payload is included
+in this commit.
