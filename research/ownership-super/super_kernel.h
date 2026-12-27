@@ -29,9 +29,28 @@ static int super_restore_vector(struct super_block *sb,struct typed_work *w,cons
     struct rntfs_sb *m=sb->s_fs_info;size_t i;int rc;
     if(m->sp_crc)return -EUCLEAN;
     m->sp_crc=kvcalloc(SWAP_BYTES/B,sizeof(*m->sp_crc),GFP_NOFS);if(!m->sp_crc)return -ENOMEM;
-    for(i=0;i<SWAP_BYTES/B;i++){
-        rc=rntfs_read_disk(sb,rphys(d->next,i),w->a,B);if(rc)return rc;
-        m->sp_crc[i]=cpu_to_le32(typed_crc(w->a,B));
+    /*
+     * All selected pages are mandatory, not a heuristic warmup. Queue exact
+     * contiguous physical spans under a plug, then consume through the same
+     * coherent sb_bread path as the original per-page verifier. Never cross
+     * an ownership boundary, accept an unchecked page, or change the digest.
+     * Bounded windows also avoid allocating a large contiguous buffer.
+     */
+    for(i=0;i<SWAP_BYTES/B;){
+        size_t end=min_t(size_t,SWAP_BYTES/B,i+RNTFS_BATCH/B),j=i;
+        struct blk_plug plug;
+        blk_start_plug(&plug);
+        while(j<end){
+            size_t k=j+1;u64 start=rphys(d->next,j);
+            while(k<end&&rphys(d->next,k)==start+(k-j)*B)k++;
+            rntfs_readahead_disk(sb,start,(k-j)*B);
+            j=k;
+        }
+        blk_finish_plug(&plug);
+        for(;i<end;i++){
+            rc=rntfs_read_disk(sb,rphys(d->next,i),w->a,B);if(rc)return rc;
+            m->sp_crc[i]=cpu_to_le32(typed_crc(w->a,B));
+        }
     }
     if(d->gen&&typed_crc((u8 *)m->sp_crc,SWAP_BYTES/B*sizeof(*m->sp_crc))!=d->whole)return -EUCLEAN;
     return 0;
