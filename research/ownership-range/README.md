@@ -76,3 +76,33 @@ production fallback on fragmentation. Range/file-space refusal is before
 on-disk mutation and propagates buffered writeback failure. The first
 prototype still spends up to nine 4 KiB descriptor pages and multiple flushes
 per transaction; do not infer equality with ntfs3 from reduced DATA alone.
+
+## Qualified checkpoint (cloud, 7.3.8-arch1-1)
+
+Two actual buffered VFS transactions each submitted 8192 shadow DATA bytes
+(two separated 4096-byte folios). They both returned fsync success and saw
+the new target on eviction/refault before HOME. A frozen second ACTIVE image
+had the exact native **first** MFT generation, two exact GUARD/ACTIVE selector
+copies, exact descriptor, and bit-for-bit correct contents of both 16 MiB
+physical twins. Reboot of a separate copy replayed generation 2; ntfs-3g
+and a further independent stock Linux ntfs3 read-only guest read the exact
+target and complementary reservation. All unrelated image bytes and the
+allocation bitmap matched. This is a 2048-fold decrease in DATA emitted
+for the tested two-page update versus #13, not a throughput or all-I/O ratio.
+
+The split-MFT refusal suite passed: 17 scattered folios exceeding the
+32-run capacity caused fsync failure and zero additional written sectors;
+the complete image stayed unchanged. Invalid selected payload, mask not
+matching native groups despite recomputed checksums, unreachable selector
+lineage, third-owner overlap, cleared allocation bit, legacy marker and all
+selector copies missing each refused to mount without modifying even one
+byte. The pure Rust extent codec passed two independent decomposition /
+capacity tests. Exact C selector topology matched 64 finite histories,
+1680 state checks and 1361 ordered state pairs.
+
+`range_bench.py` measures 16 completed fsyncs over 32 pwrite calls and then
+final native drain under the same kernel and copied image as stock ntfs3.
+`range_compact.py` is a separate, incompatible variant which persists a
+single 4 KiB descriptor rather than persisting the four native MFT images
+and four native guard blocks too. Its separate qualification must not be
+inferred from the full-descriptor results above.

@@ -14,13 +14,13 @@ def replace1(s,old,new):
 def between(s,left,right,new):
     nt.ck(s.count(left)==1,'source drift: '+left)
     i=s.index(left);j=s.index(right,i);return s[:i]+new+s[j:]
-def marker(cookie,state,seq,attempt,epoch,digest):
+def marker(cookie,state,seq,attempt,epoch,digest,tag=b'RNRG4K01'):
     s=bytearray(typed.marker(cookie,state,seq,attempt,epoch,digest))
-    s[:8]=b'RNRG4K01';struct.pack_into('<I',s,40,1);struct.pack_into('<I',s,B-4,typed.crc(s[:-4]));return bytes(s)
-def generate(t,split,values,reserve):
+    s[:8]=tag;struct.pack_into('<I',s,40,1);struct.pack_into('<I',s,B-4,typed.crc(s[:-4]));return bytes(s)
+def generate(t,split,values,reserve,tag=b'RNRG4K01'):
     f=typed.generate(t,split,values,reserve)
     with f['image'].open('r+b') as out:
-        out.seek(f['ranges'][2]);out.write(marker(f['cookie'],0,0,0,0,0)*2);out.flush();os.fsync(out.fileno())
+        out.seek(f['ranges'][2]);out.write(marker(f['cookie'],0,0,0,0,0,tag)*2);out.flush();os.fsync(out.fileno())
     return f
 def instrument(dst,f):
     buf.instrument(dst,f)
@@ -114,15 +114,28 @@ def guest_src(t):
 static void guest_log(const char *fmt,...){
     char text[512];va_list ap;va_start(ap,fmt);int n=vsnprintf(text,sizeof(text),fmt,ap);va_end(ap);
     if(n<=0||n>=(int)sizeof(text))_exit(125);
+    /* Terminal cut is also sent directly, once the ACK and refault proofs
+     * have been generated. No delayed worker may run at cuts 6 or 14. */
+    if(strstr(text,"OWNERSHIP_CUT=")) (void)write(STDOUT_FILENO,text,n);
     int fd=open("/dev/kmsg",O_WRONLY|O_CLOEXEC);
     if(fd<0){(void)write(STDOUT_FILENO,text,n);return;}
     char *start=text,*end;
-    while((end=strchr(start,'\n'))){*end=0;if(*start)dprintf(fd,"<5>%s",start);start=end+1;}
-    if(*start)dprintf(fd,"<5>%s",start);
+    while((end=strchr(start,'\n'))){*end=0;if(*start)dprintf(fd,"<5>%s\n",start);start=end+1;}
+    if(*start)dprintf(fd,"<5>%s\n",start);
     close(fd);
 }
 #define printf guest_log
 #define N (16U<<20)""")
+    s=replace1(s,'unsigned long long before=written();',r"""if(mode==7){
+        unsigned long long init=written();
+        for(unsigned v=1;v<34;v+=2)ck(pwrite(w,buf,B,v*B)==B,"capacity batch accepted in cache");
+        ck(fsync(w)<0,"fragmented mapping must not get a durable ACK");
+        ck(init==written(),"over-capacity plan must issue zero sector writes");
+        ck(fsync(w)<0,"terminal writeback error is latched");
+        printf("RANGE_CAPACITY_REFUSAL=PASS\n");
+        close(w);close(r);free(buf);ck(!umount("/mnt"),"failed umount detached");stop(1);
+    }
+    unsigned long long before=written();""")
     # Leave existing capture, cold mount, read/refault, worker and
     # EIO assertions unchanged. Both epochs now have discontiguous 8KiB.
     s=replace1(s,'ck(pwrite(w,expected[1],N,0)==N,"full buffered acceptance");',
@@ -158,23 +171,26 @@ def gold(f,seed,values,reserve,epoch):
         groups=list(map(bytes,z))
     r=b''.join(sides[1-mask[i]][i*B:i*B+B] for i in range(K))
     return groups,sides,r
-def active_certificate(raw,f,epoch,v,reserve):
+def active_certificate(raw,f,epoch,v,reserve,compact=False):
     old,_,_=gold(f,None,v,reserve,epoch-1);new,_,_=gold(f,None,v,reserve,epoch)
     marks=bytearray(512);prev=bytes(marks)
     for indices in PAGES[:epoch]:
         prev=bytes(marks)
         for i in indices:marks[i//8]^=1<<(i%8)
     payload=b''.join(v[epoch][i*B:i*B+B] for i in sorted(PAGES[epoch-1]))
-    gs=3*(epoch-1)+1;h=bytearray(B);h[:8]=b'RNRGDS01';h[8:40]=f['cookie']
+    gs=3*(epoch-1)+1;h=bytearray(B);h[:8]=b'RNRCDS01' if compact else b'RNRGDS01';h[8:40]=f['cookie']
     struct.pack_into('<IIQQQII',h,40,1,3,gs,epoch,epoch-1,typed.crc(payload),len(f['plans']))
     struct.pack_into('<12Q',h,80,*f['ids'],N,typed.CTL,*f['ranges'][:2],f['plans'][0],
                      f['plans'][1] if len(f['plans'])>1 else 0,f['guard'],f['mirror'],f['cp'])
     struct.pack_into('<3H',h,176,*f['seq']);h[256:768]=prev;h[768:1280]=marks
     desc=bytes(h)+b''.join(old).ljust(2*B,b'\0')+b''.join(new).ljust(2*B,b'\0')+f['clean'][0]+f['dirty'][0]+f['clean'][1]+f['dirty'][1]
     ctl=f['ranges'][2];off=ctl+(4+(epoch%2)*typed.DP)*B
+    if compact:
+        desc=desc[:B]
+        nt.ck(raw[off+B:off+typed.DP*B]==bytes((typed.DP-1)*B),'unused descriptor pages must remain untouched')
     nt.ck(raw[off:off+len(desc)]==desc,'typed descriptor bytes, native groups, exact masks and payload CRC')
     for seq,state in [(gs,typed.GUARD),(gs+1,typed.ACTIVE)]:
-        off=ctl+2*B*(seq%2);z=marker(f['cookie'],state,seq,epoch,epoch-1,typed.crc(desc))
+        off=ctl+2*B*(seq%2);z=marker(f['cookie'],state,seq,epoch,epoch-1,typed.crc(desc),b'RNRC4K01' if compact else b'RNRG4K01')
         nt.ck(raw[off:off+2*B]==z*2,'duplicate exact GUARD/ACTIVE selector')
     for off,z in zip([f['guard'],f['mirror']],f['dirty']):nt.ck(raw[off:off+B]==z,'selected native dirty flags')
 def exact(img,seed,f,v,reserve,epoch,bitmap):
@@ -190,7 +206,7 @@ def exact(img,seed,f,v,reserve,epoch,bitmap):
     for name,value in [('stream.bin',v[epoch]),('lab-reserved.bin',prior),('$Bitmap',bitmap)]:
         nt.ck(nt.cli('ntfscat',str(img),'/'+name)==value,'ntfs-3g '+name)
     return prior
-def main():
+def main(builder=instrument,generator=generate,certificate=active_certificate):
     kernel=Path(os.environ['RK_SWAP_MODULES']).resolve()
     v,reserve=payload()
     layout=sys.argv[1:];nt.ck(layout in ([],['shared'],['split'],['smoke']),'layout or smoke')
@@ -200,9 +216,9 @@ def main():
         sp.run(['cc','-static','-O2','-Wall','-Wextra','-Werror',HERE.parent/'ownership-swap'/'guest_native_init.c','-o',native],check=True)
         for split in ((False,True) if not layout else (layout[0]=='split',)):
             t=tmp/('split' if split else 'shared');t.mkdir()
-            f=generate(t,split,v,reserve);image=f['image'];seed=image.read_bytes()
+            f=generator(t,split,v,reserve);image=f['image'];seed=image.read_bytes()
             bitmap=nt.cli('ntfscat',str(image),'/$Bitmap')
-            src=t/'src';instrument(src,f);ko=base.build(src,kernel)
+            src=t/'src';builder(src,f);ko=base.build(src,kernel)
             for cut in ([14] if layout==['smoke'] else [6,14,22,0]):
                 img=t/f'cut-{cut}.img';shutil.copyfile(image,img)
                 rd=base.mkinit(t,v,ko,exe.read_bytes(),0,cut,0)
@@ -219,7 +235,7 @@ def main():
                 e=1 if cut==6 else 2
                 if cut:
                     raw=img.read_bytes();old,_,_=gold(f,seed,v,reserve,e-1);new,sides,_=gold(f,seed,v,reserve,e)
-                    active_certificate(raw,f,e,v,reserve)
+                    certificate(raw,f,e,v,reserve)
                     expect=[new[0],*old[1:]] if cut==22 else old
                     nt.ck(all(raw[p:p+B]==z for p,z in zip(f['plans'],expect)),'ACK/worker HOME pre-fence state')
                     nt.ck(all(raw[p:p+N]==z for p,z in zip(f['ranges'],sides)),'untouched committed range and raw twin pages before cold replay')
