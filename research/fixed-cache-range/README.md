@@ -29,3 +29,10 @@ improvement). Range/ntfs3: 0.771 / 1.532 / 0.925. Warm scan performance
 now varied around stock on this guest; this is **not native pure-write
 parity**. Only 128 KiB was written versus 128 MiB of verified logical
 reads. No new power-failure or production-volume guarantee.
+
+After promotion to the experimental default, a separate ordinary split-MFT
+QEMU run kept the same inode and multiple file handles through two S and
+four F decisions. Live checks, cold no-edit remount and stock ntfs3 both
+passed (`UNIFIED_LIVE_STOCK_PASS split attempts=6 S=2 F=4 target
+f3195c2b0bafdb03`). This is a functional regression result, not a fourth
+benchmark sample.
