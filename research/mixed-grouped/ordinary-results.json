@@ -1,0 +1,104 @@
+{
+  "implementation": "ba55f0977bb8197576e066aa9d78ae38838d65d6",
+  "parent": "66cb928e41da7d867039d4706cc999036d5e19b9",
+  "instrument": "unprivileged host launches private QEMU; guest PID1; timings CLOCK_MONOTONIC, sectors /proc/diskstats vda 512-byte units",
+  "environment": {
+    "kernel": "7.3.8-arch1-1",
+    "qemu": "10.0.13",
+    "machine": "pc,accel=tcg",
+    "vcpus": 2,
+    "ram_mib": 512,
+    "virtual_disk": "raw regular 128 MiB file; virtio; 512 B logical and 4096 B physical sectors; cache=none"
+  },
+  "parent_ordinary_control": [
+    "shared clean cold native pass",
+    "split clean cold native pass"
+  ],
+  "candidate_functional": {
+    "layout": "split",
+    "one_16KiB_final_fsync_sectors": 184,
+    "four_4KiB_one_final_fsync_sectors": 448,
+    "four_ranges_w_boundary_overlap_and_bank_reuse_sectors": 592,
+    "full_cold_byte_stable_and_native_after_following_exchange": true
+  },
+  "matched_workload": "fresh copy of same preallocated image per guest, warm target before start, 16 aligned 16 KiB pwrite, fsync per call, final syncfs. Non-overlapping offsets. No test filesystem driver mounted on host.",
+  "rows": [
+    {
+      "pair": 0,
+      "driver": "roadntfs",
+      "tx": 16,
+      "bytes": 262144,
+      "pwrite_ns": 705777292,
+      "fsync_ns": 7492020,
+      "total_ns": 714498001,
+      "drained_ns": 721180991,
+      "sectors": 2944
+    },
+    {
+      "pair": 0,
+      "driver": "ntfs3",
+      "tx": 16,
+      "bytes": 262144,
+      "pwrite_ns": 14330292,
+      "fsync_ns": 229960620,
+      "total_ns": 244465068,
+      "drained_ns": 248320266,
+      "sectors": 768
+    },
+    {
+      "pair": 1,
+      "driver": "ntfs3",
+      "tx": 16,
+      "bytes": 262144,
+      "pwrite_ns": 10338663,
+      "fsync_ns": 153514729,
+      "total_ns": 164468972,
+      "drained_ns": 167777912,
+      "sectors": 768
+    },
+    {
+      "pair": 1,
+      "driver": "roadntfs",
+      "tx": 16,
+      "bytes": 262144,
+      "pwrite_ns": 1078864670,
+      "fsync_ns": 15071374,
+      "total_ns": 1094733332,
+      "drained_ns": 1100745723,
+      "sectors": 2944
+    },
+    {
+      "pair": 2,
+      "driver": "roadntfs",
+      "tx": 16,
+      "bytes": 262144,
+      "pwrite_ns": 469531173,
+      "fsync_ns": 4264985,
+      "total_ns": 473938625,
+      "drained_ns": 479379870,
+      "sectors": 2944
+    },
+    {
+      "pair": 2,
+      "driver": "ntfs3",
+      "tx": 16,
+      "bytes": 262144,
+      "pwrite_ns": 9787880,
+      "fsync_ns": 175011588,
+      "total_ns": 185058903,
+      "drained_ns": 188043097,
+      "sectors": 768
+    }
+  ],
+  "paired_drained_ratios": [
+    2.904237348875907,
+    6.5607308487663145,
+    2.549308523673166
+  ],
+  "median_paired_drained_ratio": 2.904237348875907,
+  "limitations": [
+    "3 pairs; shared virtual TCG host; high timing variance",
+    "operation and I/O counts do not measure power failure behavior",
+    "do not mix with 16 MiB ownership-swap workloads"
+  ]
+}
