@@ -133,5 +133,69 @@
     "complete_volume_exact": true,
     "target_sha256": "d618528b95287dcfc3ff78ef99c69910a11b10d06da6924ce8b72c6f85be6bf5",
     "scratch_sha256": "0f1e4eefff3194b1a0fc7e95eacf4b82518b0c1c3698009e126a6fdc556ee635"
+  },
+  "kernel_shared": {
+    "split": false,
+    "origin_runs": [
+      [
+        [
+          0,
+          16896,
+          512
+        ],
+        [
+          512,
+          18448,
+          1536
+        ],
+        [
+          2048,
+          4201,
+          2048
+        ]
+      ],
+      [
+        [
+          0,
+          17408,
+          16
+        ],
+        [
+          16,
+          20496,
+          48
+        ]
+      ]
+    ],
+    "per_epoch_native_run_counts": [
+      [
+        4,
+        4
+      ],
+      [
+        5,
+        6
+      ],
+      [
+        8,
+        6
+      ],
+      [
+        8,
+        6
+      ],
+      [
+        9,
+        7
+      ],
+      [
+        13,
+        8
+      ]
+    ],
+    "fsyncs": 6,
+    "complete_volume_exact": true,
+    "target_sha256": "d618528b95287dcfc3ff78ef99c69910a11b10d06da6924ce8b72c6f85be6bf5",
+    "scratch_sha256": "0f1e4eefff3194b1a0fc7e95eacf4b82518b0c1c3698009e126a6fdc556ee635"
   }
 }

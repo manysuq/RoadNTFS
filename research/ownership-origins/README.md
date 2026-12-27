@@ -23,3 +23,5 @@ python3 research/ownership-origins/fragment_normal.py split
 python3 research/ownership-origins/fragment_normal.py shared
 ```
 The pinned toolchain may require its own loader (set `ORIGIN_LOADER`); ordinary VM runs use the same common `POOL_TIMING_LOCK`. No external volume path is accepted.
+
+The same six ordinary kernel/fsync decisions and independent raw/stock verification also passed on shared MFT groups (as well as the separate split-group run). See `kernel_shared` in the observations.
