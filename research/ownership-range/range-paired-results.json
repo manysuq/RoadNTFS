@@ -1,0 +1,123 @@
+{
+  "scope": "QEMU TCG tmp regular file matched pwrite+fsync, not physical hardware",
+  "cases": [
+    {
+      "driver": "road",
+      "trial": 1,
+      "epochs": 16,
+      "pwrites": 32,
+      "user_bytes": 131072,
+      "fsync_ns": 152984881,
+      "total_ns": 169552723,
+      "fsync_rd": 0,
+      "fsync_wr": 1872,
+      "fsync_flushes": 157,
+      "total_rd": 0,
+      "total_wr": 1920,
+      "total_flushes": 160
+    },
+    {
+      "driver": "ntfs3",
+      "trial": 1,
+      "epochs": 16,
+      "pwrites": 32,
+      "user_bytes": 131072,
+      "fsync_ns": 46723152,
+      "total_ns": 58545558,
+      "fsync_rd": 0,
+      "fsync_wr": 512,
+      "fsync_flushes": 16,
+      "total_rd": 0,
+      "total_wr": 512,
+      "total_flushes": 17
+    },
+    {
+      "driver": "ntfs3",
+      "trial": 2,
+      "epochs": 16,
+      "pwrites": 32,
+      "user_bytes": 131072,
+      "fsync_ns": 45136329,
+      "total_ns": 63817695,
+      "fsync_rd": 0,
+      "fsync_wr": 496,
+      "fsync_flushes": 16,
+      "total_rd": 0,
+      "total_wr": 496,
+      "total_flushes": 17
+    },
+    {
+      "driver": "road",
+      "trial": 2,
+      "epochs": 16,
+      "pwrites": 32,
+      "user_bytes": 131072,
+      "fsync_ns": 237506382,
+      "total_ns": 261344350,
+      "fsync_rd": 0,
+      "fsync_wr": 1872,
+      "fsync_flushes": 157,
+      "total_rd": 0,
+      "total_wr": 1920,
+      "total_flushes": 160
+    },
+    {
+      "driver": "road",
+      "trial": 3,
+      "epochs": 16,
+      "pwrites": 32,
+      "user_bytes": 131072,
+      "fsync_ns": 189743589,
+      "total_ns": 209683883,
+      "fsync_rd": 0,
+      "fsync_wr": 1872,
+      "fsync_flushes": 157,
+      "total_rd": 0,
+      "total_wr": 1920,
+      "total_flushes": 160
+    },
+    {
+      "driver": "ntfs3",
+      "trial": 3,
+      "epochs": 16,
+      "pwrites": 32,
+      "user_bytes": 131072,
+      "fsync_ns": 42667965,
+      "total_ns": 53431666,
+      "fsync_rd": 0,
+      "fsync_wr": 512,
+      "fsync_flushes": 16,
+      "total_rd": 0,
+      "total_wr": 512,
+      "total_flushes": 17
+    }
+  ],
+  "median": {
+    "ntfs3": {
+      "epochs": 16,
+      "pwrites": 32,
+      "user_bytes": 131072,
+      "fsync_ns": 45136329,
+      "total_ns": 58545558,
+      "fsync_rd": 0,
+      "fsync_wr": 512,
+      "fsync_flushes": 16,
+      "total_rd": 0,
+      "total_wr": 512,
+      "total_flushes": 17
+    },
+    "road": {
+      "epochs": 16,
+      "pwrites": 32,
+      "user_bytes": 131072,
+      "fsync_ns": 189743589,
+      "total_ns": 209683883,
+      "fsync_rd": 0,
+      "fsync_wr": 1872,
+      "fsync_flushes": 157,
+      "total_rd": 0,
+      "total_wr": 1920,
+      "total_flushes": 160
+    }
+  }
+}
