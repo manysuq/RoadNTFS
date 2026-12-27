@@ -17,8 +17,10 @@ def instrument(dst,f):
     c.instrument(dst,f)
     for name in ['map_view.h','fixed_capture.rs']:shutil.copyfile(H/name,dst/name)
     p=dst/'parser.rs';p.write_text(r.replace1(p.read_text(),'mod swap_group_lab;','mod swap_group_lab;\n#[path="fixed_capture.rs"] mod fixed_capture_lab;'))
-    p=dst/'vfs.c';p.write_text(r.replace1(p.read_text(),'return typed_buffered_write_iter(iocb,from);',
-         'return (unified_fixed || (unified_live && (iocb->ki_flags & IOCB_DSYNC)))?fx_write(iocb,from):typed_buffered_write_iter(iocb,from);'))
+    p=dst/'vfs.c';v=p.read_text()
+    v=r.replace1(v,'struct rntfs_sb {','struct rntfs_sb {\n    struct mutex unified_admission;')
+    v=r.replace1(v,'return typed_buffered_write_iter(iocb,from);','return unified_auto?unified_admit(iocb,from):((unified_fixed || (unified_live && (iocb->ki_flags & IOCB_DSYNC)))?fx_write(iocb,from):typed_buffered_write_iter(iocb,from));')
+    p.write_text(v)
     p=dst/'guest_swap_kernel.h';s=p.read_text()
     s=s.replace('RNRC4K01','RNUR4K06').replace('RNRCDS01','RNURS006')
     s=r.replace1(s,'put_unaligned_le32(1,out+40);','put_unaligned_le32(6,out+40);')
@@ -27,6 +29,8 @@ def instrument(dst,f):
 module_param(unified_fixed,bool,0400);
 static bool unified_live;
 module_param(unified_live,bool,0400);
+static bool unified_auto;
+module_param(unified_auto,bool,0400);
 #define FIX_GUARD 5U
 #define FIX_ACTIVE 6U
 #define FIX_CLEAN 7U
@@ -49,4 +53,5 @@ module_param(unified_live,bool,0400);
     s=r.replace1(s,'static unsigned int typed_delay_ms=',(H/'fixed_write.h').read_text()+'\nstatic unsigned int typed_delay_ms=')
     s=r.replace1(s,'selected.state==GUARD||selected.state==ACTIVE||selected.attempt',
         'selected.state==GUARD||selected.state==ACTIVE||selected.state==FIX_GUARD||selected.state==FIX_ACTIVE||selected.attempt')
-    p.write_text(s)
+    s=r.replace1(s,'mnt->buffered_work=kvzalloc','mutex_init(&mnt->unified_admission);\n    mnt->buffered_work=kvzalloc')
+    p.write_text(s+'\n'+(H/'admission.h').read_text())
