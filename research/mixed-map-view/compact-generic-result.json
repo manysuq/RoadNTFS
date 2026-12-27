@@ -1,0 +1,11 @@
+{
+  "writes": 5,
+  "target_pages": 12,
+  "changed_wal_pages": 7,
+  "native_target_sha256": "b4c6629f8da8cd4356d98218216849e0cf11ac05a34ec4e28a845cca118f4199",
+  "native_reserve_sha256": "22370cc90d9bfe57a0f5e748f41e17fe7473cd747783731c600afb1c6fcf4bf3",
+  "stock_read_only": true,
+  "cold_unchanged": true,
+  "existing_generic_wal_only": true,
+  "standalone_journal_bytes": 16859136
+}
