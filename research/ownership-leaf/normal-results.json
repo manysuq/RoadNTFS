@@ -1,0 +1,60 @@
+{
+  "scope": "normal in-memory representation only; device latency, crash, VFS read delivery NOT tested",
+  "trace": [
+    {
+      "trace": "repeat_pair",
+      "commits": 192,
+      "useful_bytes": 1572864,
+      "additional_leaf_writes": 0,
+      "additional_leaf_bytes": 0,
+      "peak_inline_entries": 2,
+      "explicit_read_checks": 72,
+      "cold_checksum_index_bytes": 16384,
+      "full_scrub_data_bytes": 16777216
+    },
+    {
+      "trace": "moving_adjacent",
+      "commits": 192,
+      "useful_bytes": 1572864,
+      "additional_leaf_writes": 2,
+      "additional_leaf_bytes": 8192,
+      "peak_inline_entries": 128,
+      "explicit_read_checks": 72,
+      "cold_checksum_index_bytes": 16384,
+      "full_scrub_data_bytes": 16777216
+    },
+    {
+      "trace": "uniform_two",
+      "commits": 192,
+      "useful_bytes": 1572864,
+      "additional_leaf_writes": 6,
+      "additional_leaf_bytes": 24576,
+      "peak_inline_entries": 128,
+      "explicit_read_checks": 72,
+      "cold_checksum_index_bytes": 16384,
+      "full_scrub_data_bytes": 16777216
+    },
+    {
+      "trace": "window16",
+      "commits": 192,
+      "useful_bytes": 1572864,
+      "additional_leaf_writes": 0,
+      "additional_leaf_bytes": 0,
+      "peak_inline_entries": 16,
+      "explicit_read_checks": 72,
+      "cold_checksum_index_bytes": 16384,
+      "full_scrub_data_bytes": 16777216
+    },
+    {
+      "trace": "mixed",
+      "commits": 192,
+      "useful_bytes": 1572864,
+      "additional_leaf_writes": 0,
+      "additional_leaf_bytes": 0,
+      "peak_inline_entries": 77,
+      "explicit_read_checks": 72,
+      "cold_checksum_index_bytes": 16384,
+      "full_scrub_data_bytes": 16777216
+    }
+  ]
+}
