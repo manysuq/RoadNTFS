@@ -149,12 +149,20 @@ and [Linux NTFS3 xattr implementation](https://github.com/torvalds/linux/blob/ma
 
 Independent crash oracle: 290 generated phase cuts, 5,377 recovery
 recuts, 580 single CRC erasures and a cancelled attempt; the negative
-simultaneous healthy-replica rewriting control is refused. The
-initial typed shared-MFT layout full guest gate passed all ten phase
-cuts plus replay recut, cancelled GUARD retry, actual native dirty
-RW refusal, coherent forged descriptor and independent alias/bitmap
-refusals. Strengthened both-layout qualification with single-copy
-repair recuts and descriptor-store interruption is running.
+simultaneous healthy-replica rewriting control is refused. Final actual
+kernel qualification passed **both physical MFT layouts** (shared and
+split groups): 11 ordered phase cuts each, recovery recut and replica
+repair recut each, post-ACK single selected CRC-erasure restoration,
+stock ntfs3 dirty RW refusal with whole-image hash unchanged, six
+independent negative cases each (payload corruption, recomputed locator
+and postimage CRCs, unrelated FILE ownership alias, clear volume extent
+bit, clear MFT owner bit), torn HOME sectors, cancelled GUARD retry and
+exact stock ntfs3 clean read-only target/reserve. Independent Python raw
+oracle compared complete selected descriptors/markers, native guards,
+owner groups, unchanged bystanders and allocation bitmaps. These are
+QEMU process cuts using `cache=none` regular images and actual cold
+filesystem remounts; not all volatile-media failures, not performance or
+production qualification. The separate native ACL gate is also complete.
 
 For real buffered/async integration preserve the distinction between
 ACTIVE payload obligations and CLEAN resolved layout; a stable CLEAN
