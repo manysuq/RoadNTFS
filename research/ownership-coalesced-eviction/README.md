@@ -21,3 +21,19 @@ The model needs POOL_RECORD_BIN and (optionally) POOL_PLAN_LOADER for the real p
 The separate `file_pressure_bench.py` workload is 27 exact 8 KiB O_DSYNC calls on one FD plus fsync after each, with 23 distinct pairs and four revisits/new locations. It uses a pinned, independently normal-qualified private `COMPACT_JOINT_REF` and full `COMPACT_JOINT_SHA` to compare the joint S/F router, this fixed S policy and stock ntfs3 in a single 3x3 Latin timing cohort. It records all 27 call durations, median/nearest-rank p95 separately per trial, device byte/flush counters and final close/unmount. No DONTNEED/read/validation lies inside timed operations. Each driver must produce identical user contents and its own exact reserve; both S-based arms must additionally agree on both real FILE postimages and highest complete H/D/C. A non-admitting variant must not be assigned a timing for an incomplete trace.
 
 **Real ordinary kernel result, 24 moving distant pairs (one 8 KiB fsync each) across two sessions:** 24 user ACKs, exactly 24 durable D, zero separate maintenance D. Seventeen user decisions included 33 extra existing pages (132 KiB) in total. The former reset-all implementation used 27 D and 42 extra pages on the same pattern. Both raw native FILE records/epochs, native and physical target/scratch contents, checksums, unrelated bytes and allocation bitmap matched independently; fresh stock ntfs3 read both full files. Reduced copies/decisions on this trace do not establish lower latency. No new power-failure or general production qualification.
+
+## Same 27 O_DSYNC writes: combined S, automatic S/F, native ntfs3
+
+All nine disposable QEMU trials completed the same 27 × 8192-byte O_DSYNC pwrite + fsync on one fd, with the same offsets, payload, and the same final logical target SHA-256. No cache-drop or read is in the timer. Total includes clean unmount; both complete native files, actual FILE postimages for the two research arms, the compact leases and native allocation bitmap were independently checked afterwards. Each p95 comes from the nearest-rank 26th of the 27 individually observed ACK latencies **in that trial**. These are comparative TCG measurements, not hardware performance.
+
+| Median across three Latin rounds | Combined S (#35) | Mixed S/F (#34 @ 36bcd14) | ntfs3 |
+|---|---:|---:|---:|
+| Write through drain | 248.43 ms | 305.22 ms | 59.42 ms |
+| Per-write p50 | 7.21 ms | 8.75 ms | 1.07 ms |
+| Per-write p95 | 14.64 ms | 19.68 ms | 4.03 ms |
+| Device writes incl. drain | 576 KiB | 784 KiB | 408–432 KiB |
+| Device flushes incl. drain | 60 | 86 | 55 |
+
+Combined S made 27 decisions with 24 extra preservation pages (96 KiB); automatic mixed chose 15 S, 8 F, 4 S. Across matched rounds combined/mixed elapsed was 0.867, 0.744, 0.814 (median 0.814×); combined/native 4.401, 3.083, 4.685 (median 4.401×). The 13–26% advantage over this gated F implementation does not displace a necessary fallback for unsupported geometries. Nor do the near-native flush counts imply near-native write latency. Private formats and final reserve bytes are policy-specific and were validated against their respective truth. [Full per-ACK and cold-mount observations](pressure27-latin.json).
+
+A separate ordinary 40×8 KiB forward test produced exactly 40 decisions, 9 coalesced ACKs with 18 additional preserved pages, zero separate maintenance D, and both complete native files matched. The earlier 24-scattered test remains a different workload.
