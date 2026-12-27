@@ -10,3 +10,8 @@ Scope: compile-time QEMU fixture on a new regular NTFS image; the original v6 se
 Normal Linux guest test: two buffered S transactions and four fixed F. The old guard was reused at selected seq 6 and 9; explicitly cleared before the next buffered publication at seq 12 and on successful final unmount at seq 18. Retained fd and refault reads, clean cold RoadNTFS, stock ntfs3 full target/reserve and native bitmap/bystanders all passed. Primary digest prefix f3195c2b0bafdb03.
 
 Run `python3 research/fixed-session-open/fixed_session.py` for the six mixed commits. `paired.py` compares F with guard held vs immediate cleanup inside one module and stock ntfs3 using the same 64×16 KiB guest workload and complete final unmount. Counters without completed matched runs are not performance evidence.
+
+
+### Three matched positive timing triples
+
+64×16 KiB, full fsyncs and native-clean unmount, 1 MiB user data. All three groups had the same counters: F immediate clear **5888 KiB/576 flushes**, guard held **4880 KiB/450 flushes**, stock **1536 KiB/65 flushes**. Exactly 126 guard flushes and 1008 KiB were removed. Median paired retained/original time **0.906×** (0.852, 1.294, 0.906), so one run **was slower**; do not present this as a guaranteed time speedup. Median retained/ntfs3 **4.91×** (4.91, 4.02, 5.49). The held path still does substantial WAL I/O and many durability boundaries. [Raw ordinary run data](paired-results.json).
