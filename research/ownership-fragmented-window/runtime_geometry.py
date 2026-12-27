@@ -64,10 +64,10 @@ fn werr(e:window::Error)->Error{match e{window::Error::Capacity=>Error::Capacity
  s=R(s,'let map=ps_map(mask)?;let pages=[pool_map::N,pool_map::K][owner]','let map=ps_map(basis.dims,mask)?;let pages=basis.dims[owner]')
  s=R(s,'let basis=bound.basis(v)?;ps_map(mask)?;', 'let basis=bound.basis(v)?;ps_map(bound.pages,mask)?;')
  p.write_text(s)
-def prep(t,split,v,res,shape):
+def prep(t,split,v,res,shape,*,comparison_arena=False,media_mib=128):
  # The existing fixture writer generates only new temp files. A dynamic
  # registered profile changes normal file sizes, not trusted host paths.
- f=rg.typed.generate(t,split,v,res,fragmented=True,fragment_profile=shape,registered_pages=(len(v[0])//B,len(res)//B))
+ f=rg.typed.generate(t,split,v,res,fragmented=True,fragment_profile=shape,registered_pages=(len(v[0])//B,len(res)//B),comparison_arena=comparison_arena,media_mib=media_mib)
  p=bytearray(fw.e.profile(f));p[:8]=b'RNGGEN02';struct.pack_into('<Q',p,24,len(v[0]));struct.pack_into('<Q',p,184,len(res));struct.pack_into('<I',p,len(p)-4,rg.typed.crc(p[:-4]));p=bytes(p)
  with f['image'].open('r+b')as fp:
   fp.seek(f['ranges'][2]);fp.write(bytes(22*B))

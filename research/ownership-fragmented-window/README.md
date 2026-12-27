@@ -100,3 +100,47 @@ includes allocating the temporary workspaces and appeared particularly noisy.
     python3 research/ownership-fragmented-window/fresh_projection.py eof
     python3 research/ownership-fragmented-window/commit_profile.py
     python3 research/ownership-fragmented-window/fresh_projection.py profile
+
+### Actual cross-engine matched workload: DATA COW / full DATA-WAL / stock
+
+One common guest program (not three similar scripts) used one 16 MiB native
+target with three original extents, a genuine two-extent 1 MiB reserve, and
+two already allocated private arenas. F was built from exact private #47
+`d2d4fb34d9c3842d5d2cc3205a433222dd5fbb38` with DATA-WAL, real native
+mtime/ctime and the pipelined normal HOME policy. S was the stamped native
+ownership mode with its ordinary 128 KiB DATA submission (not the optional
+extent or combined-barrier experiments). Every call on all three engines uses
+O_RDWR; fsync boundaries and contents are identical. Times include final
+close and unmount. Each cold number also includes the mount and first open.
+
+**Seed difference, not hidden:** S explicitly refuses any reserved redo
+filename. To preserve this check all three start with a physically allocated
+dormant 16,875,520-byte F arena. On the F copy only, stock ntfs3 normally
+renames that single file and F normally initializes it *before* timing. The
+arena retained the same native inode, sequence, size, and exact runlist; both
+user files had identical initial native runlists, SI and payload; the allocation
+bitmap was identical. S and stock start byte-for-byte identical. The initial F
+private directory/arena bytes do differ; SHA256s are included. S reserve data
+changes as specified by ownership rotation; F and stock leave it unchanged.
+
+| Application profile | Driver | Warm through unmount, ms (three rounds) | Cold through unmount, ms | Written KiB / flushes |
+| --- | --- | --- | --- | --- |
+| 128 × 128 KiB; fsync per 1 MiB | S, COW | 954 / 547 / 772 | 1410 / 991 / 1229 | 16560 / 38 |
+| Same | F, full DATA-WAL | 1627 / 1052 / 1362 | 1980 / 1276 / 1603 | 33092 / 34 |
+| Same | ntfs3 | 211 / 212 / 225 | 256 / 269 / 272 | 16512 / 17 |
+| 64 × 16 KiB; fsync each | S, COW | 770 / 406 / 544 | 1374 / 899 / 1106 | 1600 / 136 |
+| Same | F, full DATA-WAL | 214 / 232 / 234 | 415 / 413 / 440 | 3076 / 130 |
+| Same | ntfs3 | 219 / 149 / 161 | 320 / 207 / 332 | 1536 / 65 |
+
+The ranking genuinely flips by workload: F's warm elapsed / native is
+**0.980 / 1.556 / 1.454×** for the fsync-each case but **7.702 / 4.966 /
+6.047×** for bulk. S makes the bulk writes almost one-for-one with native by
+physical bytes but still takes **4.516 / 2.582 / 3.426×** the time on these
+guests. No general near-native speed or equal power-loss guarantees follow.
+S/stock media traffic and F/stock latency on one fine-grained round are not
+interchangeable speed claims. Every one of the eighteen results verifies the
+complete target, reserve, native mapping and native SI. The last S and F
+images of each profile had independent stock-ntfs3 read-only handoffs.
+[Per-call raw timings, native geometry, seed and module identities](same-input-S-F-stock.json).
+
+    ROADNTFS_V4_CHECKOUT=/path/to/clean/exact-47 python3 research/ownership-fragmented-window/common_matrix.py

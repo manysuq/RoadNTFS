@@ -24,7 +24,9 @@ def dirty_block(raw):
     off=p+nt.get(rec,p+20,'H');nt.ck(rec[off+8:off+10]==b'\x03\x01' and nt.get(rec,off+10,'H')==0,'native clean version')
     nt.p16(rec,off+10,1)
     return raw[:3*1024]+nt.rec_encode(rec,512)
-def generate(t,split,values,reserved,*,fragmented=False,fragment_profile=0,registered_pages=None,tail_bytes=None):
+def generate(t,split,values,reserved,*,fragmented=False,fragment_profile=0,registered_pages=None,tail_bytes=None,comparison_arena=False,media_mib=128):
+    assert media_mib in (128,192,320) and (media_mib==128 or (fragmented and registered_pages is not None))
+    capacity=media_mib<<20
     # The size-qualified small-pool COW fixture shares this positive
     # native scanner, not the equal-sized swap generator. Legacy callers
     # still pass N and get the identical full-twin groups.
@@ -38,7 +40,7 @@ def generate(t,split,values,reserved,*,fragmented=False,fragment_profile=0,regis
         size_bytes=n*B-suffix;assert reserve_n==k*B-suffix and len(values[0])==size_bytes
     N=size_bytes
     d=t/'baseline.img'
-    with d.open('xb') as f:f.truncate(V)
+    with d.open('xb') as f:f.truncate(capacity)
     nt.cli('mkntfs','-F','-q','-Q','-s','512','-c','4096','-L','ROADTYPED',str(d))
     names={}
     def add(name,data):
@@ -71,6 +73,10 @@ def generate(t,split,values,reserved,*,fragmented=False,fragment_profile=0,regis
     add('lab-control.bin',bytes(CTL))
     for i in range(3-names['lab-control.bin']%4):add(f'pad-c-{i}',bytes([i+10])*61)
     add('alias-probe.bin',random.Random(555).randbytes((64*B) if fragmented else N))
+    # Optional dormant, real allocation shared by each comparative seed.
+    if comparison_arena:
+        assert fragmented and registered_pages is not None
+        add('.rustntfs-standby',bytes(4120*B))
     ids=tuple(names[n] for n in ('stream.bin','lab-reserved.bin','lab-control.bin'))
     with d.open('r+b',buffering=0) as f:
         def rd(o,n):f.seek(o);z=f.read(n);nt.ck(len(z)==n,'short read');return z
@@ -124,11 +130,11 @@ def generate(t,split,values,reserved,*,fragmented=False,fragment_profile=0,regis
         mblcn=int.from_bytes(mb_dec[j+1+(typ&15):j+1+(typ&15)+(typ>>4)],'little',signed=True)
         nt.ck(mblen>=1 and mblcn>0,'MFT bitmap locator')
         intervals=sorted([(l*B,n*B) for rs in runs for _,l,n in rs]+[(p,B) for p in plans+[cp,guard,mirror]]+[(al_lcn*B,alias_len)])
-        nt.ck(all(x>=16*1024 and x+l<=y for (x,l),(y,_) in zip(intervals,intervals[1:])) and intervals[-1][0]+intervals[-1][1]<V,'anchor aliases or bounds')
+        nt.ck(all(x>=16*1024 and x+l<=y for (x,l),(y,_) in zip(intervals,intervals[1:])) and intervals[-1][0]+intervals[-1][1]<capacity,'anchor aliases or bounds')
         seq=tuple(nt.get(z,16,'H') for z in dec)
         cookie=hashlib.sha256(boot+struct.pack('<'+str(len(plans)+11)+'Q',*plans,*ranges,*ids,*seq,guard,mirror)+control+b''.join(groups[0])+b''.join(clean)).digest()
         f.seek(ctl);f.write(marker(cookie,INIT,0,0,0,0)*2);os.fsync(f.fileno())
-    header='\n'.join(f'#define {k} {v}ULL' for k,v in {'SWAP_VOLUME':V,'SWAP_BYTES':N,'SWAP_CTL':ctl,'SWAP_CONTROL_GROUP':cp,'SWAP_DIRTY_GROUP':guard,'SWAP_MIRROR_GROUP':mirror,'SWAP_TARGET':ids[0],'SWAP_RESERVED':ids[1],'SWAP_CONTROL':ids[2],'SWAP_TARGET_SEQ':seq[0],'SWAP_RESERVED_SEQ':seq[1],'SWAP_CONTROL_SEQ':seq[2]}.items())+'\n'
+    header='\n'.join(f'#define {k} {v}ULL' for k,v in {'SWAP_VOLUME':capacity,'SWAP_BYTES':N,'SWAP_CTL':ctl,'SWAP_CONTROL_GROUP':cp,'SWAP_DIRTY_GROUP':guard,'SWAP_MIRROR_GROUP':mirror,'SWAP_TARGET':ids[0],'SWAP_RESERVED':ids[1],'SWAP_CONTROL':ids[2],'SWAP_TARGET_SEQ':seq[0],'SWAP_RESERVED_SEQ':seq[1],'SWAP_CONTROL_SEQ':seq[2]}.items())+'\n'
     header+=f'#define SWAP_GROUPS {len(plans)}U\n'
     header+='static const u64 swap_ranges[2] = {'+','.join(map(str,ranges[:2]))+'};\n'
     header+='static const u64 swap_group_at[2] = {'+','.join(map(str,plans+([0] if len(plans)==1 else [])))+'};\n'
