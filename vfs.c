@@ -218,7 +218,7 @@ struct rntfs_sb {
     /* Buffered pagecache writeback is a distinct policy, never strict ACK. */
     struct mutex buffered_wb_lock;
     struct rntfs_buffered_batch *buffered_work;
-    u64 arena_precommit_drains,arena_wal_bulk,arena_home_bulk;
+    u64 arena_snapshot_handoffs,arena_precommit_drains,arena_wal_bulk,arena_home_bulk;
     atomic64_t buffered_calls, buffered_bytes;
     atomic64_t buffered_full_new, buffered_short_fix, buffered_fill_reads;
     u64 buffered_epochs, buffered_members, buffered_pages, buffered_errors;
@@ -405,9 +405,10 @@ struct rntfs_buffered_batch {
     struct rntfs_epoch_member items[RNTFS_ARENA_WB_MEMBERS];
     u64 plan[RNTFS_ARENA_WB_PAGES];
     u64 sorted[RNTFS_ARENA_WB_PAGES]; /* pre-I/O exact no physical alias */
-    u8 data[];
+    u8 *data;
+    u8 inline_data[];
 };
-extern int rntfs_arena_append_vector(void *,const void *,void *,const struct rntfs_epoch_member *,size_t,size_t,u8 *,u8 *);
+extern int rntfs_arena_append_vector(void *,const void *,void *,const struct rntfs_epoch_member *,size_t,size_t,u8 *,u8 *,const u8 *,size_t);
 extern size_t rntfs_redo_epoch_vector_abi_size(void);
 extern int rntfs_redo_append_epoch_vector(void *, const void *, void *,
           const struct rntfs_epoch_member *, size_t, size_t, u8 *, u8 *, u8, u8 *, u8, u8, void *, u8 *, u8 *);
@@ -473,7 +474,8 @@ int rntfs_write_disk_run(void *, u64, const u8 *, size_t);
 int rntfs_write_arena_extent(void *, u64, const u8 *,size_t,u32);
 /* Opt-in independently controlled recipes; default is historical scalar
  * CRC + BH. Both booleans are readonly after the module is loaded. */
-static bool arena_phase_io, arena_kernel_crc,arena_sliced_crc;
+static bool arena_phase_io, arena_kernel_crc,arena_sliced_crc,arena_owned_snapshot;
+module_param(arena_owned_snapshot,bool,0444);
 module_param(arena_sliced_crc,bool,0444);
 module_param(arena_phase_io,bool,0444);
 module_param(arena_kernel_crc,bool,0444);
@@ -1715,6 +1717,7 @@ int rntfs_write_arena_extent(void *ctx,u64 off,const u8 *src,size_t len,u32 wal)
      * on the C mount. Use the already-tested synchronous fallback then. */
     if(!arena_phase_io || !mnt->redo_anchor_limit || PAGE_SIZE!=RNTFS_SCRATCH || sb->s_blocksize!=RNTFS_SCRATCH ||
        !IS_ALIGNED((unsigned long)src,PAGE_SIZE))return -EOPNOTSUPP;
+    lockdep_assert_held(&mnt->write_lock); /* checkpoint is valid while closing */
     ab=mnt->redo_anchor_base;
     if(check_add_overflow(ab,(u64)4116*RNTFS_SCRATCH,&ae) ||
        check_add_overflow(ab,(u64)20*RNTFS_SCRATCH,&payload) ||
@@ -4926,8 +4929,14 @@ recheck:
 #endif
     if(mnt->redo_arena) {
         u64 t=rntfs_arena_trace_begin();
+        bool owned=arena_owned_snapshot;
+        if(owned && (b->capacity!=RNTFS_ARENA_WB_PAGES || !b->data || b->data==b->inline_data ||
+              b->data==mnt->redo_cache || !mnt->redo_cache)){rc=-EUCLEAN;goto fail;}
         rc=rntfs_arena_append_vector(sb,mnt->parser,mnt->redo,b->items,b->nr,sizeof(b->items[0]),
-                                      mnt->redo_scratch,mnt->redo_cache);
+                                      mnt->redo_scratch,mnt->redo_cache,owned?b->data:NULL,owned?RNTFS_ARENA_WB_BYTES:0);
+        // Both readers and checkpoint take write_lock. No delayed arena worker.
+        // On failed publication leave both pointers intact and latch the mount.
+        if(!rc && owned){swap(b->data,mnt->redo_cache);mnt->arena_snapshot_handoffs++;}
         rntfs_arena_trace_end(4,t);
     } else if(b->nr==1) {
         struct rntfs_epoch_member *m=&b->items[0];
@@ -5811,6 +5820,7 @@ static void rntfs_redo_free_resources(struct rntfs_sb *mnt)
     }
     if(mnt->buffered_work) {
         WARN_ON_ONCE(mnt->buffered_work->count || mnt->buffered_work->nr);
+        if(mnt->buffered_work->data!=mnt->buffered_work->inline_data)kvfree(mnt->buffered_work->data);
         kvfree(mnt->buffered_work);mnt->buffered_work=NULL;
     }
     kvfree(mnt->redo_epoch_bundle_work); mnt->redo_epoch_bundle_work = NULL;
@@ -6033,6 +6043,7 @@ static void rntfs_redo_kill_sb(struct super_block *sb)
                     (unsigned long long)mnt->redo_overlap_prefixes,
                     (unsigned long long)mnt->redo_overlap_suffix,
                     (unsigned long long)mnt->redo_overlap_waits);
+        if(mnt->redo_arena)pr_notice("ARENA_SNAPSHOT owned=%u handoffs=%llu\n",arena_owned_snapshot,mnt->arena_snapshot_handoffs);
         if(mnt->redo_arena)pr_notice("ARENA_CPU crc32c_arch=%u sliced=%u\n",!!(crc32_optimizations()&CRC32C_OPTIMIZATION),arena_sliced_crc);
         if(mnt->redo_arena && arena_trace) {
             unsigned int k;for(k=0;k<ARRAY_SIZE(phase_ns);k++)pr_notice("ARENA_PROFILE k=%u calls=%lld ns=%lld\n",k,atomic64_read(&phase_counts[k]),atomic64_read(&phase_ns[k]));
@@ -6145,8 +6156,11 @@ static int rntfs_setup_journal(struct super_block *sb, struct rntfs_sb *mnt,
                 size_t bytes;
                 if (check_mul_overflow(cap,(size_t)RNTFS_SCRATCH,&bytes) ||
                     bytes>(mnt->redo_arena?RNTFS_ARENA_WB_BYTES:1024*1024)) {rc=-EINVAL;goto out;}
-                mnt->buffered_work=kvzalloc(struct_size(mnt->buffered_work,data,bytes),GFP_NOFS);
+                bool owned=arena_owned_snapshot && mnt->redo_arena;
+                mnt->buffered_work=kvzalloc(struct_size(mnt->buffered_work,inline_data,owned?0:bytes),GFP_NOFS);
                 if(!mnt->buffered_work)goto out;
+                mnt->buffered_work->data=owned?kvzalloc(bytes,GFP_NOFS):mnt->buffered_work->inline_data;
+                if(!mnt->buffered_work->data)goto out;
                 mnt->buffered_work->capacity=cap;
                 mnt->buffered_work->member_capacity=mnt->redo_arena?RNTFS_ARENA_WB_MEMBERS:RNTFS_REDO_SLOTS;
             }

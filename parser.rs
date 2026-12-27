@@ -4736,7 +4736,7 @@ pub extern "C" fn rntfs_redo_epoch_vector_abi_size()->usize {core::mem::size_of:
 #[no_mangle]
 pub unsafe extern "C" fn rntfs_arena_append_vector(ctx:*mut c_void,state:*const c_void,
     storage:*mut c_void,raw:*const EpochVectorAbi,n:usize,item_size:usize,
-    scratch:*mut u8,cache:*mut u8)->i32{
+    scratch:*mut u8,cache:*mut u8,owned_stage:*const u8,owned_capacity:usize)->i32{
     if ctx.is_null() || state.is_null() || storage.is_null() || raw.is_null() ||
         !raw.is_aligned() || !storage.cast::<redo::State>().is_aligned() ||
         n==0 || n>redo::ARENA_MEMBERS || item_size!=core::mem::size_of::<EpochVectorAbi>() ||
@@ -4762,10 +4762,16 @@ pub unsafe extern "C" fn rntfs_arena_append_vector(ctx:*mut c_void,state:*const 
             if pages>redo::ARENA_PAGES{return Err(EINVAL);}
             m.off.checked_add(m.len as u64).ok_or(OVERFLOW)?;
         }
-        let spans=[(storage as usize,core::mem::size_of::<redo::State>()),
+        let owned=!owned_stage.is_null();
+        if owned && (owned_stage!=first.input || owned_capacity!=redo::CACHE) || !owned && owned_capacity!=0 {return Err(EINVAL);}
+        let file_ptr=first.file_state.cast::<CachedFile>();
+        if !file_ptr.is_aligned(){return Err(EINVAL);}
+        let capacity=unsafe{(*file_ptr).capacity};
+        if !RUN_CAPACITIES.contains(&capacity){return Err(EINVAL);}
+        let spans=[(first.file_state as usize,map_bytes(capacity)),(storage as usize,core::mem::size_of::<redo::State>()),
             (cache as usize,redo::CACHE),(scratch as usize,redo::BLOCK),
             (raw as usize,n.checked_mul(item_size).ok_or(OVERFLOW)?),
-            (stage_base,pages.checked_mul(redo::BLOCK).ok_or(OVERFLOW)?),
+            (stage_base,if owned {owned_capacity}else{pages.checked_mul(redo::BLOCK).ok_or(OVERFLOW)?}),
             (plan_base,pages.checked_mul(core::mem::size_of::<u64>()).ok_or(OVERFLOW)?),
             (state as usize,core::mem::size_of::<Volume>())];
         for (i,&(p,n)) in spans.iter().enumerate(){
@@ -4777,6 +4783,22 @@ pub unsafe extern "C" fn rntfs_arena_append_vector(ctx:*mut c_void,state:*const 
         let f=unsafe{cached_mapping(first.file_state)}?;
         let c=unsafe{slice::from_raw_parts_mut(cache,redo::CACHE)};
         let work=unsafe{slice::from_raw_parts_mut(scratch,redo::BLOCK)};
+        let mut io=KernelJournalIo{ctx,limit:v.geometry.volume_bytes};
+        if owned {
+            // C holds both mutexes and owns this separate full-size initialized
+            // stage until this call returns. Only then may it exchange pointers.
+            let stage=unsafe{slice::from_raw_parts(owned_stage,owned_capacity)};
+            let mut epoch=redo::ImmutableEpoch::new(j,stage,n,pages)?;
+            let mut computed=[0u64;redo::MAX];
+            for m in caller {
+                let plan=unsafe{slice::from_raw_parts(m.caller_plan,m.slots)};
+                let out=computed.get_mut(..m.slots).ok_or(EINVAL)?;
+                plan_overwrite(v,m.owner,&f,m.off,m.len,out)?;
+                if out!=plan{return Err(EUCLEAN);}
+                epoch.member(m.owner,m.owner_seq,m.off,m.len as u64,plan)?;
+            }
+            return epoch.commit(&mut io,work);
+        }
         j.begin_draft(n,pages)?;
         let mut computed=[0u64;redo::MAX];
         for m in caller{
@@ -4787,7 +4809,6 @@ pub unsafe extern "C" fn rntfs_arena_append_vector(ctx:*mut c_void,state:*const 
             let data=unsafe{slice::from_raw_parts(m.input,m.slots.checked_mul(redo::BLOCK).ok_or(OVERFLOW)?)};
             j.add_member(m.owner,m.owner_seq,m.off,m.len as u64,plan,data,c)?;
         }
-        let mut io=KernelJournalIo{ctx,limit:v.geometry.volume_bytes};
         j.commit_draft(&mut io,work,c)
     };
     match run(){Ok(())=>0,Err(e)=>e}
