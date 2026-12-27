@@ -24,7 +24,7 @@ def dirty_block(raw):
     off=p+nt.get(rec,p+20,'H');nt.ck(rec[off+8:off+10]==b'\x03\x01' and nt.get(rec,off+10,'H')==0,'native clean version')
     nt.p16(rec,off+10,1)
     return raw[:3*1024]+nt.rec_encode(rec,512)
-def generate(t,split,values,reserved,*,fragmented=False,fragment_profile=0,registered_pages=None):
+def generate(t,split,values,reserved,*,fragmented=False,fragment_profile=0,registered_pages=None,tail_bytes=None):
     # The size-qualified small-pool COW fixture shares this positive
     # native scanner, not the equal-sized swap generator. Legacy callers
     # still pass N and get the identical full-twin groups.
@@ -33,7 +33,9 @@ def generate(t,split,values,reserved,*,fragmented=False,fragment_profile=0,regis
     else:
         n,k=registered_pages
         assert fragmented and 1<=k<=min(256,n) and 256<=n<=8192
-        size_bytes=n*B;assert reserve_n==k*B and len(values[0])==size_bytes
+        suffix=0 if tail_bytes is None else B-tail_bytes
+        assert tail_bytes is None or (0<tail_bytes<B and k>=2)
+        size_bytes=n*B-suffix;assert reserve_n==k*B-suffix and len(values[0])==size_bytes
     N=size_bytes
     d=t/'baseline.img'
     with d.open('xb') as f:f.truncate(V)
@@ -83,7 +85,7 @@ def generate(t,split,values,reserved,*,fragmented=False,fragment_profile=0,regis
         runs=[nt.data(z)[3] for z in dec]
         if fragmented:
             nt.ck(len(runs[0])>=3 and len(runs[1])>=2 and len(runs[2])==1,'native fragmentation required')
-            nt.ck([sum(n for v,l,n in r)*B for r in runs]==[N,reserve_n,CTL],'fragmented prealloc sizes')
+            nt.ck([sum(n for v,l,n in r)*B for r in runs]==[((N+B-1)//B)*B,((reserve_n+B-1)//B)*B,CTL],'fragmented prealloc sizes')
             for stream in runs:
                 end=0
                 for v,l,n in stream:nt.ck(v==end and l>0 and n>0,'complete nonsparse origin');end+=n

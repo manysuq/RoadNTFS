@@ -10,13 +10,14 @@ import ownership_swap_fixture as nt
 from on_image_decision import D,SECTOR,Media,create
 
 class DoesNotFit(Exception): pass
-def new_record(prior,runs,expected_clusters):
+def new_record(prior,runs,expected_clusters,*,logical_bytes=None):
     """Resize the *last*, plain, unnamed DATA mapping array within this FILE
     record's existing space. No new attribute slots, extension records or MFT allocation.
     Enforces canonical run length/delta width and exact same total size."""
     b=nt.rec_decode(prior,SECTOR);p,n,off,_=nt.data(b);used=nt.get(b,24,'I');allocated=nt.get(b,28,'I')
     nt.ck(allocated==len(b) and p+n+4<=used<=p+n+8 and nt.get(b,p+n,'I')==0xffffffff,'DATA not last')
-    nt.ck(all(nt.get(b,p+z,'Q')==expected_clusters*D for z in (40,48,56)), 'incomplete initialized file')
+    logical=expected_clusters*D if logical_bytes is None else logical_bytes
+    nt.ck((expected_clusters-1)*D<logical<=expected_clusters*D and nt.get(b,p+40,'Q')==expected_clusters*D and nt.get(b,p+48,'Q')==nt.get(b,p+56,'Q')==logical, 'incomplete initialized file')
     enc=bytearray();last=0;total=0
     for v,l,k in runs:
         nt.ck(v==total and k>0 and l>0,'run continuity')

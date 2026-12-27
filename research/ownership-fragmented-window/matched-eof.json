@@ -1,0 +1,161 @@
+{
+  "contract": "Opt-in S paired terminal geometry; ordinary writes to existing initialized data through logical EOF, no extension, no arbitrary unequal tails.",
+  "cases": [
+    {
+      "module_sha256": "85e01d64ad69f51b99d79b142507444e905e328c096e95541e9b51c029e3bf3a",
+      "logical_bytes": [
+        6291493,
+        188453
+      ],
+      "allocated_pages": [
+        1537,
+        47
+      ],
+      "visible_tail": 37,
+      "call_ranges": [
+        [
+          [
+            6291439,
+            54
+          ]
+        ],
+        [
+          [
+            1257469,
+            13
+          ]
+        ],
+        [
+          [
+            6291492,
+            1
+          ],
+          [
+            6291456,
+            1
+          ]
+        ],
+        [
+          [
+            6283297,
+            8196
+          ]
+        ],
+        [
+          [
+            6291490,
+            3
+          ]
+        ],
+        [
+          [
+            1257479,
+            17
+          ],
+          [
+            6291488,
+            5
+          ]
+        ]
+      ],
+      "decision_pages": [
+        2,
+        2,
+        1,
+        3,
+        1,
+        1,
+        1
+      ],
+      "checkpoint_epochs": [
+        3,
+        7
+      ],
+      "native_logical_sha256": [
+        "5afe395dc42ed47d7b1d196cb9b2138e359ddfc5d882ea11f91adbff81c147a5",
+        "171b545530c0d93287619bb6c8af0b30af6d7f6a45d76b2c61135919285e1902"
+      ],
+      "whole_volume_sha256": "290805337fb5900d374aad4fb6fba34d7d66ff09b6278894b06257466ef4a65f"
+    },
+    {
+      "module_sha256": "85e01d64ad69f51b99d79b142507444e905e328c096e95541e9b51c029e3bf3a",
+      "logical_bytes": [
+        16786185,
+        336649
+      ],
+      "allocated_pages": [
+        4099,
+        83
+      ],
+      "visible_tail": 777,
+      "call_ranges": [
+        [
+          [
+            16785391,
+            794
+          ]
+        ],
+        [
+          [
+            2396157,
+            13
+          ]
+        ],
+        [
+          [
+            16786184,
+            1
+          ],
+          [
+            16785408,
+            1
+          ]
+        ],
+        [
+          [
+            16777249,
+            8936
+          ]
+        ],
+        [
+          [
+            16786182,
+            3
+          ]
+        ],
+        [
+          [
+            2396167,
+            17
+          ],
+          [
+            16786180,
+            5
+          ]
+        ]
+      ],
+      "decision_pages": [
+        2,
+        2,
+        1,
+        3,
+        1,
+        1,
+        1
+      ],
+      "checkpoint_epochs": [
+        3,
+        7
+      ],
+      "native_logical_sha256": [
+        "b9f4610e35af4aa85c1d47a15a080c8ba9b45a3a70f888fea749b111b3a9e216",
+        "24d14d49ecbb52ca318c3b21854041a4a2e1aed7c1dd6b7b466d8ccf954e4d36"
+      ],
+      "whole_volume_sha256": "0dc313a4e71ba48b10d893fd6c3163b5a1550c40791bf646078360f045f5f70d"
+    }
+  ],
+  "logical_model": {
+    "admitted": 800,
+    "terminal_selections": 400
+  }
+}

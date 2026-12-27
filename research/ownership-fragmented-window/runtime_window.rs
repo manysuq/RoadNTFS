@@ -67,14 +67,37 @@ impl Window {
         // and exchanging equal intervals preserves all original coordinates.
         Ok(r)
     }
-    pub fn relation(&self,new:&Self)->Res<()>{
+    /// On two streams with the same partial-EOF length, the two terminal
+    /// logical pages may only own each other's terminal original cluster.
+    /// Full-size VCNs shall never acquire either partly visible allocation.
+    pub fn tail_pair(&self)->Res<()>{
+        let [a,b]=self.sizes();let t=self.at(0,a-1)?.0;let q=self.at(1,b-1)?.0;
+        if !((t==a-1 && q==a+b-1)||(q==a-1 && t==a+b-1)){return Err(Error::Invalid);}Ok(())
+    }
+    pub fn exchange_matched_tail(&self,start:usize,n:usize)->Res<Self>{
+        let [a,b]=self.sizes();self.tail_pair()?;
+        if b<2||n==0||n>b-1||start>=a||n>a-start{return Err(Error::Invalid);}
+        if start+n<a{return self.exchange(start,n);}
+        let mut r=Self::blank(self.g);let full=n-1;
+        self.slice_to(&mut r,0,0,0,start)?;
+        self.slice_to(&mut r,0,1,0,full)?;
+        self.slice_to(&mut r,0,1,b-1,1)?;
+        self.slice_to(&mut r,1,0,start,full)?;
+        self.slice_to(&mut r,1,1,full,b-1-full)?;
+        self.slice_to(&mut r,1,0,a-1,1)?;
+        r.tail_pair()?;Ok(r)
+    }
+    pub fn relation(&self,new:&Self)->Res<()>{self.relation_with_tail(new,false)}
+    pub fn relation_with_tail(&self,new:&Self,partial:bool)->Res<()>{
         if self.g!=new.g{return Err(Error::Geometry);}
         let [a,b]=self.sizes();let(mut v,mut start,mut end)=(0,None,0);
         while v<a{
             let(p,x)=self.at(0,v)?;let(q,y)=new.at(0,v)?;let n=x.min(y);
             if p!=q{if start.is_some() && end!=v{return Err(Error::Invalid);}start.get_or_insert(v);end=v+n;}v+=n;
         }
-        let s=start.ok_or(Error::Invalid)?;if end-s>b||self.exchange(s,end-s)?!=*new{return Err(Error::Invalid);}Ok(())
+        let s=start.ok_or(Error::Invalid)?;if end-s>b{return Err(Error::Invalid);}
+        let expected=if partial{self.exchange_matched_tail(s,end-s)?}else{self.exchange(s,end-s)?};
+        if expected!=*new{return Err(Error::Invalid);}Ok(())
     }
     pub fn encode(&self)->[u8;WIRE]{
         if self==&Self::initial(self.g){return [0;WIRE];}
