@@ -1,0 +1,126 @@
+[
+  {
+    "layout": "split",
+    "phase": 3,
+    "description": "GUARD and complete DATA, before ACTIVE",
+    "ack": false,
+    "writes": 4109,
+    "flushes": 4,
+    "volatile_sectors": 0,
+    "cases": {
+      "drop-all": {
+        "retained": 0,
+        "recovered_epoch": 0
+      }
+    }
+  },
+  {
+    "layout": "split",
+    "phase": 4,
+    "description": "ACTIVE committed, before HOME",
+    "ack": false,
+    "writes": 4111,
+    "flushes": 5,
+    "volatile_sectors": 0,
+    "cases": {
+      "drop-all": {
+        "retained": 0,
+        "recovered_epoch": 1
+      }
+    },
+    "stock_probe": "native ntfs3 RW refused durable dirty ACTIVE; image unchanged"
+  },
+  {
+    "layout": "split",
+    "phase": 5,
+    "description": "first HOME write completed, before fence",
+    "ack": false,
+    "writes": 4112,
+    "flushes": 5,
+    "volatile_sectors": 8,
+    "cases": {
+      "drop-all": {
+        "retained": 0,
+        "recovered_epoch": 1
+      },
+      "even-sectors": {
+        "retained": 4,
+        "recovered_epoch": 1
+      },
+      "odd-sectors": {
+        "retained": 4,
+        "recovered_epoch": 1
+      },
+      "all-survive": {
+        "retained": 8,
+        "recovered_epoch": 1
+      },
+      "torn-changed-sectors": {
+        "retained": 1,
+        "recovered_epoch": 1
+      }
+    }
+  },
+  {
+    "layout": "split",
+    "phase": 9,
+    "description": "CLEAN_NEW durable, before native dirty clear",
+    "ack": false,
+    "writes": 4115,
+    "flushes": 7,
+    "volatile_sectors": 0,
+    "cases": {
+      "drop-all": {
+        "retained": 0,
+        "recovered_epoch": 1
+      }
+    }
+  },
+  {
+    "layout": "split",
+    "phase": 10,
+    "description": "primary dirty clear completed, before mirror/fence",
+    "ack": false,
+    "writes": 4116,
+    "flushes": 7,
+    "volatile_sectors": 8,
+    "cases": {
+      "drop-all": {
+        "retained": 0,
+        "recovered_epoch": 1
+      },
+      "even-sectors": {
+        "retained": 4,
+        "recovered_epoch": 1
+      },
+      "odd-sectors": {
+        "retained": 4,
+        "recovered_epoch": 1
+      },
+      "all-survive": {
+        "retained": 8,
+        "recovered_epoch": 1
+      },
+      "torn-changed-sectors": {
+        "retained": 1,
+        "recovered_epoch": 1
+      }
+    }
+  },
+  {
+    "layout": "split",
+    "phase": 6,
+    "description": "confirmed VFS fsync",
+    "ack": true,
+    "writes": 4117,
+    "flushes": 8,
+    "volatile_sectors": 0,
+    "cases": {
+      "drop-all": {
+        "retained": 0,
+        "recovered_epoch": 1
+      }
+    },
+    "stock_probe": "native ntfs3 RO exact target/reserve and image unchanged"
+  }
+]

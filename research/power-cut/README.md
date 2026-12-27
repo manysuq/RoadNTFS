@@ -68,3 +68,29 @@ With one fsync between writes, exactly the first block becomes stable.
 For the NTFS gate, use optional repeated `--phase` selectors (3, 4, 5, 9, 10, 6), layouts `shared`, `split`, or `both`, and `--report` for a new JSON
 summary. Large disk images, binaries and write traces are temporary and
 must not be committed. No performance numbers can be inferred while tracing.
+
+## First verified typed ledger run
+
+Base `326bd05`, QEMU 10.0.13 TCG, Linux 7.3.8-arch1-1, two separate
+4 KiB MFT HOME blocks and 16 MiB DATA. Six actual captured guest cuts
+produced 14 independently checked cold recoveries. Exact NTFS allocation
+metadata, both native dirty flags, target/reservation, and unrelated bytes
+matched. A separate stock ntfs3 RW boot refused the stable dirty ACTIVE
+image without any byte changing. Stock ntfs3 RO could read both complete
+files after the post-fsync reconstructed image was recovered.
+
+| Cut | Observed device WRITE/FLUSH | Volatile sectors | Outcome |
+|---|---:|---:|---|
+| GUARD and DATA durable, before ACTIVE | 4109/4 | 0 | Old |
+| ACTIVE durable, before HOME | 4111/5 | 0 | New |
+| First HOME completed, before fence | 4112/5 | 8 | New in drop, all, and three subset variants |
+| CLEAN_NEW durable, before native dirty clear | 4115/7 | 0 | New |
+| Primary native dirty clear completed, before mirror/fence | 4116/7 | 8 | New in drop, all, and three subset variants |
+| After VFS fsync ACK | 4117/8 | 0 | New |
+
+Each of the two torn checks explicitly retained exactly one genuinely changed
+512-byte sector in its 4 KiB request. The
+[machine-readable results](typed-split-verified.json) contain only counts
+and outcomes. This qualifies the bounded synchronous ledger, not the
+separate buffered/async driver, any Windows mount behavior, or physical SSD
+failure guarantees.
