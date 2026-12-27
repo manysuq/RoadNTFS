@@ -1,0 +1,83 @@
+{
+  "scope": "ordinary model; exact Rust plans and actual two native FILEs; no QEMU or recovery numbers",
+  "reserve_pages": 64,
+  "headroom_pages": 2,
+  "max_extra_pages": 8,
+  "rows": [
+    {
+      "workload": "same_two",
+      "attempted": 96,
+      "user_S_acks": 96,
+      "durable_S_decisions": 96,
+      "separate_maintenance_D": 0,
+      "coalesced_copy_pages": 0,
+      "user_acks_with_copied_pages": 0,
+      "peak_extra_pages_one_ack": 0,
+      "peak_native_runs": [
+        5,
+        3
+      ],
+      "requires_other_policy": []
+    },
+    {
+      "workload": "adjacent_forward",
+      "attempted": 96,
+      "user_S_acks": 96,
+      "durable_S_decisions": 96,
+      "separate_maintenance_D": 0,
+      "coalesced_copy_pages": 130,
+      "user_acks_with_copied_pages": 65,
+      "peak_extra_pages_one_ack": 2,
+      "peak_native_runs": [
+        4,
+        3
+      ],
+      "requires_other_policy": []
+    },
+    {
+      "workload": "uniform_two",
+      "attempted": 96,
+      "user_S_acks": 96,
+      "durable_S_decisions": 96,
+      "separate_maintenance_D": 0,
+      "coalesced_copy_pages": 172,
+      "user_acks_with_copied_pages": 87,
+      "peak_extra_pages_one_ack": 2,
+      "peak_native_runs": [
+        32,
+        19
+      ],
+      "requires_other_policy": []
+    },
+    {
+      "workload": "hot16",
+      "attempted": 96,
+      "user_S_acks": 96,
+      "durable_S_decisions": 96,
+      "separate_maintenance_D": 0,
+      "coalesced_copy_pages": 0,
+      "user_acks_with_copied_pages": 0,
+      "peak_extra_pages_one_ack": 0,
+      "peak_native_runs": [
+        25,
+        14
+      ],
+      "requires_other_policy": []
+    },
+    {
+      "workload": "mixed",
+      "attempted": 96,
+      "user_S_acks": 96,
+      "durable_S_decisions": 96,
+      "separate_maintenance_D": 0,
+      "coalesced_copy_pages": 23,
+      "user_acks_with_copied_pages": 12,
+      "peak_extra_pages_one_ack": 2,
+      "peak_native_runs": [
+        31,
+        18
+      ],
+      "requires_other_policy": []
+    }
+  ]
+}
