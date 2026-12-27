@@ -10,7 +10,7 @@ def main():
   t=Path(tmp);f=g.gen(t,False,v,res);img=f['image'];s=t/'module';g.instrument(s,f);ko=rg.base.build(s,k)
   b=(rg.HERE/'range_bench_init.c').read_text().split('int main(void)')[0];source=t/'guest.c';exe=t/'guest';source.write_text(b+(g.D/'backwards.c').read_text());sp.run(['cc','-static','-O2','-Wall','-Wextra','-Werror','-Wno-unused-function',source,'-o',exe],check=True)
   rd=rg.base.mkinit(t,[v[0]],ko,exe.read_bytes(),0,0,0)
-  bitmap=nt.cli('ntfscat',str(img),'/$Bitmap');si=g.observe.raw_si(img,f['ids'][0]);before=img.read_bytes()
+  bitmap=nt.cli('ntfscat',str(img),'/$Bitmap');si=g.observe.raw_si(img,f['ids'][0])
   with open(os.environ['POOL_TIMING_LOCK'],'a')as lk:
    fcntl.flock(lk,fcntl.LOCK_EX);log=rg.base.runvm(k,img,rd)
    assert 'CONTENT_TIME_SELECTED=PASS' in log

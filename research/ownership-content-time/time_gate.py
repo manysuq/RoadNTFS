@@ -32,7 +32,7 @@ def instrument(dst,f):
  s=R(s,'        addr=kmap_local_folio(folio,0);memcpy(b->data+', '''        {struct rntfs_dirtystamp mark=mnt->time_folio[pos/RNTFS_SCRATCH];
          if(mark.rank>b->time_batch.rank)b->time_batch=mark;}
         addr=kmap_local_folio(folio,0);memcpy(b->data+''')
- s=R(s,'        kvfree(mnt->buffered_work);mnt->buffered_work=NULL;','        kvfree(mnt->time_folio);mnt->time_folio=NULL;\n        kvfree(mnt->buffered_work);mnt->buffered_work=NULL;')
+ s=R(s,'    if(mnt->buffered_work) {','    kvfree(mnt->time_folio);mnt->time_folio=NULL;\n    if(mnt->buffered_work) {')
  p.write_text(s)
  p=dst/'guest_swap_kernel.h';s=p.read_text()
  s=R(s,'    if(!mnt->buffered_work||!mnt->redo_scratch)return -ENOMEM;','''    mnt->time_folio=kvcalloc(PS_N,sizeof(*mnt->time_folio),GFP_NOFS);
