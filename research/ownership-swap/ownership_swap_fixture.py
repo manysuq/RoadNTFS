@@ -59,7 +59,7 @@ def rename_run(rec,bs,old,new,expected_size,cl):
     b=rec_decode(rec,bs); ck(get(b,22,'H')==1 and get(b,32,'Q')==0,'not single base file');p,n,off,runs=data(b)
     ck(len(runs)==1 and runs[0][1]==old,'wrong extent')
     v,l,k=runs[0]; ck(v==0 and k*cl==expected_size and all(get(b,p+x,'Q')==expected_size for x in (40,48,56)), 'not complete initialized one-run file')
-    a=minimal(k,False); d=minimal(new,True); mp=bytes([(len(d)<<4)|len(a)])+a+d+b'\x00'
+    a=minimal(k,True); d=minimal(new,True); mp=bytes([(len(d)<<4)|len(a)])+a+d+b'\x00'
     ck(len(mp)<=n-off, 'new mapping needs record growth')
     block=mp+b'\x00'*(n-off-len(mp)); b[p+off:p+n]=block
     post=rec_encode(b,bs);ck(data(rec_decode(post,bs))[3]==[(0,new,k)],'invalid new record');return post
