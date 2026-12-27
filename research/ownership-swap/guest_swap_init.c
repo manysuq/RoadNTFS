@@ -30,6 +30,17 @@ static void exact_fd(int fd,void *buf,size_t n) {
   check(pread(fd,buf,n,0)==(ssize_t)n,"one syscall whole logical file");
   unsigned char x;check(pread(fd,&x,1,n)==0,"exact EOF");
 }
+/* Linux block-device accounting is in 512-byte sectors regardless of
+ * virtual physical block size. This is I/O accounting, not throughput. */
+static unsigned long long written_sectors(void) {
+  FILE *f=fopen("/proc/diskstats","r");check(f!=NULL,"guest diskstats open");
+  char line[512],name[32];unsigned ma,mi;unsigned long long r,rm,rs,rt,w,wm,ws,wt;
+  while(fgets(line,sizeof(line),f))
+    if(sscanf(line,"%u %u %31s %llu %llu %llu %llu %llu %llu %llu %llu",&ma,&mi,name,&r,&rm,&rs,&rt,&w,&wm,&ws,&wt)==11&&!strcmp(name,"vda")){
+      fclose(f);return ws;
+    }
+  fclose(f);check(0,"guest vda diskstats");return 0;
+}
 static unsigned char *readerbuf;
 static void *reader(void *unused) {
   (void)unused;
@@ -57,6 +68,7 @@ int main(void) {
   char conf[32]={};int fd=open("/mode",O_RDONLY);check(fd>=0,"mode");
   int mode=0,cut=0,first=0;check(read(fd,conf,sizeof(conf)-1)>0&&sscanf(conf,"%d %d %d",&mode,&cut,&first)==3,"mode args");close(fd);
   check(mount("devtmpfs","/dev","devtmpfs",0,NULL)==0||errno==EBUSY,"devtmpfs");
+  check(!mount("proc","/proc","proc",0,NULL),"guest proc mount");
   fd=open("/rust_ntfs.ko",O_RDONLY);check(fd>=0,"module FD");
   char arg[40];snprintf(arg,sizeof(arg),"ownership_cut=%d",cut);
   check(syscall(SYS_finit_module,fd,arg,0)==0,"load fixture kernel module");close(fd);
@@ -80,8 +92,12 @@ int main(void) {
   while(!atomic_load(&reads))usleep(1000);
   for(int i=1;i<3;i++) {
     hidden();
+    unsigned long long before=written_sectors();
     check(pwrite(w,expected[i],N,0)==N,"actual VFS pwrite complete");
     check(!fsync(w),"actual VFS fsync");
+    unsigned long long after=written_sectors();
+    check(after>=before,"diskstats monotonic");
+    printf("OWNERSHIP_SECTORS epoch=%d sectors=%llu\n",i,after-before);
     same(r,i,buf); /* same inode, previously warm folios */
     check(!posix_fadvise(r,0,0,POSIX_FADV_DONTNEED),"evict clean file folios");
     same(r,i,buf); /* reload from newly published parser mapping */

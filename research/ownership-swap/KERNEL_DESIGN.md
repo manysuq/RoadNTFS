@@ -9,8 +9,9 @@ original `vfs.c`, change defaults, mount the host filesystem, accept existing
 disk images or produce a deployable module. The only writable inode in the
 laboratory build is the specifically generated stream. Ordinary RoadNTFS
 Rust cache construction and mapping validation, kernel VFS file operations
-and buffer-head I/O are exercised. The swap transaction itself is a small C
-test handler, not the general Rust recovery implementation.
+and buffer-head I/O are exercised. The persistence protocol itself is a small C test handler, not the
+general Rust recovery implementation. The actual live group builder is
+Rust, using RoadNTFS private checked Volume and MFT APIs.
 
 ## Physical metadata grouping
 
@@ -26,6 +27,16 @@ test handler, not the general Rust recovery implementation.
   extents. It is generated from a fresh trusted fixture. The mutable
   selectors carry generation and whole-payload CRC, not target addresses.
   They don't contain FILE records or allow arbitrary MFT writes.
+- In a live transaction, the separate Rust group builder recomputes
+  sorted, deduplicated physical MFT locations from the Volume geometry;
+  reads the complete groups; checks both identities, independent one-link
+  plain DATA mappings, size and disjointness; then patches reciprocal
+  canonical signed mapping pairs and reseals USA in those same buffers.
+  It re-decodes both updated mappings with the normal Rust parser. C checks
+  the entire resulting group(s) and decoded target against the independent
+  Python anchor before sending DATA and writes the actual Rust-generated
+  bytes at HOME. Cold replay still has a fixture-only fixed template,
+  not a generic dynamically encoded on-image descriptor.
 - Write DATA to the privately reserved physical home, flush. Publish two
   independent 4 KiB ACTIVE records, flush. Drain complete checked MFT
   group(s), flush, then publish two independent CLEAN records and flush.
@@ -53,12 +64,18 @@ physical readahead, mmap, splice, direct/NOWAIT/HIPRI and xattr metadata
 readers, namespace changes and all writes other than the exact whole-file
 operation. Target and reservations have one verified link and no other
 mutable aliases. Reservation/control are hidden by record identity in both
-lookup and getdents; no native mount is allowed until CLEAN.
+lookup and getdents; no native mount is allowed until CLEAN. Hidden
+namespace is *not* an ACL. After transfer, the reservation owns the
+old user bytes; production must prevent a less-privileged principal from
+obtaining those bytes through ordinary native mount, hard links, alternate
+streams, exports or backup APIs. If that requires clearing former home,
+account for the additional write cost rather than keeping the one-copy
+claim. This fixture has no such cross-OS privacy guarantee.
 
 The test handler checks actual current mappings and volume ownership via
 the existing Rust cache/parser and allocation bitmap validator. Fresh
-future parser state is allocated and parsed from the independently
-permitted decoded FILE postimage **before writing DATA**, and its full
+future parser state is allocated and parsed from the dynamically derived,
+independently attested decoded FILE postimage **before writing DATA**, and its full
 physical range is checked. Old target cache folios are invalidated with
 the invalidate lock while excluding all readers and before touching any
 reserved bytes. Every physical read is synchronous; no old BIO survives

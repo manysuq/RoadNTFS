@@ -82,6 +82,9 @@ def instrument(dst,header):
         if p.suffix in ('.rs','.c') or p.name=='Makefile':shutil.copyfile(p,dst/p.name)
     (dst/'swap_fixture.h').write_text(header)
     shutil.copyfile(HERE/'guest_swap_kernel.h',dst/'guest_swap_kernel.h')
+    shutil.copyfile(HERE/'guest_swap_rust.rs',dst/'guest_swap_rust.rs')
+    parser=dst/'parser.rs';rust=parser.read_text();nt.ck(rust.count('mod journal;')==1,'parser source drift')
+    parser.write_text(rust.replace('mod journal;','mod journal;\n#[path="guest_swap_rust.rs"]\nmod swap_group_lab;'))
     p=dst/'vfs.c';s=p.read_text()
     def sub(a,b):
         nonlocal s
@@ -111,7 +114,7 @@ def build(dst,kernel):
     p=sp.run(cmd,stdout=sp.PIPE,stderr=sp.STDOUT);print(p.stdout.decode(errors='replace')[-7000:],flush=True);p.check_returncode()
     return (dst/'rust_ntfs.ko').read_bytes()
 def mkinit(tmp,values,ko,exe,mode,cut,first):
-    entries=[('dev',0o40755,b'',0,0),('dev/console',0o20600,b'',5,1),('mnt',0o40755,b'',0,0),
+    entries=[('dev',0o40755,b'',0,0),('dev/console',0o20600,b'',5,1),('mnt',0o40755,b'',0,0),('proc',0o40755,b'',0,0),
       ('init',0o100755,exe,0,0),('rust_ntfs.ko',0o100400,ko,0,0),('mode',0o100400,f'{mode} {cut} {first}'.encode(),0,0)]
     if mode!=2:entries += [(f'expected-{i}',0o100400,z,0,0) for i,z in enumerate(values)]
     out=tmp/f'init-{mode}-{cut}-{first}.cpio.gz';out.write_bytes(newc(entries));return out
@@ -174,7 +177,10 @@ def main():
             buildroot=t/'src';instrument(buildroot,header);ko=build(buildroot,kernel)
             clean=mkinit(t,values,ko,init.read_bytes(),0,0,0);rec={i:mkinit(t,values,ko,init.read_bytes(),1,0,i) for i in (0,1)}
             img=t/'clean.img';shutil.copyfile(image,img)
-            log=runvm(kernel,img,clean);nt.ck('SWAP_GUEST_ACK=2' in log,'two real VFS epochs')
+            log=runvm(kernel,img,clean);nt.ck('SWAP_GUEST_ACK=2' in log and log.count('rust_group=1')==2,'two real Rust-planned VFS epochs')
+            sector_count=32768+6*8+len(base)*8
+            observed=re.findall(r'OWNERSHIP_SECTORS epoch=(\d+) sectors=(\d+)',log)
+            nt.ck(observed==[('1',str(sector_count)),('2',str(sector_count))],'unexpected guest block write amplification')
             exact_raw(img,seed,groups,base,ranges,2,values,bitmap)
             # Independent stock native kernel on same real VFS-written image.
             def module(rel):return sp.run(['zstd','-dc',kernel/'kernel'/rel],check=True,stdout=sp.PIPE).stdout
@@ -246,4 +252,7 @@ def main():
                 runvm(kernel,img,rec[e])
                 exact_raw(img,seed,groups,base,ranges,e,values,bitmap)
             print('OWNERSHIP_GATE_PASS', 'split' if split else 'shared', 'actual kernel pwrite/fsync, native clean read, six real guest termination points (including after VFS fsync ACK), single ACTIVE/post-ACK CLEAN replica loss, explicit 512B torn HOME and replay recut, two checked corruption refusals; no performance measurement',flush=True)
+            # This layout's outputs are independently attested and never
+            # read again. Keep the two QEMU fixture sets from filling tmpfs.
+            shutil.rmtree(t)
 if __name__=='__main__':main()

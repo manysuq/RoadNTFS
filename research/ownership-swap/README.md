@@ -62,3 +62,44 @@ and discards only its own regular files.
 The independent post-image source oracle, partial-range proof and
 bounded crash-model above remain distinct evidence; never infer that
 passing one proves the others.
+
+**Observed strengthened guest result:** matching Arch 7.3.8-arch1-1,
+rustc 1.100.1, QEMU 10.0.13 TCG, 512-byte logical / 4096-byte physical
+virtual block size, both layouts exited successfully. Dynamic Rust
+MFT group locations, reciprocal mappings and USA matched the independent
+Python wire template byte-for-byte before every live transaction. In the
+two clean runs: four actual full-file VFS `pwrite(16 MiB)+fsync` successes,
+26 full concurrent reader syscalls in addition to retained-FD pre/post
+checks and advisory DONTNEED/re-read, exact raw bystanders and allocation
+bitmap, and two independent stock ntfs3 read-only guest handoffs
+(32 MiB exact per guest, both target and reserved owner, no image writes).
+
+* Six real QEMU terminations per layout, including before ACTIVE, after
+  ACTIVE fence, after the first complete HOME write, after HOME fence,
+  after CLEAN, and after a successful userspace VFS fsync ACK. Raw media
+  oracle proved DATA and both selector copies, group ordering and exact
+  bystanders at each primary cut before private cold remount.
+* Two additional real terminations during recovery immediately after
+  restoring the first physical HOME group; the next fresh read recovered
+  again. Fourteen QEMU kills total, not fourteen physical power failures.
+* Two explicit 512-byte old/new HOME sector mixtures recovered using
+  the previously persisted real ACTIVE decision, not a supplied decision.
+* Four one-replica losses (one ACTIVE and one post-ACK CLEAN per layout).
+  Four selected payload/bystander corruption cases rejected at the
+  expected kernel check, `-EUCLEAN`, with SHA-256 of the entire image
+  unchanged by the refused guest. These are bounded corruption cases,
+  not a guarantee of correction of arbitrary torn bytes or hardware
+  transport errors after submission.
+
+After those qualification gates, a separate clean run with the identical
+qualified **split-group kernel** and a guest-only `/proc/diskstats` reader
+measured exactly **32,832 written 512-byte sectors** per 16 MiB
+`pwrite+fsync`, in both consecutive epochs: **16.03125 MiB** at the
+virtual block device including both 4 KiB MFT HOME groups and six 4 KiB
+selector writes/repair (not merely counting user bytes). Independent raw
+groups, native file views and bitmap checks again passed. The same
+instrumentation is included in the runner for future reproduction;
+the predicted one-group count is 32,824 sectors but was not separately
+measured with that guest accounting instrumentation in this run.
+These are virtual block write counts, **not latency/throughput**, NAND
+write amplification or equal timestamp/namespace policy to ntfs3.

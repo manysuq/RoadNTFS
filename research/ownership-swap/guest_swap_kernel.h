@@ -19,6 +19,7 @@ static void swap_pause(unsigned int phase)
 }
 #define SWAP_BLOCK 4096
 #define SWAP_MAXGEN 6
+extern int rntfs_swap_build_groups(void *,const void *,u64,u16,u64,u16,u64,u64 *,u8 *,u8 *);
 static u32 swap_crc(const u8 *p,size_t n) { return crc32_le(~0U,p,n)^~0U; }
 static void swap_cert(u8 *out,u64 g,u32 sum)
 {
@@ -85,13 +86,13 @@ static int swap_data_digest(struct super_block *sb,u8 *b,unsigned int owner,u32 
     }
     return (crc^~0U)==expected?0:-EUCLEAN;
 }
-static int swap_home(struct super_block *sb,u8 *b,unsigned int epoch,bool phase_hooks)
+static int swap_home(struct super_block *sb,u8 *b,unsigned int epoch,bool phase_hooks,const u8 *dynamic)
 {
     unsigned int i;int rc;
     for(i=0;i<SWAP_GROUPS;i++) {
         /* Repeatedly copying the SAME fully known block is idempotent.
          * rntfs_write_disk_raw is coherent with subsequent parser reads. */
-        rc=rntfs_write_disk_raw(sb,swap_group_at[i],swap_groups_data[epoch][i],SWAP_BLOCK);
+        rc=rntfs_write_disk_raw(sb,swap_group_at[i],dynamic?dynamic+i*SWAP_BLOCK:swap_groups_data[epoch][i],SWAP_BLOCK);
         if(rc)return rc;
         if(!i)swap_pause(phase_hooks?3:7);
     }
@@ -124,7 +125,7 @@ static int swap_mount(struct super_block *sb)
     if(g%2) {
         rc=swap_groups(sb,a,epoch-1,epoch,true);if(rc){pr_notice("OWNERSHIP_REFUSE_GROUP=%d\n",rc);goto out;}
         rc=swap_data_digest(sb,a,epoch%2,sum);if(rc){pr_notice("OWNERSHIP_REFUSE_DATA=%d\n",rc);goto out;}
-        rc=swap_home(sb,b,epoch,false);if(rc)goto out;
+        rc=swap_home(sb,b,epoch,false,NULL);if(rc)goto out;
         pr_info("OWNERSHIP_REPLAY epoch=%u\n",epoch);
     } else {
         rc=swap_groups(sb,a,epoch,epoch,false);if(rc)goto out;
@@ -140,7 +141,8 @@ static ssize_t swap_write(struct kiocb *iocb,struct iov_iter *from)
     struct rntfs_file_data *data=inode->i_private;
     struct address_space *mapping=inode->i_mapping;
     size_t count=iov_iter_count(from),mapsz=rntfs_file_state_size(),i;
-    u8 *input=NULL,*a=NULL,*b=NULL,*future=NULL,*reserved=NULL;
+    u8 *input=NULL,*a=NULL,*b=NULL,*future=NULL,*reserved=NULL,*planned=NULL,*decoded=NULL;
+    u64 plan[2]={};
     u64 g=0,phys=0,span=0;u32 sum=0;unsigned int epoch;
     bool consumed=false,mutating=false,invalidating=false;
     ssize_t rc=-EOPNOTSUPP;
@@ -151,7 +153,8 @@ static ssize_t swap_write(struct kiocb *iocb,struct iov_iter *from)
        (iocb->ki_flags & ~(IOCB_WRITE|IOCB_SYNC|IOCB_DSYNC)))return rc;
     input=kvmalloc(count,GFP_NOFS);a=kmalloc(SWAP_BLOCK,GFP_NOFS);
     b=kmalloc(SWAP_BLOCK,GFP_NOFS);future=kvzalloc(mapsz,GFP_NOFS);reserved=kvzalloc(mapsz,GFP_NOFS);
-    if(!input||!a||!b||!future||!reserved){rc=-ENOMEM;goto free;}
+    planned=kvzalloc(2*SWAP_BLOCK,GFP_NOFS);decoded=kmalloc(1024,GFP_NOFS);
+    if(!input||!a||!b||!future||!reserved||!planned||!decoded){rc=-ENOMEM;goto free;}
     if(!copy_from_iter_full(input,count,from)){rc=-EFAULT;goto free;}
     consumed=true;
     inode_lock(inode);mutex_lock(&mnt->write_lock);
@@ -178,12 +181,24 @@ static ssize_t swap_write(struct kiocb *iocb,struct iov_iter *from)
     if(rc!=1||phys!=swap_ranges[epoch%2]||span!=SWAP_BYTES){rc=-EUCLEAN;goto out;}
     rc=rntfs_verify_overwrite(sb,mnt->parser,reserved,SWAP_RESERVED,SWAP_RESERVED_SEQ,a,b);
     if(rc)goto out;
+    /* The real Rust Volume exposes the original checked MFT geometry.
+     * Derive a unique physical group plan and reciprocal runlists from
+     * media, then require byte-for-byte agreement with independent Python
+     * fixture output before attempting *any* mutation. */
+    rc=rntfs_swap_build_groups(sb,mnt->parser,inode->i_ino,inode->i_generation,
+         SWAP_RESERVED,SWAP_RESERVED_SEQ,count,plan,planned,decoded);
+    if(rc!=SWAP_GROUPS){if(rc>=0)rc=-EUCLEAN;goto out;}
+    for(i=0;i<SWAP_GROUPS;i++)
+        if(plan[i]!=swap_group_at[i]||memcmp(planned+i*SWAP_BLOCK,swap_groups_data[epoch][i],SWAP_BLOCK)){
+            rc=-EUCLEAN;goto out;
+        }
+    if(memcmp(decoded,swap_target_decoded[epoch],1024)){rc=-EUCLEAN;goto out;}
     /* Preallocate and independently parse the permitted future FILE state
      * before any media write; no postcommit OOM or parser replacement.
      * Raw template is pre-decoded in the synthetic builder, checked record
      * ABI is the same one used by actual RoadNTFS lookup. */
     rc=rntfs_cache_file_checked_record(mnt->parser,inode->i_generation,
-         swap_target_decoded[epoch],future,mapsz,a);
+         decoded,future,mapsz,a);
     if(rc!=0){if(rc>0)rc=-EUCLEAN;goto out;}
     rc=rntfs_map_direct_span(mnt->parser,future,0,SWAP_BLOCK,&phys,&span);
     if(rc!=1||phys!=swap_ranges[epoch%2]||span!=SWAP_BYTES){rc=-EUCLEAN;goto out;}
@@ -199,20 +214,20 @@ static ssize_t swap_write(struct kiocb *iocb,struct iov_iter *from)
     sum=swap_crc(input,count);
     rc=swap_pair(sb,b,g+1,sum);if(rc)goto out;
     swap_pause(2);
-    rc=swap_home(sb,b,epoch,true);if(rc)goto out;
+    rc=swap_home(sb,b,epoch,true,planned);if(rc)goto out;
     /* Stable-address parser storage and no extant reader/BIO with old
      * physical offsets. Logical target folios were invalidated before
      * DATA and remain excluded by the same reader lock. */
     memcpy(data->parser,future,mapsz);
     data->write_verified=false;
     iocb->ki_pos=count;rc=count;
-    pr_info("OWNERSHIP_KERNEL_COMMIT epoch=%u data=%zu home_blocks=%u\n",epoch,count,SWAP_GROUPS);
+    pr_info("OWNERSHIP_KERNEL_COMMIT epoch=%u data=%zu home_blocks=%u rust_group=1\n",epoch,count,SWAP_GROUPS);
 out:
     if(rc<0&&(mutating||rc==-EUCLEAN||rc==-EIO)){WRITE_ONCE(mnt->write_failed,true);mapping_set_error(mapping,rc);}
     if(invalidating)filemap_invalidate_unlock(mapping);
     mutex_unlock(&mnt->write_lock);inode_unlock(inode);
 free:
     if(rc<0&&consumed)iov_iter_revert(from,count);
-    kvfree(reserved);kvfree(future);kfree(a);kfree(b);kvfree(input);
+    kfree(decoded);kvfree(planned);kvfree(reserved);kvfree(future);kfree(a);kfree(b);kvfree(input);
     return rc;
 }
