@@ -15,7 +15,7 @@ out=['# RoadNTFS: сравнительные замеры записи','',
 '| Нагрузка / вариант | Road, мс | ntfs3, мс | Road/ntfs3, по парам | Запись КиБ · flush (Road / ntfs3) | Источник |',
 '|---|---:|---:|---|---|---|']
 def disk(row):
- for wk,fk in [('total_wr','total_flushes'),('work_wr','work_fl'),('wr','flush'),('wr','fl')]:
+ for wk,fk in [('total_wr','total_flushes'),('work_wr','work_fl'),('wr','flush'),('wr','fl'),('write_sectors','flush')]:
   if wk in row and fk in row:return int(row[wk])*.5,int(row[fk])
  return None
 def disp(vals):
@@ -64,6 +64,11 @@ for grp in ['1','8']:
 put('16×128 КиБ одного диапазона, 2 fsync по 8 записей: 256 КиБ уникальных байтов',39,'eb21a82','ownership-wide/hot-repeat-128k','vector','warm_ns',other='stock')
 put('64×16 КиБ, один inode, двухбанковый полный DATA WAL',45,'b92bed6','twin-bank-data/single-64x16k','pipeline')
 put('2×24×16 КиБ, два inode параллельно, двухбанковый полный DATA WAL',45,'b92bed6','twin-bank-data/dual-24x16k','pipeline')
+put('64×16 КиБ, один inode, двухбанковый полный DATA WAL **с native mtime/ctime**',47,'d2d4fb3','cohort-native-times/single-64x16k','pipeline')
+put('2×24×16 КиБ, 2 файла, строго последовательно: ожидание второго только при наличии dirty кандидата',42,'f3bd7c0','multifile-opportunity/serial-2x24','adaptive')
+put('2×24×16 КиБ, 2 свободно бегущих писателя: та же политика',42,'f3bd7c0','multifile-opportunity/free-2x24','adaptive')
+put('16 МиБ, 128×128 КиБ, разнесённые исходные native FILE, fsync по 1 МиБ, **с native mtime/ctime**',46,'f615945','ownership-fragmented-window/stamped-stream-latin','stamped','warm_ns',other='stock')
+put('Та же серия с метками: cold mount → unmount',46,'f615945','ownership-fragmented-window/stamped-stream-latin','stamped','cold_ns',other='stock')
 put('Два файла: 2×24 синхронизированных 16 КиБ, без группировки',42,'ba9d703','multifile-cohort/paired-dual-24x16k','separate')
 put('Два файла: 2×24 синхронизированных 16 КиБ, объединённый WAL',42,'ba9d703','multifile-cohort/paired-dual-24x16k','cohort')
 put('Полные 16 МиБ: 128×128 КиБ, fsync по 1 МиБ, cap=1 МиБ',41,'2236af3','ownership-span-window/full-16m-latin','span256','warm_ns',other='stock')
@@ -104,6 +109,7 @@ out+=['','### Что именно доказано','',
 '* Два одновременно записываемых файла: в #42 были подтверждены 23–24 совместных публикации из 24; число flush упало с 192 до 96–100. Но парное время выросло относительно **того же RoadNTFS** без групп 1,779 / 1,419 / 1,194×. Это полезный механизм, не ускорение.',
 '* Автоматический выбор #34 разделяет решения S (изменить размещение) и F (сохранить размещение, записать DATA через журнал). Последовательность 15S→8F→4S действительно выполнена; в версии с отдельным layout generation F больше не переписывает неизменные FILE. Частичные записи через реальные фрагменты при разных LCN прошли [на dc7d9cc](https://github.com/manysuq/RoadNTFS/blob/dc7d9cc1d6a24e7cc83e8a5ad2807ce861c5cdf0/research/compact-joint-fragmented/README.md).',
 '* **Ограничение POSIX/NTFS, измерено:** в #39 после двух pwrite+fsync при сдвиге гостевых часов на 600 с mtime/ctime не сменились ни в fstat, ни в настоящем атрибуте $STANDARD_INFORMATION после закрытия и чтения stock ntfs3; в контрольной группе ntfs3 оба времени сменились. DATA совпали. Таким образом, сопоставляем время обработки DATA, а не идентичную файловую семантику. [Независимый журнал наблюдений](https://github.com/manysuq/RoadNTFS/blob/25bddc3efb00559fbe6976a37599983c0ca3ad53/research/ownership-write-times/ordinary.json).',
+'* В [#47](https://github.com/manysuq/RoadNTFS/blob/d2d4fb34d9c3842d5d2cc3205a433222dd5fbb38/research/cohort-native-times/README.md) F с полным DATA WAL устойчиво сохранил оба нативных времени при **обычном** закрытии. Два inode в одной или разных 4-КиБ MFT-страницах, 24 завершённых pwrite/fsync, 4 отдельных штатных чтения обоих файлов и времён. Три замера нового пути по одному inode приведены отдельно; после нештатного прерывания работа не квалифицирована. Аналогично для измеренного S с native SI см. #46.',
 '* В отдельной S-сборке [#43](https://github.com/manysuq/RoadNTFS/blob/d3fa7b29a98efe6127f07649bffb3355dd0573a7/research/ownership-content-time/clock-order.json) обе метки **исправлены**: реальный pwrite → fstat → fsync → чистое закрытие → нативный SI и чтение штатным ntfs3. Проверка с обратным переводом часов и разбивкой большой записи подтвердила выбор по порядку pwrite, а не по максимальному времени. Прежние серии DATA-only не превращаются в замеры исправленной версии.',
 '* В #45 64 отдельные записи дают 130 flush вместо 256; при двух синхронных авторах 50 вместо 96. Для одного файла медиана парного pipeline/inline 0,793×, для двух 0,978×. С контролем ntfs3 это разные профили, не единый выигрыш.',
 '* Хороший результат #29 относится к перечитыванию всех 16 МиБ **после каждой** записи: 128 МиБ проверенных чтений, лишь 128 КиБ записи. По нему нельзя заявлять равенство скорости записи. Полноценная поддержка произвольных файлов, роста/аллокатора и native timestamps также не следует из тестов перезаписи фиксированного DATA.',
