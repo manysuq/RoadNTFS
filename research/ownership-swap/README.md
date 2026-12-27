@@ -35,3 +35,30 @@ This path cannot be applied indiscriminately. With this 4,096-cluster paired fix
 3. Prove sector-sharing safety on 4Kn/512e and never overwrite adjacent live MFT records via an unguarded page RMW. Preserve the actual file's timestamp/size semantics, valid-data length and EOF, handle in-flight callers, stale extent mappings / pages and old reader lifetime before recycling either run. The two-file swap is not atomic to unrelated readers without this serialization.
 4. Port the bounded on-image prototype and independent witness validation into a qualified guest path; fail selected-corruption tests before writing HOME; examine one latent sector failure separately from an interrupted in-flight write. Only support the exact class of failures that actual tests demonstrate.
 5. The native read-only guest handoff above is only one gate. Next, exercise the actual RoadNTFS write/fsync and injected crashes inside a guest before considering integration. Same-seed read/accept/fsync/clean-drain costs vs generic arena and ntfs3; measure actual submitted sectors, flushes, MFT RMW and recovery costs separately. If it needs a whole-file readback in the hot path, price it honestly. This is not efficient for a small partial overwrite: use a proven fallback until there is independent extent-level ownership machinery.
+
+## Kernel VFS ownership laboratory (new phase)
+
+See [KERNEL_DESIGN.md](KERNEL_DESIGN.md) and `guest_swap_gate.py`. This is a
+**separate, fixture-bound QEMU kernel build**, not an enabled mount mode.
+The build script copies the real RoadNTFS source and injects a temporary
+handler only into that disposable copy. It exercises the actual VFS
+whole-file write/fsync, Rust parser-cache publication, live retained file
+descriptors, hidden reservation and 4 KiB MFT group replay. It generates
+both same-physical-MFT-block and distinct-block layouts, uses a 512e
+virtual drive, and verifies raw wire, complete groups, unrelated image
+bytes, native allocation bitmap and stock ntfs3 clean read-only handoff.
+It is intentionally synchronous and narrowly scoped; no performance
+claim, generic write support, unrestricted buffered-WB concurrency,
+physical-device safety, Windows replay or protection from forced foreign
+mount while ACTIVE.
+
+Run with matching guest kernel modules and build headers as described in
+`guest_native_read.py`, plus `RK_SWAP_RUSTC` and `RK_SWAP_PAHOLE` pointing
+to matching supported compilers/tools. The private laboratory SDK used
+Arch Linux 7.3.8-arch1-1 headers, rustc 1.100.1, QEMU 10.0.13 TCG and
+Debian ntfs-3g utilities. No input image is accepted; the runner creates
+and discards only its own regular files.
+
+The independent post-image source oracle, partial-range proof and
+bounded crash-model above remain distinct evidence; never infer that
+passing one proves the others.
