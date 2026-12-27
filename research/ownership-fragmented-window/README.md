@@ -41,3 +41,32 @@ Stamped/stock warm elapsed **3.026, 2.225, 1.884×** (median 2.225×). Relative 
 Another explicitly versioned S profile admits two existing, fully initialized ordinary FILEs whose logical EOFs expose the **same** positive prefix of their last allocated clusters. Both last clusters are reserved exclusively for the two terminal logical positions. An ordinary interior write may use the other reserve pages; a terminal write exchanges those terminal positions and preserves the destination allocation's existing invisible suffix. Unlike rounding the public length up, this never changes either native file's size. Native allocation, initialized length and logical length are checked separately. For unmatched tail lengths no such profile is promised; current code does not grow files.
 
 On two independently formatted native volumes the same kernel handled terminal prefixes of 37 and 777 bytes, one-byte writes at the last byte, short overwrites crossing an original fragment/cluster boundary, and repeated terminal changes across two clean writable sessions. Each included 8 pwrite, 6 fsync acknowledgements, 7 actual decisions and 4 mounts. After checking normal EOF reads returned exactly their native visible lengths, both complete 128 MiB post-close images matched literal physical reconstruction (including both untouched physical suffixes, replay metadata and native SI); stock ntfs3 then read the exact two logical files. Pure positive model: 800 ordinary ownership transactions, 400 reaching EOF. [Measurements](matched-eof.json), [guest/reference](tail_exact.py). Clean qualification only.
+
+### One DATA submission wave (no demonstrated material elapsed gain)
+
+A transaction previously waited on each 32-page subgroup. The opt-in 4 KiB
+extent backend prepares all coherent block-buffer references and BIOs first,
+then submits its native contiguous ranges in one wave, drains all completions,
+and only then proceeds to the unchanged DATA flush and separate decision
+flush. Buffers are locked in sorted physical order; no user-chosen LBA, no
+second cache and no cross-transaction lease. This only changes physical DATA
+submission, not the on-volume format or the acceptance checks. In particular
+this is metadata-redo S/COW, not logging every data byte twice.
+
+Ordinary QEMU runs passed on both page-aligned sizes and both partial EOF
+pairs: each complete 128 MiB physical postimage, native runlists, native SI
+times, target, scratch, and stock ntfs3 read-only handoff were checked.
+A separate rotated 3-way comparison ran 128 × 128 KiB against one existing
+fragmented 16 MiB file; fsync every 1 MiB, ordinary close and unmount paid.
+There were exactly 16 DATA batches, 4096 submitted pages and **19 actual
+BIOs** in each candidate session. Flush counts and logical output unchanged:
+38 and 16,560 KiB versus ntfs3's 17 and 16,512 KiB. Candidate / old Road
+elapsed **0.894, 0.977, 1.097×**, no consistent improvement; candidate / native
+1.484, 2.273, 2.202×. Do not equate fewer BIO submissions with lower latency.
+Both Road choices used the identical binary and identical initial state in
+each pair. See [raw trials and native checks](extent-submission-results.json).
+No statement about real power-loss durability or hardware performance.
+
+    python3 research/ownership-fragmented-window/extent_positive.py aligned
+    python3 research/ownership-fragmented-window/extent_positive.py eof
+    python3 research/ownership-fragmented-window/extent_positive.py latin

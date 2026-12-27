@@ -31,19 +31,34 @@ def arm(t,base,initial,pkg):
  struct.pack_into('<I',p,len(p)-4,rg.typed.crc(p[:-4]));raw[off+16*B:off+16*B+n]=p
  for kind,j in [(1,0),(0,4),(2,8)]:raw[off+j*B:off+(j+2)*B]=pkg.wire(base['cookie'],kind,0,0)*2
  return bytes(raw),hashlib.sha256(p).digest()
-def run():
+def run(extent=False):
  v,res=rg.payload();res=res[:256*B];k=Path(os.environ['RK_SWAP_MODULES']);cases=[]
- order=['plain','stamped','stock']
+ order=['small','extent','stock'] if extent else ['plain','stamped','stock']
  with tempfile.TemporaryDirectory(prefix='rntfs-private-si-wide-latin-')as tmp:
   z=Path(tmp);t=z/'media';t.mkdir();f=plain.prep(t,True,v,res,1);a=f['image'].read_bytes();bitmap=nt.cli('ntfscat',str(f['image']),'/$Bitmap')
-  seeds={d:arm(t,f,a,stamped if d=='stamped'else plain) for d in order};off=f['ranges'][2]
+  seeds={d:arm(t,f,a,stamped if extent or d=='stamped'else plain) for d in order};off=f['ranges'][2]
   assert all(seeds[d][0][:off]==a[:off]and seeds[d][0][off+22*B:]==a[off+22*B:] for d in order)
   old=native_records(a,f['ids']);target,scratch,maps=normal_goal(v[0],res,f['origins'])
-  guest=cc(z,'stream',(rg.HERE/'range_bench_init.c').read_text().split('int main(void)')[0]+(fw.D/'stamped_stream.c').read_text());native=stock_init(z);rds={}
-  for d,pkg in [('plain',plain),('stamped',stamped),('stock',None)]:
+  body=(fw.D/'stamped_stream.c').read_text()
+  if extent:
+   body=fw.R(body,'else module("/rust_ntfs.ko","typed_delay_ms=60000");','else module("/rust_ntfs.ko",access("/small",F_OK)==0?"typed_delay_ms=60000 extent_submit=0":"typed_delay_ms=60000 extent_submit=1");')
+   body=fw.R(body,'char *str=msgs;', '''char *entry=strstr(msgs,"EXTENT_IO_ORDINARY batches=");if(entry){
+    unsigned long long batches,blocks,bios,prep,copy,device;
+    ck(sscanf(entry,"EXTENT_IO_ORDINARY batches=%llu blocks=%llu bios=%llu prepare_ns=%llu copy_ns=%llu device_ns=%llu",&batches,&blocks,&bios,&prep,&copy,&device)==6,"io stages");
+    printf("EW_SRC batches=%llu blocks=%llu bios=%llu prepare_ns=%llu copy_ns=%llu device_ns=%llu\\n",batches,blocks,bios,prep,copy,device);}
+    char *str=msgs;''')
+  guest=cc(z,'stream',(rg.HERE/'range_bench_init.c').read_text().split('int main(void)')[0]+body);native=stock_init(z);rds={}
+  shared_ko=None
+  if extent:
+   import extent_io
+   src=z/'common-module';extent_io.build(src);shared_ko=rg.base.build(src,k)
+  for d,pkg in zip(order,(plain,stamped,None)):
    e=[('dev',0o40755,b'',0,0),('dev/console',0o20600,b'',5,1),('mnt',0o40755,b'',0,0),('proc',0o40755,b'',0,0),('init',0o100755,guest,0,0)]
    if pkg:
-    src=z/d;pkg.build(src);ko=rg.base.build(src,k);e += [('rust_ntfs.ko',0o100400,ko,0,0),('roadntfs-test-pin',0o100400,seeds[d][1],0,0)]
+    if shared_ko:ko=shared_ko
+    else:src=z/d;pkg.build(src);ko=rg.base.build(src,k)
+    if d=='small':e.append(('small',0o100400,b'1',0,0))
+    e += [('rust_ntfs.ko',0o100400,ko,0,0),('roadntfs-test-pin',0o100400,seeds[d][1],0,0)]
    else:
     for fmod in ('fs/nls/nls_utf8.ko.zst','fs/ntfs3/ntfs3.ko.zst'):e.append((Path(fmod).name[:-4],0o100400,sp.check_output(['zstd','-dc',k/'kernel'/fmod]),0,0))
    rd=z/(d+'.gz');rd.write_bytes(rg.typed.newc(e));rds[d]=rd
@@ -61,8 +76,12 @@ def run():
      for name,data in [('stream.bin',target),('lab-reserved.bin',res if d=='stock'else scratch),('$Bitmap',bitmap)]:assert nt.cli('ntfscat',str(case),'/'+name)==data
      if trial==2 and d!='stock':
       rd=rg.typed.native_init(z,k,native,[target,scratch]);rg.base.runvm(k,case,rd,readonly=True);assert case.read_bytes()==raw
-     cases.append(dict(trial=trial+1,mode=d,**zv,fsync_ns=fs,pwrite_ns=pws,decision_pages=wb,si_native_100ns=lt))
+     ew=None
+     if d=='extent':
+      stats=re.search(r'EW_SRC ([^\r\n]+)',log);assert stats
+      ew={k:int(v)for k,v in re.findall(r'(\w+)=(\d+)',stats[1])};assert ew['batches']==16 and ew['blocks']==4096 and 16<=ew['bios']<128
+     cases.append(dict(submission=ew,trial=trial+1,mode=d,**zv,fsync_ns=fs,pwrite_ns=pws,decision_pages=wb,si_native_100ns=lt))
      print('STAMPED_STREAM_CASE '+json.dumps({k:v for k,v in cases[-1].items()if k not in ('fsync_ns','pwrite_ns','decision_pages')}),flush=True)
      case.unlink()
- print('STAMPED_STREAM_LATIN '+json.dumps(dict(cases=cases,target_sha256=hashlib.sha256(target).hexdigest(),native_original=f['origins'],timed='128 × 128 KiB O_RDWR, fsync per 1 MiB, close+unmount included; fresh disposable images, pre-existing native fragmented owners; strict admission separate, no interruption tests.')),flush=True)
+ print(('EXTENT_STREAM_LATIN ' if extent else 'STAMPED_STREAM_LATIN ')+json.dumps(dict(cases=cases,target_sha256=hashlib.sha256(target).hexdigest(),native_original=f['origins'],timed='128 × 128 KiB O_RDWR, fsync per 1 MiB, close+unmount included; fresh disposable images, pre-existing native fragmented owners; strict admission separate, no interruption tests.')),flush=True)
 if __name__=='__main__':run()

@@ -20,7 +20,7 @@ def guest(t,n,h,jobs):
     struct stat x;ck(!fstat(f,&x)&&x.st_mtim.tv_sec==now.tv_sec&&x.st_ctim.tv_sec==now.tv_sec&&x.st_mtim.tv_nsec==x.st_ctim.tv_nsec&&x.st_mtim.tv_nsec%100==0,"live real SI");last=x.st_mtim;
     printf("CONTENT_MARK %d %lld %lu\\n",call,(long long)last.tv_sec,(unsigned long)last.tv_nsec);''')
  return cc(t,'stamped-guest','#include <sys/stat.h>\n'+(rg.HERE/'range_bench_init.c').read_text().split('int main(void)')[0]+c)
-def run():
+def run(gate=gate):
  k=Path(os.environ['RK_SWAP_MODULES']);seed,res=rg.payload();proof=[]
  with tempfile.TemporaryDirectory(prefix='rntfs-private-dynamic-content-si-')as tmp:
   z=Path(tmp);src=z/'module';gate.build(src);ko=rg.base.build(src,k);digest=hashlib.sha256(ko).hexdigest();native=gp.stock_init(z)

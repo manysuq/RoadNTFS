@@ -51,7 +51,7 @@ def snapshot(f,seed,ntarget,nspare,jobs,stamps):
  for x in (n-1,n+k-1):
   p=lcn[x]*B+tail;assert truth[p:p+B-tail]==seed[p:p+B-tail]
  return truth,visible(0),visible(1),sizes,checkpoint
-def run():
+def run(gate=gate):
  k=Path(os.environ['RK_SWAP_MODULES']);vs,rs=rg.payload();proof=[]
  with tempfile.TemporaryDirectory(prefix='rntfs-private-visible-eof-')as tmp:
   z=Path(tmp);src=z/'module';gate.build(src);ko=rg.base.build(src,k);digest=hashlib.sha256(ko).hexdigest();native=stock_init(z)
