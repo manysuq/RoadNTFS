@@ -8,18 +8,22 @@
 use super::journal::{self, Io};
 #[cfg(not(test))]
 unsafe extern "C" {
+    pub(crate) fn rntfs_arena_trace_begin()->u64;
+    pub(crate) fn rntfs_arena_trace_end(kind:u32,start:u64);
     fn rntfs_arena_kernel_crc_enabled() -> i32;
     fn rntfs_arena_kernel_crc(p:*const u8,n:usize) -> u32;
 }
 fn crc32c(data:&[u8])->u32 {
     // All on-disk fields retain identical CRC-32C convention. Only the
     // implementation may vary; no checks or repeated validation are removed.
-    #[cfg(not(test))]
-    if unsafe {rntfs_arena_kernel_crc_enabled()}!=0 {
-        // SAFETY: C reads precisely this immutable slice; no retained pointers.
-        return unsafe {rntfs_arena_kernel_crc(data.as_ptr(),data.len())};
+    #[cfg(not(test))] {
+        let start=unsafe{rntfs_arena_trace_begin()};
+        let result=if unsafe{rntfs_arena_kernel_crc_enabled()}!=0 {
+            unsafe{rntfs_arena_kernel_crc(data.as_ptr(),data.len())}
+        }else{journal::crc32c(data)};
+        unsafe{rntfs_arena_trace_end(0,start)};result
     }
-    journal::crc32c(data)
+    #[cfg(test)] {journal::crc32c(data)}
 }
 use super::{u16_at, u32_at, u64_at, Res, EINVAL, EOPNOTSUPP, EUCLEAN, OVERFLOW};
 pub(crate) const BLOCK: usize = journal::BLOCK;

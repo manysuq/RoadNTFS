@@ -476,6 +476,19 @@ int rntfs_write_arena_extent(void *, u64, const u8 *,size_t,u32);
 static bool arena_phase_io, arena_kernel_crc;
 module_param(arena_phase_io,bool,0444);
 module_param(arena_kernel_crc,bool,0444);
+/* Diagnostic counters for a single isolated module-load only. Off in timed trials.
+ * Bucket nanoseconds may nest; do not sum overlapping buckets. */
+static bool arena_trace;
+module_param(arena_trace,bool,0444);
+static atomic64_t phase_ns[7],phase_counts[7];
+u64 rntfs_arena_trace_begin(void);
+void rntfs_arena_trace_end(u32,u64);
+u64 rntfs_arena_trace_begin(void){return arena_trace?ktime_get_ns():0;}
+void rntfs_arena_trace_end(u32 kind,u64 start){
+    if(start && kind<ARRAY_SIZE(phase_ns)){
+        atomic64_add(ktime_get_ns()-start,&phase_ns[kind]);atomic64_inc(&phase_counts[kind]);
+    }
+}
 int rntfs_arena_kernel_crc_enabled(void);
 u32 rntfs_arena_kernel_crc(const u8 *,size_t);
 int rntfs_arena_kernel_crc_enabled(void){return arena_kernel_crc;}
@@ -1731,7 +1744,7 @@ int rntfs_write_arena_extent(void *ctx,u64 off,const u8 *src,size_t len,u32 wal)
         }
     }
     for(i=0;i<n;i++)clear_buffer_uptodate(bhs[i]);
-    if(submit_bio_wait(bio))goto out;
+    {u64 t=rntfs_arena_trace_begin();int w=submit_bio_wait(bio);rntfs_arena_trace_end(wal?5:6,t);if(w)goto out;}
     for(i=0;i<n;i++){
         memcpy(bhs[i]->b_data,src+i*PAGE_SIZE,PAGE_SIZE);
         clear_buffer_write_io_error(bhs[i]);set_buffer_uptodate(bhs[i]);
@@ -2125,7 +2138,7 @@ int rntfs_flush_disk(void *ctx)
 	struct super_block *sb = ctx;
 	if (sb_rdonly(sb))
 		return -EROFS;
-	return blkdev_issue_flush(sb->s_bdev);
+	{ u64 t=rntfs_arena_trace_begin();int rc=blkdev_issue_flush(sb->s_bdev);rntfs_arena_trace_end(3,t);return rc; }
 }
 
 #define RNTFS_MAX_RESIDENT_SIZE 512
@@ -4911,8 +4924,10 @@ recheck:
     pr_info("RNTFS_TEST_PACKED_BUFFERED_WB_READY pages=%zu members=%zu\n",b->count,b->nr);
 #endif
     if(mnt->redo_arena) {
+        u64 t=rntfs_arena_trace_begin();
         rc=rntfs_arena_append_vector(sb,mnt->parser,mnt->redo,b->items,b->nr,sizeof(b->items[0]),
                                       mnt->redo_scratch,mnt->redo_cache);
+        rntfs_arena_trace_end(4,t);
     } else if(b->nr==1) {
         struct rntfs_epoch_member *m=&b->items[0];
         rc=rntfs_redo_append_cached(sb,mnt->parser,data->parser,mnt->redo,inode->i_ino,inode->i_generation,
@@ -6017,6 +6032,9 @@ static void rntfs_redo_kill_sb(struct super_block *sb)
                     (unsigned long long)mnt->redo_overlap_prefixes,
                     (unsigned long long)mnt->redo_overlap_suffix,
                     (unsigned long long)mnt->redo_overlap_waits);
+        if(mnt->redo_arena && arena_trace) {
+            unsigned int k;for(k=0;k<ARRAY_SIZE(phase_ns);k++)pr_notice("ARENA_PROFILE k=%u calls=%lld ns=%lld\n",k,atomic64_read(&phase_counts[k]),atomic64_read(&phase_ns[k]));
+        }
         if(mnt->redo_arena)pr_notice("RNTFS_ARENA_BULK enabled=%u kernel_crc=%u wal_pages=%llu home_pages=%llu\n",arena_phase_io,arena_kernel_crc,
             (unsigned long long)mnt->arena_wal_bulk,(unsigned long long)mnt->arena_home_bulk);
         if (mnt->redo_merge)

@@ -4128,7 +4128,7 @@ impl journal::Io for KernelJournalIo {
         if buf.is_empty() || buf.len()>redo::ARENA_PAGES*journal::BLOCK ||
            buf.len()%journal::BLOCK!=0 || off%journal::BLOCK as u64!=0 ||
            off.checked_add(buf.len() as u64).ok_or(OVERFLOW)?>self.limit {return Err(EIO);}
-        let mut at=off;
+        let t=unsafe{redo::rntfs_arena_trace_begin()};let mut at=off;
         for part in buf.chunks(128*journal::BLOCK) {
             // SAFETY: immutable ACTIVE/staging memory remains live until C has
             // waited for its one BIO, even on error. EOPNOTSUPP is reserved for
@@ -4142,7 +4142,7 @@ impl journal::Io for KernelJournalIo {
             } else if rc!=0{return Err(if rc<0 {rc}else{EIO});}
             at+=part.len() as u64;
         }
-        Ok(())
+        unsafe{redo::rntfs_arena_trace_end(if wal{1}else{2},t)};Ok(())
     }
     fn write_blocks(&mut self, plan: &[u64], buf: &[u8]) -> Res<()> {
         if plan.is_empty()

@@ -550,6 +550,7 @@ def initramfs(kind, guest, old_module=None):
         settings={"baseline":(0,0),"io":(1,0),"crc":(0,1),"both":(1,1)}
         v=settings[os.environ.get("RNTFS_ARENA_VARIANT","baseline")]
         extra+=["-DARENA_IO_VALUE="+str(v[0]),"-DARENA_CRC_VALUE="+str(v[1])]
+        extra+=["-DARENA_TRACE_VALUE="+str(int(os.environ.get("RNTFS_ARENA_TRACE")=="1"))]
     run("cc","-Wall","-Wextra","-O2","-static","-pthread",*extra,ROOT/"guest"/(source+".c"),"-o",root/"init")
     if kind not in ("prepare","attrlist-prepare","prepare-dirperf","arena-cloud-native"):
         shutil.copyfile(ROOT/"rust_ntfs.ko",root/"rust_ntfs.ko")
