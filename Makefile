@@ -55,3 +55,14 @@ index-deepgrow-test:
 	python3 scripts/index-deepgrow-test.py
 	python3 scripts/index-deepgrow-mass-test.py
 endif
+
+# Isolated test module; default "all" remains the original module. These
+# targets never load a module, mount a volume or address a device.
+ifeq ($(KERNELRELEASE),)
+V4_LAB_DIR ?= $(CURDIR)/build/roadntfs-v4
+.PHONY: v4-lab-source v4-lab-module
+v4-lab-source:
+	python3 "$(CURDIR)/research/native-f-source/stage.py" --out "$(V4_LAB_DIR)"
+v4-lab-module: v4-lab-source
+	$(MAKE) -C "$(KDIR)" M="$(abspath $(V4_LAB_DIR))" RUSTC="$(RUSTC)" $(if $(PAHOLE),PAHOLE="$(PAHOLE)",) modules
+endif

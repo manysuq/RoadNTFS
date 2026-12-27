@@ -1,0 +1,1497 @@
+--- a/arena_redo.rs
++++ b/arena_redo.rs
+@@ -10,19 +10,23 @@
+ pub(crate) const BLOCK: usize = journal::BLOCK;
+ pub(crate) const MAX: usize = journal::MAX_BLOCKS;
+ pub(crate) const EPOCH_MAX: usize = 8; // legacy private queue ABI, NOT arena width
+-pub(crate) const ARENA_MEMBERS: usize = 128;
+-pub(crate) const ARENA_PAGES: usize = 4096;
+-pub(crate) const HEADER_PAGES: usize = 18;
++pub(crate) const ARENA_MEMBERS: usize = 64;
++pub(crate) const ARENA_PAGES: usize = 2048;
++pub(crate) const HEADER_PAGES: usize = 9;
+ pub(crate) const WORK: usize = MAX * BLOCK;
+-pub(crate) const CACHE: usize = ARENA_PAGES * BLOCK;
++const BANK_BYTES:usize=ARENA_PAGES*BLOCK;
++pub(crate) const CACHE: usize = 2*BANK_BYTES;
++fn bank(c:&[u8],i:usize)->Res<&[u8]>{if c.len()!=CACHE||i>1{return Err(EUCLEAN);}c.get(i*BANK_BYTES..(i+1)*BANK_BYTES).ok_or(EUCLEAN)}
++fn bank_mut(c:&mut [u8],i:usize)->Res<&mut [u8]>{if c.len()!=CACHE||i>1{return Err(EUCLEAN);}c.get_mut(i*BANK_BYTES..(i+1)*BANK_BYTES).ok_or(EUCLEAN)}
++const NDISK:usize=2+2*(HEADER_PAGES+ARENA_PAGES)+4;
+ pub(crate) const RECOVER_BYTES: usize = CACHE;
+-pub(crate) const BYTES: u64 = ((2 + HEADER_PAGES + ARENA_PAGES) * BLOCK) as u64;
+-const MAGIC: &[u8; 8] = b"RNTFAS01";
+-const HEADER_MAGIC: &[u8; 8] = b"RNTFAD01";
+-const VERSION: u32 = 1;
++pub(crate) const BYTES: u64 = (NDISK * BLOCK) as u64;
++const MAGIC: &[u8; 8] = b"RNTFDB04";
++const HEADER_MAGIC: &[u8; 8] = b"RNTFDH04";
++const VERSION: u32 = 4;
+ const SEAL: usize = BLOCK - 4;
+ const START: usize = 128;
+-const MEMBER: usize = 40;
++const MEMBER: usize = 56;
+ const ITEM: usize = 16;
+ #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+ pub(crate) struct Desc {
+@@ -80,16 +84,17 @@
+         Ok(())
+     }
+     fn block(&self, i: usize) -> Res<u64> {
+-        if i >= 2 + HEADER_PAGES + ARENA_PAGES {
++        if i >= NDISK {
+             return Err(EUCLEAN);
+         }
+         plus(self.base, (i * BLOCK) as u64)
+     }
+-    fn data(&self, i: usize) -> Res<u64> {
++    fn hdr(&self,bank:usize,i:usize)->Res<u64>{if bank>1 || i>=HEADER_PAGES{return Err(EUCLEAN);}self.block(2+bank*(HEADER_PAGES+ARENA_PAGES)+i)}
++    fn payload(&self, bank: usize, i: usize) -> Res<u64> {
+         if i >= ARENA_PAGES {
+             return Err(EUCLEAN);
+         }
+-        self.block(2 + HEADER_PAGES + i)
++        if bank>1{return Err(EUCLEAN);}self.block(2+bank*(HEADER_PAGES+ARENA_PAGES)+HEADER_PAGES+i)
+     }
+     fn target(&self, p: u64) -> Res<()> {
+         let e = plus(p, BLOCK as u64)?;
+@@ -181,14 +186,12 @@
+         self.slot()?;
+         if self.active() {
+             if self.generation < 3
+-                || self.generation % 2 != 1
+                 || self.headers != header_pages(self.members, self.data).map_err(|_| EUCLEAN)?
+                 || self.generation == u64::MAX
+             {
+                 return Err(EUCLEAN);
+             }
+-        } else if (self.generation != 1 && self.generation % 2 != 0)
+-            || self.data != 0
++        } else if self.data != 0
+             || self.headers != 0
+             || self.header_crc != 0
+         {
+@@ -294,9 +297,8 @@
+         }
+         self.end()?;
+         if let Some(p) = prev {
+-            if self.owner != p.owner
+-                || self.owner_seq != p.owner_seq
+-                || self.off < p.end()?
++            if self.owner < p.owner
++                || (self.owner == p.owner && (self.owner_seq != p.owner_seq || self.off < p.end()?))
+                 || self.start != p.start + p.count
+             {
+                 return Err(EUCLEAN);
+@@ -325,7 +327,10 @@
+     page: 0,
+     crc: 0,
+ };
++use super::namespace::times_write::{co_time_stage,GroupPlan,ContentClock};
++include!("v4_bank.rs");
+ pub(crate) struct State {
++    si:[ClockSlot;2],si_tmp:[u8;BLOCK],
+     pub desc: Desc,
+     sel: Selector,
+     count: usize,
+@@ -339,8 +344,9 @@
+     headers: u64,
+     payload: u64,
+     retires: u64,
+-    records: [Record; ARENA_MEMBERS],
+-    index: [Index; ARENA_PAGES],
++    pipelined:bool,
++    records: [[Record; ARENA_MEMBERS];2],
++    index: [[Index; ARENA_PAGES];2],
+     header: [u8; HEADER_PAGES * BLOCK],
+ }
+ impl State {
+@@ -360,13 +366,17 @@
+             headers: 0,
+             payload: 0,
+             retires: 0,
+-            records: [EMPTY; ARENA_MEMBERS],
+-            index: [EMPTY_INDEX; ARENA_PAGES],
++            si:[NO_TIME;2],si_tmp:[0;BLOCK],pipelined:false, records: [[EMPTY; ARENA_MEMBERS];2],
++            index: [[EMPTY_INDEX; ARENA_PAGES];2],
+             header: [0; HEADER_PAGES * BLOCK],
+         }
+     }
++    pub(crate) fn pipeline_policy(&mut self, enable:bool)->Res<()> {
++        self.sel.valid()?;if self.sel.active()||self.count!=0||self.draft_count!=0{return Err(EUCLEAN);}self.pipelined=enable;Ok(())
++    }
++    fn next_bank(&self)->Res<usize>{Ok(1-self.sel.slot()?)}
+     pub(crate) fn pending(&self) -> Res<&[Record]> {
+-        self.records.get(..self.count).ok_or(EUCLEAN)
++        self.records[self.sel.slot()?].get(..self.count).ok_or(EUCLEAN)
+     }
+     pub(crate) fn count(&self) -> usize {
+         self.count
+@@ -396,7 +406,7 @@
+             .generation
+             .checked_add(if self.sel.active() { 3 } else { 2 })
+             .ok_or(OVERFLOW)?;
+-        Ok(!self.sel.active())
++        Ok(!self.sel.active() || self.pipelined)
+     }
+     pub(crate) fn should_checkpoint(&self, _: bool) -> Res<bool> {
+         Ok(false)
+@@ -404,10 +414,10 @@
+     pub(crate) fn open(&mut self, _: &mut impl Io, _: Desc, _: bool, _: &mut [u8]) -> Res<()> {
+         Err(EOPNOTSUPP)
+     }
+-    fn build_index(&mut self, m: usize, d: usize) -> Res<()> {
++    fn build_index(&mut self, bank:usize, m: usize, d: usize) -> Res<()> {
+         header_pages(m, d)?;
+-        let rs = self.records.get(..m).ok_or(EUCLEAN)?;
+-        let idx = self.index.get_mut(..d).ok_or(EUCLEAN)?;
++        let rs = self.records[bank].get(..m).ok_or(EUCLEAN)?;
++        let idx = self.index[bank].get_mut(..d).ok_or(EUCLEAN)?;
+         let mut at = 0;
+         let mut prev = None;
+         for r in rs {
+@@ -437,7 +447,7 @@
+     fn load_header(&mut self, io: &mut impl Io, s: Selector, scratch: &mut [u8]) -> Res<()> {
+         let h = self.header.get_mut(..s.headers * BLOCK).ok_or(EUCLEAN)?;
+         for (i, b) in h.chunks_exact_mut(BLOCK).enumerate() {
+-            io.read(self.desc.block(2 + i)?, b)?;
++            io.read(self.desc.hdr(s.slot()?,i)?,b)?;
+         }
+         s.check_header(&self.desc, h)?;
+         let mut at = 0;
+@@ -459,20 +469,20 @@
+                 *r.targets.get_mut(k).ok_or(EUCLEAN)? = u64_at(h, item)?;
+                 *r.checks.get_mut(k).ok_or(EUCLEAN)? = u32_at(h, item + 8)?;
+                 zeros(h, item + 12, item + 16)?;
+-                io.read(self.desc.data(at)?, scratch)?;
++                io.read(self.desc.payload(s.slot()?,at)?,scratch)?;
+                 if crc32c(scratch) != *r.checks.get(k).ok_or(EUCLEAN)? {
+                     return Err(EUCLEAN);
+                 }
+                 at += 1;
+                 item += ITEM;
+             }
+-            *self.records.get_mut(i).ok_or(EUCLEAN)? = r;
++            *self.records[s.slot()?].get_mut(i).ok_or(EUCLEAN)?=r;
+         }
+         if at != s.data {
+             return Err(EUCLEAN);
+         }
+         zeros(h, item, h.len())?;
+-        self.build_index(s.members, s.data)
++        self.build_index(s.slot()?, s.members, s.data)
+     }
+     pub(crate) fn open_mode(
+         &mut self,
+@@ -486,7 +496,7 @@
+             return Err(EINVAL);
+         }
+         d.check()?;
+-        self.desc = d;
++        self.desc = d;self.pipelined=false;
+         self.sel = EMPTY_SEL;
+         self.count = 0;
+         self.peak_members = 0;
+@@ -500,7 +510,7 @@
+         self.want_count = 0;
+         self.want_pages = 0;
+         if init {
+-            for i in 0..2 + HEADER_PAGES + ARENA_PAGES {
++            for i in 0..NDISK {
+                 io.read(d.block(i)?, scratch)?;
+                 if scratch.iter().any(|&v| v != 0) {
+                     return Err(EUCLEAN);
+@@ -526,20 +536,23 @@
+                 } else {
+                     (b, a)
+                 };
+-                if plus(old.generation, 1)? != new.generation {
++                // Adjacent CLEAN/CLEAN occurs only in initialized genesis; all
++                // subsequent native drain markers follow a selected decision.
++                if plus(old.generation, 1)? != new.generation || (!old.active()&&!new.active()&&
++                    !(old.generation==1&&new.generation==2)) {
+                     return Err(EUCLEAN);
+                 }
+                 new
+             }
+-            (Some(a), None) | (None, Some(a)) => a,
+-            (None, None) => return Err(EUCLEAN),
++            _ => return Err(EUCLEAN), // unqualified partial enrollment is not accepted
+         };
+         if s.generation < 2 {
+             return Err(EUCLEAN);
+         }
+-        if s.active() {
+-            self.load_header(io, s, scratch)?;
+-        }
++        // This ordinary pilot has no released cold-activation verifier for
++        // pending metadata. Never replay a DATA-only descriptor as SI.
++        if s.active(){return Err(EOPNOTSUPP);}
++
+         self.sel = s;
+         self.count = s.members;
+         Ok(())
+@@ -564,8 +577,7 @@
+         data: &[u8],
+         cache: &mut [u8],
+     ) -> Res<()> {
+-        if self.count != 0
+-            || self.draft_count >= self.want_count
++        if self.draft_count >= self.want_count
+             || plan.is_empty()
+             || plan.len() > MAX
+             || data.len() != plan.len() * BLOCK
+@@ -574,6 +586,7 @@
+         {
+             return Err(EINVAL);
+         }
++        let bidx=self.next_bank()?;let out=bank_mut(cache,bidx)?;
+         let mut r = EMPTY;
+         r.owner = owner;
+         r.owner_seq = seq;
+@@ -589,15 +602,15 @@
+             &self.desc,
+             self.draft_count
+                 .checked_sub(1)
+-                .and_then(|i| self.records.get(i)),
++                .and_then(|i|self.records[bidx].get(i)),
+         )?;
+         copy(
+-            cache
++            out
+                 .get_mut(r.start * BLOCK..(r.start + r.count) * BLOCK)
+                 .ok_or(EINVAL)?,
+             data,
+         )?;
+-        *self.records.get_mut(self.draft_count).ok_or(EINVAL)? = r;
++        *self.records[bidx].get_mut(self.draft_count).ok_or(EINVAL)? = r;
+         self.draft_count += 1;
+         self.draft_pages += r.count;
+         Ok(())
+@@ -608,8 +621,7 @@
+         scratch: &mut [u8],
+         cache: &[u8],
+     ) -> Res<()> {
+-        if self.count != 0
+-            || self.draft_count != self.want_count
++        if self.draft_count != self.want_count
+             || self.draft_pages != self.want_pages
+             || scratch.len() != BLOCK
+             || cache.len() != CACHE
+@@ -619,7 +631,7 @@
+         }
+         let m = self.want_count;
+         let d = self.want_pages;
+-        self.build_index(m, d)?;
++        let bidx=self.next_bank()?;self.build_index(bidx,m,d)?;
+         let mut s = Selector {
+             generation: plus(self.sel.generation, 1)?,
+             members: m,
+@@ -628,17 +640,30 @@
+             header_crc: 0,
+         };
+         s.valid()?;
++        let clock=&self.si[bidx];
++        if clock.plan.n==0||clock.plan.groups==0||clock.plan.groups>2{return Err(EUCLEAN);}
++        for &home in &clock.plan.homes[..clock.plan.groups]{
++          self.desc.target(home)?;
++          if self.records[bidx][..m].iter().any(|r|r.plan().map_or(true,|z|z.contains(&home))){return Err(EUCLEAN);}
++        }
+         let h = self.header.get_mut(..s.headers * BLOCK).ok_or(EUCLEAN)?;
+         self.desc.encode(h, HEADER_MAGIC)?;
+         s.fields(h)?;
++        put32(h,88,clock.plan.groups as u32)?;
++        for (i,&home) in clock.plan.homes[..clock.plan.groups].iter().enumerate(){
++          let o=92+16*i;put64(h,o,home)?;put32(h,o+8,crc32c(&clock.prior[i]))?;
++          put32(h,o+12,crc32c(&clock.post[i*BLOCK..(i+1)*BLOCK]))?;
++        }
+         let mut item = START + m * MEMBER;
+-        for (i, r) in self.records.get(..m).ok_or(EUCLEAN)?.iter().enumerate() {
++        for (i, r) in self.records[bidx].get(..m).ok_or(EUCLEAN)?.iter().enumerate() {
+             let p = START + i * MEMBER;
+             put64(h, p, r.owner)?;
+             put64(h, p + 8, r.owner_seq as u64)?;
+             put64(h, p + 16, r.off)?;
+             put64(h, p + 24, r.len)?;
+             put32(h, p + 32, r.count as u32)?;
++            let stamp=clock.plan.owners[..clock.plan.n].iter().find(|x|x.owner==r.owner&&x.seq==r.owner_seq).ok_or(EUCLEAN)?;
++            put64(h,p+40,stamp.rank)?;put64(h,p+48,stamp.ticks)?;
+             for (k, &x) in r.plan()?.iter().enumerate() {
+                 put64(h, item, x)?;
+                 put32(h, item + 8, *r.checks.get(k).ok_or(EUCLEAN)?)?;
+@@ -648,9 +673,9 @@
+         s.header_crc = crc32c(h);
+         s.encode(&self.desc, scratch)?;
+         let marker = self.desc.block(s.slot()?)?;
+-        let data = cache.get(..d * BLOCK).ok_or(EUCLEAN)?;
+-        for x in self.index.get(..d).ok_or(EUCLEAN)? {
+-            let b = cache
++        let staged=bank(cache,bidx)?;let data=staged.get(..d*BLOCK).ok_or(EUCLEAN)?;
++        for x in self.index[bidx].get(..d).ok_or(EUCLEAN)? {
++            let b = staged
+                 .get(x.page * BLOCK..(x.page + 1) * BLOCK)
+                 .ok_or(EUCLEAN)?;
+             if crc32c(b) != x.crc {
+@@ -658,13 +683,23 @@
+             }
+         }
+         // Header and DATA complete before independent marker; no HOME or reuse.
+-        io.write_run(self.desc.block(2)?, h)?;
++        io.write_run(self.desc.hdr(bidx,0)?, h)?;
+         for (i, b) in data.chunks(MAX * BLOCK).enumerate() {
+-            io.write_run(self.desc.data(i * MAX)?, b)?;
+-        }
+-        io.flush()?;
+-        io.write(marker, scratch)?;
+-        io.flush()?;
++            io.write_run(self.desc.payload(bidx,i*MAX)?,b)?;
++        }
++        // Both prior native HOME and the new, disjoint unselected log bank must
++        // be stable BEFORE changing durable authority; failure stops the caller.
++        // Old records/index/cache stay intact until the new marker has returned.
++        io.write_run(self.desc.block(NDISK-4+bidx*2)?,&clock.post[..clock.plan.groups*BLOCK])?;
++        let prior_active=self.sel.active();
++        if prior_active{
++            if !self.pipelined{return Err(EUCLEAN);}
++            self.cache_valid(cache)?;let prev=bank(cache,self.sel.slot()?)?;
++            for r in self.pending()?{io.write_blocks(r.plan()?,r.cache(prev)?)?;}
++            self.si[self.sel.slot()?].native_home(io,&mut self.si_tmp)?;
++        }
++        io.flush()?;io.write(marker,scratch)?;io.flush()?;
++        if prior_active{self.retires=self.retires.saturating_add(1);}
+         self.sel = s;
+         self.count = m;
+         self.peak_members = self.peak_members.max(m as u64);
+@@ -683,7 +718,8 @@
+             return Err(EINVAL);
+         }
+         self.sel.valid()?;
+-        for x in self.index.get(..self.sel.data).ok_or(EUCLEAN)? {
++        let active=self.sel.slot()?;let c=bank(c,active)?;
++        for x in self.index[active].get(..self.sel.data).ok_or(EUCLEAN)? {
+             if crc32c(c.get(x.page * BLOCK..(x.page + 1) * BLOCK).ok_or(EUCLEAN)?) != x.crc {
+                 return Err(EUCLEAN);
+             }
+@@ -703,7 +739,7 @@
+         {
+             return Err(EINVAL);
+         }
+-        let idx = self.index.get(..self.sel.data).ok_or(EUCLEAN)?;
++        let active=self.sel.slot()?;let cache=bank(cache,active)?;let idx=self.index[active].get(..self.sel.data).ok_or(EUCLEAN)?;
+         while !out.is_empty() {
+             let block = off & !(BLOCK as u64 - 1);
+             let inner = (off - block) as usize;
+@@ -743,13 +779,12 @@
+         let clean = Selector::clean(plus(self.sel.generation, 1)?);
+         clean.encode(&self.desc, scratch)?;
+         let marker = self.desc.block(clean.slot()?)?;
++        let selected=bank(cache,self.sel.slot()?)?;
+         for r in self.pending()? {
+-            io.write_blocks(r.plan()?, r.cache(cache)?)?;
+-        }
+-        io.flush()?;
+-        io.write(marker, scratch)?;
+-        io.flush()?;
+-        self.sel = clean;
++            io.write_blocks(r.plan()?,r.cache(selected)?)?;
++        }
++        self.si[self.sel.slot()?].native_home(io,&mut self.si_tmp)?;
++        io.flush()?;io.write(marker,scratch)?;io.flush()?;self.sel=clean;
+         self.count = 0;
+         self.retires = self.retires.saturating_add(1);
+         Ok(())
+@@ -764,13 +799,14 @@
+             return Err(EINVAL);
+         }
+         let c = work.get_mut(..CACHE).ok_or(EINVAL)?;
+-        for (i, b) in c
++        let active=self.sel.slot()?;
++        for (i, b) in bank_mut(c,active)?
+             .get_mut(..self.sel.data * BLOCK)
+             .ok_or(EUCLEAN)?
+             .chunks_exact_mut(BLOCK)
+             .enumerate()
+         {
+-            io.read(self.desc.data(i)?, b)?;
++            io.read(self.desc.payload(active,i)?,b)?;
+         }
+         self.cache_valid(c)?; /* Selected ACTIVE or CLEAN may be only volatile on warm attach. */
+         io.flush()?;
+@@ -863,450 +899,55 @@
+ }
+ 
+ #[cfg(test)]
+-mod tests {
+-    use super::super::EIO;
++mod twin_normal {
+     use super::*;
+-    use std::collections::BTreeMap;
+     use std::{boxed::Box, vec, vec::Vec};
+-    type Disk = BTreeMap<u64, Box<[u8; BLOCK]>>;
+-    const D: Desc = Desc {
+-        base: 4 * 1024 * 1024,
+-        volume_bytes: 64 * 1024 * 1024,
+-        serial: 123,
+-        number: 45,
+-        sequence: 1,
+-    };
+-    const PH: [u64; 3] = [
+-        32 * 1024 * 1024,
+-        33 * 1024 * 1024,
+-        32 * 1024 * 1024 + BLOCK as u64,
+-    ];
+-    const OLD: [u8; 3] = [0x21, 0x32, 0x43];
+-    fn post(i: usize) -> [u8; BLOCK] {
+-        let mut b = [(0x71 + i) as u8; BLOCK];
+-        if i == 2 {
+-            b[BLOCK - 17..].fill(OLD[2]);
+-        }
+-        b
+-    }
+-    #[derive(Clone)]
+-    struct Sim {
+-        stable: Disk,
+-        pending: Vec<(u64, Box<[u8; BLOCK]>)>,
+-        cuts: Vec<Disk>,
+-        capture: bool,
+-        flushes: usize,
+-        fail_ff: Option<usize>,
+-        writes: usize,
+-        fail_write: Option<u64>,
+-        trace: Vec<(char, u64)>,
+-    }
+-    impl Sim {
+-        fn new() -> Self {
+-            Self {
+-                stable: Disk::new(),
+-                pending: Vec::new(),
+-                cuts: Vec::new(),
+-                capture: false,
+-                flushes: 0,
+-                fail_ff: None,
+-                writes: 0,
+-                fail_write: None,
+-                trace: Vec::new(),
+-            }
+-        }
+-        fn cold(d: Disk) -> Self {
+-            Self {
+-                stable: d,
+-                ..Self::new()
+-            }
+-        }
+-        fn block(&self, p: u64) -> [u8; BLOCK] {
+-            self.pending
+-                .iter()
+-                .rev()
+-                .find(|(k, _)| *k == p)
+-                .map(|(_, b)| **b)
+-                .or_else(|| self.stable.get(&p).map(|x| **x))
+-                .unwrap_or([0; BLOCK])
+-        }
+-        fn reset_trace(&mut self, capture: bool) {
+-            self.cuts.clear();
+-            self.capture = capture;
+-            self.flushes = 0;
+-            self.trace.clear();
+-            self.writes = 0;
+-            self.fail_ff = None;
+-            self.fail_write = None;
+-        }
+-        fn cut_phase(&mut self) {
+-            if !self.capture {
+-                return;
+-            }
+-            let n = self.pending.len();
+-            assert!(n <= 5);
+-            let base = &self.stable;
+-            for mask in 0..(1usize << n) {
+-                let mut d = base.clone();
+-                for (i, (p, b)) in self.pending.iter().enumerate() {
+-                    if mask & (1 << i) != 0 {
+-                        d.insert(*p, b.clone());
+-                    }
+-                }
+-                self.cuts.push(d);
+-            }
+-            // Model arbitrary completed requests and a torn request at 512-byte-sector
+-            // boundaries. All 256 possible masks for a sole selector request, diverse
+-            // torn masks combined with every subset of other requests for payload/HOME.
+-            for k in 0..n {
+-                let (p, b) = &self.pending[k];
+-                for mask in 0..(1usize << n) {
+-                    if mask & (1 << k) != 0 {
+-                        continue;
+-                    }
+-                    let mut d = base.clone();
+-                    for (i, (q, v)) in self.pending.iter().enumerate() {
+-                        if mask & (1 << i) != 0 {
+-                            d.insert(*q, v.clone());
+-                        }
+-                    }
+-                    let orig = d.get(p).map(|v| **v).unwrap_or([0; BLOCK]);
+-                    let masks: Vec<u8> = if n == 1 {
+-                        (1..255).map(|i| i as u8).collect()
+-                    } else {
+-                        vec![1, 128, 15, 240, 85, 170, 127, 254]
+-                    };
+-                    for sectors in masks {
+-                        let mut t = orig;
+-                        for i in 0..8 {
+-                            if sectors & (1 << i) != 0 {
+-                                t[i * 512..(i + 1) * 512]
+-                                    .copy_from_slice(&b[i * 512..(i + 1) * 512]);
+-                            }
+-                        }
+-                        let mut x = d.clone();
+-                        x.insert(*p, Box::new(t));
+-                        self.cuts.push(x);
+-                    }
+-                }
+-            }
+-        }
+-    }
+-    impl Io for Sim {
+-        fn read(&mut self, mut off: u64, mut buf: &mut [u8]) -> Res<()> {
+-            while !buf.is_empty() {
+-                let p = off & !(BLOCK as u64 - 1);
+-                let k = (off - p) as usize;
+-                let n = buf.len().min(BLOCK - k);
+-                let (a, b) = buf.split_at_mut(n);
+-                a.copy_from_slice(&self.block(p)[k..k + n]);
+-                buf = b;
+-                off += n as u64;
+-            }
+-            Ok(())
+-        }
+-        fn write(&mut self, off: u64, buf: &[u8]) -> Res<()> {
+-            assert_eq!(off % BLOCK as u64, 0);
+-            assert_eq!(buf.len(), BLOCK);
+-            self.writes += 1;
+-            self.trace.push(('W', off));
+-            if self.fail_write == Some(off) {
+-                return Err(EIO);
+-            }
+-            self.pending.push((off, Box::new(buf.try_into().unwrap())));
+-            Ok(())
+-        }
+-        fn flush(&mut self) -> Res<()> {
+-            self.flushes += 1;
+-            self.trace.push(('F', 0));
+-            self.cut_phase();
+-            if self.fail_ff == Some(self.flushes) {
+-                return Err(EIO);
+-            }
+-            for (p, b) in self.pending.drain(..) {
+-                self.stable.insert(p, b);
+-            }
+-            Ok(())
+-        }
+-    }
+-    fn init() -> (Sim, Box<State>, Vec<u8>, [u8; BLOCK]) {
+-        let mut d = Sim::new();
+-        for (i, &p) in PH.iter().enumerate() {
+-            d.stable.insert(p, Box::new([OLD[i]; BLOCK]));
+-        }
+-        let mut s = Box::new(State::new());
+-        let mut scratch = [0; BLOCK];
+-        s.open_mode(&mut d, D, true, true, &mut scratch).unwrap();
+-        d.reset_trace(false);
+-        (d, s, vec![0; CACHE], scratch)
+-    }
+-    fn stage(s: &mut State, c: &mut [u8]) {
+-        s.begin_draft(2, 3).unwrap();
+-        let mut two = [0; 2 * BLOCK];
+-        two[..BLOCK].copy_from_slice(&post(0));
+-        two[BLOCK..].copy_from_slice(&post(1));
+-        s.add_member(64, 1, 0, (2 * BLOCK) as u64, &PH[..2], &two, c)
+-            .unwrap();
+-        s.add_member(
+-            64,
+-            1,
+-            (3 * BLOCK) as u64,
+-            (BLOCK - 17) as u64,
+-            &PH[2..],
+-            &post(2),
+-            c,
+-        )
+-        .unwrap();
+-    }
+-    fn mapping(s: &State) -> Res<()> {
+-        for r in s.pending()? {
+-            if r.owner != 64 || r.owner_seq != 1 {
+-                return Err(EUCLEAN);
+-            }
+-            let expected = match r.off {
+-                0 => &PH[..2],
+-                x if x == (3 * BLOCK) as u64 => &PH[2..],
+-                _ => return Err(EUCLEAN),
+-            };
+-            if r.plan()? != expected {
+-                return Err(EUCLEAN);
+-            }
+-        }
+-        Ok(())
+-    }
+-    fn exact(d: &Sim, new: bool) {
+-        for (i, &p) in PH.iter().enumerate() {
+-            assert_eq!(d.block(p), if new { post(i) } else { [OLD[i]; BLOCK] });
+-        }
+-    }
+-    fn replay(
+-        disk: Disk,
+-        work: &mut [u8],
+-        scratch: &mut [u8],
+-        s: &mut State,
+-        expect: Option<bool>,
+-    ) -> bool {
+-        let mut d = Sim::cold(disk);
+-        s.open_mode(&mut d, D, false, true, scratch).unwrap();
+-        mapping(s).unwrap();
+-        let new = s.count() != 0 || d.block(PH[0]) == post(0);
+-        s.recover_all(&mut d, work, scratch).unwrap();
+-        assert_eq!(s.count(), 0);
+-        exact(&d, new);
+-        if let Some(v) = expect {
+-            assert_eq!(v, new);
+-        }
+-        new
+-    }
+-    #[test]
+-    fn ordinary_append_and_home_cuts() {
+-        let (mut d, mut live, mut cache, mut scratch) = init();
+-        stage(&mut live, &mut cache);
+-        d.capture = true;
+-        live.commit_draft(&mut d, &mut scratch, &cache).unwrap();
+-        assert_eq!(d.flushes, 2);
+-        exact(&d, false);
+-        let mut r = Box::new(State::new());
+-        let mut work = vec![0; RECOVER_BYTES];
+-        let mut new = 0;
+-        let a = d.cuts.len();
+-        for disk in d.cuts.drain(..) {
+-            new += usize::from(replay(disk, &mut work, &mut scratch, &mut r, None));
+-        }
+-        assert!(new > 0 && new < a);
+-        let active = d.stable.clone();
+-        d.reset_trace(true);
+-        live.checkpoint_cached(&mut d, &cache, &mut scratch, false)
+-            .unwrap();
+-        assert_eq!(d.flushes, 2);
+-        exact(&d, true);
+-        let b = d.cuts.len();
+-        for disk in d.cuts.drain(..) {
+-            replay(disk, &mut work, &mut scratch, &mut r, Some(true));
+-        }
+-        let mut rr = Sim::cold(active);
+-        r.open_mode(&mut rr, D, false, true, &mut scratch).unwrap();
+-        mapping(&r).unwrap();
+-        rr.capture = true;
+-        r.recover_all(&mut rr, &mut work, &mut scratch).unwrap();
+-        let c = rr.cuts.len();
+-        for disk in rr.cuts.drain(..) {
+-            replay(disk, &mut work, &mut scratch, &mut r, Some(true));
+-        }
+-        println!("append cuts {a}, complete unacked {new}; HOME cuts {b}; recovery recuts {c}");
+-    }
+-    #[test]
+-    fn warm_active_and_clean_guards() {
+-        let (mut d, mut s, mut c, mut b) = init();
+-        stage(&mut s, &mut c);
+-        d.fail_ff = Some(2);
+-        assert_eq!(s.commit_draft(&mut d, &mut b, &c), Err(EIO));
+-        exact(&d, false);
+-        let mut r = Box::new(State::new());
+-        let mut work = vec![0; RECOVER_BYTES];
+-        r.open_mode(&mut d, D, false, true, &mut b).unwrap();
+-        assert_eq!(r.count(), 2);
+-        mapping(&r).unwrap();
+-        d.reset_trace(false);
+-        d.fail_ff = Some(1);
+-        assert_eq!(r.recover_all(&mut d, &mut work, &mut b), Err(EIO));
+-        assert_eq!(d.trace, vec![('F', 0)]);
+-        exact(&d, false);
+-        d.reset_trace(false);
+-        r.recover_all(&mut d, &mut work, &mut b).unwrap();
+-        assert_eq!(d.trace[0], ('F', 0));
+-        exact(&d, true);
+-        // Start fresh active, fail last clean selector flush after HOME stable.
+-        let (mut d, mut s, mut c, mut b) = init();
+-        stage(&mut s, &mut c);
+-        s.commit_draft(&mut d, &mut b, &c).unwrap();
+-        d.reset_trace(false);
+-        d.fail_ff = Some(2);
+-        assert_eq!(s.checkpoint_cached(&mut d, &c, &mut b, false), Err(EIO));
+-        exact(&d, true);
+-        r.open_mode(&mut d, D, false, true, &mut b).unwrap();
+-        assert_eq!(r.count(), 0);
+-        let durable_active = d.stable.clone();
+-        d.reset_trace(false);
+-        d.fail_ff = Some(1);
+-        assert_eq!(r.recover_all(&mut d, &mut work, &mut b), Err(EIO));
+-        assert_eq!(d.trace, vec![('F', 0)]);
+-        // Counterexample without stabilization: normal old durable ACTIVE still
+-        // references the descriptor overwritten by early reuse of visible CLEAN.
+-        let mut unguarded = durable_active;
+-        unguarded.insert(D.block(2).unwrap(), Box::new([0xab; BLOCK]));
+-        let mut cold = Sim::cold(unguarded);
+-        assert_eq!(r.open_mode(&mut cold, D, false, true, &mut b), Err(EUCLEAN));
+-        r.open_mode(&mut d, D, false, true, &mut b).unwrap();
+-        d.reset_trace(false);
+-        r.recover_all(&mut d, &mut work, &mut b).unwrap();
+-        assert_eq!(d.trace, vec![('F', 0)]);
+-        stage(&mut r, &mut c);
+-        r.commit_draft(&mut d, &mut b, &c).unwrap();
+-        exact(&d, true);
+-    }
+-    #[test]
+-    fn selected_corruption_and_wrong_mapping_fail_before_home() {
+-        let (mut d, mut s, mut c, mut b) = init();
+-        stage(&mut s, &mut c);
+-        s.commit_draft(&mut d, &mut b, &c).unwrap();
+-        let stable = d.stable.clone();
+-        for p in [D.block(2).unwrap(), D.data(1).unwrap()] {
+-            let mut raw = stable.clone();
+-            raw.get_mut(&p).unwrap()[199] ^= 1;
+-            let mut bad = Sim::cold(raw);
+-            let mut r = Box::new(State::new());
+-            assert_eq!(r.open_mode(&mut bad, D, false, true, &mut b), Err(EUCLEAN));
+-            assert_eq!(bad.writes, 0);
+-        }
+-        let (mut d, mut s, mut c, mut b) = init();
+-        s.begin_draft(1, 1).unwrap();
+-        s.add_member(64, 1, 0, BLOCK as u64, &[PH[1]], &post(0), &mut c)
+-            .unwrap();
+-        s.commit_draft(&mut d, &mut b, &c).unwrap();
+-        let mut r = Box::new(State::new());
+-        let mut cold = Sim::cold(d.stable);
+-        r.open_mode(&mut cold, D, false, true, &mut b).unwrap();
+-        assert_eq!(mapping(&r), Err(EUCLEAN));
+-        assert_eq!(cold.writes, 0);
+-    }
+-    #[test]
+-    fn preflight_shape_alias_and_generation() {
+-        let (mut d, mut s, mut c, mut b) = init();
+-        assert_eq!(s.begin_draft(129, 4096), Err(EINVAL));
+-        assert_eq!(s.begin_draft(128, 4097), Err(EINVAL));
+-        s.begin_draft(2, 2).unwrap();
+-        s.add_member(64, 1, 0, BLOCK as u64, &[PH[0]], &post(0), &mut c)
+-            .unwrap();
+-        s.add_member(
+-            64,
+-            1,
+-            BLOCK as u64,
+-            BLOCK as u64,
+-            &[PH[0]],
+-            &post(1),
+-            &mut c,
+-        )
+-        .unwrap();
+-        assert_eq!(s.commit_draft(&mut d, &mut b, &c), Err(EUCLEAN));
+-        assert!(d.trace.is_empty());
+-        s.begin_draft(2, 2).unwrap();
+-        s.add_member(64, 1, 0, BLOCK as u64, &[PH[0]], &post(0), &mut c)
+-            .unwrap();
+-        assert_eq!(
+-            s.add_member(64, 1, 0, BLOCK as u64, &[PH[1]], &post(1), &mut c),
+-            Err(EUCLEAN)
+-        );
+-        assert_eq!(
+-            s.add_member(
+-                65,
+-                1,
+-                BLOCK as u64,
+-                BLOCK as u64,
+-                &[PH[1]],
+-                &post(1),
+-                &mut c
+-            ),
+-            Err(EUCLEAN)
+-        );
+-        assert!(d.trace.is_empty());
+-        s.begin_draft(2, 3).unwrap();
+-        assert_eq!(
+-            s.add_member(64, 1, 0, BLOCK as u64, &[D.base], &post(0), &mut c),
+-            Err(EUCLEAN)
+-        );
+-        assert!(d.trace.is_empty());
+-        stage(&mut s, &mut c);
+-        s.commit_draft(&mut d, &mut b, &c).unwrap();
+-        assert_eq!(s.begin_draft(1, 1), Err(EOPNOTSUPP));
+-        let mut exhausted = Sim::new();
+-        let clean = Selector::clean(u64::MAX - 1);
+-        clean.encode(&D, &mut b).unwrap();
+-        exhausted
+-            .stable
+-            .insert(D.block(clean.slot().unwrap()).unwrap(), Box::new(b));
+-        s.open_mode(&mut exhausted, D, false, true, &mut b).unwrap();
+-        assert_eq!(s.begin_draft(1, 1), Err(OVERFLOW));
+-        assert!(exhausted.trace.is_empty());
+-    }
+-    #[test]
+-    fn max_4096_pages_exact_cost_and_overlay() {
+-        let (mut d, mut s, mut c, mut b) = init();
+-        s.begin_draft(ARENA_MEMBERS, ARENA_PAGES).unwrap();
+-        let home = 40 * 1024 * 1024u64;
+-        let mut plan = [0; MAX];
+-        let mut data = vec![0; WORK];
+-        for i in 0..ARENA_MEMBERS {
+-            for j in 0..MAX {
+-                plan[j] = home + ((i * MAX + j) * BLOCK) as u64;
+-                data[j * BLOCK..(j + 1) * BLOCK].fill(((i + j) % 251 + 1) as u8);
+-            }
+-            s.add_member(64, 1, (i * WORK) as u64, WORK as u64, &plan, &data, &mut c)
+-                .unwrap();
+-        }
+-        s.commit_draft(&mut d, &mut b, &c).unwrap();
+-        assert_eq!(
+-            (s.stat(1), s.stat(2), s.stat(4), d.flushes, d.writes),
+-            (128, 4114, 18, 2, 4115)
+-        );
+-        assert_eq!(d.block(home), [0; BLOCK]);
+-        let mut out = [0; BLOCK];
+-        s.read_visible(&mut d, &c, home, &mut out).unwrap();
+-        assert_eq!(out, [1; BLOCK]);
+-        let end = home + ((ARENA_PAGES - 1) * BLOCK) as u64;
+-        s.read_visible(&mut d, &c, end, &mut out).unwrap();
+-        assert_eq!(out, [159; BLOCK]);
+-        s.checkpoint_cached(&mut d, &c, &mut b, false).unwrap();
+-        assert_eq!((d.writes, d.flushes, s.count()), (8212, 4, 0));
+-        for i in 0..ARENA_MEMBERS {
+-            for j in 0..MAX {
+-                assert_eq!(
+-                    d.block(home + ((i * MAX + j) * BLOCK) as u64),
+-                    [((i + j) % 251 + 1) as u8; BLOCK]
+-                );
+-            }
+-        }
+-        println!("actual core MAX 4096 pages, 128 members, 18 header pages, {} write blocks/{} stable edges; State {} bytes",d.writes,d.flushes,core::mem::size_of::<State>());
+-        assert!(core::mem::size_of::<State>() <= 256 * 1024);
+-    }
+-}
++    struct Flat { bytes:Vec<u8>, fences:u32 }
++    impl Io for Flat {
++        fn read(&mut self,off:u64,buf:&mut[u8])->Res<()>{let i=usize::try_from(off).map_err(|_|OVERFLOW)?;
++            let n=buf.len();buf.copy_from_slice(self.bytes.get(i..i.checked_add(n).ok_or(OVERFLOW)?).ok_or(EINVAL)?);Ok(())}
++        fn write(&mut self,off:u64,buf:&[u8])->Res<()>{let i=usize::try_from(off).map_err(|_|OVERFLOW)?;
++            self.bytes.get_mut(i..i.checked_add(buf.len()).ok_or(OVERFLOW)?).ok_or(EINVAL)?.copy_from_slice(buf);Ok(())}
++        fn flush(&mut self)->Res<()>{self.fences+=1;Ok(())}
++    }
++    const SPACE:usize=32*1024*1024;
++    fn home(owner:usize,v:usize)->usize{(512+owner*128+v)*BLOCK}
++    fn check(pipe:bool,group:bool){
++        let d=Desc{base:12*1024*1024,volume_bytes:SPACE as u64,serial:713744,number:25,sequence:1};
++        let mut io=Flat{bytes:vec![0;SPACE],fences:0};
++        let mut expected=vec![0;2*128*BLOCK];let mut wb=[0u8;BLOCK];let mut cache=vec![0;CACHE];
++        let mut j=Box::new(State::new());j.open_mode(&mut io,d,true,true,&mut wb).unwrap();j.pipeline_policy(pipe).unwrap();
++        let initial=io.fences;let mut pos=0u32;
++        for epoch in 1..=64usize{
++            let owners=if group{2}else{1};let pages=1+(epoch*7)%9;
++            // Deliberately repeats logical ranges in adjacent epochs and across both native owners.
++            let v=if epoch%5<3{17}else{(epoch*11)%112};
++            if !j.can_admit(owners,owners*pages).unwrap(){j.checkpoint_cached(&mut io,&cache,&mut wb,false).unwrap();}
++            j.begin_draft(owners,owners*pages).unwrap();
++            for oid in 0..owners{
++                let plan=(v..v+pages).map(|p|home(oid,p)as u64).collect::<Vec<_>>();
++                let data=(0..pages*BLOCK).map(|k|(epoch*31+oid*53+k*3+k/BLOCK)as u8).collect::<Vec<_>>();
++                j.add_member(64+oid as u64,1,(v*BLOCK)as u64,data.len()as u64,&plan,&data,&mut cache).unwrap();
++                let start=(128*oid+v)*BLOCK;expected[start..start+data.len()].copy_from_slice(&data);
++            }
++            j.commit_draft(&mut io,&mut wb,&cache).unwrap();
++            let mut observed=[0u8;2*BLOCK];
++            for oid in 0..owners{for vcn in [v,(v+127)%128,17,42]{
++                let vcn=vcn.min(125);let start=(128*oid+vcn)*BLOCK+79;
++                j.read_visible(&mut io,&cache,(home(oid,vcn)+79)as u64,&mut observed).unwrap();
++                assert_eq!(&observed[..],&expected[start..start+2*BLOCK]);
++            }}
++            if epoch%13==0||epoch==64{
++                j.checkpoint_cached(&mut io,&cache,&mut wb,false).unwrap();pos+=1;
++                for oid in 0..owners{let i=home(oid,0); assert_eq!(&io.bytes[i..i+128*BLOCK],&expected[oid*128*BLOCK..(oid+1)*128*BLOCK]);}
++                // Ordinary close/remount of the complete and clean record, no injected interrupts.
++                let mut next=Box::new(State::new());next.open_mode(&mut io,d,false,true,&mut wb).unwrap();
++                assert_eq!(next.count(),0);next.pipeline_policy(pipe).unwrap();j=next;
++            }
++        }
++        assert_eq!(io.fences-initial,if pipe{128+2*pos}else{256});
++    }
++    #[test]fn separate_positive(){check(false,false)}
++    #[test]fn pipe_visible_positive(){check(true,false)}
++    #[test]fn pipe_multiowner_positive(){check(true,true)}
++}
+--- /dev/null
++++ b/cohort.h
+@@ -0,0 +1,86 @@
++/* SPDX-License-Identifier: GPL-2.0-only
++ * Two independently owned synchronous writeback captures. Never retain a
++ * caller or borrowed buffer after its writepages invocation returns. */
++#define CO_P RNTFS_BUFFERED_MEMBER_PAGES
++static unsigned int cohort_ms;
++module_param(cohort_ms,uint,0400);
++struct co_stage {
++    struct rntfs_epoch_member vec[2];u64 plan[2*CO_P],sorted[2*CO_P];u8 bytes[2*CO_P*RNTFS_SCRATCH];
++};
++struct co_req {
++    struct inode *inode;struct rntfs_epoch_member item;
++    struct folio *fo[CO_P];u64 plan[CO_P];int rc;struct completion done;
++    u8 bytes[];
++};
++static int co_publish(struct rntfs_sb *mnt,struct co_stage *g,struct co_req *a,struct co_req *b)
++{
++    struct co_req *req[2]={a,b};struct super_block *sb=a->inode->i_sb;
++    size_t i,p,total=0,n=b?2:1;int rc;
++    lockdep_assert_held(&mnt->write_lock);
++    if(b&&a->inode->i_ino>b->inode->i_ino)swap(req[0],req[1]);
++    if(mnt->redo_closing||mnt->write_failed||mnt->redo_checkpointing||sb_rdonly(sb)||bdev_read_only(sb->s_bdev))return -EIO;
++    if(!mnt->redo_arena||!mnt->redo_buffered||(b&&req[0]->inode->i_ino>=req[1]->inode->i_ino))return -EUCLEAN;
++    for(i=0;i<n;i++){
++        struct co_req *q=req[i];struct inode *in=q->inode;struct rntfs_file_data *d=in->i_private;
++        struct rntfs_epoch_member *m=&g->vec[i];size_t sz=q->item.slots;u64 end;
++        if(!d||!d->write_verified||d->resident||d->compression_unit||in->i_sb!=sb||!sz||sz>CO_P||
++           q->item.file_state!=d->parser||q->item.owner!=in->i_ino||q->item.sequence!=in->i_generation||
++           q->item.len!=sz*RNTFS_SCRATCH||!IS_ALIGNED(q->item.off,RNTFS_SCRATCH)||
++           check_add_overflow(q->item.off,(u64)q->item.len,&end)||end>i_size_read(in))return -EUCLEAN;
++        *m=q->item;m->input=g->bytes+total*RNTFS_SCRATCH;m->plan=g->plan+total;
++        rc=rntfs_plan_overwrite(mnt->parser,d->parser,m->owner,m->off,m->len,g->plan+total,sz);if(rc)return rc;
++        if(memcmp(g->plan+total,q->plan,sz*sizeof(u64)))return -EUCLEAN;
++        memcpy(g->bytes+total*RNTFS_SCRATCH,q->bytes,m->len);total+=sz;
++    }
++    memcpy(g->sorted,g->plan,total*sizeof(u64));sort(g->sorted,total,sizeof(u64),rntfs_arena_compare_target,NULL);
++    for(p=1;p<total;p++)if(g->sorted[p-1]==g->sorted[p])return -EUCLEAN;
++    rc=rntfs_packed_admit_locked(mnt,n,total);if(rc<0)return rc;
++    if(!rc){rc=rntfs_redo_checkpoint_locked(mnt);if(rc)return rc;mnt->arena_precommit_drains++;
++        rc=rntfs_packed_admit_locked(mnt,n,total);if(rc!=1)return rc?rc:-EUCLEAN;}
++    rc=rntfs_submit_clocks(mnt,req[0]->inode,b?req[1]->inode:NULL,g->vec,n);
++    if(rc)return rc;
++    mnt->buffered_epochs++;mnt->buffered_members+=n;mnt->buffered_pages+=total;
++    mnt->buffered_max_pages=max_t(u64,mnt->buffered_max_pages,total);mnt->buffered_max_members=max_t(u64,mnt->buffered_max_members,n);
++    if(b)mnt->co_pairs++;else mnt->co_solo++;
++    rntfs_redo_schedule_locked(mnt);return 0;
++}
++static void co_end(struct co_req *q,int rc)
++{
++    size_t i;q->rc=rc;
++    for(i=0;i<q->item.slots;i++){folio_end_writeback(q->fo[i]);folio_put(q->fo[i]);}
++}
++/* Called only on the final tail AFTER writeback_iter has returned NULL.
++ * Whole initialized folios, one member, exact full pages, WB_SYNC_ALL.
++ * false means the original path, with its original folios, remains intact. */
++static bool co_submit(struct address_space *mapping,struct rntfs_buffered_batch *b,int *result)
++{
++    struct inode *inode=mapping->host;struct rntfs_sb *m=inode->i_sb->s_fs_info;struct co_req *q=NULL,*peer;struct co_stage *g=NULL;
++    size_t i,len;int rc;bool lead;
++    lockdep_assert_held(&m->buffered_wb_lock);
++    if(!cohort_ms||cohort_ms>20||!m->redo_arena||b->nr!=1||!b->count||b->count>CO_P||b->items[0].len!=b->count*RNTFS_SCRATCH)return false;
++    len=b->count*RNTFS_SCRATCH;q=kvzalloc(struct_size(q,bytes,len),GFP_NOFS);if(!q)return false;
++    mutex_lock(&m->co_lock);
++    if(m->co_running||(m->co_first&&m->co_first->inode->i_ino==inode->i_ino))goto decline;
++    lead=!m->co_first;
++    if(lead){g=kvzalloc(sizeof(*g),GFP_NOFS);if(!g)goto decline;}
++    mutex_lock(&m->write_lock);rc=rntfs_arena_preflight_wb(mapping,b);mutex_unlock(&m->write_lock);
++    if(rc)goto decline; /* Original commit owns propagation on this still-owned batch. */
++    q->inode=inode;q->item=b->items[0];q->item.plan=NULL;q->item.input=NULL;
++    memcpy(q->bytes,b->data,len);memcpy(q->plan,b->plan,b->count*sizeof(u64));
++    for(i=0;i<b->count;i++){q->fo[i]=b->folios[i];b->folios[i]=NULL;}
++    b->count=0;b->nr=0;init_completion(&q->done);
++    if(lead)m->co_first=q;else {m->co_running=true;WRITE_ONCE(m->co_second,q);wake_up_all(&m->co_wait);}
++    mutex_unlock(&m->co_lock);mutex_unlock(&m->buffered_wb_lock);
++    if(lead){
++        wait_event_timeout(m->co_wait,READ_ONCE(m->co_second)!=NULL,msecs_to_jiffies(cohort_ms));
++        mutex_lock(&m->co_lock);m->co_running=true;peer=m->co_second;mutex_unlock(&m->co_lock);
++        mutex_lock(&m->write_lock);rc=co_publish(m,g,q,peer);
++        if(rc){rntfs_buffered_error_locked(m,mapping,rc);if(peer)mapping_set_error(peer->inode->i_mapping,rc);}
++        mutex_unlock(&m->write_lock);
++        co_end(q,rc);if(peer)co_end(peer,rc);
++        mutex_lock(&m->co_lock);m->co_first=NULL;WRITE_ONCE(m->co_second,NULL);m->co_running=false;mutex_unlock(&m->co_lock);
++        if(peer)complete(&peer->done);
++    }else wait_for_completion(&q->done);
++    *result=q->rc;kvfree(g);kvfree(q);mutex_lock(&m->buffered_wb_lock);return true;
++decline:mutex_unlock(&m->co_lock);kvfree(g);kvfree(q);return false;
++}
+--- /dev/null
++++ b/owner_frontier.h
+@@ -0,0 +1,45 @@
++/* SPDX-License-Identifier: GPL-2.0-only */
++/*
++ * Native (ino,seq) was already checked against its real mapping.  The
++ * caller owns both inode lifetimes, captured DATA and mount write_lock.
++ * Remember only successfully selected ranks, never an ungated live clock.
++ * An evicted inode cannot carry an older writeback into a new incarnation:
++ * pages/writeback pin its address_space and clean teardown drains the bank.
++ * A remounted inode without dirty pages therefore needs no on-disk rank:
++ * its next accepted write begins a new local ordering domain.
++ */
++static int rntfs_submit_clocks(struct rntfs_sb *mnt, struct inode *a, struct inode *b,
++                               struct rntfs_epoch_member *m, size_t n)
++{
++    struct inode *in[2]={a,b}; struct si_stamp top[2]={};
++    struct rntfs_file_data *f[2]={}; bool seen[2]={};
++    struct super_block *sb; size_t k,i,nf=b?2:1; int rc;
++    lockdep_assert_held(&mnt->write_lock);
++    if (!a || !m || !n || n>RNTFS_ARENA_WB_MEMBERS || (b&&a==b))
++        return -EINVAL;
++    sb=a->i_sb;
++    for(k=0;k<nf;k++){
++        if(in[k]->i_sb!=sb || sb->s_fs_info!=mnt || !in[k]->i_generation ||
++           in[k]->i_generation>U16_MAX || !S_ISREG(in[k]->i_mode))return -EUCLEAN;
++        f[k]=in[k]->i_private;if(!f[k]||!f[k]->parser||!f[k]->write_verified)return -EUCLEAN;
++        top[k]=f[k]->si_done;
++    }
++    for(i=0;i<n;i++){
++        struct si_stamp s={.rank=m[i].si_rank,.ticks=m[i].si_ticks};
++        for(k=0;k<nf;k++)if(in[k]->i_ino==m[i].owner)break;
++        if(k==nf || m[i].sequence!=in[k]->i_generation || m[i].file_state!=f[k]->parser ||
++           !s.rank || (top[k].rank==s.rank && top[k].ticks!=s.ticks))return -EUCLEAN;
++        seen[k]=true;
++        if(s.rank>top[k].rank)top[k]=s;
++    }
++    for(k=0;k<nf;k++)if(!seen[k]||!top[k].rank)return -EUCLEAN;
++    for(i=0;i<n;i++){
++        k=b&&b->i_ino==m[i].owner?1:0;
++        m[i].si_rank=top[k].rank;m[i].si_ticks=top[k].ticks;
++    }
++    rc=rntfs_arena_append_vector(sb,mnt->parser,mnt->redo,m,n,sizeof(*m),
++                                 mnt->redo_scratch,mnt->redo_cache);
++    if(rc)return rc;
++    for(k=0;k<nf;k++)f[k]->si_done=top[k];
++    return 0;
++}
+--- a/parser.rs
++++ b/parser.rs
+@@ -4482,22 +4482,21 @@
+         else {j.open(&mut io,desc,initialize!=0,b)?;}
+         // Fixed DATA mappings do not change while replayable records exist.
+         // Recompute each pending logical->physical plan, not trust disk list.
+-        // A streaming arena WB epoch belongs to exactly one fixed inode.
+-        // Rebuild and audit its immutable native map once, then independently
+-        // re-derive every original member's complete physical plan before
+-        // any stable guard or HOME replay. Never infer ownership from CRC.
++        // A version-two group has increasing owners, then nonoverlapping
++        // offsets per owner. Validate every current native owner independently.
+         let pending=j.pending()?;
+-        if let Some(first)=pending.first(){
++        let mut left=pending;let mut plan=[0u64;redo::MAX];
++        while let Some(first)=left.first(){
+             let target=FileMapping::new(v,ctx,first.owner,first.owner_seq,f,a)?;
+             verify_write_mapping(v,ctx,first.owner,first.owner_seq,&target,d,a)?;
+-            let mut plan=[0u64;redo::MAX];
+-            for record in pending{
+-                if record.owner!=first.owner||record.owner_seq!=first.owner_seq{return Err(EUCLEAN);}
+-                let p=plan.get_mut(..record.count).ok_or(EIO)?;
+-                plan_overwrite(v,record.owner,&target,record.off,
+-                    usize::try_from(record.len).map_err(|_|OVERFLOW)?,p)?;
+-                if p!=record.plan()?{return Err(EUCLEAN);}
+-            }
++            let cnt=left.iter().take_while(|r|r.owner==first.owner).count();
++            for record in left.get(..cnt).ok_or(EUCLEAN)?{
++                if record.owner_seq!=first.owner_seq{return Err(EUCLEAN);}
++                let actual=plan.get_mut(..record.count).ok_or(EUCLEAN)?;
++                plan_overwrite(v,record.owner,&target,record.off,usize::try_from(record.len).map_err(|_|OVERFLOW)?,actual)?;
++                if actual!=record.plan()?{return Err(EUCLEAN);}
++            }
++            left=left.get(cnt..).ok_or(EUCLEAN)?;
+         }
+         // Certificate AND selected retired tail can be only cache-visible
+         // following a failed final flush on warm non-init attach. Stabilize
+@@ -4548,6 +4547,12 @@
+     unsafe{base.write(j.desc.base);limit.write(j.desc.volume_bytes);seq.write(j.desc.sequence);}0
+ }
+ 
++#[cfg(not(test))]
++#[no_mangle]
++pub unsafe extern "C" fn rntfs_lab_pipeline(s:*mut c_void,on:u8)->i32{
++    if s.is_null() || !s.cast::<redo::State>().is_aligned() || on>1{return EINVAL;}
++    match unsafe{s.cast::<redo::State>().as_mut()}.ok_or(EINVAL).and_then(|j|j.pipeline_policy(on==1)){Ok(())=>0,Err(e)=>e}
++}
+ #[cfg(not(test))]
+ #[no_mangle]
+ pub extern "C" fn rntfs_redo_cache_size()->usize { redo::CACHE }
+@@ -4690,10 +4695,11 @@
+     owner_seq:u16,
+     reserved16:u16,
+     reserved32:u32,
++    si_rank:u64,si_ticks:u64,
+ }
+ #[cfg(all(not(test),target_pointer_width="64"))]
+ const _: () = {
+-    assert!(core::mem::size_of::<EpochVectorAbi>()==64);
++    assert!(core::mem::size_of::<EpochVectorAbi>()==80);
+     assert!(core::mem::offset_of!(EpochVectorAbi,owner)==8);
+     assert!(core::mem::offset_of!(EpochVectorAbi,off)==16);
+     assert!(core::mem::offset_of!(EpochVectorAbi,len)==24);
+@@ -4730,7 +4736,7 @@
+         // one plan array. Check their complete extents before forming any
+         // mutable slice or copying. No N-member object on the kernel stack.
+         for m in caller{
+-            if m.file_state!=first.file_state || m.owner!=first.owner || m.owner_seq!=first.owner_seq ||
++            if m.file_state.is_null() || m.owner<16 || m.owner_seq==0 ||
+                 m.reserved16!=0 || m.reserved32!=0 || m.slots==0 || m.slots>redo::MAX ||
+                 m.len==0 || m.len>redo::WORK || m.off%redo::BLOCK as u64!=0 ||
+                 m.input as usize!=stage_base.checked_add(pages.checked_mul(redo::BLOCK).ok_or(OVERFLOW)?).ok_or(OVERFLOW)? ||
+@@ -4750,16 +4756,32 @@
+             let e=p.checked_add(n).ok_or(OVERFLOW)?;
+             for &(q,m) in spans.get(..i).ok_or(EINVAL)?{let f=q.checked_add(m).ok_or(OVERFLOW)?;if p<f&&q<e{return Err(EINVAL);}}
+         }
++        let ms=rntfs_file_state_size();
++        for m in caller{
++            let mp=m.file_state as usize;let me=mp.checked_add(ms).ok_or(OVERFLOW)?;
++            for &(q,n) in &spans{let qe=q.checked_add(n).ok_or(OVERFLOW)?;if mp<qe && q<me{return Err(EINVAL);}}
++        }
+         let v=unsafe{state.cast::<Volume>().as_ref()}.ok_or(EINVAL)?;
+         let j=unsafe{storage.cast::<redo::State>().as_mut()}.ok_or(EINVAL)?;
+-        let f=unsafe{cached_mapping(first.file_state)}?;
++        
+         let c=unsafe{slice::from_raw_parts_mut(cache,redo::CACHE)};
+         let work=unsafe{slice::from_raw_parts_mut(scratch,redo::BLOCK)};
++        let dummy=namespace::times_write::ContentClock::default();let mut clocks=[dummy;2];let mut nc=0;
++        for m in caller{
++          let stamp=namespace::times_write::ContentClock{owner:m.owner,seq:m.owner_seq,rank:m.si_rank,ticks:m.si_ticks};
++          if stamp.rank==0{return Err(EINVAL);}
++          let i=if let Some(i)=clocks[..nc].iter().position(|p|p.owner==m.owner){i}else{if nc==2{return Err(EOPNOTSUPP);}nc+=1;nc-1};
++          let p=clocks[i];if p.rank!=0&&(p.seq!=stamp.seq||(p.rank==stamp.rank&&p.ticks!=stamp.ticks)){return Err(EUCLEAN);}
++          if p.rank<stamp.rank{clocks[i]=stamp;}
++        }
++        let mut io=KernelJournalIo{ctx,limit:v.geometry.volume_bytes};
++        j.stage_si(v,&mut io,&clocks[..nc])?;
+         j.begin_draft(n,pages)?;
+         let mut computed=[0u64;redo::MAX];
+         for m in caller{
+             let plan=unsafe{slice::from_raw_parts(m.caller_plan,m.slots)};
+             let out=computed.get_mut(..m.slots).ok_or(EINVAL)?;
++            let f=unsafe{cached_mapping(m.file_state)}?;
+             plan_overwrite(v,m.owner,&f,m.off,m.len,out)?;
+             if out!=plan{return Err(EUCLEAN);}
+             let data=unsafe{slice::from_raw_parts(m.input,m.slots.checked_mul(redo::BLOCK).ok_or(OVERFLOW)?)};
+--- a/times_write.rs
++++ b/times_write.rs
+@@ -121,3 +121,76 @@
+         assert_eq!(Spec{mask:ATIME,mtime:u64::MAX,..base}.check(),Ok(()));
+     }
+ }
++
++// SPDX-License-Identifier: GPL-2.0-only
++// Included inside namespace::times_write. Leaves physical I/O/commit to caller.
++// The caller owns an unpublished output workspace; discard whole output on Err.
++#[derive(Clone,Copy,Debug,Eq,PartialEq,Default)]
++pub(crate) struct ContentClock {pub owner:u64,pub seq:u16,pub rank:u64,pub ticks:u64}
++#[derive(Clone,Copy,Debug,Eq,PartialEq,Default)]
++pub(crate) struct GroupPlan {pub owners:[ContentClock;2],pub n:usize,pub homes:[u64;2],pub groups:usize}
++// Last *operation*, not greatest wall clock. Equal ranks must be the same write.
++fn co_time_plan(v:&Volume,control:u64,input:&[ContentClock])->Res<GroupPlan> {
++    if input.is_empty() || input.len()>128 || control<16{return Err(EINVAL);}
++    let mut p=GroupPlan::default();
++    for &s in input {
++        if s.owner<16||s.owner==control||s.seq==0||s.rank==0||s.ticks>i64::MAX as u64{return Err(EINVAL);}
++        if let Some(i)=p.owners[..p.n].iter().position(|o|o.owner==s.owner) {
++            let old=p.owners[i];
++            if old.seq!=s.seq || (old.rank==s.rank && old.ticks!=s.ticks){return Err(EINVAL);}
++            if s.rank>old.rank {p.owners[i]=s;}
++        } else {
++            if p.n>=p.owners.len(){return Err(E2BIG);}
++            p.owners[p.n]=s;p.n+=1;
++        }
++    }
++    p.owners[..p.n].sort_unstable_by_key(|s|s.owner);
++    let no=[mft_block(v,3)?.disk,mft_block(v,5)?.disk,mft_block(v,control)?.disk];
++    for s in &p.owners[..p.n] {
++        let q=mft_block(v,s.owner)?;
++        if no.contains(&q.disk) {return Err(EOPNOTSUPP);}
++        if !p.homes[..p.groups].contains(&q.disk){p.homes[p.groups]=q.disk;p.groups+=1;}
++    }
++    p.homes[..p.groups].sort_unstable();Ok(p)
++}
++// Read a native group once from the currently selected logical view (not
++// necessarily home), then patch *all* its distinct owners into that snapshot.
++pub(crate) fn co_time_stage(v:&Volume,control:u64,input:&[ContentClock],mut read:impl FnMut(u64,&mut[u8])->Res<()>,out:&mut[u8])->Res<GroupPlan>{
++    let p=co_time_plan(v,control,input)?;
++    if out.len()!=2*journal::BLOCK{return Err(EINVAL);}
++    for (i,&home) in p.homes[..p.groups].iter().enumerate(){
++        let buf=&mut out[i*journal::BLOCK..(i+1)*journal::BLOCK];read(home,buf)?;
++        for s in &p.owners[..p.n]{
++            let loc=mft_block(v,s.owner)?;if loc.disk!=home {continue;}
++            {let rec=block_record(v,loc,buf)?;
++             if u16_at(rec,22)?&3!=1 || u64::from(u32_at(rec,44)?)!=s.owner{return Err(EUCLEAN);}}
++            patch(v,loc,buf,s.seq,Spec{mask:MTIME,atime:0,mtime:s.ticks,ctime:s.ticks})?;
++        }
++    }
++    Ok(p)
++}
++
++#[cfg(test)]
++mod cohort_time_native_fixture{
++ use super::*;
++ #[test]fn ordinary_merged_blocks(){
++    use std::{fs,env,path::Path};
++    let d=std::path::PathBuf::from(env::var_os("ROAD_TIME_FIXTURE").unwrap());
++    assert!(d.is_dir()&&d.join("seed.img").is_file());let raw=fs::read(d.join("seed.img")).unwrap();
++    let t=fs::read_to_string(d.join("owners")).unwrap();let num:Vec<u64>=t.split_whitespace().map(|x|x.parse().unwrap()).collect();
++    let ctx=(&raw as *const Vec<u8>).cast_mut().cast::<c_void>();let mut tmp=[0u8;4096];let v=Volume::open(ctx,raw.len() as u64,&mut tmp).unwrap();
++    let clk=|i:usize,rank:u64,ticks:u64|ContentClock{owner:num[i],seq:num[i+3] as u16,rank,ticks};
++    let a=clk(0,81,138444736001234567);let b=clk(1,88,138444736103838383);
++    let one=clk(0,92,138444730007654321); // Later successful write, clock turned backwards.
++    let mut post=raw.clone();
++    for (round,stamps) in [vec![b,a,b,a],vec![one,b,a,one,b]].iter().enumerate(){
++      let mut buf=vec![0u8;8192];let mut visited=vec![];
++      let p=co_time_stage(&v,num[2],stamps,|at,out|{visited.push(at);out.copy_from_slice(&post[at as usize..at as usize+4096]);Ok(())},&mut buf).unwrap();
++      assert_eq!(p.n,2);assert_eq!(p.groups,num[6]as usize);assert_eq!(p.homes[..p.groups],visited[..]);
++      assert_eq!(p.owners[0],if round==0{a}else{one});assert_eq!(p.owners[1],b);
++      for (i,&at) in visited.iter().enumerate(){post[at as usize..at as usize+4096].copy_from_slice(&buf[i*4096..(i+1)*4096]);}
++      // Persist bounded output for an *independent* oracle; no device path.
++      let f=d.join(format!("actual-{}.bin",round));assert!(!Path::new(&f).exists());fs::write(f,&buf[..visited.len()*4096]).unwrap();
++    }
++ }
++}
+--- /dev/null
++++ b/v4_bank.rs
+@@ -0,0 +1,46 @@
++// SPDX-License-Identifier: GPL-2.0-only
++// V4 bounded pilot; only two live native owners at once. All actual read/write
++// calls come from the normal driver with the mount writer lock held.
++const NIL_CLOCK:ContentClock=ContentClock{owner:0,seq:0,rank:0,ticks:0};
++#[derive(Clone,Copy)]
++struct ClockSlot {plan:GroupPlan,prior:[[u8;BLOCK];2],post:[u8;2*BLOCK]}
++const NO_PLAN:GroupPlan=GroupPlan{owners:[NIL_CLOCK;2],n:0,homes:[0;2],groups:0};
++const NO_TIME:ClockSlot=ClockSlot{plan:NO_PLAN,prior:[[0;BLOCK];2],post:[0;2*BLOCK]};
++impl ClockSlot{
++ fn native_home(&self,io:&mut impl Io,temp:&mut[u8;BLOCK])->Res<()>{
++    if self.plan.groups==0||self.plan.groups>2{return Err(EUCLEAN);}
++    for (i,&addr) in self.plan.homes[..self.plan.groups].iter().enumerate(){
++       io.read(addr,temp)?;
++       if *temp!=self.prior[i]{return Err(EUCLEAN);}
++    }
++    for (i,&addr) in self.plan.homes[..self.plan.groups].iter().enumerate(){
++       io.write(addr,&self.post[i*BLOCK..(i+1)*BLOCK])?;
++    }
++    Ok(())
++ }
++}
++impl State{
++ pub(crate) fn stage_si(&mut self,v:&super::Volume,io:&mut impl Io,raw:&[ContentClock])->Res<()>{
++    // Resolve the effective per-inode last operation independently; a
++    // Worker's stale page cannot roll the timestamp backwards in *rank*.
++    let mut picked=[NIL_CLOCK;2];let mut n=0;
++    for s in raw{
++       if s.owner<16||s.rank==0||s.seq==0||s.ticks>i64::MAX as u64{return Err(EINVAL);}
++       let idx=if let Some(i)=picked[..n].iter().position(|p|p.owner==s.owner){i}else{if n==2{return Err(EINVAL);}n+=1;n-1};
++       if picked[idx].rank!=0 && (picked[idx].seq!=s.seq||(picked[idx].rank==s.rank&&picked[idx].ticks!=s.ticks)){return Err(EUCLEAN);}
++       if picked[idx].rank<s.rank{picked[idx]=*s;}
++    }
++    let active=self.sel.slot()?;let selected=self.sel.active();let next=1-active;let ctrl=self.desc.number;
++    let (a,b)=self.si.split_at_mut(1);
++    let (prev,stage)=if next==1{(&a[0],&mut b[0])}else{(&b[0],&mut a[0])};
++    let mut slot=0;
++    let got=co_time_stage(v,ctrl,&picked[..n],|addr,buf|{
++       if selected&&prev.plan.homes[..prev.plan.groups].contains(&addr){
++          let i=prev.plan.homes[..prev.plan.groups].iter().position(|&x|x==addr).ok_or(EUCLEAN)?;
++          buf.copy_from_slice(&prev.post[i*BLOCK..(i+1)*BLOCK]);
++       }else{io.read(addr,buf)?;}
++       stage.prior.get_mut(slot).ok_or(EUCLEAN)?.copy_from_slice(buf);slot+=1;Ok(())
++    },&mut stage.post)?;
++    if got.groups!=slot{return Err(EUCLEAN);}stage.plan=got;Ok(())
++ }
++}
+--- a/vfs.c
++++ b/vfs.c
+@@ -90,7 +90,9 @@
+ 	struct timespec64 birth;
+ 	u8 valid_mask;
+ };
++struct si_stamp {u64 rank,ticks;};
+ struct rntfs_file_data {
++    struct si_stamp si_active,si_done,*si_pages;size_t si_n;
+ 	struct rntfs_inode_times times;
+ 	struct rntfs_sb *mount;
+ 	size_t parser_charge;
+@@ -128,7 +130,10 @@
+ static_assert(sizeof(struct rntfs_fs_stats) == 48);
+ struct rntfs_group_req;
+ struct rntfs_buffered_batch;
++struct co_req;
+ struct rntfs_sb {
++    u64 si_last_rank;
++    struct mutex co_lock;wait_queue_head_t co_wait;struct co_req *co_first,*co_second;bool co_running;u64 co_pairs,co_solo;
+ 	struct rntfs_fs_stats ro_stats;
+ 	bool ro_stats_valid;
+ 	atomic_long_t large_maps;
+@@ -352,6 +357,8 @@
+ extern size_t rntfs_redo_state_size(void);
+ extern size_t rntfs_redo_workspace_size(void);
+ extern size_t rntfs_redo_cache_size(void);
++extern int rntfs_lab_pipeline(void *,u8);
++static bool wal_pipeline;module_param(wal_pipeline,bool,0400);
+ extern size_t rntfs_redo_pending(const void *);
+ extern int rntfs_redo_can_admit(const void *, size_t, size_t);
+ extern int rntfs_redo_should_checkpoint(const void *,u8);
+@@ -372,10 +379,10 @@
+     size_t slots;
+     const u8 *input;
+     u16 sequence, reserved16;
+-    u32 reserved32;
++    u32 reserved32;u64 si_rank,si_ticks;
+ };
+ #if BITS_PER_LONG == 64
+-static_assert(sizeof(struct rntfs_epoch_member) == 64);
++static_assert(sizeof(struct rntfs_epoch_member) == 80);
+ static_assert(offsetof(struct rntfs_epoch_member, owner) == 8);
+ static_assert(offsetof(struct rntfs_epoch_member, off) == 16);
+ static_assert(offsetof(struct rntfs_epoch_member, len) == 24);
+@@ -393,11 +400,11 @@
+ #define RNTFS_BUFFERED_MEMBER_PAGES (RNTFS_BATCH / RNTFS_SCRATCH)
+ #define RNTFS_BUFFERED_MAX_PAGES (RNTFS_REDO_SLOTS * RNTFS_BUFFERED_MEMBER_PAGES)
+ #define RNTFS_BUFFERED_WIDE_PAGES (4 * RNTFS_BUFFERED_MEMBER_PAGES)
+-#define RNTFS_ARENA_WB_MEMBERS 128
++#define RNTFS_ARENA_WB_MEMBERS 64
+ #define RNTFS_ARENA_WB_PAGES (RNTFS_ARENA_WB_MEMBERS * RNTFS_BUFFERED_MEMBER_PAGES)
+ #define RNTFS_ARENA_WB_BYTES (RNTFS_ARENA_WB_PAGES * RNTFS_SCRATCH)
+-static_assert(RNTFS_ARENA_WB_PAGES == 4096);
+-static_assert(RNTFS_ARENA_WB_BYTES == 16*1024*1024);
++static_assert(RNTFS_ARENA_WB_PAGES == 2048);
++static_assert(RNTFS_ARENA_WB_BYTES == 8*1024*1024);
+ struct rntfs_buffered_batch {
+     size_t capacity,member_capacity,count,nr;
+     struct folio *folios[RNTFS_ARENA_WB_PAGES];
+@@ -709,6 +716,7 @@
+ static void rntfs_free_file(struct rntfs_file_data *data)
+ {
+ 	if (data) {
++		kvfree(data->si_pages);
+ 		kvfree(data->compression_scratch);
+ 		kvfree(data->compression_output);
+ 		kfree(data->resident);
+@@ -4313,6 +4321,15 @@
+         if (rc) goto unlock_mount;
+         data->write_verified=true;
+     }
++    if(!mnt->redo_arena||i_size_read(inode)>16*1024*1024){rc=-EOPNOTSUPP;goto unlock_mount;}
++    {
++      size_t ws=DIV_ROUND_UP((u64)i_size_read(inode),RNTFS_SCRATCH);
++      if(!data->si_pages){data->si_pages=kvcalloc(ws,sizeof(*data->si_pages),GFP_NOFS);
++        if(!data->si_pages){rc=-ENOMEM;goto unlock_mount;}data->si_n=ws;}
++      if(!ws||ws!=data->si_n||mnt->si_last_rank==U64_MAX){rc=-EOVERFLOW;goto unlock_mount;}
++      rc=rntfs_time100ns(&data->si_active.ticks);if(rc)goto unlock_mount;
++      data->si_active.rank=++mnt->si_last_rank;
++    }
+     mutex_unlock(&mnt->write_lock);
+     kfree(bitmap);
+     /* Never take a folio or wait for global dirty throttling while holding
+@@ -4677,7 +4694,14 @@
+         }
+     }
+     /* Logical size never changes. VM owns ordinary dirty tag/counters. */
+-    if (copied)folio_mark_dirty(folio);
++    if(copied){
++        struct inode *in=mapping->host;struct rntfs_file_data *f=in->i_private;size_t i=(u64)pos>>PAGE_SHIFT;
++        if(!f||!f->si_pages||i>=f->si_n||!f->si_active.rank){rc=-EUCLEAN;goto out;}
++        f->si_pages[i]=f->si_active;
++        inode_set_mtime_to_ts(in,rntfs_ntfs_timestamp(f->si_active.ticks));
++        inode_set_ctime_to_ts(in,rntfs_ntfs_timestamp(f->si_active.ticks));
++        folio_mark_dirty(folio);
++    }
+ out:
+     if(rc==-EUCLEAN) {
+         mutex_lock(&mnt->write_lock);rntfs_latch_write_failed_locked(mnt);
+@@ -4752,6 +4776,7 @@
+  * nonadjacent logical runs are independent members, never fill a hole from
+  * stale HOME. Only a successful durable cert completes WB; uncertain error
+  * latches the mount and reports mapping/superblock errseq without retry. */
++#include "owner_frontier.h"
+ static int rntfs_buffered_commit(struct address_space *mapping,struct rntfs_buffered_batch *b)
+ {
+     struct inode *inode=mapping->host;
+@@ -4834,8 +4859,7 @@
+     pr_info("RNTFS_TEST_PACKED_BUFFERED_WB_READY pages=%zu members=%zu\n",b->count,b->nr);
+ #endif
+     if(mnt->redo_arena) {
+-        rc=rntfs_arena_append_vector(sb,mnt->parser,mnt->redo,b->items,b->nr,sizeof(b->items[0]),
+-                                      mnt->redo_scratch,mnt->redo_cache);
++        rc=rntfs_submit_clocks(mnt,inode,NULL,b->items,b->nr);
+     } else if(b->nr==1) {
+         struct rntfs_epoch_member *m=&b->items[0];
+         rc=rntfs_redo_append_cached(sb,mnt->parser,data->parser,mnt->redo,inode->i_ino,inode->i_generation,
+@@ -4857,6 +4881,7 @@
+     rntfs_buffered_release_batch(b);
+     return rc;
+ }
++#include "cohort.h"
+ static int rntfs_buffered_writepages(struct address_space *mapping,struct writeback_control *wbc)
+ {
+     struct inode *inode=mapping->host;
+@@ -4883,7 +4908,7 @@
+         void *addr;
+         if (!saved && (READ_ONCE(mnt->write_failed) || READ_ONCE(mnt->redo_closing)))saved=-EIO;
+         if (!saved && (!data || !READ_ONCE(data->write_verified) || !folio_test_uptodate(folio) ||
+-            folio_size(folio)!=RNTFS_SCRATCH || pos<0 || pos>=size || folio->mapping!=mapping))saved=-EUCLEAN;
++            folio_size(folio)!=RNTFS_SCRATCH || pos<0 || pos>=size || folio->mapping!=mapping || !data->si_pages || ((u64)pos>>PAGE_SHIFT)>=data->si_n || !data->si_pages[(u64)pos>>PAGE_SHIFT].rank))saved=-EUCLEAN;
+         if(!saved) {
+             if(b->nr) {
+                 last=&b->items[b->nr-1];
+@@ -4912,6 +4937,10 @@
+                 .sequence=inode->i_generation,
+             };
+         }
++        {
++           const struct si_stamp *stamp=&data->si_pages[(u64)pos>>PAGE_SHIFT];
++           if(stamp->rank>last->si_rank){last->si_rank=stamp->rank;last->si_ticks=stamp->ticks;}
++        }
+         folio_get(folio);b->folios[b->count++]=folio;
+         folio_start_writeback(folio);folio_unlock(folio);
+         if(b->count==b->capacity) {saved=rntfs_buffered_commit(mapping,b);if(saved)error=saved;}
+@@ -4923,7 +4952,7 @@
+             if(!saved)saved=error;
+             mutex_lock(&mnt->write_lock);rntfs_buffered_error_locked(mnt,mapping,saved);mutex_unlock(&mnt->write_lock);
+             rntfs_buffered_release_batch(b);
+-        } else saved=rntfs_buffered_commit(mapping,b);
++        } else if(wbc->sync_mode!=WB_SYNC_ALL||!co_submit(mapping,b,&saved))saved=rntfs_buffered_commit(mapping,b);
+     }
+     mutex_unlock(&mnt->buffered_wb_lock);
+     memalloc_nofs_restore(nofs);
+@@ -5933,6 +5962,7 @@
+             pr_err("rustntfs: redo unmount not clean (%d); explicit recovery required\n", rc);
+         pr_info("RNTFS_REDO_CHECKPOINT skipped=%llu\n",
+                 (unsigned long long)rntfs_redo_skipped(mnt->redo));
++        if(cohort_ms)pr_info("MULTI_COHORT pairs=%llu solo=%llu\n",mnt->co_pairs,mnt->co_solo);
+         if (mnt->redo_overlap)
+             pr_info("RNTFS_REDO_OVERLAP appends=%llu home_acks=%llu prefixes=%llu suffix=%llu waits=%llu\n",
+                     (unsigned long long)mnt->redo_overlap_appends,
+@@ -6019,7 +6049,7 @@
+ 	if (!mnt->experimental_overwrite && (opt->experimental_journal || opt->experimental_redo))
+ 		return -EROFS;
+     if (opt->redo_arena) {
+-        if(work_size != RNTFS_ARENA_WB_BYTES || !state_size || state_size>256*1024)
++        if(work_size != 2*RNTFS_ARENA_WB_BYTES || !state_size || state_size>320*1024)
+             return -EINVAL;
+     } else if (!work_size || work_size > 131072 || !state_size || state_size > (opt->experimental_redo ? 128*1024 : 4096))
+         return -EINVAL;
+@@ -6036,7 +6066,7 @@
+             goto out;
+         if (mnt->redo_async) {
+             size_t cache_size = rntfs_redo_cache_size();
+-            if (cache_size != (mnt->redo_arena?RNTFS_ARENA_WB_BYTES:RNTFS_PACKED_POOL*RNTFS_SCRATCH)) { rc = -EINVAL; goto out; }
++            if (cache_size != (mnt->redo_arena?2*RNTFS_ARENA_WB_BYTES:RNTFS_PACKED_POOL*RNTFS_SCRATCH)) { rc = -EINVAL; goto out; }
+             mnt->redo_cache = kvzalloc(cache_size, GFP_NOFS);
+             mnt->redo_scratch = kzalloc(RNTFS_SCRATCH, GFP_NOFS);
+             if (mnt->redo_buffered) {
+@@ -6094,6 +6124,7 @@
+         rc = rntfs_redo_attach(sb, mnt->parser, mnt->upcase, dir, file, work,
+                               aux, block, mnt->redo, opt->initialize_redo, mnt->redo_epoch,
+                               &mnt->journal_number);
++        if(!rc && mnt->redo_arena)rc=rntfs_lab_pipeline(mnt->redo,wal_pipeline?1:0);
+         if (!rc && (mnt->redo_marker_fua || mnt->redo_log_bio_enabled || mnt->redo_arena))
+             rc = rntfs_redo_anchor_info(mnt->redo, &mnt->redo_anchor_base,
+                                        &mnt->redo_anchor_limit, &mnt->redo_anchor_sequence);
+@@ -6306,7 +6337,7 @@
+     atomic64_set(&mount->group_adaptive_direct, 0);
+     atomic64_set(&mount->group_adaptive_learned, 0);
+     atomic64_set(&mount->group_adaptive_hint, 0);
+-	mutex_init(&mount->write_lock);
++	mutex_init(&mount->co_lock);init_waitqueue_head(&mount->co_wait);mutex_init(&mount->write_lock);
+ 	atomic_long_set(&mount->dir_cache_bytes, 0);
+ 	atomic_long_set(&mount->large_index_bytes, 0);
+ 	atomic_long_set(&mount->large_maps, 0);
+@@ -6334,7 +6365,7 @@
+ 	}
+ 	kfree(scratch);
+ 	pr_info("rustntfs: mounted %s, %llu MFT records\n",
+-		mount->redo_arena ? "EXPERIMENTAL buffered DATA / single-active 16MiB arena" :
++		mount->redo_arena ? "EXPERIMENTAL buffered DATA + native SI / two bounded 8MiB banks" :
+ 		mount->redo_buffered ? "EXPERIMENTAL buffered DATA / durable packed writeback" :
+         mount->redo_async ? "EXPERIMENTAL redo DATA asynchronous checkpoint" :
+             mount->redo ? "EXPERIMENTAL redo DATA synchronous checkpoint" :
