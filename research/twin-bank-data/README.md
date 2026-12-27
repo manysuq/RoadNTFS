@@ -14,3 +14,14 @@ With wal_pipeline=1, a selected pending transaction may be followed directly by 
 * The 50 flushes are a functional observation, not a speed result. Keep separate the two-worker profile (24×2 fsync with aligned scheduling) and the isolated one-writer 64×16 KiB profile; lower I/O counts do not guarantee lower latency.
 
 Using the project QEMU/Arch guest SDK on regular files: python3 bank.py --units; python3 paired.py --overlap for the positive native+wire checks; python3 single.py for the isolated comparison and python3 paired.py --bench for two concurrent files. Serialize timed guests with other workloads; all individual acknowledgements and whole-file readback are retained.
+
+## Balanced matched QEMU measurements (normal full unmount in every sample)
+
+The one-writer and two-writer rows are separate workloads. Each was run as three rotated triples on fresh copies of the same prepared image. The Road treatment is a runtime flag on the **same v3 kernel binary**, not a comparison of two file systems with different options. No host device was used. Paired values are within-trial elapsed-time ratios; the separate medians in milliseconds need not divide to the median ratio.
+
+| Workload | Inline / pipeline / stock median, ms | Pipeline / inline paired | Pipeline / stock paired | Inline / pipeline / stock, KiB and guest flushes |
+|---|---:|---|---|---|
+| One native file, 64 × (16 KiB sequential pwrite + fsync), 1 MiB logical | 541.0 / 523.1 / 340.8 | 0.739, 0.967, 0.793 | 0.959, 2.141, 1.718 | 2816/256 · 2564/130 · 1536/65 |
+| Two independent native files, 24 × (16 KiB + fsync) each, aligned before fsync | 446.3 / 436.4 / 247.6 | 1.124, 0.695, 0.978 | 1.934, 1.366, 1.312 | 1824/96 · 1732/50 · 1064–1072/49 |
+
+Both Road modes paired all 24 opportunities on every two-file run. Counts of DATA sectors and flushes fell; elapsed time did not improve universally, and this is not parity with stock. Both complete files and the bitmap were checked per run. See all 576 single-file and 432 two-file acknowledgement latencies alongside total counters in [single](single-64x16k.json) and [dual](dual-24x16k.json). This branch still benchmarks preallocated DATA-only overwrites: native automatic write timestamps are outside this result. The ordinary checked-run and these matched timings do not qualify power-loss behavior.

@@ -13,6 +13,10 @@ def app(d):
  base.app(d);q=d/'app.c';s=q.read_text()
  s=rep(s,'else module("/rust_ntfs.ko","");','else module("/rust_ntfs.ko",fast?"wal_pipeline=1":"wal_pipeline=0");')
  s=rep(s,'fast?"experimental_redo_async,'+base.FLAGS+',experimental_redo_buffered_full_page":"experimental_redo_async,'+base.FLAGS+'"','"experimental_redo_async,'+base.FLAGS+',experimental_redo_buffered_full_page"')
+ # Read the kernel log only after the timed unmount; unchanged quiet console.
+ s="#include <sys/klog.h>\n"+s
+ s=rep(s,' printf("PACK_LAT ns=");',r''' if(!native){static char logbuf[262144];int n=klogctl(3,logbuf,sizeof(logbuf)-1);ck(n>0,"kernel log read");logbuf[n]=0;char *line=strstr(logbuf,"RNTFS_BUFFERED calls=64 ");ck(line!=NULL,"writeback counters");char *end=strchr(line,'\n');if(end)*end=0;printf("BANK_COUNTER %s\n",line);}
+ printf("PACK_LAT ns=");''')
  q.write_text(s);xx=d/'bank-app';sp.run(['cc','-static','-O2','-Wall','-Wextra','-Werror',q,'-o',xx],check=True);return xx.read_bytes()
 def run():
  s=(D.parent/'packed-baseline/paired.py').read_text();s=s[s.index('def run(fullpage=False):'):s.index("if __name__=='__main__':")]
