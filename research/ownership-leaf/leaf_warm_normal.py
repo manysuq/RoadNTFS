@@ -32,7 +32,7 @@ int main(void){
  puts("LEAF_STRICT_NORMAL=PASS");stop(1);return 0;
 }
 '''
-def main():
+def main(after_clean=None):
     v,res=rg.payload();k=Path(os.environ['RK_SWAP_MODULES']).resolve()
     with tempfile.TemporaryDirectory(prefix='rntfs-private-normal-index-') as name:
         t=Path(name);c=t/'pid1.c';exe=t/'pid1';native=t/'native'
@@ -74,6 +74,7 @@ def main():
             for p,val in [('stream.bin',target),('lab-reserved.bin',reserve),('$Bitmap',bitmap)]:assert nt.cli('ntfscat',str(img),'/'+p)==val
             rd2=rg.typed.native_init(t,k,native.read_bytes(),[target,reserve]);rg.base.runvm(k,img,rd2,readonly=True)
             assert img.read_bytes()==raw
+            if after_clean:after_clean(t,k,img,ko,target)
             print('LEAF_STRICT_WARM_PASS: 70 exact fsyncs, one real inactive-bank fold, 3 ordinary strict mounts (all 4096 DATA pages), native files/bitmap and untouched bytes match',flush=True)
         if path:=os.getenv('LEAF_TIMING_LOCK'):
             with open(path,'a') as lock:fcntl.flock(lock,fcntl.LOCK_EX);run()
