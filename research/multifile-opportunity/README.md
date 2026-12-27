@@ -1,0 +1,12 @@
+# A bounded multi-file opportunity hint, not an authority or a new format
+
+Baseline #42 deliberately offered a 3 ms grouping window to a pair of writable independent inodes. That window is inappropriate when nothing else needs durability. This version skips the wait (and extra copy/allocation) unless a *different inode* has a recent dirty-write hint, or a request is actually waiting. The small per-mount ring stores identities and timestamps only, not references or I/O plans; collisions and stale entries affect scheduling alone. Clean fsync releases only its own matching identity. Data, graph of native ownership, checksums and durable publication are not weakened. Nothing in this branch qualifies power loss. Same fixed preallocated DATA-only and native SI limitation as #42.
+
+True functional cases: for a serial pair of files, all 48 calls bypassed, 0 spurious waits, 0 pairs; free-running threads in one checked run paired 7 times, 34 bypasses; fully aligned threads paired all 24 fsyncs. After both fds closed and the mount drained, both entire files, bitmap and every non-arena byte were checked. Separate fresh stock ntfs3 readback was also checked for each of the three patterns. Timed runs below used identical patterns except per-ACK DONTNEED/reload diagnostics were outside the timed workload.
+
+| 48 × 16 KiB, two files | Always wait / hinted / stock median ms, through unmount | Hinted / always-wait paired ratios | Hinted / stock paired ratios | Hinted pairings |
+|---|---:|---|---|---|
+| Serial, two fds open, only one writer at a time | 704.1 / 567.3 / 262.7 | 0.739, 0.940, 0.641 | 2.040, 2.520, 1.732 | 0/0/0, all 48 bypass |
+| Free-running threads, no barrier for individual fsync; mild stagger | 437.7 / 488.7 / 292.9 | 1.124, 0.953, 1.174 | 1.311, 1.668, 1.877 | 11/14/14 out of 24 |
+
+The serial win is **not** a win on both workloads. Eager waiting paired 24/24 for all staggered free-running runs and used 96 flushes; the conservative hint used 136–148. In serial, both have exactly the same 2112 KiB and 192 flushes: the difference is waiting. The ntfs3 controls had 49 flushes. Not recommended as a universal default; these findings justify avoiding needless waiting when definitely alone, not guessing future concurrency. Individual timing samples are [serial](serial-2x24.json) and [free](free-2x24.json); warm time includes complete native drain. Reproduce in the usual QEMU SDK: python3 opportunity.py serial --bench or free --bench; omit --bench for real native integrity checks; aligned is also supported.
