@@ -1,0 +1,26 @@
+{
+  "calls": 4,
+  "fsync": 3,
+  "sessions": 2,
+  "selection_rank": [
+    2,
+    3,
+    4,
+    4
+  ],
+  "timestamps_100ns": {
+    "1": 136444736001500000,
+    "2": 135444736001500000,
+    "3": 134444736001500000,
+    "4": 133444736001659999
+  },
+  "final_SI": {
+    "birth": 134428491421324118,
+    "mtime": 133444736001659999,
+    "ctime": 133444736001659999,
+    "atime": 134428491421324118
+  },
+  "native_target_sha256": "26a9e7ceb7669ca5c0cfe4c1d270133d949d742a0fbd8caf81e6d39ebad19a5c",
+  "native_scratch_sha256": "64e547d40084e00e7380919fad7834b4adfcd1114d97b3738bb3edacd01ef64d",
+  "native_bitmap_unchanged": true
+}
