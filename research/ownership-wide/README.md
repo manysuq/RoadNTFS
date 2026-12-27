@@ -20,3 +20,7 @@ Each cohort rotates vector Road, scalar Road and stock over identical freshly co
 | 8 | stock | 70.84 | 138.01 | 2064 | 3 |
  
 Warm vector/stock per paired round: **1.687/1.773/0.953×** for fsync after every pwrite and **3.223/1.736/2.822×** for fsync after every eight. Vector/scalar: 0.886/0.650/0.814× and 0.347/0.562/1.125× respectively. Cold includes this strict private mount's full 16 MiB DATA scan. A single earlier 1.37× smoke on grouped writes was not representative; these distributions do not establish native parity. Lower flush count alone is not a latency speedup. Two fsyncs per grouped run are too few to publish a percentile. [All 18 timed guests, stages, individual syscalls and checksums](paired-128k.json).
+
+## Repeated 128 KiB overwrite before fsync
+
+Sixteen 128 KiB application writes target the **same** 128 KiB. Eight pwrite calls per fsync, two separate acknowledgements: 2 MiB submitted, only 256 KiB of final dirty folios across both groups. The vector kernel selected 32 pages twice, not eight independent versions per call. Warm vector/stock ratios per paired round: 1.818/0.882/1.474×. Vector wrote 320 KiB in 10 flushes; stock wrote 272 KiB in 3 flushes. Both private writer variants have identical post-drain volume bytes. This is overwrite coalescing, **not** 2 MiB of independently acknowledged durable throughput. [All nine ordinary matched guests](hot-repeat-128k.json).
