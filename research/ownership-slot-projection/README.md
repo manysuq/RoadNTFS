@@ -1,0 +1,11 @@
+# Exact compact-slot proofs without a logical-volume loop
+
+This research descendant of #35 changes *how* the same finite state and native mappings are checked, not the transaction, durability boundaries or the visible files. Only the already enrolled 16 MiB target / 256 KiB reciprocal scratch is supported.
+
+* Prove deterministic slot assignment using only the two complete compact states (no 4,096-VCN scan). Retained slots never change to another VCN, newly assigned slots come only from the prefix of the previously free slots, in increasing fresh VCN order; native mask validators still require injectivity. Exhaustive finite independent reference: 662 legal states, 269,954 pairs, 12,938 reachable; no disagreements.
+* Encode both complete native FILEs with canonical affine spans. Compare the entire cached future target to the independent native mapping including run starts, lengths, physical origins and final EOF. No candidate page or physical range is sampled in lieu of proving the rest.
+* The generated QEMU fixture uses the same program in matched prior/projected/stock arms: 27 true 8 KiB O_DSYNC calls and 27 explicit fsyncs, mount and final clean close/unmount timed separately; no timed refault. Full target, branch-specific full scratch and bitmap independently match. All six Road guest images are byte-identical across their entire 128 MiB (`618d09ae1b4080899d47f2f63f5766d13fe6a27bd04c9c99daf72bde7d17f03e`).
+* Warm-through-drain elapsed projected/prior by paired round: 0.589×, 0.896×, 0.858× (median 0.858×). Projected/stock: 1.510×, 4.053×, 3.199× (median 3.199×). The two Road runs always used 576 KiB/60 flushes. TCG wall time is noisy, not a hardware or throughput-parity claim.
+* Instrumented elapsed milliseconds in the serialized publisher for each whole trace, old → new: current and future pair 51.84/57.41/52.63 → 12.45/16.28/15.03; cached mapping validation 31.24/30.09/25.85 → 1.25/1.44/1.43. These are monotonic stage spans, not CPU cycles. Candidate planning outside the serialized publisher and mount/close have separate/unattributed time. No crash qualification added here.
+
+[Raw observations](steady-27.json). Run `relation_equivalence.py` and `steady.py` with the same private cloud lab toolchain and timing lock as #35.
