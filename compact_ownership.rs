@@ -95,39 +95,11 @@ impl Map {
         out: &mut [u8],
         limit: usize,
     ) -> Result<(usize, usize), Error> {
-        let mut at = 0;
-        let mut nr = 0;
-        let mut last = 0i64;
+        let mut encoder = PairEncoder::new(out, limit);
         for span in self.spans(owner, base)? {
-            let first = span.lcn;
-            nr += 1;
-            if nr > limit {
-                return Err(Error::Capacity);
-            }
-            let len = span.pages as i64;
-            let l = first as i64;
-            let delta = l.checked_sub(last).ok_or(Error::Invalid)?;
-            last = l;
-            let width = |x: i64| {
-                let v = x.to_le_bytes();
-                let mut n = 8;
-                while n > 1
-                    && ((v[n - 1] == 0 && (v[n - 2] & 128) == 0)
-                        || (v[n - 1] == 255 && (v[n - 2] & 128) != 0))
-                {
-                    n -= 1;
-                }
-                n
-            };
-            let (ls, ds) = (width(len), width(delta));
-            let b = out.get_mut(at..at + 1 + ls + ds).ok_or(Error::Capacity)?;
-            b[0] = (ls | ds << 4) as u8;
-            b[1..1 + ls].copy_from_slice(&len.to_le_bytes()[..ls]);
-            b[1 + ls..].copy_from_slice(&delta.to_le_bytes()[..ds]);
-            at += b.len();
+            encoder.emit(span)?;
         }
-        *out.get_mut(at).ok_or(Error::Capacity)? = 0;
-        Ok((at + 1, nr))
+        encoder.finish()
     }
 }
 
@@ -137,6 +109,61 @@ pub struct Span {
     pub vcn: usize,
     pub lcn: u64,
     pub pages: usize,
+}
+/// Bounded canonical mapping-pair writer, shared by single- and multi-extent
+/// origins. It does not own, validate or submit disk addresses.
+pub struct PairEncoder<'a> {
+    out: &'a mut [u8],
+    limit: usize,
+    pos: usize,
+    runs: usize,
+    last: i64,
+}
+impl<'a> PairEncoder<'a> {
+    pub fn new(out: &'a mut [u8], limit: usize) -> Self {
+        Self {
+            out,
+            limit,
+            pos: 0,
+            runs: 0,
+            last: 0,
+        }
+    }
+    fn width(x: i64) -> usize {
+        let v = x.to_le_bytes();
+        let mut n = 8;
+        while n > 1
+            && ((v[n - 1] == 0 && v[n - 2] & 128 == 0) || (v[n - 1] == 255 && v[n - 2] & 128 != 0))
+        {
+            n -= 1;
+        }
+        n
+    }
+    pub fn emit(&mut self, s: Span) -> Result<(), Error> {
+        if self.runs >= self.limit {
+            return Err(Error::Capacity);
+        }
+        let len = i64::try_from(s.pages).map_err(|_| Error::Invalid)?;
+        let l = i64::try_from(s.lcn).map_err(|_| Error::Invalid)?;
+        if len == 0 || l <= 0 {
+            return Err(Error::Invalid);
+        }
+        let d = l.checked_sub(self.last).ok_or(Error::Invalid)?;
+        let (ls, ds) = (Self::width(len), Self::width(d));
+        let end = self.pos.checked_add(1 + ls + ds).ok_or(Error::Capacity)?;
+        let b = self.out.get_mut(self.pos..end).ok_or(Error::Capacity)?;
+        b[0] = (ls | ds << 4) as u8;
+        b[1..1 + ls].copy_from_slice(&len.to_le_bytes()[..ls]);
+        b[1 + ls..].copy_from_slice(&d.to_le_bytes()[..ds]);
+        self.last = l;
+        self.pos = end;
+        self.runs += 1;
+        Ok(())
+    }
+    pub fn finish(self) -> Result<(usize, usize), Error> {
+        *self.out.get_mut(self.pos).ok_or(Error::Capacity)? = 0;
+        Ok((self.pos + 1, self.runs))
+    }
 }
 pub struct Spans<'a> {
     map: &'a Map,
@@ -157,32 +184,46 @@ impl Map {
         })
     }
 }
-impl<'a> Spans<'a> {
-    fn piece(&self, v: usize) -> (u64, usize) {
-        debug_assert!(v < self.end);
-        if self.owner == 0 {
-            let k = self.map.sorted.partition_point(|x| usize::from(x.0) < v);
-            if let Some(&(q, j)) = self.map.sorted.get(k) {
+impl Map {
+    // The safe ownership transformation is in logical coordinates of the
+    // two original native files, independent of how each was allocated.
+    pub fn origin_piece(&self, owner: usize, v: usize) -> Result<(usize, usize, usize), Error> {
+        let end = *[N, K].get(owner).ok_or(Error::Invalid)?;
+        if v >= end {
+            return Err(Error::Invalid);
+        }
+        Ok(self.origin_piece_bounded(owner, v, end))
+    }
+    fn origin_piece_bounded(&self, owner: usize, v: usize, end: usize) -> (usize, usize, usize) {
+        if owner == 0 {
+            let k = self.sorted.partition_point(|x| usize::from(x.0) < v);
+            if let Some(&(q, j)) = self.sorted.get(k) {
                 if usize::from(q) == v {
-                    return (self.base[1] + u64::from(j), 1);
+                    return (1, usize::from(j), 1);
                 }
                 if q != FREE {
-                    return (self.base[0] + v as u64, usize::from(q) - v);
+                    return (0, v, usize::from(q) - v);
                 }
             }
-            (self.base[0] + v as u64, self.end - v)
+            (0, v, end - v)
         } else {
-            let q = self.map.slots[v];
+            let q = self.slots[v];
             if q != FREE {
-                return (self.base[0] + u64::from(q), 1);
+                return (0, usize::from(q), 1);
             }
-            let n = self.map.slots[v + 1..]
+            let n = self.slots[v + 1..]
                 .iter()
                 .position(|q| *q != FREE)
                 .map(|x| x + 1)
-                .unwrap_or(self.end - v);
-            (self.base[1] + v as u64, n)
+                .unwrap_or(end - v);
+            (1, v, n)
         }
+    }
+}
+impl<'a> Spans<'a> {
+    fn piece(&self, v: usize) -> (u64, usize) {
+        let (o, at, n) = self.map.origin_piece_bounded(self.owner, v, self.end);
+        (self.base[o] + at as u64, n)
     }
     pub fn verifier(self) -> Verifier<'a> {
         Verifier {

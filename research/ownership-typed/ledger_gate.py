@@ -24,7 +24,7 @@ def dirty_block(raw):
     off=p+nt.get(rec,p+20,'H');nt.ck(rec[off+8:off+10]==b'\x03\x01' and nt.get(rec,off+10,'H')==0,'native clean version')
     nt.p16(rec,off+10,1)
     return raw[:3*1024]+nt.rec_encode(rec,512)
-def generate(t,split,values,reserved):
+def generate(t,split,values,reserved,*,fragmented=False):
     # The size-qualified small-pool COW fixture shares this positive
     # native scanner, not the equal-sized swap generator. Legacy callers
     # still pass N and get the identical full-twin groups.
@@ -36,14 +36,29 @@ def generate(t,split,values,reserved):
     def add(name,data):
         p=t/name;p.write_bytes(data);nt.cli('ntfscp','-q',str(d),str(p),'/'+name)
         out=nt.cli('ntfsinfo','-F','/'+name,str(d)).decode();names[name]=int(re.search(r'Dumping Inode (\d+)',out)[1])
-    add('stream.bin',values[0])
-    if split:
-        for i in range(3):add(f'pad-a-{i}',bytes([i+1])*73)
-    add('lab-reserved.bin',reserved)
+    if not fragmented:
+        add('stream.bin',values[0])
+        if split:
+            for i in range(3):add(f'pad-a-{i}',bytes([i+1])*73)
+        add('lab-reserved.bin',reserved)
+    else:
+        assert reserve_n==64*B
+        # Get genuinely non-contiguous extents from the normal NTFS allocator.
+        # Grow files through a sequence of fully initialized native writes.
+        add('stream.bin',values[0][:512*B])
+        if split:
+            for i in range(3):add(f'pad-a-{i}',bytes([i+1])*73)
+        add('lab-reserved.bin',reserved[:16*B])
+        add('fragment-anchor-A',bytes([26])*1024*B)
+        add('stream.bin',values[0][:2048*B])
+        add('fragment-anchor-B',bytes([27])*512*B)
+        add('lab-reserved.bin',reserved)
+        add('fragment-anchor-C',bytes([28])*256*B)
+        add('stream.bin',values[0])
     for i in range(3-names['lab-reserved.bin']%4):add(f'pad-b-{i}',bytes([i+5])*147)
     add('lab-control.bin',bytes(CTL))
     for i in range(3-names['lab-control.bin']%4):add(f'pad-c-{i}',bytes([i+10])*61)
-    add('alias-probe.bin',random.Random(555).randbytes(N))
+    add('alias-probe.bin',random.Random(555).randbytes((64*B) if fragmented else N))
     ids=tuple(names[n] for n in ('stream.bin','lab-reserved.bin','lab-control.bin'))
     with d.open('r+b',buffering=0) as f:
         def rd(o,n):f.seek(o);z=f.read(n);nt.ck(len(z)==n,'short read');return z
@@ -56,7 +71,14 @@ def generate(t,split,values,reserved):
         raws=tuple(rd(p,1024) for p in pos)
         dec=tuple(nt.rec_decode(z,512) for z in raws)
         runs=[nt.data(z)[3] for z in dec]
-        nt.ck(all(len(rr)==1 and rr[0][0]==0 for rr in runs) and [rr[0][2]*B for rr in runs]==[N,reserve_n,CTL],'prealloc')
+        if fragmented:
+            nt.ck(len(runs[0])>=3 and len(runs[1])>=2 and len(runs[2])==1,'native fragmentation required')
+            nt.ck([sum(n for v,l,n in r)*B for r in runs]==[N,reserve_n,CTL],'fragmented prealloc sizes')
+            for stream in runs:
+                end=0
+                for v,l,n in stream:nt.ck(v==end and l>0 and n>0,'complete nonsparse origin');end+=n
+        else:
+            nt.ck(all(len(rr)==1 and rr[0][0]==0 for rr in runs) and [rr[0][2]*B for rr in runs]==[N,reserve_n,CTL],'prealloc')
         nt.ck(all(nt.get(z,18,'H')==1 and nt.get(z,44,'I')==i for z,i in zip(dec,ids)),'fixture identity')
         ranges=[rr[0][1]*B for rr in runs];ctl=ranges[2]
         guard=nt.mapstart(mft,0,B,B);nt.ck(guard==mft_base,'primary dirty group')
@@ -75,7 +97,8 @@ def generate(t,split,values,reserved):
         alias_pos=nt.mapstart(mft,names['alias-probe.bin']*1024,1024,B)
         nt.ck(alias_pos//B*B not in plans+[cp,guard],'independent alias record')
         alias=rd(alias_pos,1024);ali=nt.data(nt.rec_decode(alias,512))[3]
-        nt.ck(len(ali)==1 and ali[0][2]*B==N,'alias preallocation')
+        alias_len=64*B if fragmented else N
+        nt.ck(len(ali)==1 and ali[0][2]*B==alias_len,'independent bystander preallocation')
         al_lcn=ali[0][1]
         vb_pos=nt.mapstart(mft,6*1024,1024,B)
         vb_runs=nt.data(nt.rec_decode(rd(vb_pos,1024),512))[3]
@@ -88,7 +111,7 @@ def generate(t,split,values,reserved):
         mblen=int.from_bytes(mb_dec[j+1:j+1+(typ&15)],'little')
         mblcn=int.from_bytes(mb_dec[j+1+(typ&15):j+1+(typ&15)+(typ>>4)],'little',signed=True)
         nt.ck(mblen>=1 and mblcn>0,'MFT bitmap locator')
-        intervals=sorted(list(zip(ranges,[N,reserve_n,CTL]))+[(p,B) for p in plans+[cp,guard,mirror]]+[(al_lcn*B,N)])
+        intervals=sorted([(l*B,n*B) for rs in runs for _,l,n in rs]+[(p,B) for p in plans+[cp,guard,mirror]]+[(al_lcn*B,alias_len)])
         nt.ck(all(x>=16*1024 and x+l<=y for (x,l),(y,_) in zip(intervals,intervals[1:])) and intervals[-1][0]+intervals[-1][1]<V,'anchor aliases or bounds')
         seq=tuple(nt.get(z,16,'H') for z in dec)
         cookie=hashlib.sha256(boot+struct.pack('<'+str(len(plans)+11)+'Q',*plans,*ranges,*ids,*seq,guard,mirror)+control+b''.join(groups[0])+b''.join(clean)).digest()
@@ -100,7 +123,7 @@ def generate(t,split,values,reserved):
     header+=base.array('swap_cookie','[32]',cookie)+base.array('swap_boot','[512]',boot)+base.array('swap_control_group','[4096]',control)
     header+=base.array('swap_initial_groups','[8192]',b''.join(groups[0]).ljust(2*B,b'\0'))
     header+=base.array('swap_guard_clean','[8192]',b''.join(clean))
-    return dict(image=d,header=header,groups=groups,plans=plans,ranges=ranges,cookie=cookie,
+    return dict(image=d,header=header,origins=runs[:2],groups=groups,plans=plans,ranges=ranges,cookie=cookie,
                 ids=ids,seq=seq,cp=cp,guard=guard,mirror=mirror,clean=clean,dirty=dirty,
                 alias_pos=alias_pos,alias=alias,al_lcn=al_lcn,vb=vb_runs,mb=mblcn*B)
 def desc(f,guard_seq,attempt,epoch,payload):
