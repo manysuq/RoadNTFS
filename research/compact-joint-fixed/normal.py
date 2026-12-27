@@ -35,7 +35,7 @@ int main(void){
  }puts("JOINT_ALL_PASS");stop(1);return 0;
 }
 '''.replace('ARR',arr)
-def normal(split):
+def normal(split,*,module=None,init=None):
     assert __debug__ and os.geteuid()!=0
     v,res=rg.payload();res=res[:K*B];k=Path(os.environ['RK_SWAP_MODULES']).resolve()
     with tempfile.TemporaryDirectory(prefix='rntfs-private-joint-') as name:
@@ -44,9 +44,14 @@ def normal(split):
         st.write_text((rg.HERE.parent/'ownership-swap/guest_native_init.c').read_text().replace('st.st_size==16777216&&st.st_size==ref.st_size','st.st_size==(!strcmp(native,"/mnt/stream.bin")?16777216:262144)&&st.st_size==ref.st_size').replace('for(int j=0;j<256;j++)','for(off_t j=0;j<st.st_size;j+=sizeof(a))'))
         for p,q in [(c,app),(st,native)]:sp.run(['cc','-static','-O2','-Wall','-Wextra','-Werror','-Wno-unused-function','-Wno-misleading-indentation',p,'-o',q],check=True)
         f=j.generate(t,split,v,res);img=f['image'];seed=img.read_bytes();cpos=f['ranges'][2];ctl=bytearray(seed[cpos:cpos+22*B]);bitmap=nt.cli('ntfscat',str(img),'/$Bitmap')
-        j.setup(t/'src',f);ko=rg.base.build(t/'src',k);rd=rg.base.mkinit(t,[v[0]],ko,app.read_bytes(),0,0,0)
+        if module is None:
+            j.setup(t/'src',f);ko=rg.base.build(t/'src',k);rd=rg.base.mkinit(t,[v[0]],ko,app.read_bytes(),0,0,0)
+        else:
+            assert init is not None
+            rd=init(t,f,module,app.read_bytes(),v[0])
         log=rg.base.runvm(k,img,rd);assert 'JOINT_ALL_PASS' in log and log.count('JOINT_USER_ACK ')==8 and log.count('JOINT_FIXED epoch=')==5 and log.count('TYPED_BUFFERED_ACTIVE attempt=')==3
         assert 'WARNING:' not in log and 'TYPED_UNCLEAN_SHUTDOWN' not in log
+        if module is not None:assert f'JOINT_ENROLLED_SYNTHETIC groups={len(f["plans"])} owners={f["ids"][0]}/{f["ids"][1]}' in log
         for i in [3,8]:assert f'SS_MOUNT epoch={i} ' in log
         # Independent complete native/file/control oracle, not the kernel's converter.
         base=[q//B for q in f['ranges'][:2]];mft=nt.data(nt.rec_decode(seed[nt.get(seed,48,'Q')*B:nt.get(seed,48,'Q')*B+1024],512))[3]

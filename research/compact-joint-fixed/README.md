@@ -66,3 +66,13 @@ confirmed both complete files. Target SHA-256:
 `fd0fa81547c89fd1740ca366e4bada65b957f5dcd706d3016f32049b6144a591`.
 This converts a formerly independent fixed-redo validation into an actual
 shared-generation **ordinary** writer, not a production or loss guarantee.
+
+## Two live application writers
+`concurrent.py` opened a buffered and a synchronous writer on the same inode.
+Twelve barrier-released pairs wrote disjoint pages per pair; partial fixed
+writes repeatedly touched a page selected by a buffered change in an earlier
+pair. After each pair a retained reader refaulted and checked both *entire*
+pages. The observed 24 decisions were S/F repeated (not all possible
+schedules), then a real cold mount and stock ntfs3 saw both expected complete
+files. The native volume outside the control file was independently matched;
+the active control generation, ownership map and whole checksum were checked.
