@@ -30,6 +30,19 @@ def put(desc,n,k,path,mode,key='total_ns',label=None,sub=None,other='ntfs3'):
   z=[disk(r) for r in v];return disp([j[0]for j in z])+' · '+disp([j[1]for j in z]) if all(z) else '—'
  io=ds(a)+' / '+ds(b) if key in ['total_ns','warm_ns'] else '—'
  out.append(f'| {desc} | {num(st.median(x))} | {num(st.median(y))} | {ratio_cell(ratios(x,y))} | {io} | [#{n}·{k[:7]}]({url}) |')
+# Matched apples-to-apples core: same native target/scratch bytes, extents and
+# private allocations, but F's standby name+initial selector differ by design.
+blob,matched_url=get('f04651d','ownership-fragmented-window/same-input-S-F-stock.json')
+mat=json.loads(blob)['results']
+for prof,title in [('64x16K','64×16 КиБ, fsync после каждой'),('128x128K','16 МиБ (128×128 КиБ), fsync каждый МиБ')]:
+ for mode,mt in [('F','полный redo DATA+SI'),('S','обмен выделенными кластерами+SI')]:
+  a,b=(sorted([r for r in mat if r['profile']==prof and r['driver']==m],key=lambda r:r['trial'])for m in (mode,'stock'))
+  assert len(a)==len(b)==3
+  for key,scope in [('warm_ns','от открытия до unmount'),('cold_ns','включая холодный mount')]:
+   x,y=([r[key]/1e6 for r in v]for v in [a,b])
+   io='—' if key=='cold_ns' else ' / '.join(disp([r['write_sectors']*.5 for r in v])+' · '+disp([r['flush']for r in v])for v in (a,b))
+   out.append(f'| **Общая матрица:** {title}, {mode} ({mt}), {scope} | {num(st.median(x))} | {num(st.median(y))} | {ratio_cell(ratios(x,y))} | {io} | [#46 · 18 гостей]({matched_url}) |')
+put('6 разных файлов, 280 MFT записей, 12×16 КиБ/fsync: оконная полная проверка каждого владельца',47,'2f7037e','native-census-window/six-files-280-records','window')
 blob,url=get('9d03951','ownership-swap/EXTENT_IO.md')
 d={}
 for i,typ,w1,f1,w2,f2,dr in re.findall(r'^\| (\d+) \| (native|extent|128 KiB plug) \| ([\d.]+) \| ([\d.]+) \| ([\d.]+) \| ([\d.]+) \| ([\d.]+) \|$',blob,re.M):
@@ -109,6 +122,8 @@ out+=['','### Что именно доказано','',
 '* Два одновременно записываемых файла: в #42 были подтверждены 23–24 совместных публикации из 24; число flush упало с 192 до 96–100. Но парное время выросло относительно **того же RoadNTFS** без групп 1,779 / 1,419 / 1,194×. Это полезный механизм, не ускорение.',
 '* Автоматический выбор #34 разделяет решения S (изменить размещение) и F (сохранить размещение, записать DATA через журнал). Последовательность 15S→8F→4S действительно выполнена; в версии с отдельным layout generation F больше не переписывает неизменные FILE. Частичные записи через реальные фрагменты при разных LCN прошли [на dc7d9cc](https://github.com/manysuq/RoadNTFS/blob/dc7d9cc1d6a24e7cc83e8a5ad2807ce861c5cdf0/research/compact-joint-fragmented/README.md).',
 '* **Ограничение POSIX/NTFS, измерено:** в #39 после двух pwrite+fsync при сдвиге гостевых часов на 600 с mtime/ctime не сменились ни в fstat, ни в настоящем атрибуте $STANDARD_INFORMATION после закрытия и чтения stock ntfs3; в контрольной группе ntfs3 оба времени сменились. DATA совпали. Таким образом, сопоставляем время обработки DATA, а не идентичную файловую семантику. [Независимый журнал наблюдений](https://github.com/manysuq/RoadNTFS/blob/25bddc3efb00559fbe6976a37599983c0ca3ad53/research/ownership-write-times/ordinary.json).',
+'* Девять гостевых запусков на каждый из двух профилей общей матрицы используют одинаковые нативные DATA, размещение, $Bitmap и обе предварительно выделенные служебные области. Для F перед таймером штатный ntfs3 переименовал один резерв в его служебное имя, а RoadNTFS инициализировал пустой журнал. S и F здесь **две сборки**, с разными гарантиями на рабочем пути. Это не скорость уже сорганизованного автоматического гибрида.',
+'* [#47: шесть native inode](https://github.com/manysuq/RoadNTFS/blob/d43b7da88f802ab9c711ce06db1e41f4134ec076/research/mount-owner-clocks/README.md): до двух владельцев в одной публикации, а не только два файла за весь mount. На шести файлах 32 успешные записи и fsync, 16 парных публикаций; native значения каждого после обоих чистых закрытий проверены. Отдельная серия оконной проверки полного MFT не меняет гарантий.',
 '* В [#47](https://github.com/manysuq/RoadNTFS/blob/d2d4fb34d9c3842d5d2cc3205a433222dd5fbb38/research/cohort-native-times/README.md) F с полным DATA WAL устойчиво сохранил оба нативных времени при **обычном** закрытии. Два inode в одной или разных 4-КиБ MFT-страницах, 24 завершённых pwrite/fsync, 4 отдельных штатных чтения обоих файлов и времён. Три замера нового пути по одному inode приведены отдельно; после нештатного прерывания работа не квалифицирована. Аналогично для измеренного S с native SI см. #46.',
 '* В отдельной S-сборке [#43](https://github.com/manysuq/RoadNTFS/blob/d3fa7b29a98efe6127f07649bffb3355dd0573a7/research/ownership-content-time/clock-order.json) обе метки **исправлены**: реальный pwrite → fstat → fsync → чистое закрытие → нативный SI и чтение штатным ntfs3. Проверка с обратным переводом часов и разбивкой большой записи подтвердила выбор по порядку pwrite, а не по максимальному времени. Прежние серии DATA-only не превращаются в замеры исправленной версии.',
 '* В #45 64 отдельные записи дают 130 flush вместо 256; при двух синхронных авторах 50 вместо 96. Для одного файла медиана парного pipeline/inline 0,793×, для двух 0,978×. С контролем ntfs3 это разные профили, не единый выигрыш.',
