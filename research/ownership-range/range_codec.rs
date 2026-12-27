@@ -10,6 +10,15 @@ pub enum PlanError{Capacity,Identity,Encoding}
 pub fn side(mask:&[u8;MASK],v:usize)->usize {
     usize::from((mask[v/8]>>(v%8))&1)
 }
+/// Exclusive end of the maximal constant owner bit run. Precondition v<PAGES.
+/// A whole equal byte certifies eight identical choices, not just its edges.
+pub fn run_end(mask:&[u8;MASK],v:usize)->usize {
+    let k=side(mask,v);let full=if k==0{0}else{u8::MAX};let mut n=v+1;
+    while n<PAGES && n%8!=0 { if side(mask,n)!=k{return n;} n+=1; }
+    while n<PAGES && mask[n/8]==full { n+=8; }
+    while n<PAGES && side(mask,n)==k {n+=1;}
+    n
+}
 fn width(x:i64)->usize {
     let a=x.to_le_bytes();let mut n=a.len();
     while n>1&&((a[n-1]==0&&a[n-2]&0x80==0)||(a[n-1]==0xff&&a[n-2]&0x80!=0)){n-=1;}
@@ -24,8 +33,7 @@ pub fn encode(mask:&[u8;MASK],owner:usize,bases:[u64;2],out:&mut [u8],max_runs:u
        bases.iter().any(|b|*b>i64::MAX as u64-PAGES as u64){return Err(PlanError::Identity);}
     let mut v=0;let mut pos=0;let mut prev=0_i64;let mut count=0;
     while v<PAGES {
-        let start=v;let k=side(mask,v);v+=1;
-        while v<PAGES&&side(mask,v)==k{v+=1;}
+        let start=v;let k=side(mask,v);v=run_end(mask,v);
         count+=1;if count>max_runs{return Err(PlanError::Capacity);}
         let total=(v-start)as i64;let l=(bases[owner^k]+start as u64)as i64;
         let delta=l.checked_sub(prev).ok_or(PlanError::Encoding)?;prev=l;
@@ -50,6 +58,16 @@ fn decode(bytes:&[u8])->Vec<u64>{
         let n=read(&bytes[p..p+a]);p+=a;l+=read(&bytes[p..p+b]);p+=b;
         assert!(n>0&&l>0);for i in 0..n{result.push((l+i)as u64);}
     }assert_eq!(p+1,bytes.len());result
+}
+#[test]
+fn span_matches_independent_vcn_oracle_at_all_boundaries(){
+    for byte in 0u8..=255{
+        let mut m=[0;MASK];m[0]=255;m[1]=byte;m[2]=byte.reverse_bits();m[MASK-2]=byte;m[MASK-1]=255;
+        for v in (0..24).chain(PAGES-24..PAGES){
+            let mut j=v+1;while j<PAGES && side(&m,j)==side(&m,v){j+=1;}
+            assert_eq!(run_end(&m,v),j);
+        }
+    }
 }
 #[test]
 fn reciprocal_under_overlapping_patches(){
