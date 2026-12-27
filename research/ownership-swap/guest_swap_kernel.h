@@ -19,6 +19,7 @@ static void swap_pause(unsigned int phase)
 }
 #define SWAP_BLOCK 4096
 #define SWAP_MAXGEN 6
+#include "guest_swap_extent.h"
 extern int rntfs_swap_build_groups(void *,const void *,u64,u16,u64,u16,u64,u64 *,u8 *,u8 *);
 static u32 swap_crc(const u8 *p,size_t n) { return crc32_le(~0U,p,n)^~0U; }
 static void swap_cert(u8 *out,u64 g,u32 sum)
@@ -216,10 +217,22 @@ static ssize_t swap_write(struct kiocb *iocb,struct iov_iter *from)
         count % RNTFS_BATCH || RNTFS_BATCH % SWAP_BLOCK) {
         rc=-EUCLEAN;goto out;
     }
-    for(i=0;i<count;i+=RNTFS_BATCH) {
-        rc=rntfs_write_disk_run(sb,phys+i,input+i,RNTFS_BATCH);if(rc)goto out;
+    {
+        unsigned passed=0,fallback=0;
+        for(i=0;i<count;i+=SX_WINDOW){
+            bool submitted=false;size_t k;
+            rc=sx_window(sb,phys,swap_ranges[epoch%2],i,epoch,input+i,&submitted);
+            if(rc==-EOPNOTSUPP&&!submitted) {
+                /* No mutation or submission in THIS window. Earlier completed
+                 * windows are never resubmitted. Any uncertain error latches. */
+                fallback++;
+                for(k=0;k<SX_WINDOW;k+=RNTFS_BATCH){
+                    rc=rntfs_write_disk_run(sb,phys+i+k,input+i+k,RNTFS_BATCH);if(rc)goto out;
+                }
+            }else if(rc){goto out;}else{passed++;}
+        }
+        pr_info("OWNERSHIP_EXTENT windows=%u fallback=%u bytes=%zu\n",passed,fallback,count);
     }
-    pr_info("OWNERSHIP_DATA_RUNS=%zu block=%u bytes=%zu\n",count/RNTFS_BATCH,(unsigned)RNTFS_BATCH,count);
     rc=swap_fence(sb);if(rc)goto out;
     swap_pause(1);
     sum=swap_crc(input,count);

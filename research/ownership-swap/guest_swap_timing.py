@@ -7,7 +7,7 @@ import argparse,hashlib,os,random,re,shutil,statistics,subprocess as sp,tempfile
 from pathlib import Path
 import guest_swap_gate as g
 def main():
- p=argparse.ArgumentParser();p.add_argument('--triples',action='store_true',help='rotate native, immutable pinned per-block original, and plugged candidate');p.add_argument('--pairs',type=int,default=6,choices=range(1,13));args=p.parse_args()
+ p=argparse.ArgumentParser();p.add_argument('--control',choices=('serial','plug'),default='serial');p.add_argument('--triples',action='store_true',help='rotate native, immutable pinned per-block original, and plugged candidate');p.add_argument('--pairs',type=int,default=6,choices=range(1,13));args=p.parse_args()
  assert __debug__ and os.geteuid()!=0
  k=Path(os.environ['RK_SWAP_MODULES']).resolve(); vals=[random.Random(seed).randbytes(g.N) for seed in (3102,8673,404)]
  reserved=random.Random(91).randbytes(g.N)
@@ -18,9 +18,9 @@ def main():
   if args.triples:
    # Same compiled header/fixture, VFS and Rust sources. Restore exactly
    # the reviewable, pinned original per-4KiB control in PRIVATE build B.
-   rev='df22fc18dc3bc2810969f7c706661fb2960eee70'
+   rev='df22fc18dc3bc2810969f7c706661fb2960eee70' if args.control=='serial' else '0699b0eb98a58f311e37bc84756482f7af24b40e'
    old=sp.run(['git','-C',str(g.SRC),'show',rev+':research/ownership-swap/guest_swap_kernel.h'],check=True,stdout=sp.PIPE).stdout
-   assert hashlib.sha256(old).hexdigest()=='4eb10ea87fe9e5978876f73e827c86cb5618bbcd2959897bc238c4e90d0987ce' and b'OWNERSHIP_DATA_RUNS' not in old
+   assert hashlib.sha256(old).hexdigest()==('4eb10ea87fe9e5978876f73e827c86cb5618bbcd2959897bc238c4e90d0987ce' if args.control=='serial' else '590df224d6db7a97fba7412ea989146f46f1eb7128a7d945125a0c2f527690df')
    g.instrument(tmp/'serial',header);(tmp/'serial'/'guest_swap_kernel.h').write_bytes(old)
    serial=g.build(tmp/'serial',k)
   else:serial=ko

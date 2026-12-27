@@ -18,11 +18,17 @@ def main():
   sector=(r[1]+g.N//2)//512
   fault.write_text(f'[inject-error]\nevent = "write_aio"\nerrno = "5"\nonce = "on"\nimmediately = "on"\nsector = "{sector}"\n')
   log=g.runvm(k,img,rd,private_fault=fault)
+  assert 'SX_POST_SUBMIT_EIO window=2 bios=4 joined=4' in log
   assert 'SWAP_DATA_EIO amount=-1 errno=5 no-ACK' in log and 'SWAP_GUEST_ACK=' not in log and 'OWNERSHIP_KERNEL_COMMIT' not in log
   found=img.read_bytes();p=r[1];assert found[:p]==seed[:p] and found[p+g.N:]==seed[p+g.N:]
   assert found[p:p+4096]==v[1][:4096] and found[p+g.N-4096:p+g.N]==reserved[-4096:]
   assert found[p+g.N//2:p+g.N//2+512]==reserved[g.N//2:g.N//2+512]
   g.runvm(k,img,rr);assert img.read_bytes()==found;g.exact_raw(img,seed,groups,b,r,0,v,bmp)
+  warm=t/'warm.img';shutil.copyfile(image,warm)
+  wr=g.mkinit(t,v,ko,exe.read_bytes(),4,0,0);logs=g.runvm(k,warm,wr)
+  assert 'SWAP_GUEST_ACK=2' in logs and logs.count('OWNERSHIP_EXTENT windows=0 fallback=4 bytes=16777216')==2
+  g.exact_raw(warm,seed,groups,b,r,2,v,bmp)
+  print('SX_VALID_CACHE_FALLBACK_PASS warm actual bdev pagecache -> no direct submission; bounded BH fallback, both epochs exact')
   assert image.read_bytes()==seed
   print('DATA_PLUG_INJECTED_EIO_PASS no ACK, original target/generation intact, only disposable scratch partially changed, fresh recovery exact')
 if __name__=='__main__':main()
