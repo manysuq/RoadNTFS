@@ -68,3 +68,28 @@ generation is required, not mounting two independent journals opportunistically.
 
 These are ordinary tests, not evidence about interrupted persistence. The
 separate scheduler-qualified benchmark includes the final native handoff.
+
+## 64 × 16 KiB, one fsync per pwrite: fewer writes, not a proven wall-clock win
+
+Three rotated triples, 1 MiB per guest run, same user binary and address
+sequence, two Road formats (v6 held-guard inline vs P2), stock ntfs3,
+private regular images, native clean unmount included. Every full native
+target/reserve/bitmap independently checked after each measured run. All
+576 userspace request latencies and device stats are in
+[matched-64x16k.json](matched-64x16k.json).
+
+| Total including native handoff | Inline v6 | Pipeline P2 | ntfs3 |
+|---|---:|---:|---:|
+| Guest physical write, KiB | 4880 | 3872 | 1536 |
+| Guest physical read, KiB | 1024 | 1024 | 0 |
+| Guest device flushes | 450 | **133** | 65 |
+| Marginal median elapsed, ms | 3559 | 1978 | 1051 |
+
+P2 performed 317 fewer flushes and wrote 1008 KiB less than inline;
+counts agreed across all three trials. Same-trial complete elapsed
+P2/inline **1.007, 0.260, 1.148** (median 1.007, i.e. *no demonstrated
+elapsed improvement*). P2/native **2.732, 1.142, 3.582** (median 2.73×
+longer). Ratios of the separate median columns are not a paired result.
+This narrows the next target: re-observe actual maps but avoid redundant
+full-owner scans inside the same locked call. No unqualified speed or
+recovery parity, and guest I/O is not physical hardware throughput.
