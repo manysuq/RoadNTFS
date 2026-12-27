@@ -726,6 +726,17 @@ pub(crate) trait Io {
         }
         Ok(())
     }
+    /// One proved contiguous data phase, excluding all publication markers.
+    /// No persistence edge is implied; default preserves existing cut semantics.
+    fn arena_data_extent(&mut self, off:u64, buf:&[u8], _wal:bool)->Res<()> {
+        if buf.is_empty() || buf.len()%BLOCK!=0 || off%BLOCK as u64!=0 {return Err(EINVAL);}
+        off.checked_add(buf.len() as u64).ok_or(OVERFLOW)?;
+        let mut at=off;
+        for chunk in buf.chunks(MAX_BLOCKS*BLOCK){
+            self.write_run(at,chunk)?; at=at.checked_add(chunk.len() as u64).ok_or(OVERFLOW)?;
+        }
+        Ok(())
+    }
     /// Redo-only descriptor + contiguous postimages in the same payload
     /// completion phase. Default preserves separate ordered calls; a
     /// kernel opt-in can batch them, but the caller must still flush

@@ -5,7 +5,22 @@
 //! are both durable. C/FFI owns the separate initialized stage/cache/workspaces
 //! and exact fixed native mapping proof; all methods serialized. No allocator,
 //! no worker/snapshot overlap, no native metadata mutation.
-use super::journal::{self, crc32c, Io};
+use super::journal::{self, Io};
+#[cfg(not(test))]
+unsafe extern "C" {
+    fn rntfs_arena_kernel_crc_enabled() -> i32;
+    fn rntfs_arena_kernel_crc(p:*const u8,n:usize) -> u32;
+}
+fn crc32c(data:&[u8])->u32 {
+    // All on-disk fields retain identical CRC-32C convention. Only the
+    // implementation may vary; no checks or repeated validation are removed.
+    #[cfg(not(test))]
+    if unsafe {rntfs_arena_kernel_crc_enabled()}!=0 {
+        // SAFETY: C reads precisely this immutable slice; no retained pointers.
+        return unsafe {rntfs_arena_kernel_crc(data.as_ptr(),data.len())};
+    }
+    journal::crc32c(data)
+}
 use super::{u16_at, u32_at, u64_at, Res, EINVAL, EOPNOTSUPP, EUCLEAN, OVERFLOW};
 pub(crate) const BLOCK: usize = journal::BLOCK;
 pub(crate) const MAX: usize = journal::MAX_BLOCKS;
@@ -659,9 +674,7 @@ impl State {
         }
         // Header and DATA complete before independent marker; no HOME or reuse.
         io.write_run(self.desc.block(2)?, h)?;
-        for (i, b) in data.chunks(MAX * BLOCK).enumerate() {
-            io.write_run(self.desc.data(i * MAX)?, b)?;
-        }
+        io.arena_data_extent(self.desc.data(0)?,data,true)?;
         io.flush()?;
         io.write(marker, scratch)?;
         io.flush()?;
@@ -743,8 +756,17 @@ impl State {
         let clean = Selector::clean(plus(self.sel.generation, 1)?);
         clean.encode(&self.desc, scratch)?;
         let marker = self.desc.block(clean.slot()?)?;
-        for r in self.pending()? {
-            io.write_blocks(r.plan()?, r.cache(cache)?)?;
+        // A run is eligible only when every authenticated index entry maps
+        // physical-target order to the SAME payload order. Never infer nominal
+        // physical contiguity from adjacent file offsets or record ownership.
+        let idx=self.index.get(..self.sel.data).ok_or(EUCLEAN)?;
+        let first=idx.first().ok_or(EUCLEAN)?.target;
+        let contiguous=idx.iter().enumerate().all(|(i,x)|
+            x.page==i && first.checked_add((i*BLOCK) as u64)==Some(x.target));
+        if contiguous {
+            io.arena_data_extent(first,cache.get(..self.sel.data*BLOCK).ok_or(EUCLEAN)?,false)?;
+        } else {
+            for r in self.pending()? {io.write_blocks(r.plan()?,r.cache(cache)?)?;}
         }
         io.flush()?;
         io.write(marker, scratch)?;

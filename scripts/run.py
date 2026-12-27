@@ -547,6 +547,9 @@ def initramfs(kind, guest, old_module=None):
     if kind in arena_modes:
         source="arena_cloud_gate"
         extra=["-DARENA_"+arena_modes[kind].upper()+"=1"]
+        settings={"baseline":(0,0),"io":(1,0),"crc":(0,1),"both":(1,1)}
+        v=settings[os.environ.get("RNTFS_ARENA_VARIANT","baseline")]
+        extra+=["-DARENA_IO_VALUE="+str(v[0]),"-DARENA_CRC_VALUE="+str(v[1])]
     run("cc","-Wall","-Wextra","-O2","-static","-pthread",*extra,ROOT/"guest"/(source+".c"),"-o",root/"init")
     if kind not in ("prepare","attrlist-prepare","prepare-dirperf","arena-cloud-native"):
         shutil.copyfile(ROOT/"rust_ntfs.ko",root/"rust_ntfs.ko")
@@ -847,7 +850,7 @@ def qemu(archive, paths, log, writable=False, fault_config=None, cut_marker=None
     args=["qemu-system-x86_64","-smp","2","-m","768","-nodefaults",
           "-display","none","-serial","stdio","-monitor","none","-net","none",
           "-no-reboot","-kernel",str(KERNEL),"-initrd",str(archive),
-          "-append","console=ttyS0 rdinit=/init panic=3 loglevel=5"]
+          "-append","console=ttyS0 rdinit=/init panic=3 loglevel="+("6" if archive.name.startswith("arena-cloud-") else "5")]
     cpus=os.environ.get("RNTFS_CPUSET")
     if cpus:
         args=["taskset","-c",cpus]+args
