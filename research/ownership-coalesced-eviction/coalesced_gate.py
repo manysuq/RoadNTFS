@@ -7,7 +7,7 @@ sys.path.insert(0,str(HERE.parent/'ownership-turnover'))
 import turnover_gate as tt
 R=tt.R;pg=tt.pg;rg=tt.rg
 def instrument(dst,f):
- tt.instrument(dst,f);p=dst/'guest_swap_kernel.h';s=p.read_text()
+ tt.instrument(dst,f);(dst/'coalesced_plan.h').write_bytes((HERE/'coalesced_plan.h').read_bytes());p=dst/'guest_swap_kernel.h';s=p.read_text()
  s=R(s,'size_t n;};\nstatic size_t tr_v','size_t n;bool coalesced;};\nstatic size_t tr_v')
  # The startup/cursor/full native map remains validated through the original
  # common write path. Requesting headroom never publishes an incomplete ACK.
