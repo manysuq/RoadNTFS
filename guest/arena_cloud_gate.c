@@ -49,6 +49,10 @@ int main(void){
 #if !defined(ARENA_RECOVER) && !defined(ARENA_OLD)
  int fd=open("/mnt/stream.bin",O_RDWR);check(fd>=0,"stream");int flags=fcntl(fd,F_GETFL);check(flags>=0&&!(flags&(O_SYNC|O_DIRECT|O_APPEND)),"ordinary fd");
  uint64_t a=ns();for(size_t i=0;i<BYTES;i+=UNIT){check(pwrite(fd,expected+i,UNIT,i)==UNIT,"full write");}uint64_t b=ns();
+#ifdef ARENA_LOGFAIL
+ errno=0;int fr=fsync(fd);printf("ARENA_LOG_EIO rc=%d errno=%d\n",fr,errno);
+ check(fr==-1&&errno==EIO,"failed WAL must not acknowledge fsync");puts("ARENA_LOG_EIO_CUT");for(;;)pause();
+#endif
  check(!fsync(fd),"fsync");uint64_t c=ns();
 #ifdef ARENA_CUT
  puts("ARENA_FSYNC_ACK_CUT");for(;;)pause();
@@ -58,6 +62,11 @@ int main(void){
  verify();
 #endif
  check(!umount("/mnt"),"drain");
+#ifdef ARENA_HOMEFAIL
+ /* Linux kill_sb cannot return an error through umount(2). The host must
+  * see the driver's unclean unmount error and independently prove ACTIVE. */
+ puts("ARENA_HOME_EIO_CUT");for(;;)pause();
+#endif
 #if !defined(ARENA_RECOVER) && !defined(ARENA_OLD)
  uint64_t d=ns();printf("ARENA_TIME acceptance_ns=%llu fsync_ns=%llu drain_ns=%llu total_ns=%llu\n",(unsigned long long)(b-a),(unsigned long long)(c-b),(unsigned long long)(d-c),(unsigned long long)(d-a));
 #endif
