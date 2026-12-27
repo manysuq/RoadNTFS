@@ -1,0 +1,205 @@
+{
+  "module_sha256": "fc2dd5a863e0fb866fbc04970878f52e5ef8f2d8802517c1a4259364cfae5068",
+  "seed_sha256": [
+    "49baf1a15a3db03740c56e9502cee27351abd0ae7c2cc3b2271b4f87d4992dff",
+    "c3a7aa9bb324d2fb790b65f3d9d18688d44e59709be59d7bda9de83eb444f276",
+    "f9dfb272b6237a9791659f0ad869dee86470861be6a31a3129f6b5a944937889"
+  ],
+  "cases": [
+    {
+      "split": false,
+      "fragment_profile": 0,
+      "origin_runs": [
+        [
+          [
+            0,
+            16896,
+            512
+          ],
+          [
+            512,
+            18448,
+            1536
+          ],
+          [
+            2048,
+            4201,
+            2048
+          ]
+        ],
+        [
+          [
+            0,
+            17408,
+            16
+          ],
+          [
+            16,
+            20496,
+            48
+          ]
+        ]
+      ],
+      "per_epoch_native_run_counts": [
+        [
+          4,
+          4
+        ],
+        [
+          5,
+          6
+        ],
+        [
+          8,
+          6
+        ],
+        [
+          8,
+          6
+        ],
+        [
+          9,
+          7
+        ],
+        [
+          13,
+          8
+        ]
+      ],
+      "fsyncs": 6,
+      "complete_volume_exact": true,
+      "target_sha256": "d618528b95287dcfc3ff78ef99c69910a11b10d06da6924ce8b72c6f85be6bf5",
+      "scratch_sha256": "0f1e4eefff3194b1a0fc7e95eacf4b82518b0c1c3698009e126a6fdc556ee635"
+    },
+    {
+      "split": true,
+      "fragment_profile": 0,
+      "origin_runs": [
+        [
+          [
+            0,
+            16896,
+            512
+          ],
+          [
+            512,
+            18448,
+            1536
+          ],
+          [
+            2048,
+            4201,
+            2048
+          ]
+        ],
+        [
+          [
+            0,
+            17408,
+            16
+          ],
+          [
+            16,
+            20496,
+            48
+          ]
+        ]
+      ],
+      "per_epoch_native_run_counts": [
+        [
+          4,
+          4
+        ],
+        [
+          5,
+          6
+        ],
+        [
+          8,
+          6
+        ],
+        [
+          8,
+          6
+        ],
+        [
+          9,
+          7
+        ],
+        [
+          13,
+          8
+        ]
+      ],
+      "fsyncs": 6,
+      "complete_volume_exact": true,
+      "target_sha256": "d618528b95287dcfc3ff78ef99c69910a11b10d06da6924ce8b72c6f85be6bf5",
+      "scratch_sha256": "0f1e4eefff3194b1a0fc7e95eacf4b82518b0c1c3698009e126a6fdc556ee635"
+    },
+    {
+      "split": true,
+      "fragment_profile": 1,
+      "origin_runs": [
+        [
+          [
+            0,
+            16896,
+            384
+          ],
+          [
+            384,
+            18007,
+            1152
+          ],
+          [
+            1536,
+            20305,
+            2560
+          ]
+        ],
+        [
+          [
+            0,
+            17280,
+            24
+          ],
+          [
+            24,
+            20088,
+            40
+          ]
+        ]
+      ],
+      "per_epoch_native_run_counts": [
+        [
+          4,
+          4
+        ],
+        [
+          5,
+          6
+        ],
+        [
+          7,
+          7
+        ],
+        [
+          7,
+          7
+        ],
+        [
+          8,
+          8
+        ],
+        [
+          12,
+          9
+        ]
+      ],
+      "fsyncs": 6,
+      "complete_volume_exact": true,
+      "target_sha256": "549f894f72ce6dad39eed826b3523bfa4cd8443bd01da9796b418cc61aec013f",
+      "scratch_sha256": "c287096e9917ffe4f76ce17e7cf73ec2c49e698e32b12a91ae6b61bc0b2a0158"
+    }
+  ]
+}
