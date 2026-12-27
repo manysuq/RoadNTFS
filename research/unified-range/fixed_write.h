@@ -1,4 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
+static int typed_drain_locked(struct rntfs_sb *mnt,const char *who);
+static int typed_map(struct inode *inode,u64 epoch);
 static ssize_t fx_write(struct kiocb *iocb,struct iov_iter *from)
 {
     struct inode *inode=file_inode(iocb->ki_filp);struct super_block *sb=inode->i_sb;
@@ -6,20 +8,32 @@ static ssize_t fx_write(struct kiocb *iocb,struct iov_iter *from)
     struct rntfs_file_data *data=inode->i_private;struct typed_choice selected={},s={};
     struct fx_range r={};struct typed_work *w=NULL;u8 *input=NULL;u64 epoch,at;
     size_t i,bytes=iov_iter_count(from);ssize_t rc=-EOPNOTSUPP;
-    bool consumed=false,mutating=false,invalidating=false,clean=false;
+    bool consumed=false,mutating=false,invalidating=false,locked=false,clean=false;
     if(inode->i_ino!=SWAP_TARGET||inode->i_generation!=SWAP_TARGET_SEQ||!data||!data->parser||
        data->resident||data->compression_unit||data->parser_charge||inode->i_nlink!=1||
        i_size_read(inode)!=SWAP_BYTES||!is_sync_kiocb(iocb)||iocb->ki_pos<0||
+       iocb->private||iocb->ki_write_stream||
        !bytes||bytes%B||bytes>FX_MAX*B||
        (iocb->ki_flags & ~(IOCB_WRITE|IOCB_SYNC|IOCB_DSYNC)))return rc;
     r.off=iocb->ki_pos;r.n=bytes/B;if(!fx_bounds(r.off,r.n))return rc;
+    if(r.off+bytes>rlimit(RLIMIT_FSIZE))return -EFBIG;
     w=kvzalloc(sizeof(*w),GFP_NOFS);input=kvmalloc(bytes,GFP_NOFS);
     if(!w||!input){rc=-ENOMEM;goto free;}
     if(!copy_from_iter_full(input,bytes,from)){rc=-EFAULT;goto free;}
-    consumed=true;inode_lock(inode);mutex_lock(&mnt->write_lock);
-    if(mnt->write_failed||sb_rdonly(sb)||bdev_read_only(sb->s_bdev)){rc=-EIO;goto out;}
+    consumed=true;inode_lock(inode);
+    if(READ_ONCE(mnt->write_failed)||READ_ONCE(mnt->redo_closing)||sb_rdonly(sb)||bdev_read_only(sb->s_bdev)){rc=-EIO;goto out;}
+    /* Keep new user S writers out (inode_lock), but DO NOT hold write_lock
+     * while waiting for existing dirty folios: their WB requires write_lock.
+     * Drained folios and page invalidation precede acquiring the volume lock.
+     * Block refaults from caching pre-F data until HOME is complete. */
     filemap_invalidate_lock(mapping);invalidating=true;
     rc=filemap_write_and_wait(mapping);if(!rc)rc=invalidate_inode_pages2(mapping);if(rc)goto out;
+    mutex_lock(&mnt->write_lock);locked=true;
+    if(mnt->write_failed||mnt->redo_closing||!mnt->typed_ready){rc=-EIO;goto out;}
+    if((mnt->typed_pin&&mnt->typed_pin!=inode)||typed_map(inode,mnt->typed_epoch)){rc=-EUCLEAN;goto out;}
+    /* Buffered fsync may already have ACKed a new in-memory parser while
+     * the worker has not materialized the new native MFT homes yet. */
+    rc=typed_drain_locked(mnt,"before-fixed");if(rc)goto out;
     rc=fence(sb);if(rc)goto out;
     rc=select_marker(sb,w,&selected);if(rc)goto out;
     if(selected.state==GUARD||selected.state==ACTIVE||selected.state==FIX_GUARD||selected.state==FIX_ACTIVE||
@@ -45,9 +59,10 @@ static ssize_t fx_write(struct kiocb *iocb,struct iov_iter *from)
     rc=fx_finish(sb,w,&s,true);if(rc)goto out;
     iocb->ki_pos+=bytes;rc=bytes;
 out:
-    if(rc<0&&(mutating||rc==-EUCLEAN||rc==-EIO)){WRITE_ONCE(mnt->write_failed,true);mapping_set_error(mapping,rc);}
+    if(locked&&rc<0&&(mutating||rc==-EUCLEAN||rc==-EIO)){WRITE_ONCE(mnt->write_failed,true);mapping_set_error(mapping,rc);}
+    if(locked)mutex_unlock(&mnt->write_lock);
     if(invalidating)filemap_invalidate_unlock(mapping);
-    mutex_unlock(&mnt->write_lock);inode_unlock(inode);
+    inode_unlock(inode);
 free:
     if(rc<0&&consumed)iov_iter_revert(from,bytes);
     kvfree(w);kvfree(input);return rc;

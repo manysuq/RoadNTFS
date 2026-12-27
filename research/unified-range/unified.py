@@ -18,13 +18,15 @@ def instrument(dst,f):
     for name in ['map_view.h','fixed_capture.rs']:shutil.copyfile(H/name,dst/name)
     p=dst/'parser.rs';p.write_text(r.replace1(p.read_text(),'mod swap_group_lab;','mod swap_group_lab;\n#[path="fixed_capture.rs"] mod fixed_capture_lab;'))
     p=dst/'vfs.c';p.write_text(r.replace1(p.read_text(),'return typed_buffered_write_iter(iocb,from);',
-         'return unified_fixed?fx_write(iocb,from):typed_buffered_write_iter(iocb,from);'))
+         'return (unified_fixed || (unified_live && (iocb->ki_flags & IOCB_DSYNC)))?fx_write(iocb,from):typed_buffered_write_iter(iocb,from);'))
     p=dst/'guest_swap_kernel.h';s=p.read_text()
     s=s.replace('RNRC4K01','RNUR4K06').replace('RNRCDS01','RNURS006')
     s=r.replace1(s,'put_unaligned_le32(1,out+40);','put_unaligned_le32(6,out+40);')
     s=r.replace1(s,'put_unaligned_le32(1,d+40);','put_unaligned_le32(6,d+40);')
     s=r.replace1(s,'#define LIMIT_EPOCH','''static bool unified_fixed;
 module_param(unified_fixed,bool,0400);
+static bool unified_live;
+module_param(unified_live,bool,0400);
 #define FIX_GUARD 5U
 #define FIX_ACTIVE 6U
 #define FIX_CLEAN 7U
