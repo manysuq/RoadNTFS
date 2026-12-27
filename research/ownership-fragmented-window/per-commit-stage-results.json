@@ -1,0 +1,1454 @@
+{
+  "aligned": [
+    {
+      "module_sha256": "16383733d6d371f5257f20e2adfa7cd8fbc1979a7cade6d9a32c4d3be820e208",
+      "target_pages": 1537,
+      "reserve_pages": 47,
+      "call_bytes": 94208,
+      "decision_pages": [
+        46,
+        23,
+        23,
+        23,
+        23,
+        23,
+        23
+      ],
+      "fsync": 6,
+      "pwrite": 8,
+      "observed_100ns": {
+        "1": 136442144001254567,
+        "2": 136439552001234567,
+        "3": 136436960001234567,
+        "4": 136434368001234567,
+        "5": 136431776001234567,
+        "6": 136429184001234567,
+        "7": 136426592001234567,
+        "8": 136424000001234567
+      },
+      "run_counts": [
+        [
+          5,
+          3
+        ],
+        [
+          7,
+          4
+        ],
+        [
+          5,
+          3
+        ],
+        [
+          5,
+          4
+        ],
+        [
+          6,
+          5
+        ],
+        [
+          9,
+          4
+        ],
+        [
+          11,
+          3
+        ]
+      ],
+      "origin": [
+        [
+          [
+            0,
+            16896,
+            307
+          ],
+          [
+            307,
+            18242,
+            615
+          ],
+          [
+            922,
+            19657,
+            615
+          ]
+        ],
+        [
+          [
+            0,
+            17203,
+            15
+          ],
+          [
+            15,
+            19369,
+            32
+          ]
+        ]
+      ],
+      "whole_128MiB_sha256": "5482823a9bfd74330dc55bb7f5c8ae35240821e92af0d7534d379112847b498b"
+    },
+    {
+      "module_sha256": "16383733d6d371f5257f20e2adfa7cd8fbc1979a7cade6d9a32c4d3be820e208",
+      "target_pages": 4099,
+      "reserve_pages": 83,
+      "call_bytes": 167936,
+      "decision_pages": [
+        82,
+        41,
+        41,
+        41,
+        41,
+        41,
+        41
+      ],
+      "fsync": 6,
+      "pwrite": 8,
+      "observed_100ns": {
+        "1": 136442144001234567,
+        "2": 136439552001234567,
+        "3": 136436960001234567,
+        "4": 136434368001234567,
+        "5": 136431776001234567,
+        "6": 136429184001234567,
+        "7": 136426592001234567,
+        "8": 136424000001234567
+      },
+      "run_counts": [
+        [
+          5,
+          3
+        ],
+        [
+          7,
+          4
+        ],
+        [
+          5,
+          3
+        ],
+        [
+          5,
+          3
+        ],
+        [
+          5,
+          5
+        ],
+        [
+          8,
+          4
+        ],
+        [
+          10,
+          3
+        ]
+      ],
+      "origin": [
+        [
+          [
+            0,
+            16896,
+            585
+          ],
+          [
+            585,
+            18225,
+            1757
+          ],
+          [
+            2342,
+            4420,
+            1757
+          ]
+        ],
+        [
+          [
+            0,
+            17481,
+            41
+          ],
+          [
+            41,
+            4201,
+            42
+          ]
+        ]
+      ],
+      "whole_128MiB_sha256": "64a1848360939cea444b0b54213f5012405f1b202cfe5a1faf426b2edc12f077"
+    }
+  ],
+  "partial": [
+    {
+      "module_sha256": "8429b580fc2951a18af487d73c43a38e10f1593816a0919c0722f6eb89ab5911",
+      "logical_bytes": [
+        6291493,
+        188453
+      ],
+      "allocated_pages": [
+        1537,
+        47
+      ],
+      "visible_tail": 37,
+      "call_ranges": [
+        [
+          [
+            6291439,
+            54
+          ]
+        ],
+        [
+          [
+            1257469,
+            13
+          ]
+        ],
+        [
+          [
+            6291492,
+            1
+          ],
+          [
+            6291456,
+            1
+          ]
+        ],
+        [
+          [
+            6283297,
+            8196
+          ]
+        ],
+        [
+          [
+            6291490,
+            3
+          ]
+        ],
+        [
+          [
+            1257479,
+            17
+          ],
+          [
+            6291488,
+            5
+          ]
+        ]
+      ],
+      "decision_pages": [
+        2,
+        2,
+        1,
+        3,
+        1,
+        1,
+        1
+      ],
+      "checkpoint_epochs": [
+        3,
+        7
+      ],
+      "native_logical_sha256": [
+        "5afe395dc42ed47d7b1d196cb9b2138e359ddfc5d882ea11f91adbff81c147a5",
+        "171b545530c0d93287619bb6c8af0b30af6d7f6a45d76b2c61135919285e1902"
+      ],
+      "whole_volume_sha256": "85b1832c050ad9c9673ff3194656b5aeddd0bf9c21fac1ef40fec690b2bc58a7"
+    },
+    {
+      "module_sha256": "8429b580fc2951a18af487d73c43a38e10f1593816a0919c0722f6eb89ab5911",
+      "logical_bytes": [
+        16786185,
+        336649
+      ],
+      "allocated_pages": [
+        4099,
+        83
+      ],
+      "visible_tail": 777,
+      "call_ranges": [
+        [
+          [
+            16785391,
+            794
+          ]
+        ],
+        [
+          [
+            2396157,
+            13
+          ]
+        ],
+        [
+          [
+            16786184,
+            1
+          ],
+          [
+            16785408,
+            1
+          ]
+        ],
+        [
+          [
+            16777249,
+            8936
+          ]
+        ],
+        [
+          [
+            16786182,
+            3
+          ]
+        ],
+        [
+          [
+            2396167,
+            17
+          ],
+          [
+            16786180,
+            5
+          ]
+        ]
+      ],
+      "decision_pages": [
+        2,
+        2,
+        1,
+        3,
+        1,
+        1,
+        1
+      ],
+      "checkpoint_epochs": [
+        3,
+        7
+      ],
+      "native_logical_sha256": [
+        "b9f4610e35af4aa85c1d47a15a080c8ba9b45a3a70f888fea749b111b3a9e216",
+        "24d14d49ecbb52ca318c3b21854041a4a2e1aed7c1dd6b7b466d8ccf954e4d36"
+      ],
+      "whole_volume_sha256": "c2012cf704f2d5973d95a57dce0fd986bd4bf849c7913c4dbfced608a4694264"
+    }
+  ],
+  "page_by_page": {
+    "module_sha256": "d937b9033bf684811f39c4662f317bfc55d65df1351845b82777126ad117c0ac",
+    "unit": "guest elapsed ns; not CPU",
+    "target_bytes": 16777216,
+    "cases": [
+      {
+        "trial": 1,
+        "sum_ns": {
+          "admit": 10702079,
+          "file": 7336591,
+          "guardhome": 2151499,
+          "map": 9411957,
+          "census": 11978630,
+          "digest": 24595539,
+          "open": 5322294,
+          "data": 43103941,
+          "fence": 9191714,
+          "decision": 51055008,
+          "publish": 3673684
+        },
+        "fsync_ns": [
+          31326778,
+          10974077,
+          32346710,
+          9677349,
+          11559454,
+          10628219,
+          9801426,
+          9641731,
+          8845504,
+          11598486,
+          10321206,
+          11583776,
+          9022885,
+          9831385,
+          12535822,
+          10946477
+        ],
+        "epoch_phases": [
+          {
+            "epoch": 1,
+            "pages": 256,
+            "admit": 1393111,
+            "file": 1579986,
+            "guardhome": 213865,
+            "map": 702044,
+            "census": 894406,
+            "digest": 2213725,
+            "open": 4453868,
+            "data": 10584924,
+            "fence": 363826,
+            "decision": 3059815,
+            "publish": 307893
+          },
+          {
+            "epoch": 2,
+            "pages": 256,
+            "admit": 755412,
+            "file": 447148,
+            "guardhome": 108731,
+            "map": 540756,
+            "census": 492234,
+            "digest": 1464627,
+            "open": 70353,
+            "data": 2551207,
+            "fence": 577300,
+            "decision": 2278665,
+            "publish": 358547
+          },
+          {
+            "epoch": 3,
+            "pages": 256,
+            "admit": 1260586,
+            "file": 297308,
+            "guardhome": 110683,
+            "map": 2225437,
+            "census": 924982,
+            "digest": 1332742,
+            "open": 190300,
+            "data": 4701858,
+            "fence": 2927340,
+            "decision": 14354244,
+            "publish": 386639
+          },
+          {
+            "epoch": 4,
+            "pages": 256,
+            "admit": 523301,
+            "file": 350125,
+            "guardhome": 310077,
+            "map": 455480,
+            "census": 528629,
+            "digest": 1713442,
+            "open": 40560,
+            "data": 1992153,
+            "fence": 523541,
+            "decision": 1761223,
+            "publish": 127378
+          },
+          {
+            "epoch": 5,
+            "pages": 256,
+            "admit": 759078,
+            "file": 366910,
+            "guardhome": 173005,
+            "map": 526185,
+            "census": 554146,
+            "digest": 1653524,
+            "open": 108370,
+            "data": 2375858,
+            "fence": 552333,
+            "decision": 2032813,
+            "publish": 177021
+          },
+          {
+            "epoch": 6,
+            "pages": 256,
+            "admit": 558012,
+            "file": 256157,
+            "guardhome": 103252,
+            "map": 656086,
+            "census": 888999,
+            "digest": 1292152,
+            "open": 38617,
+            "data": 1800962,
+            "fence": 278149,
+            "decision": 3009321,
+            "publish": 129491
+          },
+          {
+            "epoch": 7,
+            "pages": 256,
+            "admit": 563600,
+            "file": 459847,
+            "guardhome": 111084,
+            "map": 408671,
+            "census": 862175,
+            "digest": 1233596,
+            "open": 38296,
+            "data": 1733092,
+            "fence": 521738,
+            "decision": 1922311,
+            "publish": 132635
+          },
+          {
+            "epoch": 8,
+            "pages": 256,
+            "admit": 565743,
+            "file": 268075,
+            "guardhome": 103542,
+            "map": 360020,
+            "census": 708433,
+            "digest": 1807952,
+            "open": 40129,
+            "data": 1875021,
+            "fence": 220434,
+            "decision": 2057375,
+            "publish": 86297
+          },
+          {
+            "epoch": 9,
+            "pages": 256,
+            "admit": 529350,
+            "file": 258270,
+            "guardhome": 166635,
+            "map": 473778,
+            "census": 493767,
+            "digest": 1532596,
+            "open": 37976,
+            "data": 1525386,
+            "fence": 477914,
+            "decision": 1720593,
+            "publish": 246253
+          },
+          {
+            "epoch": 10,
+            "pages": 256,
+            "admit": 606102,
+            "file": 261435,
+            "guardhome": 102371,
+            "map": 355062,
+            "census": 766058,
+            "digest": 1652764,
+            "open": 39919,
+            "data": 2325714,
+            "fence": 233494,
+            "decision": 3672847,
+            "publish": 123662
+          },
+          {
+            "epoch": 11,
+            "pages": 256,
+            "admit": 451425,
+            "file": 512615,
+            "guardhome": 108570,
+            "map": 464123,
+            "census": 711447,
+            "digest": 1282088,
+            "open": 41671,
+            "data": 2047034,
+            "fence": 486056,
+            "decision": 2386193,
+            "publish": 114178
+          },
+          {
+            "epoch": 12,
+            "pages": 256,
+            "admit": 566765,
+            "file": 266322,
+            "guardhome": 103202,
+            "map": 358708,
+            "census": 1784978,
+            "digest": 1518125,
+            "open": 41080,
+            "data": 2047916,
+            "fence": 485645,
+            "decision": 2649791,
+            "publish": 156971
+          },
+          {
+            "epoch": 13,
+            "pages": 256,
+            "admit": 449692,
+            "file": 425847,
+            "guardhome": 106557,
+            "map": 349054,
+            "census": 724346,
+            "digest": 1412610,
+            "open": 54560,
+            "data": 1765129,
+            "fence": 406369,
+            "decision": 1911734,
+            "publish": 134458
+          },
+          {
+            "epoch": 14,
+            "pages": 256,
+            "admit": 613093,
+            "file": 258751,
+            "guardhome": 105595,
+            "map": 452837,
+            "census": 502059,
+            "digest": 1501892,
+            "open": 37875,
+            "data": 1836134,
+            "fence": 348753,
+            "decision": 2752232,
+            "publish": 102291
+          },
+          {
+            "epoch": 15,
+            "pages": 256,
+            "admit": 662085,
+            "file": 333200,
+            "guardhome": 110262,
+            "map": 533216,
+            "census": 507947,
+            "digest": 1346914,
+            "open": 42803,
+            "data": 2097117,
+            "fence": 322205,
+            "decision": 3045418,
+            "publish": 954671
+          },
+          {
+            "epoch": 16,
+            "pages": 256,
+            "admit": 444724,
+            "file": 994595,
+            "guardhome": 114068,
+            "map": 550500,
+            "census": 634024,
+            "digest": 1636790,
+            "open": 45917,
+            "data": 1844436,
+            "fence": 466617,
+            "decision": 2440433,
+            "publish": 135299
+          }
+        ]
+      },
+      {
+        "trial": 2,
+        "sum_ns": {
+          "admit": 136620893,
+          "file": 15549043,
+          "guardhome": 25347619,
+          "map": 13067678,
+          "census": 18780166,
+          "digest": 26306460,
+          "open": 6954102,
+          "data": 86065908,
+          "fence": 11736863,
+          "decision": 57059083,
+          "publish": 3231939
+        },
+        "fsync_ns": [
+          36659821,
+          11226423,
+          12260600,
+          12302067,
+          15718448,
+          11726990,
+          13565647,
+          9171566,
+          22414553,
+          19108109,
+          191930554,
+          21071616,
+          18806440,
+          13873330,
+          17278645,
+          14024313
+        ],
+        "epoch_phases": [
+          {
+            "epoch": 1,
+            "pages": 256,
+            "admit": 4739360,
+            "file": 3444577,
+            "guardhome": 139656,
+            "map": 1617441,
+            "census": 680503,
+            "digest": 1948028,
+            "open": 6182755,
+            "data": 7841808,
+            "fence": 549490,
+            "decision": 2274289,
+            "publish": 191772
+          },
+          {
+            "epoch": 2,
+            "pages": 256,
+            "admit": 573054,
+            "file": 481769,
+            "guardhome": 199875,
+            "map": 404495,
+            "census": 679261,
+            "digest": 1479589,
+            "open": 88049,
+            "data": 3323575,
+            "fence": 327702,
+            "decision": 2067505,
+            "publish": 290738
+          },
+          {
+            "epoch": 3,
+            "pages": 256,
+            "admit": 546004,
+            "file": 342054,
+            "guardhome": 533856,
+            "map": 524993,
+            "census": 1005070,
+            "digest": 1422565,
+            "open": 40239,
+            "data": 2778031,
+            "fence": 732594,
+            "decision": 2402969,
+            "publish": 113797
+          },
+          {
+            "epoch": 4,
+            "pages": 256,
+            "admit": 508619,
+            "file": 263038,
+            "guardhome": 168508,
+            "map": 690557,
+            "census": 866155,
+            "digest": 1581119,
+            "open": 41451,
+            "data": 1914739,
+            "fence": 475941,
+            "decision": 3925671,
+            "publish": 135250
+          },
+          {
+            "epoch": 5,
+            "pages": 256,
+            "admit": 645070,
+            "file": 297007,
+            "guardhome": 107198,
+            "map": 531273,
+            "census": 616127,
+            "digest": 1545456,
+            "open": 42553,
+            "data": 5874776,
+            "fence": 893286,
+            "decision": 2962828,
+            "publish": 116351
+          },
+          {
+            "epoch": 6,
+            "pages": 256,
+            "admit": 789112,
+            "file": 340591,
+            "guardhome": 192955,
+            "map": 515108,
+            "census": 838385,
+            "digest": 1262229,
+            "open": 38016,
+            "data": 2027385,
+            "fence": 357196,
+            "decision": 3022902,
+            "publish": 332660
+          },
+          {
+            "epoch": 7,
+            "pages": 256,
+            "admit": 771536,
+            "file": 743455,
+            "guardhome": 187156,
+            "map": 884152,
+            "census": 663036,
+            "digest": 1756627,
+            "open": 65016,
+            "data": 3251288,
+            "fence": 600504,
+            "decision": 2847353,
+            "publish": 135820
+          },
+          {
+            "epoch": 8,
+            "pages": 256,
+            "admit": 466086,
+            "file": 277459,
+            "guardhome": 104784,
+            "map": 490282,
+            "census": 700061,
+            "digest": 1216982,
+            "open": 36744,
+            "data": 1858898,
+            "fence": 257509,
+            "decision": 2138289,
+            "publish": 245511
+          },
+          {
+            "epoch": 9,
+            "pages": 256,
+            "admit": 484974,
+            "file": 464414,
+            "guardhome": 164392,
+            "map": 542138,
+            "census": 792177,
+            "digest": 1625203,
+            "open": 40420,
+            "data": 3454687,
+            "fence": 577040,
+            "decision": 11771920,
+            "publish": 350597
+          },
+          {
+            "epoch": 10,
+            "pages": 256,
+            "admit": 1091547,
+            "file": 1078469,
+            "guardhome": 140507,
+            "map": 613954,
+            "census": 3975634,
+            "digest": 2329010,
+            "open": 100098,
+            "data": 3211705,
+            "fence": 652300,
+            "decision": 3347835,
+            "publish": 126887
+          },
+          {
+            "epoch": 11,
+            "pages": 256,
+            "admit": 122277791,
+            "file": 5605765,
+            "guardhome": 22727369,
+            "map": 3110781,
+            "census": 3984508,
+            "digest": 1998934,
+            "open": 61911,
+            "data": 19194992,
+            "fence": 1734644,
+            "decision": 3432736,
+            "publish": 264880
+          },
+          {
+            "epoch": 12,
+            "pages": 256,
+            "admit": 1017208,
+            "file": 1127120,
+            "guardhome": 247725,
+            "map": 437905,
+            "census": 897541,
+            "digest": 1892858,
+            "open": 43844,
+            "data": 7730981,
+            "fence": 712389,
+            "decision": 4616739,
+            "publish": 165393
+          },
+          {
+            "epoch": 13,
+            "pages": 256,
+            "admit": 724617,
+            "file": 270508,
+            "guardhome": 107158,
+            "map": 415452,
+            "census": 595246,
+            "digest": 1405019,
+            "open": 51106,
+            "data": 7936507,
+            "fence": 1376081,
+            "decision": 3694301,
+            "publish": 254845
+          },
+          {
+            "epoch": 14,
+            "pages": 256,
+            "admit": 516511,
+            "file": 267153,
+            "guardhome": 107909,
+            "map": 401051,
+            "census": 554286,
+            "digest": 1443816,
+            "open": 40700,
+            "data": 4458616,
+            "fence": 724828,
+            "decision": 3376582,
+            "publish": 130022
+          },
+          {
+            "epoch": 15,
+            "pages": 256,
+            "admit": 716024,
+            "file": 283989,
+            "guardhome": 110412,
+            "map": 1146058,
+            "census": 1142843,
+            "digest": 2058181,
+            "open": 44035,
+            "data": 6382960,
+            "fence": 918362,
+            "decision": 2339385,
+            "publish": 256908
+          },
+          {
+            "epoch": 16,
+            "pages": 256,
+            "admit": 753380,
+            "file": 261675,
+            "guardhome": 108159,
+            "map": 742038,
+            "census": 789333,
+            "digest": 1340844,
+            "open": 37165,
+            "data": 4824960,
+            "fence": 846997,
+            "decision": 2837779,
+            "publish": 120508
+          }
+        ]
+      }
+    ]
+  },
+  "prepared_runs": {
+    "module_sha256": "a2f38a326ea07cda65e5e24c9a57fc819d29c24e23c0714e2b0d716a75be7fd2",
+    "unit": "guest elapsed ns; not CPU",
+    "target_bytes": 16777216,
+    "cases": [
+      {
+        "trial": 1,
+        "sum_ns": {
+          "admit": 11887891,
+          "file": 7195426,
+          "guardhome": 1965824,
+          "map": 16567562,
+          "census": 12158449,
+          "digest": 53077644,
+          "open": 5181575,
+          "data": 58418907,
+          "fence": 8189399,
+          "decision": 37290091,
+          "publish": 2442236
+        },
+        "fsync_ns": [
+          26923421,
+          9780097,
+          8359594,
+          8905579,
+          9576867,
+          8687748,
+          23696613,
+          15576686,
+          8127342,
+          26007992,
+          40170745,
+          10319236,
+          14743468,
+          10770215,
+          8443558,
+          10255087
+        ],
+        "epoch_phases": [
+          {
+            "epoch": 1,
+            "pages": 256,
+            "admit": 1871186,
+            "file": 1354696,
+            "guardhome": 139786,
+            "map": 447138,
+            "census": 780260,
+            "digest": 1366453,
+            "open": 4486609,
+            "data": 8892990,
+            "fence": 374332,
+            "decision": 2325636,
+            "publish": 245381
+          },
+          {
+            "epoch": 2,
+            "pages": 256,
+            "admit": 633223,
+            "file": 301754,
+            "guardhome": 103403,
+            "map": 44075,
+            "census": 640523,
+            "digest": 1254718,
+            "open": 63204,
+            "data": 2622353,
+            "fence": 385127,
+            "decision": 2070720,
+            "publish": 347232
+          },
+          {
+            "epoch": 3,
+            "pages": 256,
+            "admit": 580935,
+            "file": 257259,
+            "guardhome": 104564,
+            "map": 60840,
+            "census": 530972,
+            "digest": 1265284,
+            "open": 34641,
+            "data": 1738441,
+            "fence": 268626,
+            "decision": 2177918,
+            "publish": 117473
+          },
+          {
+            "epoch": 4,
+            "pages": 256,
+            "admit": 624711,
+            "file": 377946,
+            "guardhome": 101269,
+            "map": 30035,
+            "census": 800499,
+            "digest": 1381595,
+            "open": 42633,
+            "data": 1666295,
+            "fence": 331097,
+            "decision": 1954500,
+            "publish": 105705
+          },
+          {
+            "epoch": 5,
+            "pages": 256,
+            "admit": 530211,
+            "file": 261295,
+            "guardhome": 103472,
+            "map": 30555,
+            "census": 1195641,
+            "digest": 1646556,
+            "open": 36414,
+            "data": 1827782,
+            "fence": 411045,
+            "decision": 1960889,
+            "publish": 89812
+          },
+          {
+            "epoch": 6,
+            "pages": 256,
+            "admit": 465606,
+            "file": 254315,
+            "guardhome": 242096,
+            "map": 29353,
+            "census": 582819,
+            "digest": 1368816,
+            "open": 35192,
+            "data": 1670181,
+            "fence": 579924,
+            "decision": 2138520,
+            "publish": 108640
+          },
+          {
+            "epoch": 7,
+            "pages": 256,
+            "admit": 549980,
+            "file": 445016,
+            "guardhome": 157822,
+            "map": 31497,
+            "census": 1218595,
+            "digest": 1404549,
+            "open": 37305,
+            "data": 16113301,
+            "fence": 529220,
+            "decision": 1950854,
+            "publish": 126997
+          },
+          {
+            "epoch": 8,
+            "pages": 256,
+            "admit": 746510,
+            "file": 349635,
+            "guardhome": 104163,
+            "map": 31156,
+            "census": 815732,
+            "digest": 1340234,
+            "open": 35623,
+            "data": 7077150,
+            "fence": 1064944,
+            "decision": 2235623,
+            "publish": 179495
+          },
+          {
+            "epoch": 9,
+            "pages": 256,
+            "admit": 621205,
+            "file": 284830,
+            "guardhome": 107588,
+            "map": 29564,
+            "census": 709495,
+            "digest": 1243993,
+            "open": 36273,
+            "data": 1448193,
+            "fence": 402393,
+            "decision": 1909663,
+            "publish": 89582
+          },
+          {
+            "epoch": 10,
+            "pages": 256,
+            "admit": 724687,
+            "file": 262627,
+            "guardhome": 106437,
+            "map": 15519056,
+            "census": 581126,
+            "digest": 1259946,
+            "open": 37245,
+            "data": 2034167,
+            "fence": 503602,
+            "decision": 3027214,
+            "publish": 105385
+          },
+          {
+            "epoch": 11,
+            "pages": 256,
+            "admit": 570360,
+            "file": 311439,
+            "guardhome": 115460,
+            "map": 38767,
+            "census": 653032,
+            "digest": 31943456,
+            "open": 128639,
+            "data": 2097570,
+            "fence": 470974,
+            "decision": 2141745,
+            "publish": 139205
+          },
+          {
+            "epoch": 12,
+            "pages": 256,
+            "admit": 696356,
+            "file": 265952,
+            "guardhome": 137232,
+            "map": 124063,
+            "census": 540356,
+            "digest": 1771364,
+            "open": 60560,
+            "data": 2145660,
+            "fence": 491745,
+            "decision": 2331685,
+            "publish": 123341
+          },
+          {
+            "epoch": 13,
+            "pages": 256,
+            "admit": 1422626,
+            "file": 1499714,
+            "guardhome": 121479,
+            "map": 37666,
+            "census": 529900,
+            "digest": 1767834,
+            "open": 40590,
+            "data": 3890797,
+            "fence": 662626,
+            "decision": 2956565,
+            "publish": 190871
+          },
+          {
+            "epoch": 14,
+            "pages": 256,
+            "admit": 775883,
+            "file": 306131,
+            "guardhome": 110202,
+            "map": 54230,
+            "census": 635075,
+            "digest": 1514752,
+            "open": 36163,
+            "data": 1881172,
+            "fence": 617449,
+            "decision": 3456882,
+            "publish": 106046
+          },
+          {
+            "epoch": 15,
+            "pages": 256,
+            "admit": 617970,
+            "file": 280644,
+            "guardhome": 105175,
+            "map": 29703,
+            "census": 795542,
+            "digest": 1303771,
+            "open": 35402,
+            "data": 1591865,
+            "fence": 300172,
+            "decision": 1908171,
+            "publish": 85145
+          },
+          {
+            "epoch": 16,
+            "pages": 256,
+            "admit": 456442,
+            "file": 382173,
+            "guardhome": 105676,
+            "map": 29864,
+            "census": 1148882,
+            "digest": 1244323,
+            "open": 35082,
+            "data": 1720990,
+            "fence": 796123,
+            "decision": 2743506,
+            "publish": 281926
+          }
+        ]
+      },
+      {
+        "trial": 2,
+        "sum_ns": {
+          "admit": 10350279,
+          "file": 6730129,
+          "guardhome": 2639947,
+          "map": 1468954,
+          "census": 14022587,
+          "digest": 29393826,
+          "open": 7686835,
+          "data": 40728273,
+          "fence": 7753972,
+          "decision": 40468312,
+          "publish": 2056598
+        },
+        "fsync_ns": [
+          30438451,
+          11265767,
+          9659282,
+          11295751,
+          13433138,
+          12234878,
+          13212488,
+          9180417,
+          11525489,
+          9540056,
+          8617237,
+          8353980,
+          10356423,
+          16387483,
+          9153918,
+          9579464
+        ],
+        "epoch_phases": [
+          {
+            "epoch": 1,
+            "pages": 256,
+            "admit": 1481481,
+            "file": 1614387,
+            "guardhome": 134588,
+            "map": 452546,
+            "census": 1047613,
+            "digest": 1662888,
+            "open": 6733640,
+            "data": 8936372,
+            "fence": 408757,
+            "decision": 2253798,
+            "publish": 163090
+          },
+          {
+            "epoch": 2,
+            "pages": 256,
+            "admit": 642385,
+            "file": 307503,
+            "guardhome": 112516,
+            "map": 131914,
+            "census": 659121,
+            "digest": 1602169,
+            "open": 74209,
+            "data": 3343042,
+            "fence": 397205,
+            "decision": 2108665,
+            "publish": 179965
+          },
+          {
+            "epoch": 3,
+            "pages": 256,
+            "admit": 643217,
+            "file": 290188,
+            "guardhome": 107979,
+            "map": 46838,
+            "census": 693892,
+            "digest": 1939726,
+            "open": 43945,
+            "data": 1971442,
+            "fence": 301344,
+            "decision": 2041356,
+            "publish": 103111
+          },
+          {
+            "epoch": 4,
+            "pages": 256,
+            "admit": 561717,
+            "file": 265541,
+            "guardhome": 105305,
+            "map": 33039,
+            "census": 2663582,
+            "digest": 1313544,
+            "open": 40279,
+            "data": 1583011,
+            "fence": 249928,
+            "decision": 3067236,
+            "publish": 109331
+          },
+          {
+            "epoch": 5,
+            "pages": 256,
+            "admit": 478324,
+            "file": 306952,
+            "guardhome": 112045,
+            "map": 34280,
+            "census": 788351,
+            "digest": 2795501,
+            "open": 150081,
+            "data": 3043896,
+            "fence": 633934,
+            "decision": 3343703,
+            "publish": 116662
+          },
+          {
+            "epoch": 6,
+            "pages": 256,
+            "admit": 558533,
+            "file": 379809,
+            "guardhome": 292200,
+            "map": 34381,
+            "census": 1328706,
+            "digest": 2165979,
+            "open": 41301,
+            "data": 3228844,
+            "fence": 449226,
+            "decision": 2398661,
+            "publish": 103823
+          },
+          {
+            "epoch": 7,
+            "pages": 256,
+            "admit": 872905,
+            "file": 505394,
+            "guardhome": 119256,
+            "map": 259833,
+            "census": 607224,
+            "digest": 1982759,
+            "open": 45267,
+            "data": 2008587,
+            "fence": 394441,
+            "decision": 4136350,
+            "publish": 116792
+          },
+          {
+            "epoch": 8,
+            "pages": 256,
+            "admit": 587896,
+            "file": 268605,
+            "guardhome": 215027,
+            "map": 33810,
+            "census": 634374,
+            "digest": 1452458,
+            "open": 81460,
+            "data": 1736737,
+            "fence": 361793,
+            "decision": 2194381,
+            "publish": 103382
+          },
+          {
+            "epoch": 9,
+            "pages": 256,
+            "admit": 529430,
+            "file": 294333,
+            "guardhome": 652110,
+            "map": 33910,
+            "census": 1079820,
+            "digest": 1491876,
+            "open": 41502,
+            "data": 1806720,
+            "fence": 300752,
+            "decision": 2195082,
+            "publish": 115520
+          },
+          {
+            "epoch": 10,
+            "pages": 256,
+            "admit": 468620,
+            "file": 559975,
+            "guardhome": 114789,
+            "map": 108490,
+            "census": 582527,
+            "digest": 1357829,
+            "open": 37906,
+            "data": 1488662,
+            "fence": 324798,
+            "decision": 2082516,
+            "publish": 121369
+          },
+          {
+            "epoch": 11,
+            "pages": 256,
+            "admit": 575177,
+            "file": 333511,
+            "guardhome": 107178,
+            "map": 45216,
+            "census": 670878,
+            "digest": 1300274,
+            "open": 130142,
+            "data": 1500850,
+            "fence": 339980,
+            "decision": 2045171,
+            "publish": 190411
+          },
+          {
+            "epoch": 12,
+            "pages": 256,
+            "admit": 479205,
+            "file": 323717,
+            "guardhome": 103101,
+            "map": 52017,
+            "census": 533486,
+            "digest": 1283710,
+            "open": 95250,
+            "data": 1667074,
+            "fence": 350887,
+            "decision": 1883463,
+            "publish": 94920
+          },
+          {
+            "epoch": 13,
+            "pages": 256,
+            "admit": 475240,
+            "file": 287643,
+            "guardhome": 112827,
+            "map": 101359,
+            "census": 520316,
+            "digest": 1305642,
+            "open": 39428,
+            "data": 1554729,
+            "fence": 1887404,
+            "decision": 2408006,
+            "publish": 126175
+          },
+          {
+            "epoch": 14,
+            "pages": 256,
+            "admit": 591541,
+            "file": 471434,
+            "guardhome": 114288,
+            "map": 36424,
+            "census": 795551,
+            "digest": 4629832,
+            "open": 56754,
+            "data": 3576986,
+            "fence": 406919,
+            "decision": 3777922,
+            "publish": 213855
+          },
+          {
+            "epoch": 15,
+            "pages": 256,
+            "admit": 702935,
+            "file": 263468,
+            "guardhome": 129350,
+            "map": 34261,
+            "census": 598491,
+            "digest": 1393442,
+            "open": 37745,
+            "data": 1666914,
+            "fence": 484704,
+            "decision": 2333726,
+            "publish": 101109
+          },
+          {
+            "epoch": 16,
+            "pages": 256,
+            "admit": 701673,
+            "file": 257669,
+            "guardhome": 107388,
+            "map": 30636,
+            "census": 818655,
+            "digest": 1716197,
+            "open": 37926,
+            "data": 1614407,
+            "fence": 461900,
+            "decision": 2198276,
+            "publish": 97083
+          }
+        ]
+      }
+    ]
+  }
+}

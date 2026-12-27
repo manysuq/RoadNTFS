@@ -70,3 +70,33 @@ No statement about real power-loss durability or hardware performance.
     python3 research/ownership-fragmented-window/extent_positive.py aligned
     python3 research/ownership-fragmented-window/extent_positive.py eof
     python3 research/ownership-fragmented-window/extent_positive.py latin
+
+### A certificate for this transaction's actual native runs
+
+After building the next FILE, an independent C cursor now walks the original
+two fragmented native stream bases and the complete relative target schedule,
+producing at most 32 canonical physical runs. It checks every maximal run
+against the separate parsed future FILE and accepts only exact complete
+coverage. After the usual full allocation/owner audit the actual DATA submitter
+uses those same verified spans. The plan is cleared at completion and never
+reused to admit a different transaction or volume. The partial-EOF adapter
+uses the same disposable plan to preserve the physical suffix. Four native
+images (two aligned, two partial) passed full expected-image and stock-read
+checks. There is no new wire format, checksum shortcut or cached census.
+
+A diagnostic build timed 11 non-overlapping intervals *inside* the 16 actual
+1 MiB commits. These are elapsed times in a multitasking QEMU guest, not CPU
+cycles. Original page-wise checks: native-map stage totals 9.4 and 13.1 ms;
+fresh-run checks: 16.6 and 1.5 ms. Total fsync time 211 / 441 vs 240 / 194 ms
+in these two non-interleaved diagnostic runs; insufficient for a speed claim.
+On the original layout the DATA submit stage used 43/86 ms, the separate
+DATA flush 9/12 ms, and the decision (includes both metadata writes and its
+durability fence) 51/57 ms. The two fastest possible hot checks are not a
+substitute for paying the rest of the commit. The admission interval also
+includes allocating the temporary workspaces and appeared particularly noisy.
+[All cases, initial maps and per-epoch timings](per-commit-stage-results.json).
+
+    python3 research/ownership-fragmented-window/fresh_projection.py aligned
+    python3 research/ownership-fragmented-window/fresh_projection.py eof
+    python3 research/ownership-fragmented-window/commit_profile.py
+    python3 research/ownership-fragmented-window/fresh_projection.py profile
