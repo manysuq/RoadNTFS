@@ -4,7 +4,7 @@ Run with exclusive shared timing.lock. Do not mix integrity cuts into timings.""
 from pathlib import Path
 import tempfile,subprocess as sp,os,sys,shutil,re,json,statistics
 from range_gate import generate,instrument,payload,typed,base,nt,B,HERE
-def bench(repeats=3,*,generator=generate,builder=instrument):
+def bench(repeats=3,*,generator=generate,builder=instrument,check_native_files=None):
     assert 1<=repeats<=9
     k=Path(os.environ['RK_SWAP_MODULES']).resolve();v,res=payload()
     with tempfile.TemporaryDirectory(prefix='rntfs-fair-range-') as name:
@@ -31,6 +31,7 @@ def bench(repeats=3,*,generator=generate,builder=instrument):
                 assert fields['epochs']==16 and fields['pwrites']==32 and fields['user_bytes']==16*2*B
                 assert nt.cli('ntfscat',str(img),'/stream.bin')==goal
                 assert nt.cli('ntfscat',str(img),'/$Bitmap')==nt.cli('ntfscat',str(old),'/$Bitmap')
+                if check_native_files:check_native_files(img,native,f,v[0],res)
                 runs.append(dict(driver=m[1],trial=j+1,**fields));img.unlink()
         summary={d:{key:statistics.median(r[key] for r in runs if r['driver']==d)
             for key in runs[0] if key not in ('driver','trial')} for d in ('ntfs3','road')}

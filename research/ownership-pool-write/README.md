@@ -1,0 +1,19 @@
+# A real buffered S writer with a 256 KiB reserve
+
+Distinct synthetic kernel format built on the full verified cold reader. A fixed 16 MiB target now uses only 64 reserve slots (256 KiB, 1.5625% of target size) instead of a second 16 MiB file; existing control/journal metadata and working memory are **additional** costs. No allocations at runtime. Both owners are real native NTFS files; selected mappings can interleave and split within either file. Only a fixed, enrolled pair on new private 128 MiB regular QEMU media, never a general production filesystem or native Windows-log claim.
+
+H/D/C keep independent guard, immutable logical decision and native HOME cursor. Each map stores 64 little-endian VCN+1 values; zero denotes a free slot, values are unique, all remaining wire bytes are zero. The physical locations come from the complete native before/after FILEs, the immutable protected owner census, MFT/volume bitmaps and independently validated original anchors; they are not caller pointers. H/D/C use new tags; cold code does not reinterpret an older equal-twin mask as a slot table.
+
+An occupied j exchanges its original R[j] with a target O[v]. A new page edit can use only a slot free in the **prior** state. Released slots must remain unavailable until the new D is durable. Both native runlists are checked in full against the reciprocal map before admission and each real target offset is checked against the fresh parser. Warm range captures, original DATA and D ordering, eager full 16 MiB cold data witness, native fences, close and native dirty guards remain. Capacity failure is not permission to write or invent an allocation. This branch has no fixed-WAL fallback and no repatriation policy.
+
+Ordinary verified split-MFT test: four real 8 KiB fsyncs over two writer sessions and two no-edit cold remounts. Repeated and discontiguous pages move in either direction. A separate independent native FILE encoder and independent physical-page oracle reproduced both complete final FILEs and every physical byte of both extents; H/D/C replicas and the remaining image matched. Both complete files and unchanged bitmap passed ntfscat; stock ntfs3 then read exactly 16 MiB and 256 KiB respectively, without writing the image. No fault qualification for this stacked format. Additional case/benchmark results must be reported separately.
+
+Reproduce with the private pinned kernel/QEMU environment and the same timing lock as other runners:
+
+    q=research/ownership-pool-write
+    python3 "$q/pool_write_gate.py"
+    python3 "$q/pool_write_normal.py" split
+    python3 "$q/pool_write_normal.py" shared
+    POOL_TIMING_LOCK=/path/to/private/timing.lock python3 "$q/pool_write_bench.py"
+
+The pool codec is the same independently tested implementation from the small-reserve admission prototype; source is duplicated here to keep these sibling private draft branches independently reproducible. Optional POOL_FREEZE_DIR saves an immutable, previously nonexistent synthetic snapshot and manifest only after native closed-state verification. Never run these experimental kernel modules on a host or a real user's filesystem.
