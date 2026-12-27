@@ -1,0 +1,83 @@
+{
+  "scope": "Rust permutation plus actual two FILE sizes, independent byte-value oracle; no QEMU timings",
+  "rows": [
+    {
+      "workload": "same_two",
+      "attempted": 96,
+      "S_fit": 96,
+      "capacity_needs_F_or_other": 0,
+      "first_uncovered_user_call": null,
+      "maintenance_D": 0,
+      "maintenance_data_pages": 0,
+      "peak_native_runs": [
+        5,
+        3
+      ]
+    },
+    {
+      "workload": "adjacent_forward",
+      "attempted": 96,
+      "S_fit": 96,
+      "capacity_needs_F_or_other": 0,
+      "first_uncovered_user_call": null,
+      "maintenance_D": 0,
+      "maintenance_data_pages": 0,
+      "peak_native_runs": [
+        3,
+        2
+      ]
+    },
+    {
+      "workload": "uniform_two",
+      "attempted": 96,
+      "S_fit": 8,
+      "capacity_needs_F_or_other": 88,
+      "first_uncovered_user_call": 8,
+      "maintenance_D": 0,
+      "maintenance_data_pages": 0,
+      "peak_native_runs": [
+        31,
+        3
+      ]
+    },
+    {
+      "workload": "hot16",
+      "attempted": 96,
+      "S_fit": 96,
+      "capacity_needs_F_or_other": 0,
+      "first_uncovered_user_call": null,
+      "maintenance_D": 0,
+      "maintenance_data_pages": 0,
+      "peak_native_runs": [
+        31,
+        3
+      ]
+    },
+    {
+      "workload": "mixed",
+      "attempted": 96,
+      "S_fit": 39,
+      "capacity_needs_F_or_other": 57,
+      "first_uncovered_user_call": 40,
+      "maintenance_D": 0,
+      "maintenance_data_pages": 0,
+      "peak_native_runs": [
+        29,
+        3
+      ]
+    },
+    {
+      "workload": "single_dsync_pressure27",
+      "attempted": 27,
+      "S_fit": 17,
+      "capacity_needs_F_or_other": 10,
+      "first_uncovered_user_call": 16,
+      "maintenance_D": 0,
+      "maintenance_data_pages": 0,
+      "peak_native_runs": [
+        31,
+        2
+      ]
+    }
+  ]
+}
