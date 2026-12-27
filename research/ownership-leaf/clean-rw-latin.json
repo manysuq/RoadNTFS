@@ -1,0 +1,214 @@
+{
+  "scope": "3x3 Latin TCG; exact two files/key bitmap; CLEAN on-touch is a distinct policy, never claims equivalent full mount-time validation",
+  "cases": [
+    {
+      "driver": "strict",
+      "trial": 1,
+      "epochs": 16,
+      "pwrites": 32,
+      "user_bytes": 131072,
+      "fsync_ns": 96000871,
+      "total_ns": 127519722,
+      "fsync_rd": 0,
+      "fsync_wr": 544,
+      "fsync_flushes": 34,
+      "total_rd": 0,
+      "total_wr": 608,
+      "total_flushes": 38,
+      "mount_open_ns": 1011553694,
+      "mount_open_rd": 33352,
+      "mount_open_fl": 1,
+      "mount_to_drain_ns": 1139073416
+    },
+    {
+      "driver": "on_touch",
+      "trial": 1,
+      "epochs": 16,
+      "pwrites": 32,
+      "user_bytes": 131072,
+      "fsync_ns": 92746635,
+      "total_ns": 114912515,
+      "fsync_rd": 64,
+      "fsync_wr": 544,
+      "fsync_flushes": 34,
+      "total_rd": 64,
+      "total_wr": 608,
+      "total_flushes": 38,
+      "mount_open_ns": 95383391,
+      "mount_open_rd": 584,
+      "mount_open_fl": 1,
+      "mount_to_drain_ns": 210295906
+    },
+    {
+      "driver": "ntfs3",
+      "trial": 1,
+      "epochs": 16,
+      "pwrites": 32,
+      "user_bytes": 131072,
+      "fsync_ns": 33345541,
+      "total_ns": 45664568,
+      "fsync_rd": 0,
+      "fsync_wr": 496,
+      "fsync_flushes": 16,
+      "total_rd": 0,
+      "total_wr": 496,
+      "total_flushes": 17,
+      "mount_open_ns": 40528158,
+      "mount_open_rd": 448,
+      "mount_open_fl": 0,
+      "mount_to_drain_ns": 86192726
+    },
+    {
+      "driver": "on_touch",
+      "trial": 2,
+      "epochs": 16,
+      "pwrites": 32,
+      "user_bytes": 131072,
+      "fsync_ns": 83176938,
+      "total_ns": 102509637,
+      "fsync_rd": 64,
+      "fsync_wr": 544,
+      "fsync_flushes": 34,
+      "total_rd": 64,
+      "total_wr": 608,
+      "total_flushes": 38,
+      "mount_open_ns": 96451253,
+      "mount_open_rd": 584,
+      "mount_open_fl": 1,
+      "mount_to_drain_ns": 198960890
+    },
+    {
+      "driver": "ntfs3",
+      "trial": 2,
+      "epochs": 16,
+      "pwrites": 32,
+      "user_bytes": 131072,
+      "fsync_ns": 38112534,
+      "total_ns": 48551904,
+      "fsync_rd": 0,
+      "fsync_wr": 512,
+      "fsync_flushes": 16,
+      "total_rd": 0,
+      "total_wr": 512,
+      "total_flushes": 17,
+      "mount_open_ns": 43879115,
+      "mount_open_rd": 448,
+      "mount_open_fl": 0,
+      "mount_to_drain_ns": 92431019
+    },
+    {
+      "driver": "strict",
+      "trial": 2,
+      "epochs": 16,
+      "pwrites": 32,
+      "user_bytes": 131072,
+      "fsync_ns": 119888777,
+      "total_ns": 159387029,
+      "fsync_rd": 0,
+      "fsync_wr": 544,
+      "fsync_flushes": 34,
+      "total_rd": 0,
+      "total_wr": 608,
+      "total_flushes": 38,
+      "mount_open_ns": 996456109,
+      "mount_open_rd": 33352,
+      "mount_open_fl": 1,
+      "mount_to_drain_ns": 1155843138
+    },
+    {
+      "driver": "ntfs3",
+      "trial": 3,
+      "epochs": 16,
+      "pwrites": 32,
+      "user_bytes": 131072,
+      "fsync_ns": 38409787,
+      "total_ns": 48856873,
+      "fsync_rd": 0,
+      "fsync_wr": 496,
+      "fsync_flushes": 16,
+      "total_rd": 0,
+      "total_wr": 496,
+      "total_flushes": 17,
+      "mount_open_ns": 46221288,
+      "mount_open_rd": 448,
+      "mount_open_fl": 0,
+      "mount_to_drain_ns": 95078161
+    },
+    {
+      "driver": "strict",
+      "trial": 3,
+      "epochs": 16,
+      "pwrites": 32,
+      "user_bytes": 131072,
+      "fsync_ns": 104940937,
+      "total_ns": 145130309,
+      "fsync_rd": 0,
+      "fsync_wr": 544,
+      "fsync_flushes": 34,
+      "total_rd": 0,
+      "total_wr": 608,
+      "total_flushes": 38,
+      "mount_open_ns": 1612337441,
+      "mount_open_rd": 33352,
+      "mount_open_fl": 1,
+      "mount_to_drain_ns": 1757467750
+    },
+    {
+      "driver": "on_touch",
+      "trial": 3,
+      "epochs": 16,
+      "pwrites": 32,
+      "user_bytes": 131072,
+      "fsync_ns": 127987130,
+      "total_ns": 148896445,
+      "fsync_rd": 64,
+      "fsync_wr": 544,
+      "fsync_flushes": 34,
+      "total_rd": 64,
+      "total_wr": 608,
+      "total_flushes": 38,
+      "mount_open_ns": 100593882,
+      "mount_open_rd": 584,
+      "mount_open_fl": 1,
+      "mount_to_drain_ns": 249490327
+    }
+  ],
+  "on_touch_ratios": {
+    "mount_open_ns": {
+      "strict": [
+        0.09429394758356742,
+        0.09679428138264341,
+        0.06239009244715542
+      ],
+      "ntfs3": [
+        2.353509157756442,
+        2.1981129974932268,
+        2.1763539345766394
+      ]
+    },
+    "total_ns": {
+      "strict": [
+        0.9011352377320898,
+        0.6431491799749903,
+        1.0259500308788014
+      ],
+      "ntfs3": [
+        2.5164480916582854,
+        2.1113412359688306,
+        3.0476048886714464
+      ]
+    },
+    "mount_to_drain_ns": {
+      "strict": [
+        0.1846201509455647,
+        0.1721348541673827,
+        0.14196011676458928
+      ],
+      "ntfs3": [
+        2.439833565537769,
+        2.1525337722393822,
+        2.624055034047198
+      ]
+    }
+  }
+}
