@@ -12,32 +12,18 @@ def instrument(dst,f):
  t.instrument(dst,f)
  shutil.copy(H/'fixed_capture.rs',dst/'fixed_capture.rs')
  p=dst/'parser.rs';p.write_text(once(p.read_text(),'mod swap_group_lab;','mod swap_group_lab;\n#[path="fixed_capture.rs"] mod fixed_capture_lab;'))
- p=dst/'guest_swap_kernel.h';s=p.read_text()
+ p=dst/'guest_swap_kernel.h'
+ p.write_text(mixed_kernel(p.read_text()))
+def mixed_kernel(s):
  s=s.replace('RNSW4K02','RNMX4K03').replace('put_unaligned_le32(2,out+40);','put_unaligned_le32(3,out+40);')
  s=once(s,'#define LIMIT_EPOCH','#define FIX_GUARD 5U\n#define FIX_ACTIVE 6U\n#define FIX_CLEAN 7U\n#define FIX_ABORT 8U\n#define LIMIT_EPOCH')
+ s=once(s,'static bool valid_choice(', (H/'mixed_history.h').read_text()+'\nstatic bool valid_choice(')
  s=once(s,'return s->state<=CLEAN_NEW&&','return s->state<=FIX_ABORT&&')
- s=once(s,'static int select_marker(','''/* A valid immediately adjacent predecessor from either surviving bank cannot
- * describe another family, generation, attempt or decision. A bank may be
- * unreadable/absent while replacing the previous-previous decision, so
- * availability never rests on a fabricated third history. */
-static bool mx_edge(const struct typed_choice *p,const struct typed_choice *n)
-{
-    if(n->seq!=p->seq+1)return false;
-    if(n->state==GUARD||n->state==FIX_GUARD)
-        return (p->state==INIT||p->state==CLEAN_NEW||p->state==CLEAN_OLD||
-            p->state==FIX_CLEAN||p->state==FIX_ABORT)&&n->attempt==p->attempt+1&&n->old_epoch==current_epoch(p);
-    if(n->attempt!=p->attempt||n->old_epoch!=p->old_epoch||n->digest!=p->digest)return false;
-    return (p->state==GUARD&&(n->state==ACTIVE||n->state==CLEAN_OLD))||
-        (p->state==ACTIVE&&n->state==CLEAN_NEW)||
-        (p->state==FIX_GUARD&&(n->state==FIX_ACTIVE||n->state==FIX_ABORT))||
-        (p->state==FIX_ACTIVE&&n->state==FIX_CLEAN);
-}
-static int select_marker(''')
+ s=once(s,'s->seq>=s->attempt&&s->seq<=LIMIT_EPOCH*3&&','mx_reachable(s)&&')
  s=once(s,'    return found?0:-EUCLEAN;','''    if(!found)return -EUCLEAN;
-    for(i=0;i<4;i++)if(valid[i]){
-        if(latest->seq-seen[i].seq>2)return -EUCLEAN;
-        for(j=0;j<4;j++)if(valid[j]&&seen[i].seq+1==seen[j].seq&&!mx_edge(&seen[i],&seen[j]))return -EUCLEAN;
-    }
+    for(i=0;i<4;i++)if(valid[i])
+        for(j=0;j<4;j++)if(valid[j]&&seen[i].seq<seen[j].seq&&!mx_path(&seen[i],&seen[j]))
+            return -EUCLEAN;
     return 0;''')
  s=once(s,'        if(memcmp(w->a,"RNMX4K03",8)','        if(!memcmp(w->a,"RNSW4K02",8))return -EUCLEAN; /* no silent old-format downgrade */\n        if(memcmp(w->a,"RNMX4K03",8)')
  s=once(s,'static int prepare_view(', (H/'fixed_ops.h').read_text()+'\nstatic int prepare_view(')
@@ -52,7 +38,7 @@ static int select_marker(''')
  s=once(s,'static ssize_t swap_write(', (H/'fixed_write.h').read_text()+'\nstatic ssize_t swap_write(')
  s=once(s,'    bool consumed=false,mutating=false,invalidating=false,clean=false;ssize_t rc=-EOPNOTSUPP;','    bool consumed=false,mutating=false,invalidating=false,clean=false;ssize_t rc=-EOPNOTSUPP;\n    if(count==B)return fx_write(iocb,from);')
  s=once(s,'selected.state==GUARD||selected.state==ACTIVE||selected.attempt','selected.state==GUARD||selected.state==ACTIVE||selected.state==FIX_GUARD||selected.state==FIX_ACTIVE||selected.attempt')
- p.write_text(s)
+ return s
 def mkmarker(cookie,state,seq,attempt,epoch,digest):
  x=(b'RNMX4K03'+cookie+struct.pack('<IIQQQI',3,state,seq,attempt,epoch,digest)).ljust(B-4,b'\0')
  return x+struct.pack('<I',t.crc(x))
@@ -140,16 +126,32 @@ def run():
     assert ('MIXED_FIXED_FSYNC_ACK=1' in log)==(cut==36)
     d=wire(test,f,oldpage,cut)
     if cut==32:
-     # Fresh sealed descriptor with forged physical address: must refuse
-     # before *any* disk byte changes, despite internally correct CRCs.
-     bad=root/'bad.img';shutil.copyfile(test,bad);op=bytearray(d)
-     struct.pack_into('<Q',op,104,f['ranges'][0]+OFF)
-     t.write_at(bad,c+4*B,op);t.write_at(bad,c+2*B,mkmarker(f['cookie'],6,5,2,1,t.crc(op))*2)
-     h=hashlib.sha256(bad.read_bytes()).digest();boot(bad,[],2);assert hashlib.sha256(bad.read_bytes()).digest()==h;bad.unlink()
-     # Replace *both* predecessor replicas with a valid same-sequence wrong
-     # family. Individually well-formed decisions, impossible adjacent edge.
-     shutil.copyfile(test,bad);t.write_at(bad,c,mkmarker(f['cookie'],1,4,2,1,t.crc(d))*2)
-     h=hashlib.sha256(bad.read_bytes()).digest();boot(bad,[],2);assert hashlib.sha256(bad.read_bytes()).digest()==h;bad.unlink()
+     def refuse(markers,descriptor=d):
+      bad=root/'bad.img';shutil.copyfile(test,bad)
+      assert len(markers)==4*B
+      t.write_at(bad,c,markers);t.write_at(bad,c+4*B,descriptor)
+      h=hashlib.sha256(bad.read_bytes()).digest();boot(bad,[],2)
+      assert hashlib.sha256(bad.read_bytes()).digest()==h;bad.unlink()
+     def mark(state,descriptor=d):
+      return mkmarker(f['cookie'],state,4 if state in (1,5) else 5,2,1,t.crc(descriptor))
+     # Keep both decisions consistent so the address check is exercised.
+     op=bytearray(d);struct.pack_into('<Q',op,104,f['ranges'][0]+OFF)
+     refuse(mark(5,op)*2+mark(6,op)*2,op)
+     refuse(mark(1)*2+mark(6)*2)  # wrong family at the adjacent sequence
+     # Lost seq 4, interrupted replacement of seq 3 by seq 5. A fixed
+     # commit at seq 3 cannot account for the move to epoch 1.
+     missing=bytes(2*B)
+     wrong=mkmarker(f['cookie'],7,3,1,0,t.crc(t.desc(f,1,1,0,v1)))
+     refuse(missing+wrong+mark(6))
+     # Positive control with the actual prior ownership commit.
+     with s1.open('rb') as previous:
+      previous.seek(c+2*B);prior=previous.read(B)
+     gap=root/'gap.img';shutil.copyfile(test,gap)
+     t.write_at(gap,c,missing+prior+mark(6))
+     boot(gap,[v0,vfix,v2],1,first=1);exactmeta(gap,seed,f,1,[v0,vfix,v2],bmp)
+     recovered=hashlib.sha256(gap.read_bytes()).digest()
+     boot(gap,[v0,vfix,v2],1,first=1)
+     assert hashlib.sha256(gap.read_bytes()).digest()==recovered;gap.unlink()
      # Explicit sub-4K torn HOME; rekill after real recovery HOME fence.
      t.write_at(test,f['ranges'][1]+OFF,patch[:512]+oldpage[512:1536]+patch[1536:2048]+oldpage[2048:])
      boot(test,[v0,v1,vfix],1,35,2);wire(test,f,oldpage,35)
