@@ -37,6 +37,9 @@ for i,typ,w1,f1,w2,f2,dr in re.findall(r'^\| (\d+) \| (native|extent|128 KiB plu
 for desc,k in [('2×16 МиБ целиком, неактивный extent',5),('16 МиБ: первый durable pwrite+fsync, без финального unmount',2)]:
  x,y=([sum(d[(i,t)][:k])for i in range(1,7)] for t in ('extent','native'))
  out.append(f'| {desc} | {num(st.median(x))} | {num(st.median(y))} | {ratio_cell(ratios(x,y))} | — | [9d03951]({url}) |')
+put('64×16 КиБ, единая схема: только S',22,'2af6122','unified-range/fair-results','S')
+put('64×16 КиБ, единая схема: только F',22,'2af6122','unified-range/fair-results','F')
+put('64×16 КиБ, F без снятия native Dirty между fsync',22,'2af6122','fixed-session-open/paired-results','held')
 put('64×16 КиБ, обычный полный DATA WAL',22,'2af6122','packed-baseline/fullpage-64x16k','generic')
 put('64×16 КиБ, полная страница без чтения предшественника',22,'2af6122','packed-baseline/fullpage-64x16k','fullpage')
 put('64×16 КиБ, одна pending F-публикация',27,'4cc6796','fixed-durable-overlay/paired-results','overlay')
@@ -61,9 +64,37 @@ for grp in ['1','8']:
 put('16×128 КиБ одного диапазона, 2 fsync по 8 записей: 256 КиБ уникальных байтов',39,'eb21a82','ownership-wide/hot-repeat-128k','vector','warm_ns',other='stock')
 put('Два файла: 2×24 синхронизированных 16 КиБ, без группировки',42,'ba9d703','multifile-cohort/paired-dual-24x16k','separate')
 put('Два файла: 2×24 синхронизированных 16 КиБ, объединённый WAL',42,'ba9d703','multifile-cohort/paired-dual-24x16k','cohort')
+put('Полные 16 МиБ: 128×128 КиБ, fsync по 1 МиБ, cap=1 МиБ',41,'2236af3','ownership-span-window/full-16m-latin','span256','warm_ns',other='stock')
+put('Тот же полный поток 16 МиБ, включая cold mount и unmount',41,'2236af3','ownership-span-window/full-16m-latin','span256','cold_total_ns',other='stock')
 for n,k,p,m,d in [(23,'adf8633','ownership-super/super-paired-results','road','полный исходный контроль'),(25,'bfa3f44','ownership-super/cold-affine-paired-results','road','ускоренный полный контроль'),(33,'734a66d','ownership-leaf/clean-rw-latin','strict','строгая проверка всего файла'),(33,'734a66d','ownership-leaf/clean-rw-latin','on_touch','проверка при первом доступе')]:
  put('16×8 КиБ, cold mount → unmount: '+d,n,k,p,m,'mount_to_drain_ns')
  if n==33:put('16×8 КиБ, warm: '+d,n,k,p,m,'total_ns')
+# Independent historical read-only workloads. Report the stat per round
+# (median of its repeats), then all three Road/native ratios in that order.
+import csv,io
+rk=git('rev-parse','2af6122^{commit}')
+def read_blob(name):return git('show',rk+':'+name)
+rr=list(csv.DictReader(io.StringIO(read_blob('results/readperf/all-benchmark-samples.csv'))))
+out+=['','### Чтение: отдельный RO-драйвер и отдельные тесты',
+      'Это прежние замеры одинаковых данных в гостевом page cache: cold — после сброса кэша гостя, не физически холодный SSD. Они не измеряют ни запись, ни чтение через новый незакрытый DATA-журнал. Здесь снова приведено **время Road / время ntfs3**, не обратный коэффициент. В каждой из трёх серий контрольный результат — медиана повторов.','',
+      '| Нагрузка | Кэш | Road, мс | ntfs3, мс | Road/ntfs3 по сериям | Источник |',
+      '|---|---|---:|---:|---|---|']
+def ro_line(name,cache,x,y,url):out.append(f'| {name} | {cache} | {num(st.median([v for group in x for v in group]))} | {num(st.median([v for group in y for v in group]))} | {ratio_cell(ratios([st.median(j)for j in x],[st.median(j)for j in y]))} | [сырые замеры]({url}) |')
+for task,name in [('seq64MiB','64 МиБ последовательно'),('random4KiB','2048 случайных чтений по 4 КиБ'),('list180x10','Список 180 записей каталога ×10')]:
+ for state in ['cold','warm']:
+  def times(driver):
+   return [[float(r['ms'])for r in rr if r['run']=='readperf-final-bench-'+str(i) and r['workload']==task and r['cache']==state and r['driver']==driver]for i in [1,2,3]]
+  x,y=times('rustntfs'),times('ntfs3');assert all(len(z)==3 for z in x+y)
+  ro_line(name,state,x,y,f'https://github.com/manysuq/RoadNTFS/blob/{rk}/results/readperf/all-benchmark-samples.csv')
+ff=read_blob('results/readspan-compare-raw.txt')
+for target,name in [('4096-runs random4K cold','4096 экстентов: случайные чтения по 4 КиБ'),('81-runs seq128K cold','81 экстент: последовательное чтение по 128 КиБ')]:
+ a=[];b=[]
+ for l in ff.splitlines():
+  if not l.startswith('READSPAN_COMPARE '+target+':'):continue
+  mat=re.search(r'; new [0-9.]+ \[([^]]+)\]; native [0-9.]+ \[([^]]+)\]',l);assert mat,l
+  a.append([float(v)for v in mat[1].split(',')]);b.append([float(v)for v in mat[2].split(',')])
+ assert len(a)==3 and all(len(z)==6 for z in a+b)
+ ro_line(name,'cold',a,b,f'https://github.com/manysuq/RoadNTFS/blob/{rk}/results/readspan-compare-raw.txt')
 out+=['','### Что именно доказано','',
 '* В ночных ветках успешный обычный fsync, штатное закрытие и чтение после холодного монтирования подтверждены только на зарегистрированных тестовых томах. Штатный Linux ntfs3 читал полные ожидаемые файлы. В отдельных ветках независимая проверка сверяла весь 128-МиБ образ. Это **не** гарантия после пропадания питания, не квалификация реального SSD, Windows или произвольного NTFS-тома.',
 '* Историческая квалификация отдельного протокола: [машиночитаемый протокол прежнего typed split](https://github.com/manysuq/RoadNTFS/blob/ac1ec3bc0a86e9107beaf52f339664854383d9dd/research/power-cut/typed-split-verified.json). Она не переносится автоматически на ночные форматы. Новый независимый power-loss тест здесь не заявляется.',

@@ -8,6 +8,9 @@
 |---|---:|---:|---|---|---|
 | 2×16 МиБ целиком, неактивный extent | 570.51 | 326.69 | 1.905× (1.390, 1.392, 1.999, 1.811, 2.635, 2.184) | — | [9d03951](https://github.com/manysuq/RoadNTFS/blob/9d03951a4032be5cb10b0d593ae8fff124eb8bb4/research/ownership-swap/EXTENT_IO.md) |
 | 16 МиБ: первый durable pwrite+fsync, без финального unmount | 275.01 | 187.85 | 1.497× (0.916, 1.439, 1.555, 1.439, 2.382, 1.674) | — | [9d03951](https://github.com/manysuq/RoadNTFS/blob/9d03951a4032be5cb10b0d593ae8fff124eb8bb4/research/ownership-swap/EXTENT_IO.md) |
+| 64×16 КиБ, единая схема: только S | 2647.19 | 343.40 | 5.891× (5.891, 13.845, 5.557) | 4352 · 640 / 1536 · 65 | [#22·2af6122](https://github.com/manysuq/RoadNTFS/blob/2af6122cf8725678fd502f9238fdfb0bb9992e97/research/unified-range/fair-results.json) |
+| 64×16 КиБ, единая схема: только F | 2338.53 | 343.40 | 7.535× (7.535, 11.247, 3.804) | 5888 · 576 / 1536 · 65 | [#22·2af6122](https://github.com/manysuq/RoadNTFS/blob/2af6122cf8725678fd502f9238fdfb0bb9992e97/research/unified-range/fair-results.json) |
+| 64×16 КиБ, F без снятия native Dirty между fsync | 1401.52 | 285.64 | 4.907× (4.907, 4.019, 5.493) | 4880 · 450 / 1536 · 65 | [#22·2af6122](https://github.com/manysuq/RoadNTFS/blob/2af6122cf8725678fd502f9238fdfb0bb9992e97/research/fixed-session-open/paired-results.json) |
 | 64×16 КиБ, обычный полный DATA WAL | 681.11 | 385.23 | 1.768× (2.183, 1.768, 1.504) | 2816 · 256 / 1536 · 65 | [#22·2af6122](https://github.com/manysuq/RoadNTFS/blob/2af6122cf8725678fd502f9238fdfb0bb9992e97/research/packed-baseline/fullpage-64x16k.json) |
 | 64×16 КиБ, полная страница без чтения предшественника | 661.57 | 385.23 | 1.640× (1.640, 1.717, 1.547) | 2816 · 256 / 1536 · 65 | [#22·2af6122](https://github.com/manysuq/RoadNTFS/blob/2af6122cf8725678fd502f9238fdfb0bb9992e97/research/packed-baseline/fullpage-64x16k.json) |
 | 64×16 КиБ, одна pending F-публикация | 1663.28 | 350.09 | 4.682× (4.682, 4.249, 5.432) | 4880 · 450 / 1528–1536 · 65 | [#27·4cc6796](https://github.com/manysuq/RoadNTFS/blob/4cc6796cd503e3ea427407ab0e659aafe917fac7/research/fixed-durable-overlay/paired-results.json) |
@@ -32,12 +35,28 @@
 | 16×128 КиБ одного диапазона, 2 fsync по 8 записей: 256 КиБ уникальных байтов | 82.59 | 57.08 | 1.474× (1.818, 0.882, 1.474) | 320 · 10 / 272 · 3 | [#39·eb21a82](https://github.com/manysuq/RoadNTFS/blob/eb21a821a1cf9cd0bc5ff033a3da41c8c275fae0/research/ownership-wide/hot-repeat-128k.json) |
 | Два файла: 2×24 синхронизированных 16 КиБ, без группировки | 632.53 | 283.29 | 1.788× (1.788, 0.747, 2.233) | 2112 · 192 / 1068–1072 · 49 | [#42·ba9d703](https://github.com/manysuq/RoadNTFS/blob/ba9d703ba14978ece82c73079eb121dc559d8b15/research/multifile-cohort/paired-dual-24x16k.json) |
 | Два файла: 2×24 синхронизированных 16 КиБ, объединённый WAL | 817.26 | 283.29 | 2.666× (3.181, 1.060, 2.666) | 1824–1836 · 96–100 / 1068–1072 · 49 | [#42·ba9d703](https://github.com/manysuq/RoadNTFS/blob/ba9d703ba14978ece82c73079eb121dc559d8b15/research/multifile-cohort/paired-dual-24x16k.json) |
+| Полные 16 МиБ: 128×128 КиБ, fsync по 1 МиБ, cap=1 МиБ | 568.05 | 326.85 | 1.738× (2.672, 1.256, 1.738) | 16560 · 38 / 16512 · 17 | [#41·2236af3](https://github.com/manysuq/RoadNTFS/blob/2236af3f1625ddb4def50e3059617705a1dca619/research/ownership-span-window/full-16m-latin.json) |
+| Тот же полный поток 16 МиБ, включая cold mount и unmount | 1109.00 | 383.03 | 2.895× (2.920, 2.151, 2.895) | — | [#41·2236af3](https://github.com/manysuq/RoadNTFS/blob/2236af3f1625ddb4def50e3059617705a1dca619/research/ownership-span-window/full-16m-latin.json) |
 | 16×8 КиБ, cold mount → unmount: полный исходный контроль | 1198.06 | 121.64 | 8.881× (11.731, 8.881, 8.605) | — | [#23·adf8633](https://github.com/manysuq/RoadNTFS/blob/adf8633ec608916da45735e3dd357fac41145138/research/ownership-super/super-paired-results.json) |
 | 16×8 КиБ, cold mount → unmount: ускоренный полный контроль | 512.15 | 106.56 | 4.562× (6.351, 4.562, 4.429) | — | [#25·bfa3f44](https://github.com/manysuq/RoadNTFS/blob/bfa3f44bf183fdab60b18391e7766a94d9f87048/research/ownership-super/cold-affine-paired-results.json) |
 | 16×8 КиБ, cold mount → unmount: строгая проверка всего файла | 1155.84 | 92.43 | 13.215× (13.215, 12.505, 18.484) | — | [#33·734a66d](https://github.com/manysuq/RoadNTFS/blob/734a66d9604527992c2c9116f43dbd6a3b4a50e0/research/ownership-leaf/clean-rw-latin.json) |
 | 16×8 КиБ, warm: строгая проверка всего файла | 145.13 | 48.55 | 2.971× (2.793, 3.283, 2.971) | 304 · 38 / 248–256 · 17 | [#33·734a66d](https://github.com/manysuq/RoadNTFS/blob/734a66d9604527992c2c9116f43dbd6a3b4a50e0/research/ownership-leaf/clean-rw-latin.json) |
 | 16×8 КиБ, cold mount → unmount: проверка при первом доступе | 210.30 | 92.43 | 2.440× (2.440, 2.153, 2.624) | — | [#33·734a66d](https://github.com/manysuq/RoadNTFS/blob/734a66d9604527992c2c9116f43dbd6a3b4a50e0/research/ownership-leaf/clean-rw-latin.json) |
 | 16×8 КиБ, warm: проверка при первом доступе | 114.91 | 48.55 | 2.516× (2.516, 2.111, 3.048) | 304 · 38 / 248–256 · 17 | [#33·734a66d](https://github.com/manysuq/RoadNTFS/blob/734a66d9604527992c2c9116f43dbd6a3b4a50e0/research/ownership-leaf/clean-rw-latin.json) |
+
+### Чтение: отдельный RO-драйвер и отдельные тесты
+Это прежние замеры одинаковых данных в гостевом page cache: cold — после сброса кэша гостя, не физически холодный SSD. Они не измеряют ни запись, ни чтение через новый незакрытый DATA-журнал. Здесь снова приведено **время Road / время ntfs3**, не обратный коэффициент. В каждой из трёх серий контрольный результат — медиана повторов.
+
+| Нагрузка | Кэш | Road, мс | ntfs3, мс | Road/ntfs3 по сериям | Источник |
+|---|---|---:|---:|---|---|
+| 64 МиБ последовательно | cold | 82.05 | 85.78 | 0.945× (0.973, 0.933, 0.945) | [сырые замеры](https://github.com/manysuq/RoadNTFS/blob/2af6122cf8725678fd502f9238fdfb0bb9992e97/results/readperf/all-benchmark-samples.csv) |
+| 64 МиБ последовательно | warm | 21.00 | 20.89 | 1.001× (1.027, 1.001, 0.985) | [сырые замеры](https://github.com/manysuq/RoadNTFS/blob/2af6122cf8725678fd502f9238fdfb0bb9992e97/results/readperf/all-benchmark-samples.csv) |
+| 2048 случайных чтений по 4 КиБ | cold | 329.95 | 328.14 | 0.987× (1.049, 0.969, 0.987) | [сырые замеры](https://github.com/manysuq/RoadNTFS/blob/2af6122cf8725678fd502f9238fdfb0bb9992e97/results/readperf/all-benchmark-samples.csv) |
+| 2048 случайных чтений по 4 КиБ | warm | 4.55 | 4.38 | 1.027× (1.027, 0.981, 1.034) | [сырые замеры](https://github.com/manysuq/RoadNTFS/blob/2af6122cf8725678fd502f9238fdfb0bb9992e97/results/readperf/all-benchmark-samples.csv) |
+| Список 180 записей каталога ×10 | cold | 3.86 | 15.61 | 0.247× (0.495, 0.241, 0.247) | [сырые замеры](https://github.com/manysuq/RoadNTFS/blob/2af6122cf8725678fd502f9238fdfb0bb9992e97/results/readperf/all-benchmark-samples.csv) |
+| Список 180 записей каталога ×10 | warm | 0.65 | 3.01 | 0.197× (0.268, 0.197, 0.178) | [сырые замеры](https://github.com/manysuq/RoadNTFS/blob/2af6122cf8725678fd502f9238fdfb0bb9992e97/results/readperf/all-benchmark-samples.csv) |
+| 4096 экстентов: случайные чтения по 4 КиБ | cold | 124.47 | 917.44 | 0.133× (0.249, 0.129, 0.133) | [сырые замеры](https://github.com/manysuq/RoadNTFS/blob/2af6122cf8725678fd502f9238fdfb0bb9992e97/results/readspan-compare-raw.txt) |
+| 81 экстент: последовательное чтение по 128 КиБ | cold | 13.43 | 24.84 | 0.523× (0.600, 0.523, 0.518) | [сырые замеры](https://github.com/manysuq/RoadNTFS/blob/2af6122cf8725678fd502f9238fdfb0bb9992e97/results/readspan-compare-raw.txt) |
 
 ### Что именно доказано
 
