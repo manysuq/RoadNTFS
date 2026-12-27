@@ -1,0 +1,71 @@
+#!/usr/bin/env python3
+"""Regenerate the morning scoreboard from already-fetched Git objects. No device I/O."""
+import json,re,subprocess as sp,statistics as st
+from pathlib import Path
+here=Path(__file__).resolve().parent
+def git(*a): return sp.check_output(['git','-C',str(here),*a],text=True).strip()
+def ratios(s,t): return [x/y for x,y in zip(s,t)]
+def num(x): return f'{x:.2f}'
+def ratio_cell(xs):return f'{st.median(xs):.3f}× ('+', '.join(f'{x:.3f}' for x in xs)+')'
+def get(sha,file):
+ r=git('rev-parse',sha+'^{commit}'); return git('show',r+':research/'+file),f'https://github.com/manysuq/RoadNTFS/blob/{r}/research/{file}'
+out=['# RoadNTFS: сравнительные замеры записи','',
+'Облачная QEMU TCG, синтетические NTFS-образы. Набор строк ниже не является сравнением версий на одном бенчмарке: сравнивать можно только внутри одной строки. 1,00× означает равное время; 2,00× означает, что экспериментальному драйверу потребовалось вдвое больше времени. Все проверенные изменения в отдельных черновиках, не в основной ветке.',
+'','Время — медианы по режимам в миллисекундах; коэффициент — медиана **парных** отношений с тремя индивидуальными значениями (шесть для 16 МиБ). Эти две статистики не обязаны давать одно и то же. Если не отмечено иначе, измерен путь после открытия файла до завершения последнего unmount, а не только fsync. Счётчики относятся к гостевому блочному устройству; это не измерения физического SSD.','',
+'| Нагрузка / вариант | Road, мс | ntfs3, мс | Road/ntfs3, по парам | Запись КиБ · flush (Road / ntfs3) | Источник |',
+'|---|---:|---:|---|---|---|']
+def disk(row):
+ for wk,fk in [('total_wr','total_flushes'),('work_wr','work_fl'),('wr','flush'),('wr','fl')]:
+  if wk in row and fk in row:return int(row[wk])*.5,int(row[fk])
+ return None
+def disp(vals):
+ u=sorted(set(vals));return f'{u[0]:g}' if len(u)==1 else f'{u[0]:g}–{u[-1]:g}'
+def put(desc,n,k,path,mode,key='total_ns',label=None,sub=None,other='ntfs3'):
+ blob,url=get(k,path+'.json'); data=json.loads(blob); data=data[sub] if sub is not None else data
+ cases=next((data[v] for v in ['rows','cases','runs'] if v in data),data) if isinstance(data,dict) else data
+ def rows(name):return sorted([r for r in cases if r.get('driver',r.get('mode'))==name],key=lambda r:r['trial'])
+ a,b=rows(mode),rows(other);assert a and len(a)==len(b) and [r['trial'] for r in a]==[r['trial'] for r in b],(path,mode,other)
+ x,y=([r[key]/1e6 for r in v]for v in [a,b])
+ def ds(v):
+  z=[disk(r) for r in v];return disp([j[0]for j in z])+' · '+disp([j[1]for j in z]) if all(z) else '—'
+ io=ds(a)+' / '+ds(b) if key in ['total_ns','warm_ns'] else '—'
+ out.append(f'| {desc} | {num(st.median(x))} | {num(st.median(y))} | {ratio_cell(ratios(x,y))} | {io} | [#{n}·{k[:7]}]({url}) |')
+blob,url=get('9d03951','ownership-swap/EXTENT_IO.md')
+d={}
+for i,typ,w1,f1,w2,f2,dr in re.findall(r'^\| (\d+) \| (native|extent|128 KiB plug) \| ([\d.]+) \| ([\d.]+) \| ([\d.]+) \| ([\d.]+) \| ([\d.]+) \|$',blob,re.M):
+ d[(int(i),typ)]=list(map(float,[w1,f1,w2,f2,dr]))
+for desc,k in [('2×16 МиБ целиком, неактивный extent',5),('16 МиБ: первый durable pwrite+fsync, без финального unmount',2)]:
+ x,y=([sum(d[(i,t)][:k])for i in range(1,7)] for t in ('extent','native'))
+ out.append(f'| {desc} | {num(st.median(x))} | {num(st.median(y))} | {ratio_cell(ratios(x,y))} | — | [9d03951]({url}) |')
+put('64×16 КиБ, обычный полный DATA WAL',22,'2af6122','packed-baseline/fullpage-64x16k','generic')
+put('64×16 КиБ, полная страница без чтения предшественника',22,'2af6122','packed-baseline/fullpage-64x16k','fullpage')
+put('64×16 КиБ, одна pending F-публикация',27,'4cc6796','fixed-durable-overlay/paired-results','overlay')
+put('64×16 КиБ, двухслотовый F с отложенным HOME',31,'f7a62a9','fixed-checkpoint-pipeline/matched-64x16k','pipeline')
+put('64×16 КиБ, F с одной проверкой владения на вызов',31,'f7a62a9','fixed-scope-proof/matched-64x16k','shared')
+put('8×(16 КиБ запись + fsync + 16 МиБ чтение и сравнение)',29,'ed24f85','fixed-cache-range/results','range')
+for desc,n,k,p,m in [
+ ('16×8 КиБ разнесённые страницы, базовая смена владельцев',20,'d060667','ownership-range/range-paired-results','road'),
+ ('16×8 КиБ, общий native guard на сессию',21,'d1a4fd4','ownership-session/session-paired-results','road'),
+ ('16×8 КиБ, отложенная публикация HOME',23,'adf8633','ownership-super/super-paired-results','road'),
+ ('16×8 КиБ, резерв уменьшен с 16 МиБ до 256 КиБ',28,'1fab1a1','ownership-pool-write/matched-16x8k','road'),
+ ('40×8 КиБ вперёд, явный возврат 64 страниц',30,'b6147e8','ownership-turnover/forward-3-pairs','road'),
+ ('40×8 КиБ вперёд, скользящий обмен',36,'e264470','ownership-sliding/paired-forward','sliding'),
+ ('27×8 КиБ O_DSYNC+fsync: исходная общая S/F',35,'0362b3d','ownership-coalesced-eviction/pressure27-latin','joint'),
+ ('Тот же след: S с ограниченным обменом',35,'0362b3d','ownership-coalesced-eviction/pressure27-latin','combined'),
+ ('Тот же след, другая серия: S/F с раздельными content/layout',34,'c4a16cd','compact-joint-layout/paired-results','layout'),
+ ('Тот же след, другая серия: подготовленная общая S/F',34,'82fbde0','compact-joint-prepared/paired-results','prepared'),
+ ('Тот же след, другая серия: S с проекцией слотов',38,'52fc749','ownership-slot-projection/steady-27','projected')]:put(desc,n,k,p,m)
+for grp in ['1','8']:
+ for desc,key in [('warm','warm_ns'),('cold mount → unmount','cold_total_ns')]:
+  put('16×128 КиБ O_RDWR, fsync через '+('128 КиБ' if grp=='1' else '1 МиБ')+', '+desc,39,'3cb8c02','ownership-wide/paired-128k','vector',key,sub=grp,other='stock')
+for n,k,p,m,d in [(23,'adf8633','ownership-super/super-paired-results','road','полный исходный контроль'),(25,'bfa3f44','ownership-super/cold-affine-paired-results','road','ускоренный полный контроль'),(33,'734a66d','ownership-leaf/clean-rw-latin','strict','строгая проверка всего файла'),(33,'734a66d','ownership-leaf/clean-rw-latin','on_touch','проверка при первом доступе')]:
+ put('16×8 КиБ, cold mount → unmount: '+d,n,k,p,m,'mount_to_drain_ns')
+ if n==33:put('16×8 КиБ, warm: '+d,n,k,p,m,'total_ns')
+out+=['','### Что именно доказано','',
+'* В ночных ветках успешный обычный fsync, штатное закрытие и чтение после холодного монтирования подтверждены только на зарегистрированных тестовых томах. Штатный Linux ntfs3 читал полные ожидаемые файлы. В отдельных ветках независимая проверка сверяла весь 128-МиБ образ. Это **не** гарантия после пропадания питания, не квалификация реального SSD, Windows или произвольного NTFS-тома.',
+'* Историческая квалификация отдельного протокола: [машиночитаемый протокол прежнего typed split](https://github.com/manysuq/RoadNTFS/blob/ac1ec3bc0a86e9107beaf52f339664854383d9dd/research/power-cut/typed-split-verified.json). Она не переносится автоматически на ночные форматы. Новый независимый power-loss тест здесь не заявляется.',
+'* Строгий cold читает и проверяет все 16 МиБ до открытия. On-touch меняет **момент обнаружения**: проверяет страницу перед первым чтением или заменой, затем сверяет весь файл в отдельном строгом проходе. Поэтому ускорение открытия не считается ускорением записи.',
+'* Автоматический выбор #34 разделяет решения S (изменить размещение) и F (сохранить размещение, записать DATA через журнал). Последовательность 15S→8F→4S действительно выполнена; в версии с отдельным layout generation F больше не переписывает неизменные FILE. Частичные записи через реальные фрагменты при разных LCN прошли [на dc7d9cc](https://github.com/manysuq/RoadNTFS/blob/dc7d9cc1d6a24e7cc83e8a5ad2807ce861c5cdf0/research/compact-joint-fragmented/README.md).',
+'* Хороший результат #29 относится к перечитыванию всех 16 МиБ **после каждой** записи: 128 МиБ проверенных чтений, лишь 128 КиБ записи. По нему нельзя заявлять равенство скорости записи. Полноценная поддержка произвольных файлов, роста/аллокатора и native timestamps также не следует из тестов перезаписи фиксированного DATA.',
+'','Скрипт update.py читает указанные Git-объекты и обновляет только эту таблицу; не запускает ВМ и не использует сеть. При свежем клоне нужно предварительно получить соответствующие ветки черновиков.']
+(here/'README.md').write_text('\n'.join(out)+'\n')
