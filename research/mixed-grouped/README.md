@@ -62,3 +62,21 @@ ratio. Do not compare these numbers with a different write size, acknowledgment
 contract or guest stack. The stock driver does not implement the experimental
 fixed redo protocol. Running this ordinary-operations gate does not qualify
 power-loss recovery or performance on physical hardware.
+
+## Observed, ordinary QEMU results
+
+Both original #18 layouts passed the clean S→F→cold→S→stock ntfs3 handoff.
+On the new split-layout case, one 16 KiB write submitted **92 KiB**, versus
+**224 KiB** for four 4 KiB syscalls with one final fsync and the same final
+bytes. Both passed whole-file verification, byte-identical clean remount,
+another ownership exchange and stock ntfs3 RO. All four admitted lengths,
+an exact-EOF endpoint and overlapping bank/target reuse passed separately.
+This is **58.9% fewer submitted bytes**, not a 58.9% speed improvement.
+
+On the different sixteen-transaction timing workload, the three paired
+RoadNTFS/ntfs3 elapsed-time ratios (last syncfs included) were **2.90,
+6.56 and 2.55**; median **2.90**. Physical writes were **1472 KiB vs 384
+KiB** in all runs for 256 KiB of requested data. That gap remains material;
+host noise is visible. This does not revise earlier 16 MiB one-copy results.
+See [machine-readable results](ordinary-results.json) for all six unrounded
+samples, exact environment, and separate pwrite/fsync time.
