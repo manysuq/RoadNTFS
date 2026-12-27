@@ -7,6 +7,7 @@
 #define FX_TABLE 112U
 static_assert(1+2*FX_MAX==DES_PAGES);
 struct fx_range {u64 off, phys[FX_MAX];u32 n;};
+extern int rntfs_fx_native_runs(void *,const void *,u64,u16,struct mv_run *,u32 *,u8 *,u8 *);
 extern int rntfs_fx_range(void *,const void *,u64,u16,u64,u32,u64 *,u8 *,u8 *);
 static bool fx_bounds(u64 off,u32 n)
 {
@@ -17,21 +18,34 @@ static u8 *fx_old(struct typed_work *w,u32 i) {return w->desc+(1+i)*B;}
 static u8 *fx_new(struct typed_work *w,const struct fx_range *r,u32 i) {return w->desc+(1+r->n+i)*B;}
 static int fx_plan(struct super_block *sb,struct typed_work *w,u64 epoch,struct fx_range *r)
 {
-    struct rntfs_sb *mnt=sb->s_fs_info;u32 i;int rc;
+    struct rntfs_sb *mnt=sb->s_fs_info;u32 i,nr[2]={},j;u64 scratch[FX_MAX]={};int rc;
     if(!fx_bounds(r->off,r->n))return -EUCLEAN;
     rc=rntfs_fx_range(sb,mnt->parser,SWAP_TARGET,SWAP_TARGET_SEQ,r->off,r->n,r->phys,w->a,w->b);
     if(rc)return rc;
-    for(i=0;i<r->n;i++)if(r->phys[i]!=swap_ranges[epoch%2]+r->off+(u64)i*B)return -EUCLEAN;
+    rc=rntfs_fx_native_runs(sb,mnt->parser,SWAP_TARGET,SWAP_TARGET_SEQ,w->runs[0],&nr[0],w->a,w->b);if(rc)return rc;
+    rc=rntfs_fx_native_runs(sb,mnt->parser,SWAP_RESERVED,SWAP_RESERVED_SEQ,w->runs[1],&nr[1],w->a,w->b);if(rc)return rc;
+    if(!mv_observe(&w->mv,epoch,swap_ranges[0]/B,swap_ranges[1]/B,w->runs[0],nr[0],w->runs[1],nr[1]))return -EUCLEAN;
+    for(i=0;i<r->n;i++){
+        u64 vcn=r->off/B+i;
+        for(j=0;j<nr[1];j++)if(vcn>=w->runs[1][j].vcn && vcn-w->runs[1][j].vcn<w->runs[1][j].n){
+            scratch[i]=(w->runs[1][j].lcn+vcn-w->runs[1][j].vcn)*B;break;
+        }
+        if(j==nr[1])return -EUCLEAN;
+    }
+    if(!mv_match_span(&w->mv,epoch,r->off/B,r->n,r->phys,scratch))return -EUCLEAN;
     return 0;
 }
 static void fx_header(u8 *out,struct typed_work *w,const struct fx_range *r,u64 seq,u64 attempt,u64 epoch)
 {
     u32 i;
-    memset(out,0,B);memcpy(out,"RNFXRG04",8);memcpy(out+8,swap_cookie,32);
-    put_unaligned_le32(4,out+40);put_unaligned_le32(2,out+44);
+    memset(out,0,B);memcpy(out,"RNFXMV05",8);memcpy(out+8,swap_cookie,32);
+    put_unaligned_le32(5,out+40);put_unaligned_le32(2,out+44);
     put_unaligned_le64(seq,out+48);put_unaligned_le64(attempt,out+56);put_unaligned_le64(epoch,out+64);
     put_unaligned_le64(SWAP_TARGET,out+72);put_unaligned_le16(SWAP_TARGET_SEQ,out+80);
     put_unaligned_le32(r->n,out+84);put_unaligned_le64(r->off,out+88);put_unaligned_le64((u64)r->n*B,out+96);
+    /* The F record must survive retirement of every preceding S slot. The
+     * surrounding descriptor also binds cookie, owner/sequence and epoch. */
+    memcpy(out+256,w->mv.target_side,MV_MASK_BYTES);
     for(i=0;i<r->n;i++){
         u8 *p=out+FX_TABLE+16*i;
         put_unaligned_le64(r->phys[i],p);put_unaligned_le32(typed_crc(fx_old(w,i),B),p+8);
@@ -70,6 +84,7 @@ static int fx_finish(struct super_block *sb,struct typed_work *w,struct typed_ch
     u32 i;int rc;
     if(s->state!=FIX_ACTIVE)return -EUCLEAN;
     rc=fx_plan(sb,w,s->old_epoch,&r);if(rc)return rc;
+    if(memcmp(w->mv.target_side,w->desc+256,MV_MASK_BYTES))return -EUCLEAN;
     /* Check every address before issuing the first HOME write. */
     for(i=0;i<r.n;i++)if(r.phys[i]!=get_unaligned_le64(w->desc+FX_TABLE+16*i))return -EUCLEAN;
     for(i=0;i<r.n;i++){rc=rntfs_write_disk_raw(sb,r.phys[i],fx_new(w,&r,i),B);if(rc)return rc;}

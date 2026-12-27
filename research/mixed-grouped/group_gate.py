@@ -11,16 +11,18 @@ t=m.t;g=m.g;N=m.N;B=m.B
 def instrument(path,f):
     m.instrument(path,f,fixed_dir=H)
     p=path/'guest_swap_kernel.h'
-    s=p.read_text().replace('"RNMX4K03"','"RNGR4K04"')
+    s=p.read_text().replace('"RNMX4K03"','"RNMV4K05"')
     s=m.once(s,'put_unaligned_le32(3,out+40);put_unaligned_le32(s->state,out+44);',
-             'put_unaligned_le32(4,out+40);put_unaligned_le32(s->state,out+44);')
+             'put_unaligned_le32(5,out+40);put_unaligned_le32(s->state,out+44);')
     s=m.once(s,'if(!memcmp(w->a,"RNSW4K02",8))',
-             'if(!memcmp(w->a,"RNSW4K02",8)||!memcmp(w->a,"RNMX4K03",8))')
+             'if(!memcmp(w->a,"RNSW4K02",8)||!memcmp(w->a,"RNMX4K03",8)||!memcmp(w->a,"RNGR4K04",8))')
     s=m.once(s,'if(count==B)return fx_write(iocb,from);','if(count&&count<=FX_MAX*B)return fx_write(iocb,from);')
+    shutil.copyfile(H.parent/'mixed-map-view/map_view.h',path/'map_view.h')
+    s=m.once(s,'struct typed_work {','#include "map_view.h"\nstruct typed_work {\n    struct mv_view mv;struct mv_run runs[2][32];')
     p.write_text(s)
 
 def initmark(f):
-    b=(b'RNGR4K04'+f['cookie']+struct.pack('<IIQQQI',4,0,0,0,0,0)).ljust(B-4,b'\0')
+    b=(b'RNMV4K05'+f['cookie']+struct.pack('<IIQQQI',5,0,0,0,0,0)).ljust(B-4,b'\0')
     return b+struct.pack('<I',t.crc(b))
 
 def guest(tmp):
@@ -61,6 +63,14 @@ def run(layout):
             rows=re.findall(r'RANGE_DISKSTATS mode=(\d+) sectors=(\d+)',log)
             assert len(rows)==1 and rows[0][0]==str(mode);counts[mode]=int(rows[0][1])
             t.exact(img,origin,f,1,[v0,result,v2],bitmap)
+            # Each selected F carries the current view, even after BOTH old S
+            # slots were overwritten by several successive F transactions.
+            attempt=2 if mode==4 else 5
+            desc=f['ranges'][2]+(4+9*(attempt%2))*B
+            with img.open('rb') as raw:
+                raw.seek(desc);hdr=raw.read(B)
+            assert hdr[:8]==b'RNFXMV05' and hdr[256:768]==bytes([255])*512
+            assert struct.unpack_from('<Q',hdr,56)[0]==attempt
             before=hashlib.sha256(img.read_bytes()).digest()
             boot(img,[v0,result,v2],1,first=1)
             assert hashlib.sha256(img.read_bytes()).digest()==before

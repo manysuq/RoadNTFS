@@ -1,0 +1,49 @@
+{
+  "image_sha256": "f990e217b908f00516c400d4d581582738d33be592556e12a9220ffda3703c03",
+  "epoch": 2,
+  "anchors_bytes": [
+    69206016,
+    17207296
+  ],
+  "target_runs_vcn_lcn_count": [
+    [
+      0,
+      16896,
+      2999
+    ],
+    [
+      2999,
+      7200,
+      2
+    ],
+    [
+      3001,
+      19897,
+      1095
+    ]
+  ],
+  "scratch_runs_vcn_lcn_count": [
+    [
+      0,
+      4201,
+      2999
+    ],
+    [
+      2999,
+      19895,
+      2
+    ],
+    [
+      3001,
+      7202,
+      1095
+    ]
+  ],
+  "side_1_vcn": [
+    2999,
+    3000
+  ],
+  "verified_overlapping_windows": 16378,
+  "ordinary_image_data_unchanged": true,
+  "scope": "native NTFS FILE DATA reopened read-only; no kernel F-write or unified S/F commit claimed"
+}
