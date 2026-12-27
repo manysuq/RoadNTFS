@@ -895,7 +895,7 @@ def qemu(archive, paths, log, writable=False, fault_config=None, cut_marker=None
     if re.search(r"BUG:|WARNING: CPU:|Kernel panic|Oops:", output):
         raise RuntimeError("Guest kernel error")
 
-def complex_images():
+def complex_image():
     complex_path=IMAGES/"complex.img"
     if complex_path.exists():
         regular(complex_path)
@@ -909,6 +909,9 @@ def complex_images():
                 raise RuntimeError("Native fixture preparation failed")
             os.link(p,complex_path)
             p.unlink()
+
+def complex_images():
+    complex_image()
     sparse=IMAGES/"sparse-real.img"
     if not sparse.exists():
         with gzip.open(ROOT/"tests/fixtures/sparse-real.img.gz","rb") as f:
