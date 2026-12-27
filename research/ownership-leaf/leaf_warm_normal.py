@@ -32,12 +32,12 @@ int main(void){
  puts("LEAF_STRICT_NORMAL=PASS");stop(1);return 0;
 }
 '''
-def main(after_clean=None):
+def main(after_clean=None, *, guest_body=None, audit_mounts=None):
     v,res=rg.payload();k=Path(os.environ['RK_SWAP_MODULES']).resolve()
     with tempfile.TemporaryDirectory(prefix='rntfs-private-normal-index-') as name:
         t=Path(name);c=t/'pid1.c';exe=t/'pid1';native=t/'native'
         src=(rg.HERE/'range_bench_init.c').read_text();src=src[:src.index('int main(void)')]
-        c.write_text(src+BODY)
+        c.write_text(src+(BODY if guest_body is None else guest_body))
         for cc,out in [(c,exe),(rg.HERE.parent/'ownership-swap'/'guest_native_init.c',native)]:
             sp.run(['cc','-static','-O2','-Wall','-Wextra','-Werror','-Wno-unused-function',cc,'-o',out],check=True)
         f=lg.generate(t,True,v,res);img=f['image'];seed=img.read_bytes();bitmap=nt.cli('ntfscat',str(img),'/$Bitmap')
@@ -45,7 +45,8 @@ def main(after_clean=None):
         rd=rg.base.mkinit(t,[v[0]],ko,exe.read_bytes(),0,0,0)
         def run():
             log=rg.base.runvm(k,img,rd);assert 'LEAF_STRICT_NORMAL=PASS' in log
-            assert [(int(a),int(b)) for a,b in re.findall(r'LEAF_STRICT_COLD epoch=(\d+) index_pages=4 data_pages=4096 patches=(\d+)',log)]==[(0,0),(32,64),(70,10)]
+            if audit_mounts is not None:audit_mounts(log)
+            else:assert [(int(a),int(b)) for a,b in re.findall(r'LEAF_STRICT_COLD epoch=(\d+) index_pages=4 data_pages=4096 patches=(\d+)',log)]==[(0,0),(32,64),(70,10)]
             acks=[tuple(map(int,m)) for m in re.findall(r'LEAF_STRICT_ACK epoch=(\d+) folds=(\d+) patches=(\d+)',log)]
             ix=li.Index([li.crc(v[0][i:i+B]) for i in range(0,len(v[0]),B)]);target=bytearray(v[0]);reserve=bytearray(res);slots={}
             for e in range(70):
@@ -75,7 +76,7 @@ def main(after_clean=None):
             rd2=rg.typed.native_init(t,k,native.read_bytes(),[target,reserve]);rg.base.runvm(k,img,rd2,readonly=True)
             assert img.read_bytes()==raw
             if after_clean:after_clean(t,k,img,ko,target)
-            print('LEAF_STRICT_WARM_PASS: 70 exact fsyncs, one real inactive-bank fold, 3 ordinary strict mounts (all 4096 DATA pages), native files/bitmap and untouched bytes match',flush=True)
+            if audit_mounts is None:print('LEAF_STRICT_WARM_PASS: 70 exact fsyncs, one real inactive-bank fold, 3 ordinary strict mounts (all 4096 DATA pages), native files/bitmap and untouched bytes match',flush=True)
         if path:=os.getenv('LEAF_TIMING_LOCK'):
             with open(path,'a') as lock:fcntl.flock(lock,fcntl.LOCK_EX);run()
         else:run()

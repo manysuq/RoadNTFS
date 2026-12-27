@@ -26,3 +26,16 @@ Reproduce with repository's pinned private guest environment:
     python3 research/ownership-leaf/leaf_shared.py
 
 Optional LEAF_TIMING_LOCK serializes normal guest runs with other measurements. No path for external media is accepted.
+
+## Optional CLEAN writable mode: verify the existing 4 KiB page before use
+
+`leaf_demand_rw=1` on this private experimental guest is a different integrity policy, not just tuning. It requires the selected CLEAN H, DATA decision D and native checkpoint C to agree, stable clean guards, the real two native file maps and owner bitmap, and the same previously published indexed CRC data. The ordinary startup flush is retained. It restores the checked cursor, owner map, secure ordering state and leaf-index base. The strict mode remains the default; a dirty candidate, unknown mount contents or ambiguous state is not silently accepted as a fast mount. Do not mix it with an independent F writer which does not update the same index.
+
+In this mode an untouched committed data page is **not** pre-checked at mount. A cold buffered fill verifies the whole 4 KiB page before placing any bytes in the folio. Before replacing a page the common S publisher rereads the previously durable physical DATA, checks it against its logical CRC and only then may write the new version. This also covers a full user overwrite which never needed the old folio. Partial dirty reads preserve ordinary VFS visibility; the staged/verified predecessor never clobbers a user's dirty cached prefix. This limited private mode does not enable direct I/O, splice or mmap.
+
+Ordinary QEMU acceptance used the same kernel for both policies: three CLEAN index opens (epochs 0,32,70) each read **584 sectors = 292 KiB**, rather than a full 16 MiB DATA scan. An unaligned 23-byte read spanning two cold pages read 16 further sectors (8 KiB). Two sessions of 70 real 8 KiB fsyncs rechecked all 140 replacement predecessors, including a partial-then-full first write with a pre-fsync read. One actual auxiliary leaf bank folded. On the third open a full read verified all 4096 target pages. Independent raw native FILEs, slot decisions/CRC index, full logical files, bitmap/bystanders, and fresh stock ntfs3 all passed. A final fresh default-strict mount then reverified **all 4096** committed target DATA pages, returning the same target without modifying the image. No new fault qualification or general mountability claim.
+
+    python3 research/ownership-leaf/leaf_clean_rw.py
+    python3 research/ownership-leaf/leaf_clean_latin.py
+
+The second executable is a 3×3 Latin cold/open/write/fsync/unmount benchmark with the exact same synthetic input and old contents for strict, on-touch and stock ntfs3 and separate full expected scratch byte values. LEAF_TIMING_LOCK must serialize it with all other timing samples.
