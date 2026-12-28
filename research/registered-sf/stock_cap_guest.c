@@ -23,6 +23,8 @@ int main(void){
  if(stock){module("/nls_utf8.ko","");module("/ntfs3.ko","");}
  else module("/rust_ntfs.ko",access("/capacity",F_OK)==0?
   "typed_delay_ms=60000 s_window_pages=2048 joint_policy=1 joint_fixed_pages=4 extent_submit=1 borrow_folios=1 admission_mode=1 census_mode=2 joint_fixed_trace=1":
+  access("/pipe",F_OK)==0?
+  "typed_delay_ms=60000 s_window_pages=2048 joint_policy=2 joint_fixed_pages=4 extent_submit=1 borrow_folios=1 admission_mode=1 census_mode=2 joint_fixed_trace=1 joint_fixed_wave=1 joint_fixed_pipeline=1":
   access("/wave",F_OK)==0?
   "typed_delay_ms=60000 s_window_pages=2048 joint_policy=2 joint_fixed_pages=4 extent_submit=1 borrow_folios=1 admission_mode=1 census_mode=2 joint_fixed_trace=1 joint_fixed_wave=1":
   "typed_delay_ms=60000 s_window_pages=2048 joint_policy=2 joint_fixed_pages=4 extent_submit=1 borrow_folios=1 admission_mode=1 census_mode=2 joint_fixed_trace=1");
@@ -54,6 +56,10 @@ int main(void){
   int nr=klogctl(3,msgs,sizeof(msgs)-1);ck(nr>0,"log");msgs[nr]=0;char *str=msgs;
   while((str=strstr(str,"JOINT_ROUTE epoch="))!=NULL){
    char *end=strchr(str,'\n');ck(end!=NULL,"route");printf("MATCH_ROUTE %.*s\n",(int)(end-str),str);str=end+1;
+  }
+  str=msgs;
+  while((str=strstr(str,"F_PIPE_"))!=NULL){
+   char *end=strchr(str,'\n');ck(end!=NULL,"pipeline");printf("MATCH_PIPE %.*s\n",(int)(end-str),str);str=end+1;
   }
   str=msgs;
   while((str=strstr(str,"F4_TRANSPORT wave="))!=NULL){

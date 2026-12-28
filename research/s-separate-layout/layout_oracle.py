@@ -48,12 +48,13 @@ def pressure(f,seed,logical):
     assert last is not None
     assert not add(last)
     return jobs
-def model(f,seed,logical,jobs,stamps,policy,cap,separate,*,one_mount=False):
+def model(f,seed,logical,jobs,stamps,policy,cap,separate,*,one_mount=False,fixed_pipeline=False):
     a,b=logical;n,k=((x+B-1)//B for x in logical);tail=a%B;assert tail==b%B
     lcn=flatten(f['origins'][0])+flatten(f['origins'][1]);T=list(range(n));Q=list(range(n,n+k))
     pos,base=records(f,seed);rec=list(base);truth=bytearray(seed)
     ctl=f['ranges'][2];mask=bytes(512);tag=0;epoch=0;cs=ce=ct=0;cm=bytes(512);hs=0
-    rank=call=lay=cl=0;routes=[];checkpoints=[];homes=[];layouts=[]
+    rank=call=lay=cl=0;routes=[];checkpoints=[];homes=[];layouts=[];pending_fixed=False
+    assert not fixed_pipeline or separate
     codec=gate if separate else gate.multi
     def wire(cookie,kind,*args,**kw):
         if separate:
@@ -62,14 +63,17 @@ def model(f,seed,logical,jobs,stamps,policy,cap,separate,*,one_mount=False):
     def physical(c):return lcn[c]*B
     def block(c):p=physical(c);return bytes(truth[p:p+B])
     def replicas(at,z):truth[ctl+at*B:ctl+(at+2)*B]=z*2
-    def checkpoint():
-        nonlocal cs,ce,ct,cm,cl
-        if ce==epoch:return
-        cs+=1;ce=epoch;ct=tag;cm=mask;cl=lay
+    def materialize_file():
         before=[bytes(truth[p:p+B])for p in f['plans']]
         for p,r in zip(pos,rec):truth[p:p+1024]=r
         changed=sum(old!=truth[p:p+B]for p,old in zip(f['plans'],before))
         homes.append((changed,len(f['plans'])-changed)if separate else (len(f['plans']),0))
+    def checkpoint():
+        nonlocal cs,ce,ct,cm,cl,pending_fixed
+        if ce==epoch:return
+        cs+=1;ce=epoch;ct=tag;cm=mask;cl=lay
+        if not pending_fixed:materialize_file()
+        pending_fixed=False
         replicas(8+2*(cs%2),wire(f['cookie'],2,cs,ce,ct,after=cm));checkpoints.append(ce)
     split=len(jobs) if one_mount else len(jobs)//2
     for g,group in enumerate(jobs):
@@ -97,7 +101,11 @@ def model(f,seed,logical,jobs,stamps,policy,cap,separate,*,one_mount=False):
         for win in windows:
             if epoch-ce>=32:checkpoint()
             fixed,why,A,R=choose(T,Q,lcn,base,logical,win[0],len(win),policy,cap)
-            if fixed:checkpoint()
+            if fixed:
+                # A native-capacity fallback first attempted S and drains
+                # a preceding fixed run before that native builder.
+                if not fixed_pipeline or not pending_fixed or why=='native-capacity':checkpoint()
+            elif pending_fixed:checkpoint()
             old=[];new=[];delta=[]
             for j,v in enumerate(win):
                 p=physical(A[v]);m=tail if tail and v==n-1 else B
@@ -123,9 +131,18 @@ def model(f,seed,logical,jobs,stamps,policy,cap,separate,*,one_mount=False):
                 truth[bank:bank+2*len(win)*B]=b"".join(old+new)
             z=wire(f['cookie'],0,hs,epoch,rg.typed.crc(b''.join(delta)),prior,mask,
                          base_epoch=ce,base_serial=cs,base_tag=ct,whole=whole,prev=tag,base_mask=cm,fixed=fixed_data)
+            if fixed and fixed_pipeline:
+                z=bytearray(z);assert struct.unpack_from('<I',z,1116)[0]==1
+                struct.pack_into('<I',z,1116,2)
+                struct.pack_into('<I',z,B-4,rg.typed.crc(z[:-4]))
+                z=bytes(z)
             tag=struct.unpack_from('<I',z,B-4)[0];replicas(4+2*(epoch%2),z)
             layouts.append(lay);routes.append((epoch,'F'if fixed else 'S',win[0],len(win),why))
-            if fixed:checkpoint()
+            if fixed:
+                if fixed_pipeline:
+                    materialize_file()
+                    pending_fixed=True
+                else:checkpoint()
         if g in (split-1,len(jobs)-1):
             checkpoint();hs+=1;replicas(2*(hs%2),wire(f['cookie'],1,hs,epoch,tag,after=mask))
     assert epoch==ce and call==len(stamps)
