@@ -66,3 +66,12 @@ v4-lab-source:
 v4-lab-module: v4-lab-source
 	$(MAKE) -C "$(KDIR)" M="$(abspath $(V4_LAB_DIR))" RUSTC="$(RUSTC)" $(if $(PAHOLE),PAHOLE="$(PAHOLE)",) modules
 endif
+
+ifeq ($(KERNELRELEASE),)
+V4_CERT_DIR ?= $(CURDIR)/build/roadntfs-v4-cert
+.PHONY: v4-cert-source v4-cert-module
+v4-cert-source:
+	python3 "$(CURDIR)/research/native-owner-cert/stage.py" --out "$(V4_CERT_DIR)"
+v4-cert-module: v4-cert-source
+	$(MAKE) -C "$(KDIR)" M="$(abspath $(V4_CERT_DIR))" RUSTC="$(RUSTC)" $(if $(PAHOLE),PAHOLE="$(PAHOLE)",) modules
+endif

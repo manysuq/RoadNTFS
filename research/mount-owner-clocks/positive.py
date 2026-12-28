@@ -8,7 +8,7 @@ import check_v4 as c
 B=c.B;sf=c.sf;t,nt,g=c.t,c.nt,c.g
 def compile_(d,name,body):
  q=d/(name+'.c');q.write_text(body);out=d/name;sp.run(['cc','-static','-pthread','-O2','-Wall','-Wextra','-Wno-misleading-indentation','-Werror',q,'-o',out],check=True);return out.read_bytes()
-def run(*,setup=None,sizes=None,far=False,prebuilt=None):
+def run(*,setup=None,sizes=None,far=False,prebuilt=None,cert=False,cert_fallback=False):
  sizes=tuple(sizes) if sizes else (512*1024,)*6
  assert len(sizes)==6 and all(n>=512*1024 and n%65536==0 for n in sizes)
  def offset(e,i):return (sizes[i]-128*1024 if far and i<2 and e%2 else 0)+(4+(e%4)*2+i)*B
@@ -21,6 +21,9 @@ def run(*,setup=None,sizes=None,far=False,prebuilt=None):
    ko=prebuilt.read_bytes()
   renderer=(D.parent/'ownership-range/range_bench_init.c').read_text().split('int main(void)')[0]
   body=(D/'rolling.c').read_text().replace('GEN_FLAGS',sf.bas.base.FLAGS)
+  if cert or cert_fallback:
+   assert prebuilt is not None and body.count('cohort_ms=20 wal_pipeline=1')==1
+   body=body.replace('cohort_ms=20 wal_pipeline=1','cohort_ms=20 wal_pipeline=1 fixed_owner_cert=1'+(' fixed_owner_budget=1' if cert_fallback else ''))
   if far:
    tag='off_t off=(4+(round%4)*2+k)*4096;';assert body.count(tag)==2;body=body.replace(tag,'off_t off=(4+(round%4)*2+k)*4096; if(k<2&&round%2){struct stat st;ck(!fstat(fd[k],&st),"high EOF");off+=st.st_size-131072;}')
   guest=compile_(d,'rotate-app',renderer+body)
@@ -47,6 +50,8 @@ def run(*,setup=None,sizes=None,far=False,prebuilt=None):
   for mode,base in [('first',0),('more',8)]:
    log=g.runvm(k,img,rd[mode]);rows=[tuple(map(int,m))for m in re.findall(r'ROTATE_ACK round=(\d+) k=(\d+) ticks=(\d+)',log)]
    assert [(i,who)for i,who,_ in rows]==[(base+e,k)for e,pr in enumerate(route)for k in pr];pairs=re.search(r'MULTI_COHORT pairs=(\d+) solo=(\d+)',log);assert pairs and int(pairs[1])>=1
+   if cert_fallback:assert 'FIXED_OWNER attempted=1 rc=-7 certified=0 scalar=6' in log
+   elif cert:assert 'FIXED_OWNER attempted=1 rc=0 certified=6 scalar=0' in log
    for e,i,ticks in rows:
     ino=ids[i];latest[ino]=ticks;start=offset(e,i);files[i][start:start+4*B]=bytes((i*71+e*33+j*7)&255 for j in range(4*B))
     off,rec,at,prior=sf.counts(expected,ino);prev[ino]=(off,bytes(expected[off:off+1024]));struct.pack_into('<2Q',rec,at+8,ticks,ticks);expected[off:off+1024]=nt.rec_encode(rec,512)
@@ -68,4 +73,4 @@ def run(*,setup=None,sizes=None,far=False,prebuilt=None):
 if __name__=='__main__':
  import argparse
  ap=argparse.ArgumentParser(description='Ordinary fresh regular-file NTFS images in QEMU only');ap.add_argument('--module',type=Path)
- run(prebuilt=ap.parse_args().module)
+ opts=ap.add_mutually_exclusive_group();opts.add_argument('--cert',action='store_true');opts.add_argument('--cert-fallback',action='store_true');args=ap.parse_args();run(prebuilt=args.module,cert=args.cert,cert_fallback=args.cert_fallback)

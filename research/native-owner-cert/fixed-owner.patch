@@ -1,0 +1,272 @@
+--- a/parser.rs
++++ b/parser.rs
+@@ -3355,6 +3355,28 @@
+     Ok(())
+ }
+ 
++include!("owner_cert.rs");
++
++fn census_runs(a: Attr<'_>, geometry: Geometry) -> Res<Runs> {
++    let start_vcn = u64_at(a.raw, 16)?;
++    let end_vcn = u64_at(a.raw, 24)?;
++    let off = u16_at(a.raw, 32)? as usize;
++    if off < 64 {
++        return Err(EIO);
++    }
++    let runs = Runs::decode(a.raw.get(off..).ok_or(EIO)?, geometry, true)?;
++    let clusters = runs.covered.checked_div(geometry.cluster).ok_or(EIO)?;
++    if clusters != 0
++        && end_vcn
++            .checked_sub(start_vcn)
++            .and_then(|x| x.checked_add(1))
++            != Some(clusters)
++    {
++        return Err(EUCLEAN);
++    }
++    Ok(runs)
++}
++
+ fn verify_write_mapping<T: AsRef<[Run]>>(
+     v: &Volume,
+     ctx: *mut c_void,
+@@ -3364,6 +3386,19 @@
+     record: &mut [u8],
+     bitmap_buf: &mut [u8],
+ ) -> Res<()> {
++    verify_write_mapping_mode(v, ctx, number, seq, f, record, bitmap_buf, false)
++}
++
++fn verify_write_mapping_mode<T: AsRef<[Run]>>(
++    v: &Volume,
++    ctx: *mut c_void,
++    number: u64,
++    seq: u16,
++    f: &FileMapping<T>,
++    record: &mut [u8],
++    bitmap_buf: &mut [u8],
++    certified: bool,
++) -> Res<()> {
+     check_plain_map(v, number, f)?;
+     let own = v.record(ctx, number, record)?;
+     if info(own)?.sequence != seq || info(own)?.directory != 0 {
+@@ -3396,60 +3431,50 @@
+     {
+         return Err(EUCLEAN);
+     }
+-    // Scan every initialized, active record, including extension records.
+-    // Refuse attribute lists instead of guessing at unsupported ownership.
+-    // Physical runs of all other attributes (named or unnamed) must not
+-    // overlap any target run. ntfs metadata streams are included.
+     let target = f.runs.all()?;
+-    let mut matched = false;
+-    for n in 0..v.records {
+-        let entry = match v.raw_record(ctx, n, record) {
+-            Ok(x) => x,
+-            Err(ENOENT) => continue,
+-            Err(e) => return Err(e),
+-        };
+-        visit(entry, |a| {
+-            if a.kind == ATTR_LIST {
+-                return Err(EOPNOTSUPP);
+-            }
+-            if a.resident {
+-                return Ok(());
+-            }
+-            if n == number && a.kind == DATA && !a.named {
+-                if matched || a.flags & !0x8000 != 0 {
+-                    return Err(EUCLEAN);
++    // A certified immutable volume has no aliases for any nonresident stream.
++    // The own FILE proof above (including exactly one unnamed DATA, see
++    // data_attr_observe) and the bitmap proof below still run on every owner.
++    if !certified {
++        // Scan every initialized, active record, including extension records.
++        // Refuse attribute lists instead of guessing at unsupported ownership.
++        // Physical runs of all other attributes (named or unnamed) must not
++        // overlap any target run. ntfs metadata streams are included.
++        let mut matched = false;
++        for n in 0..v.records {
++            let entry = match v.raw_record(ctx, n, record) {
++                Ok(x) => x,
++                Err(ENOENT) => continue,
++                Err(e) => return Err(e),
++            };
++            visit(entry, |a| {
++                if a.kind == ATTR_LIST {
++                    return Err(EOPNOTSUPP);
+                 }
+-                matched = true;
+-                return Ok(());
+-            }
+-            let start_vcn = u64_at(a.raw, 16)?;
+-            let end_vcn = u64_at(a.raw, 24)?;
+-            let off = u16_at(a.raw, 32)? as usize;
+-            if off < 64 {
+-                return Err(EIO);
+-            }
+-            let runs = Runs::decode(a.raw.get(off..).ok_or(EIO)?, v.geometry, true)?;
+-            let clusters = runs.covered.checked_div(v.geometry.cluster).ok_or(EIO)?;
+-            if clusters != 0
+-                && end_vcn
+-                    .checked_sub(start_vcn)
+-                    .and_then(|x| x.checked_add(1))
+-                    != Some(clusters)
+-            {
+-                return Err(EUCLEAN);
+-            }
+-            for b in runs.values.get(..runs.count).ok_or(EIO)? {
+-                for r in target {
+-                    if overlap(*r, *b)? {
++                if a.resident {
++                    return Ok(());
++                }
++                if n == number && a.kind == DATA && !a.named {
++                    if matched || a.flags & !0x8000 != 0 {
+                         return Err(EUCLEAN);
+                     }
++                    matched = true;
++                    return Ok(());
+                 }
+-            }
+-            Ok(())
+-        })?;
+-    }
+-    if !matched {
+-        return Err(EUCLEAN);
++                let runs = census_runs(a, v.geometry)?;
++                for b in runs.values.get(..runs.count).ok_or(EIO)? {
++                    for r in target {
++                        if overlap(*r, *b)? {
++                            return Err(EUCLEAN);
++                        }
++                    }
++                }
++                Ok(())
++            })?;
++        }
++        if !matched {
++            return Err(EUCLEAN);
++        }
+     }
+     // NTFS $Bitmap (MFT record 6) must mark every target cluster allocated.
+     let bitmap_seq = info(v.record(ctx, 6, record)?)?.sequence;
+@@ -3561,6 +3586,20 @@
+     scratch: *mut u8,
+     bitmap: *mut u8,
+ ) -> i32 {
++    unsafe { rntfs_verify_owner_mode(ctx,state,file_state,number,seq,scratch,bitmap,false) }
++}
++
++#[no_mangle]
++pub unsafe extern "C" fn rntfs_verify_owner_mode(
++    ctx: *mut c_void,
++    state: *const c_void,
++    file_state: *const c_void,
++    number: u64,
++    seq: u16,
++    scratch: *mut u8,
++    bitmap: *mut u8,
++    certified: bool,
++) -> i32 {
+     if ctx.is_null() || scratch.is_null() || bitmap.is_null() {
+         return EINVAL;
+     }
+@@ -3574,7 +3613,7 @@
+     // SAFETY: C owns two distinct temporary 4 KiB scratch allocations.
+     let r = unsafe { slice::from_raw_parts_mut(scratch, MAX_RECORD) };
+     let b = unsafe { slice::from_raw_parts_mut(bitmap, MAX_RECORD) };
+-    match verify_write_mapping(v, ctx, number, seq, &f, r, b) {
++    match verify_write_mapping_mode(v, ctx, number, seq, &f, r, b, certified) {
+         Ok(()) => 0,
+         Err(e) => e,
+     }
+--- a/vfs.c
++++ b/vfs.c
+@@ -133,6 +133,9 @@
+ struct co_req;
+ struct rntfs_sb {
+     u64 si_last_rank;
++    bool cert_attempted, cert_valid;
++    u64 cert_admissions, cert_scalar, cert_work_ns;
++    int cert_result;
+     struct mutex co_lock;wait_queue_head_t co_wait;struct co_req *co_first,*co_second;bool co_running;u64 co_pairs,co_solo;
+ 	struct rntfs_fs_stats ro_stats;
+ 	bool ro_stats_valid;
+@@ -326,6 +329,13 @@
+ extern int rntfs_cache_file(void *, const void *, u64, u16, u8 *, void *, size_t, u8 *);
+ extern int rntfs_cache_file_checked_record(const void *, u16, const u8 *, void *, size_t, u8 *);
+ extern int rntfs_verify_overwrite(void *, const void *, const void *, u64, u16, u8 *, u8 *);
++extern int rntfs_verify_owner_mode(void *, const void *, const void *, u64, u16, u8 *, u8 *, bool);
++extern int rntfs_certify_fixed_layout(void *, const void *, u8 *, u64 *, size_t);
++static unsigned int fixed_owner_budget = 8192; /* entries, not bytes */
++module_param(fixed_owner_budget, uint, 0400);
++static bool fixed_owner_cert;
++module_param(fixed_owner_cert, bool, 0400);
++MODULE_PARM_DESC(fixed_owner_cert, "Experimental mount-lifetime disjointness proof on fixed-layout v4 only");
+ extern int rntfs_map_direct_read(const void *, const void *, u64, size_t, u64 *);
+ extern int rntfs_map_direct_span(const void *, const void *, u64, size_t, u64 *, u64 *);
+ extern u32 rntfs_preferred_folio_order(const void *, size_t, u32);
+@@ -4278,6 +4288,34 @@
+     return group;
+ }
+ 
++/* Only the fixed-layout v4 writer can use this proof. No allocation, resize,
++ * creation or deletion is admitted in this mode. The controlled mount owns
++ * its block device; standard information writeback changes times, not runs.
++ * Under write_lock, pay for one complete census, drop all workspace, keep a
++ * single boolean. If the bound or sufficient condition fails, use the
++ * unchanged full target-specific verifier on every newly admitted inode. */
++static bool rntfs_fixed_owner_proof(struct super_block *sb)
++{
++    struct rntfs_sb *mnt = sb->s_fs_info;
++    unsigned int max_extents = clamp(fixed_owner_budget, 1U, 8192U);
++    u64 *extents;
++
++    lockdep_assert_held(&mnt->write_lock);
++    if (!fixed_owner_cert || !mnt->redo_buffered || !mnt->redo_arena ||
++        !mnt->redo || mnt->journal || sb_rdonly(sb))
++        return false;
++    if (!mnt->cert_attempted) {
++        mnt->cert_attempted = true;
++        extents = kvcalloc(max_extents, 2 * sizeof(*extents), GFP_NOFS);
++        mnt->cert_result = extents ?
++            rntfs_certify_fixed_layout(sb, mnt->parser, mnt->redo_scratch, extents, max_extents) :
++            -ENOMEM;
++        kvfree(extents);
++        mnt->cert_valid = mnt->cert_result == 0;
++    }
++    return mnt->cert_valid;
++}
++
+ /* Ordinary buffered acceptance: prove the entire original logical range
+  * before dirtying any cache page. No direct/append/metadata mutation and no
+  * strict-path invalidation on this mount. Generic VFS owns dirty accounting
+@@ -4316,8 +4354,17 @@
+     if (!data->write_verified) {
+         bitmap=kzalloc(RNTFS_SCRATCH,GFP_NOFS);
+         if (!bitmap) {rc=-ENOMEM;goto unlock_mount;}
+-        rc=rntfs_verify_overwrite(sb,mnt->parser,data->parser,inode->i_ino,inode->i_generation,
+-                                  mnt->redo_scratch,bitmap);
++        u64 proof_start = ktime_get_ns();
++        if (rntfs_fixed_owner_proof(sb)) {
++            rc=rntfs_verify_owner_mode(sb,mnt->parser,data->parser,inode->i_ino,
++                                        inode->i_generation,mnt->redo_scratch,bitmap,true);
++            mnt->cert_admissions++;
++        } else {
++            rc=rntfs_verify_overwrite(sb,mnt->parser,data->parser,inode->i_ino,
++                                      inode->i_generation,mnt->redo_scratch,bitmap);
++            mnt->cert_scalar++;
++        }
++        mnt->cert_work_ns += ktime_get_ns() - proof_start;
+         if (rc) goto unlock_mount;
+         data->write_verified=true;
+     }
+@@ -5962,6 +6009,9 @@
+             pr_err("rustntfs: redo unmount not clean (%d); explicit recovery required\n", rc);
+         pr_info("RNTFS_REDO_CHECKPOINT skipped=%llu\n",
+                 (unsigned long long)rntfs_redo_skipped(mnt->redo));
++        if(mnt->cert_admissions || mnt->cert_scalar)
++            pr_info("FIXED_OWNER attempted=%u rc=%d certified=%llu scalar=%llu proof_ns=%llu\n",
++                    mnt->cert_attempted,mnt->cert_result,mnt->cert_admissions,mnt->cert_scalar,mnt->cert_work_ns);
+         if(cohort_ms)pr_info("MULTI_COHORT pairs=%llu solo=%llu\n",mnt->co_pairs,mnt->co_solo);
+         if (mnt->redo_overlap)
+             pr_info("RNTFS_REDO_OVERLAP appends=%llu home_acks=%llu prefixes=%llu suffix=%llu waits=%llu\n",
