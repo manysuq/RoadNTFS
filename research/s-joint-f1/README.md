@@ -94,7 +94,7 @@ Total mixed ordinary evidence: **92 pwrite, 86 fsync, 43 S and 46 F1**
 cycles on the five images, 5 stock readback. No performance claim.
 Bounded one-page F only, no generic F/S merge across arbitrary
 inodes, resizing, allocation or real-media trust. Default S-only
-regression is being checked separately.
+regression also passed below.
 
 [Full verified mixed rows](ordinary.json).
 
@@ -102,3 +102,25 @@ regression is being checked separately.
     make -C "$RK_SWAP_MODULES/build" M=/absolute/new/build/s-joint RUSTC="$RK_SWAP_RUSTC" PAHOLE="$RK_SWAP_PAHOLE" modules
     python3 research/s-joint-f1/positive.py --s-module /absolute/new/build/s-joint/rust_ntfs.ko
     python3 research/s-joint-f1/positive.py --s-module /absolute/new/build/s-joint/rust_ntfs.ko --case 1 --staged
+
+
+## S-only regression on the same new mixed format
+
+With joint_policy=0 and that *same compiled binary*, the #54 ordinary
+aligned 1537/47 and 4099/83 profiles and partial 37/777/2049-byte
+EOF cases all passed. In particular the 4099/2048 native partial
+profile still makes the full 2047-page S selection; the complete
+128-MiB byte oracle includes untouched (zero) F banks, so accidental
+F publication cannot masquerade as S. Five additional native images,
+40 pwrite / 30 fsync, 35 S decisions, 20 Road mount cycles and 5
+stock RO complete-file handoffs. Exact DATA, SI, hidden suffixes,
+private control and unrelated bytes.
+
+Total verified positive stage: 10 volumes, 132 pwrite, 116 fsync,
+78 S / 46 F1, 40 ordinary mount cycles, 10 stock native readbacks,
+10 complete independent physical postimages. No physical-device
+or interrupted-state qualification, no throughput inference.
+
+[Default S-only results](s-only.json).
+
+    python3 research/s-joint-f1/regression.py --s-module /absolute/new/build/s-joint/rust_ntfs.ko
