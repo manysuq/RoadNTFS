@@ -110,3 +110,30 @@ native allocation builder (it did not meet the mandatory three-/two-run
 fragmentation shape); no module was mounted on it. Remaining tests use
 the known prior 4099/2048-page matched-tail native profile; neither
 arbitrary new geometry nor 8192-page live qualification is claimed.
+
+
+## Wide and dual proof qualification
+
+Two more full matched pairs on the prior 4099/2048 native allocation with
+2049-byte terminal EOF, including an actual 2047-page S transaction and
+F4 overwrites before/after S; also a 34-window map capacity pressure case.
+Two further independent volumes exercise *both* whole proofs in every
+admission, with complete native run counts independently modeled and exact
+postimages checked. This gives direct simultaneous per-page/affine
+equivalence witnesses at native fragmentation, partial EOF, F fallback,
+and large S. All six full images and stock read-only reopens pass.
+
+| case | coordinate lookups old→affine | proof ms old→affine | admission ms old→affine | fsync ms old→affine | written KiB / flush both |
+|---|---:|---:|---:|---:|---:|
+| 2-wide | 32848→32 | 2.69→0.56 | 9.73→7.11 | 121.65→117.86 | 8640 / 51 |
+| 2-pressure | 141068→868 | 47.80→1.37 | 76.37→29.96 | 254.72→202.40 | 1664 / 137 |
+
+Total covered so far: 7 complete matched pairs plus 2 dual-witness volumes,
+16 exact synthetic 128 MiB postimages, 310 normal pwrite / 301 fsync,
+64 Road mount cycles and 16 stock read-only reopens. All matched proof
+and common admission sums improved; seven matched fsync sums also lower
+in the single paired observations, but warm full readback intervals vary.
+The allocation census now dominates the traced common preflight in
+pressure cases; next meaningful work is reducing repeated native MFT
+census reads through a whole-block bounded scan without dropping any
+current owner/bitmap validation. No broader durability claim.
