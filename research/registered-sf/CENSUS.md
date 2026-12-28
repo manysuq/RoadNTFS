@@ -90,3 +90,35 @@ point, not optimal: live exact comparison can be streamed from referenced
 coherent block buffers against the already validated witness, avoiding
 construction of a second full snapshot on hits. Retain the full new
 capture and complete validation on a mismatch.
+
+## Stream exact equality, not a second MFT copy on hits
+
+Subsequent direct source change makes the witness path compare each
+current native group against its already fully validated raw record bytes
+using an exact read-only coherent buffer-head comparison. Capture and
+compare share the same validated logical-to-native group resolver. Each
+referenced sb_bread buffer is compared in full (or the precise actual
+records of the final partial MFT group); the same immutable origin/guard
+substitutions are compared directly too. No current record byte is
+skipped, no digest or stale-cache assumption. The protected block reader
+does not write or hold pointers after brelse.
+
+Only after **all** current canonical native record bytes equal the
+saved witness may the exact saved records 0/6 be decoded to rederive
+both native locators and read/compare both current bitmap prefixes.
+The full current serialized context key is independently rebuilt and
+compared. Any mismatch on group bytes, bitmap bytes or key triggers
+capture of an entirely new exact snapshot and the same complete native
+audit, updating the witness only on success. A read error propagates,
+never becomes a cache hit. Mode 3 continues to run the original complete
+per-record native audit even on exact hits. Mode 0 and mode 1 remain
+independent reference and grouped full scan controls. Two bounded
+buffers still allocated per mount; only the full cold/miss evaluation
+writes the whole current snapshot. The live comparison is exact,
+retaining equivalent full-input validation, but now avoids ~1.1 MiB
+per dense hit of raw MFT byte copy into a second buffer.
+
+The initial snapshot results above are from the preceding source/module,
+kept as a measured architectural intermediate, not attributed to the
+stream compare implementation. Final ordinary measurements below use
+the revised module and unchanged RTL5 wire format.

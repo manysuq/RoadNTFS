@@ -539,6 +539,22 @@ int rntfs_read_disk(void *ctx, u64 off, u8 *dst, size_t count)
 
 
 
+/* Exact read-only equality against a kernel-owned validated native
+ * census witness. Same referenced coherent sb_bread buffer as the
+ * ordinary reader; only one bounded aligned native group. No copy of
+ * unchanged MFT bytes, no hash and no bypass of the live block read. */
+int rntfs_compare_native_block(void *ctx,u64 off,const u8 *expected,size_t count)
+{
+    struct super_block *sb=ctx;struct buffer_head *bh;u64 end;int equal;
+    if(!sb||!expected||!count||sb->s_blocksize!=4096||count>4096||
+       !IS_ALIGNED(off,4096)||check_add_overflow(off,(u64)count,&end)||
+       end>bdev_nr_bytes(sb->s_bdev))return -EIO;
+    bh=sb_bread(sb,off>>sb->s_blocksize_bits);
+    if(!bh)return -EIO;
+    equal=!memcmp(bh->b_data,expected,count);
+    brelse(bh);return equal;
+}
+
 /*
  * Synchronous exact old-DATA capture for an already checked, distinct,
  * full-block plan. Same coherent buffer-head cache as sb_bread, not a
