@@ -21,7 +21,7 @@ def logical(original,spare,origins,width):
             target[j*B:(j+1)*B]=p*16
     lcn=st.flatten(origins[0])+st.flatten(origins[1])
     return bytes(target),bytes(other),[st.compact([lcn[i]for i in ids])for ids in (tids,qids)]
-def main(smod,fmod,smoke=False):
+def main(smod,fmod,smoke=False,clean_smoke=False):
     assert __debug__ and os.geteuid()!=0
     assert all(x.is_file()and not x.is_symlink()for x in (smod,fmod))
     k=Path(os.environ['RK_SWAP_MODULES']);v,res=rg.payload();res=res[:2048*B]
@@ -64,9 +64,9 @@ def main(smod,fmod,smoke=False):
             for name,want in [('stream.bin',v[0]),('lab-reserved.bin',res)]:assert nt.cli('ntfscat',str(img),'/'+name)==want
         seedhash=[hashlib.sha256(q).hexdigest()for q in (original,generic)]
         print('WIDE_SEED '+json.dumps(dict(sha256=seedhash,arena=arena,target=phys[0],reserve=phys[1],s_ko_sha256=hashlib.sha256(s_ko).hexdigest(),f_ko_sha256=hashlib.sha256(f_ko).hexdigest())),flush=True)
-        order=['S1','S8','F','stock'];rows=[]
-        for per_mib in (False,True):
-            rounds=1 if smoke or per_mib else 4
+        order=['S1','S8'] if clean_smoke else ['S1','S8','F','stock'];rows=[]
+        for per_mib in ((False,) if clean_smoke else (False,True)):
+            rounds=1 if smoke or clean_smoke or per_mib else 4
             profile='fsync-per-MiB' if per_mib else 'fsync-once'
             roots={m:rd(m+str(per_mib),m,['per_mib']if per_mib else [])for m in order}
             goals={m:logical(v[0],res,f['origins'],256 if m=='S1'or per_mib else 2048)for m in ('S1','S8')}
@@ -100,9 +100,20 @@ def main(smod,fmod,smoke=False):
                             native=st.cc(z,'stock-check',readback.replace(anchor,native_clock+anchor))
                             nr=rg.typed.native_init(z,k,native,[target,expected_scratch]);rg.base.runvm(k,img,nr,readonly=True);assert img.read_bytes()==raw
                             native_checked=True
+                            if clean_smoke and mode.startswith('S'):
+                                reader=readback.replace('  module("/nls_utf8.ko");module("/ntfs3.ko");','  module("/rust_ntfs.ko");')
+                                reader=reader.replace('mount("/dev/vda","/mnt","ntfs3",MS_RDONLY|MS_NOSUID|MS_NODEV,"iocharset=utf8")','mount("/dev/vda","/mnt","rustntfs",MS_NOSUID|MS_NODEV|MS_NOATIME,"experimental_overwrite")')
+                                reader=reader.replace('same("/mnt/lab-reserved.bin","/scratch-expected");','')
+                                reader=reader.replace(anchor,native_clock+anchor)
+                                reader=reader.replace('SWAP_NTFS3_READONLY=','SWAP_GUEST=')
+                                exe=st.cc(z,'clean-road',reader)
+                                ent=[('dev',0o40755,b'',0,0),('dev/console',0o20600,b'',5,1),('mnt',0o40755,b'',0,0),('init',0o100755,exe,0,0),('rust_ntfs.ko',0o100400,s_ko,0,0),('roadntfs-test-pin',0o100400,pin,0,0),('target-expected',0o100444,target,0,0)]
+                                rdclean=z/'clean-road.gz';rdclean.write_bytes(rg.typed.newc(ent))
+                                rlog=rg.base.runvm(k,img,rdclean);assert 'SWAP_GUEST=PASS' in rlog and img.read_bytes()==raw
+                                print('WIDE_CLEAN '+json.dumps(dict(mode=mode,actual_epoch_pages=wb,bytes_unchanged=len(raw),native_clocks=times,raw_sha256=hashlib.sha256(raw).hexdigest())),flush=True)
                         rec=dict(profile=profile,driver=mode,trial=trial+1,**timing,fsync_ns=fs,pwrite_ns=pws,decision_pages=wb,mtime_100ns=times[0],ctime_100ns=times[1],native_remount=native_checked)
                         rows.append(rec);print('WIDE_ROW '+json.dumps(rec),flush=True)
 if __name__=='__main__':
     import argparse
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--s-module',type=Path,required=True);p.add_argument('--f-module',type=Path,required=True);p.add_argument('--smoke',action='store_true');a=p.parse_args()
-    main(a.s_module,a.f_module,a.smoke)
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--s-module',type=Path,required=True);p.add_argument('--f-module',type=Path,required=True);p.add_argument('--smoke',action='store_true');p.add_argument('--clean-smoke',action='store_true');a=p.parse_args()
+    main(a.s_module,a.f_module,a.smoke,a.clean_smoke)

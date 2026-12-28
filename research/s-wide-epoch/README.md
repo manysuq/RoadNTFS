@@ -22,3 +22,60 @@ Proposed comparison: same fragmented 16-MiB target and same preallocated
 same S binary with 1-MiB vs 8-MiB staging, generic F with native SI, and
 stock ntfs3. All initial user DATA, LCNs and SI will be matched; only F's
 private arena enrollment requires its usual distinct setup outside timing.
+
+
+## Native matrix: fewer decisions, not a robust time improvement
+
+Actual same S binary with the two bounds, and an independently built
+unchanged F full-DATA v4 module from the pinned #47 source exporter
+(in the #49 archive), and stock ntfs3, all using the same guest program.
+All start from one synthetic fragmented 16-MiB target and 8-MiB reserve.
+Both S variants and stock have identical native starting bytes. F prepares
+its physically preallocated standby file by its usual ordinary rename
+and initializer before timing, preserving that inode/runlist, both DATA
+files' actual mappings, SI, and allocation bitmap. Both private allocations
+exist in every seed; S is not secretly benchmarked on a simpler disk.
+
+The one-fsync profile has 4 rotated orders for four variants. Every run
+writes 128 × 128 KiB and fsyncs once before final close/unmount. Additional
+one-MiB-fsync profile is a single control run per variant, *not a timing
+series*. All 20 runs (2560 successful pwrite, 80 fsync) verify actual
+whole target and reserve bytes, their native FILE mappings, mtime/ctime,
+unchanged unrelated SI fields and $Bitmap. The final image per S or F
+variant/profile is read and stamped again in a separate stock ntfs3
+read-only boot (six native remounts).
+
+| 16 MiB, one fsync | Warm elapsed median, ms | Cold elapsed median, ms | Bytes written, KiB | Flushes | S decisions |
+|---|---:|---:|---:|---:|---:|
+| S1 | 404.83 | 739.49 | 16560 | 38 | 16 |
+| S8 | 392.75 | 757.48 | 16448 | 10 | 2 |
+| F | 885.16 | 1079.65 | 32868 | 6 | n/a |
+| stock | 185.21 | 234.27 | 16392 | 2 | n/a |
+
+Real S8 decisions are two contiguous 2048-page batches vs sixteen
+256-page batches for S1: 38→10 flushes (−73.7%), with DATA bytes
+written only once. Paired elapsed S8/S1 is **0.863, 1.307, 1.088,
+0.851×**; median pair ratio 0.975×. The timing advantage is therefore
+not consistently demonstrated, despite the real reduction in publication
+work. S8 is consistently faster than F in these bulk runs (S8/F
+0.426, 0.631, 0.472, 0.365×) but that is a comparison between different
+private DATA durability protocols and two distinct binaries. S8/stock
+is 1.959, 3.337, 2.179, 1.590×. It does not establish a general
+near-ntfs3 result.
+
+The 16-fsync control produced the same sixteen S decisions and
+16,560 KiB / 38 flushes **for each** S implementation; stock paid
+16,512 KiB / 17 and F paid 33,092 KiB / 34. Making the reserve bigger
+cannot combine already separate application fsync boundaries. The
+still-expensive S cold check reads 33,368 sectors (strict native/content
+validation), compared with 448 sectors for stock. Already investigated
+#46 extent-wave submission and native run proof did not yield consistent
+time gains. #34 already demonstrated a compact S/F shared epoch with a
+256-KiB reserve; it must still share a logical checksum and correctly
+serialized layout, rather than silently switching between these separate
+binaries. This candidate neither ships that unified architecture nor
+weakens its previous checks. Its larger scratch allocation is optional
+and should not become a default based on these timings alone.
+
+[Full matched matrix](matched.json), including actual origin runs,
+module identities, initial SHA256, per-call latency and all native checks.
