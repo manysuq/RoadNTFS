@@ -34,8 +34,15 @@ int main(void){
         struct timespec w={2000000000L-(long)(e+1)*3600,765432100};ck(!clock_settime(CLOCK_REALTIME,&w),"controlled clock");
         for(unsigned j=0;j<jobs[e].n;j++)expect[jobs[e].off+j]=(unsigned char)((e+1)*57+(j/B)*29+(j%B)*5);
         ck(pwrite(f,expect+jobs[e].off,jobs[e].n,jobs[e].off)==jobs[e].n,"ordinary write");
-        ck(!fstat(f,&st)&&st.st_size==VISIBLE&&st.st_mtim.tv_sec==w.tv_sec&&st.st_mtim.tv_nsec==w.tv_nsec&&
-           st.st_ctim.tv_sec==w.tv_sec&&st.st_ctim.tv_nsec==w.tv_nsec,"live SI");
+        ck(!fstat(f,&st)&&st.st_size==VISIBLE,"live size and stat");
+        printf("WORKER_CLOCK %u requested=%lld.%09ld actual=%lld.%09ld change=%lld.%09ld\n",
+               e+1,(long long)w.tv_sec,w.tv_nsec,(long long)st.st_mtim.tv_sec,st.st_mtim.tv_nsec,
+               (long long)st.st_ctim.tv_sec,st.st_ctim.tv_nsec);
+        /* A timer tick between clock_settime and the pwrite can advance
+         * the real nanoseconds. Compare actual accepted native ticks,
+         * not an expectation that elapsed guest time never advances. */
+        ck(st.st_mtim.tv_sec==w.tv_sec&&st.st_ctim.tv_sec==w.tv_sec&&
+           st.st_mtim.tv_nsec==st.st_ctim.tv_nsec&&st.st_mtim.tv_nsec%100==0,"live SI");
         printf("WORKER_TIME %u %llu\n",e+1,((unsigned long long)st.st_mtim.tv_sec+11644473600ULL)*10000000ULL+st.st_mtim.tv_nsec/100);
         ck(!fsync(f),"ordinary fsync");wait_worker(e+1);
         ck(!posix_fadvise(f,0,0,POSIX_FADV_DONTNEED),"drop clean cache pages");
