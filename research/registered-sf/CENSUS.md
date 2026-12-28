@@ -122,3 +122,29 @@ The initial snapshot results above are from the preceding source/module,
 kept as a measured architectural intermediate, not attributed to the
 stream compare implementation. Final ordinary measurements below use
 the revised module and unchanged RTL5 wire format.
+
+
+### Streamed witness matched initial results
+
+Revised canonical module SHA256 78a259ff30cfdf2a3250baa59945a6e6b2d02c31281176e6d7565dd41fee6c0e.
+All 46 staged source hashes checked against the actual cooked input tree.
+The two initial pressure triplets use the exact same module and native
+seed for scalar, grouped-full and streamed witness, with the same target
+geometry, exact complete postimage, native SI and stock readback.
+Read calls count the coherent reader invocations, not physical hardware
+I/O. All modes preserve write-sector/flush counters and route sequence.
+
+| case | MFT records | read calls scalar/grouped/streamed | decoded calls scalar/grouped/streamed | write census ms | sum fsync ms |
+|---|---:|---|---|---|---|
+| 2-dense | 1101 | 41458 / 10374 / 10374 | 42028 / 42028 / 4492 | 182.69 / 240.10 / 48.32 | 392.63 / 466.19 / 244.77 |
+| 1-pressure | 77 | 2546 / 646 / 646 | 3116 / 3116 / 396 | 22.62 / 30.21 / 8.07 | 218.80 / 241.05 / 202.64 |
+
+On the 1101-record pressure fixture, 34 ordinary selected transactions
+and four cold full validations, 34 exact live witness hits; decoded
+record calls 42028→4492. Common write census time 182.69→48.32 ms,
+total summed fsync calls 392.63→244.77 ms in this matched triplet,
+37.65% lower. Grouped-full scanning alone is not a speed improvement.
+Unlike the initial snapshot design, stream compare avoids bulk
+copying all those unchanged raw bytes on every hit. No reduction in
+full byte validation, native SI persistence, write ordering or flush
+count. This is a scoped ordinary TCG observation, not real-device throughput.
