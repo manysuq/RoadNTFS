@@ -490,11 +490,23 @@ mod exact_span_tests {
 
 #[path="window_ownership.rs"] mod window;
 pub struct WindowMap(window::Window,bool);
+#[repr(C)]
+pub struct PlanWorkspace{pub old:WindowMap,pub trial:WindowMap,pub replay:WindowMap}
 impl WindowMap {
  pub fn parse(b:&[u8;512],dims:[usize;2],tail:bool)->Result<Self,Error>{
   let g=window::Geometry::new(dims[0],dims[1]).map_err(werr)?;{let m=window::Window::decode(g,b).map_err(werr)?;if tail{m.tail_pair().map_err(werr)?;}Ok(Self(m,tail))}}
  pub fn origin_piece(&self,o:usize,v:usize)->Result<(usize,usize,usize),Error>{self.0.origin_piece(o,v).map_err(werr)}
  pub fn relation(&self,n:&Self)->Result<(),Error>{if self.1!=n.1{return Err(Error::Invalid);}self.0.relation_with_tail(&n.0,self.1).map_err(werr)}
  pub fn proposed(&self,v:usize,n:usize)->Result<[u8;512],Error>{(if self.1{self.0.exchange_matched_tail(v,n)}else{self.0.exchange(v,n)}).map(|p|p.encode()).map_err(werr)}
+ pub fn parse_into(&mut self,b:&[u8;512],dims:[usize;2],tail:bool)->Result<(),Error>{
+  let g=window::Geometry::new(dims[0],dims[1]).map_err(werr)?;window::Window::decode_into(g,b,&mut self.0).map_err(werr)?;
+  if tail{self.0.tail_pair().map_err(werr)?;}self.1=tail;Ok(())
+ }
+ pub fn propose_into(&self,v:usize,n:usize,q:usize,out:&mut Self)->Result<(),Error>{self.0.exchange_into(v,n,q,self.1,true,&mut out.0).map_err(werr)?;out.1=self.1;Ok(())}
+ pub fn relation_into(&self,n:&Self,tmp:&mut Self)->Result<(),Error>{if self.1!=n.1{return Err(Error::Invalid);}self.0.relation_into(&n.0,self.1,&mut tmp.0).map_err(werr)}
+ pub fn encode_into(&self,out:&mut [u8;512]){self.0.encode_into(out)}
+ pub fn relative_runs(&self)->usize{self.0.run_count()}
+ pub fn reserve_code(&self,code:usize)->Option<usize>{self.0.locate(1,code)}
+
 }
 fn werr(e:window::Error)->Error{match e{window::Error::Capacity=>Error::Capacity,_=>Error::Invalid}}

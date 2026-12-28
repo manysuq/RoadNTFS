@@ -45,12 +45,15 @@ extern int rntfs_typed_audit(void *,const void *,const void *,u64 *,const u64 *,
 
 struct typed_choice {u64 seq,attempt,old_epoch;u32 state,digest;};
 #define RMASK 512u
-extern int rntfs_range_expected(const void *,const void *,u64,u16,u64,u16,u64,u64,const u64 *,size_t,const u8 *,const u8 *,u8 *,u8 *);
+extern int rntfs_range_expected(const void *,const void *,u64,u16,u64,u16,u64,u64,const u64 *,size_t,const u8 *,const u8 *,u8 *,u8 *,u64 *,size_t);
+extern int rntfs_window_plan(const void *,const void *,u64,u16,u64,u16,const u64 *,size_t,const u8 *,const u8 *,size_t,size_t,unsigned int,u8 *,u8 *,size_t *,u64 *,size_t);
 #include "pool_map.h"
 extern size_t rntfs_native_origin_size(void);
 extern int rntfs_native_origin_derive(const void *,u64,u16,u64,u16,const u64 *,size_t,const u8 *,u8 *,void *);
 struct typed_work {
     u64 fragment_census[72*5];
+    u64 range_runs[S_NATIVE_RUNS*3]; /* private aligned native parser scratch, never disk-supplied */
+    u64 range_plan[384]; /* fixed caller-owned predecessor/candidate/replay map workspace */
 
     u64 old_layout,new_layout;
     size_t pipe_first,pipe_count;
@@ -74,12 +77,12 @@ static int expected(struct rntfs_sb *mnt,struct typed_work *w,u64 epoch)
  const struct en_state *enp=mnt->profile;
 
     int rc=rntfs_range_expected(mnt->parser,&mnt->fragment,SWAP_TARGET,SWAP_TARGET_SEQ,SWAP_RESERVED,SWAP_RESERVED_SEQ,
-           epoch,w->old_layout,swap_group_at,SWAP_GROUPS,swap_initial_groups,w->prior,w->expected_old,w->decoded);
+           epoch,w->old_layout,swap_group_at,SWAP_GROUPS,swap_initial_groups,w->prior,w->expected_old,w->decoded,w->range_runs,ARRAY_SIZE(w->range_runs));
     /* Capacity of an already selected FILE is not permission to
      * try another write route. Only the next builder can report ENOSPC. */
     if(rc)return rc==-ENOSPC?-EUCLEAN:rc;
     rc=rntfs_range_expected(mnt->parser,&mnt->fragment,SWAP_TARGET,SWAP_TARGET_SEQ,SWAP_RESERVED,SWAP_RESERVED_SEQ,
-           epoch+1,w->new_layout,swap_group_at,SWAP_GROUPS,swap_initial_groups,w->next,w->expected_new,w->decoded);
+           epoch+1,w->new_layout,swap_group_at,SWAP_GROUPS,swap_initial_groups,w->next,w->expected_new,w->decoded,w->range_runs,ARRAY_SIZE(w->range_runs));
     if(rc)return rc;
     rc=rntfs_typed_guard(mnt->parser,SWAP_DIRTY_GROUP,SWAP_MIRROR_GROUP,swap_guard_clean,w->dirty_guard);
     return rc==-ENOSPC?-EUCLEAN:rc;
@@ -262,7 +265,7 @@ static int swap_mount(struct super_block *sb)
 
     struct rntfs_sb *mnt=sb->s_fs_info;struct typed_work *w=NULL;
     int rc=-EUCLEAN;
-    if(sb_rdonly(sb)||bdev_read_only(sb->s_bdev)||!mnt->experimental_overwrite||
+    if(joint_s_layout>2||sb_rdonly(sb)||bdev_read_only(sb->s_bdev)||!mnt->experimental_overwrite||
        mnt->journal||mnt->redo||bdev_nr_bytes(sb->s_bdev)!=SWAP_VOLUME||
        bdev_logical_block_size(sb->s_bdev)!=512||bdev_physical_block_size(sb->s_bdev)!=4096)
         return -EOPNOTSUPP;
@@ -329,7 +332,7 @@ static int typed_map(struct inode *inode,u64 epoch)
     lockdep_assert_held(&mnt->write_lock);
     if(inode->i_ino!=SWAP_TARGET||inode->i_generation!=SWAP_TARGET_SEQ||
        !S_ISREG(inode->i_mode)||!data||!data->parser||data->resident||
-       data->compression_unit||data->parser_charge||inode->i_nlink!=1||
+       data->compression_unit||data->parser_charge||data->parser_bytes!=(joint_s_layout?rntfs_lab_file_state_size():rntfs_file_state_size())||inode->i_nlink!=1||
        i_size_read(inode)!=mnt->profile->logical[0]||data->typed_epoch!=epoch||mnt->typed_epoch!=epoch)
         return -EUCLEAN;
     rc=rntfs_lab_cached_alloc_piece(mnt->parser,data->parser,0,mnt->profile->logical[0],&phys,&span);
@@ -505,7 +508,7 @@ static int proof_check_run(struct rntfs_sb *mnt,const void *future,size_t v,u64 
                            struct future_proof *p)
 {
     u64 live=0,left=0;int rc;
-    if(base==U64_MAX||!count||v>=PS_N||count>PS_N-v||++p->runs>32)return -EUCLEAN;
+    if(base==U64_MAX||!count||v>=PS_N||count>PS_N-v||++p->runs>(joint_s_layout?S_NATIVE_RUNS:32))return -EUCLEAN;
     rc=rntfs_lab_cached_alloc_piece(mnt->parser,future,v*B,mnt->profile->logical[0],&live,&left);
     if(rc!=1||base!=live||left!=count*(u64)B)return -EUCLEAN;
     return 0;
@@ -608,7 +611,7 @@ static int typed_publish_locked(struct inode *inode,struct rntfs_buffered_batch 
     struct super_block *sb=inode->i_sb;struct rntfs_sb *mnt=sb->s_fs_info;
     struct rntfs_file_data *data=inode->i_private;
     struct typed_active *a=NULL;struct typed_work *w=NULL;u8 *future=NULL;
-    struct typed_choice s={};struct ss_rec *decision=NULL;size_t mapsz=rntfs_file_state_size(),i;
+    struct typed_choice s={};struct ss_rec *decision=NULL;size_t mapsz=joint_s_layout?rntfs_lab_file_state_size():rntfs_file_state_size(),i,slot=0;
     u64 epoch=mnt->typed_epoch,fixed_phys[JOINT_FIXED_MAX]={};
     int rc=-EUCLEAN;u32 payload_sum=0;size_t first=0,wal_pages=0;bool fixed=false;
     const char *why="S";
@@ -626,8 +629,12 @@ static int typed_publish_locked(struct inode *inode,struct rntfs_buffered_batch 
     fixed=joint_policy==2&&batch->count<=joint_fixed_pages;
     if(fixed)why="small";
     else {
-        rc=rntfs_window_propose(PS_N,PS_K,!!(mnt->profile->logical[0]%B),w->prior,first,batch->count,w->next);
-        if(rc==-EOPNOTSUPP&&joint_policy&&batch->count<=joint_fixed_pages){fixed=true;why="relative-capacity";}
+        if(joint_s_layout){
+            const struct en_state *enp=mnt->profile;
+            rc=rntfs_window_plan(mnt->parser,&mnt->fragment,SWAP_TARGET,SWAP_TARGET_SEQ,SWAP_RESERVED,SWAP_RESERVED_SEQ,
+                swap_group_at,SWAP_GROUPS,swap_initial_groups,w->prior,first,batch->count,joint_s_layout,w->decoded,w->next,&slot,w->range_plan,ARRAY_SIZE(w->range_plan));
+        }else rc=rntfs_window_propose(PS_N,PS_K,!!(mnt->profile->logical[0]%B),w->prior,first,batch->count,w->next);
+        if((rc==-EOPNOTSUPP||rc==-ENOSPC)&&joint_policy&&batch->count<=joint_fixed_pages){fixed=true;why=rc==-ENOSPC?"native-capacity":"relative-capacity";}
         else if(rc)goto out;
     }
     if(fixed){
@@ -813,6 +820,7 @@ static int typed_publish_locked(struct inode *inode,struct rntfs_buffered_batch 
         goto out;
     }
     pr_info("JOINT_ROUTE epoch=%llu S first=%zu pages=%zu reason=S\n",mnt->typed_epoch,first,batch->count);
+    if(joint_s_layout)pr_info("S_INTERVAL epoch=%llu reserve=%zu\n",mnt->typed_epoch,slot);
     a->w=w;a->s=s;a->generation=mnt->typed_epoch;
     /* The worker holds write_lock for all native I/O. It either already
      * finished or has not started: no inaccessible half-finished HOME. */

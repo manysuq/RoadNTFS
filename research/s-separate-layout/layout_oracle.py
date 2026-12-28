@@ -30,6 +30,77 @@ def choose(T,Q,lcn,base,logical,start,count,policy,cap=4):
         assert policy and count<=cap,(reason,count)
         return True,reason,list(T),list(Q)
     return False,'S',A,R
+def relative_runs(T,Q):
+    n=len(T);runs=[]
+    for arr in (T,Q):
+        rows=[]
+        for p in arr:
+            if rows and rows[-1][0]+rows[-1][1]==p and (rows[-1][0]<n)==(p<n):rows[-1][1]+=1
+            else:rows.append([p,1])
+        runs.append(rows)
+    return runs
+
+def marker_layout(T,Q,mode):
+    if not mode:return marker(T,Q)
+    n,k=len(T),len(Q)
+    if T==list(range(n)) and Q==list(range(n,n+k)):return bytes(512)
+    a,b=relative_runs(T,Q);assert max(len(a),len(b))<=96 and len(a)+len(b)<=121
+    w=bytearray(512);struct.pack_into('<4sHHBBH',w,0,b'RWM2',n,k,len(a),len(b),0)
+    for i,(p,l) in enumerate(a+b):struct.pack_into('<HH',w,12+i*4,p,l)
+    return bytes(w)
+
+def encoded_bytes(runs):
+    last=0;z=1
+    for _,l,k in runs:
+        z+=1+len(nt.minimal(k,True))+len(nt.minimal(l-last,True));last=l
+    return z
+
+def choose_extended(T,Q,lcn,base,logical,start,count,policy,cap,mode):
+    # Independent literal pagewise model. Each candidate swaps exactly
+    # its actual predecessor list slice, then independent native writer
+    # checks BOTH resulting FILE records against their exact base records.
+    if not mode:
+        fixed,why,A,R=choose(T,Q,lcn,base,logical,start,count,policy,cap)
+        return fixed,why,A,R,0
+    if policy==2 and count<=cap:return True,'small',list(T),list(Q),0
+    n,k=len(T),len(Q);tail=bool(logical[0]%B);usable=k-tail
+    terminal=tail and start+count==n;full=count-terminal
+    assert 0<count<=usable and 0<=start<=n-count
+    reserve_lcn={lcn[c]:v for v,c in enumerate(Q)}
+    choices={0}
+    if mode==2 and full:
+        choices.add(usable-full)
+        if start in Q:choices.add(Q.index(start))
+        if start and lcn[T[start-1]]+1 in reserve_lcn:choices.add(reserve_lcn[lcn[T[start-1]]+1])
+        right=lcn[T[start+count]] if start+count<n else lcn[Q[-1]] if terminal else None
+        if right is not None and right-full in reserve_lcn:choices.add(reserve_lcn[right-full])
+        if lcn[T[start]]-1 in reserve_lcn:choices.add(reserve_lcn[lcn[T[start]]-1]+1)
+        if lcn[T[start+full-1]]+1 in reserve_lcn:choices.add(reserve_lcn[lcn[T[start+full-1]]+1]-full)
+    best=None;relative=False
+    for q in sorted(choices):
+        if not 0<=q<=usable-full or (full==0 and q):continue
+        A,R=list(T),list(Q)
+        A[start:start+full],R[q:q+full]=R[q:q+full],A[start:start+full]
+        if terminal:A[-1],R[-1]=R[-1],A[-1]
+        assert len(set(A+R))==n+k and set(A+R)==set(range(n+k))
+        assert A[:start]==T[:start] and A[start+count:]==T[start+count:]
+        if tail:assert {A[-1],R[-1]}=={n-1,n+k-1}
+        try:marker_layout(A,R,mode)
+        except AssertionError:continue
+        relative=True
+        runs=[compact([lcn[c]for c in t])for t in (A,R)]
+        if max(map(len,runs))>96:continue
+        try:
+            for i,rs in enumerate(runs):rg.pairs.new_record(base[i],rs,(n,k)[i],logical_bytes=logical[i])
+        except rg.pairs.DoesNotFit:continue
+        nr=list(map(len,runs));rrel=sum(map(len,relative_runs(A,R)))
+        score=(sum(nr),max(nr),nr[0],sum(map(encoded_bytes,runs)),rrel,q)
+        if best is None or score<best[0]:best=(score,A,R,q)
+    if best is not None:return False,'S',best[1],best[2],best[3]
+    reason='native-capacity' if relative else 'relative-capacity'
+    assert policy and count<=cap,(reason,count)
+    return True,reason,list(T),list(Q),0
+
 def pressure(f,seed,logical):
     n,k=((a+B-1)//B for a in logical);lcn=flatten(f['origins'][0])+flatten(f['origins'][1])
     T=list(range(n));Q=list(range(n,n+k));_,base=records(f,seed)
@@ -76,7 +147,7 @@ def pack_exact(raw):
     data=struct.pack('<4sIHHI',b'FPC1',used,len(indices),len(dictionary),0)+bytes(indices)+b''.join(dictionary)
     assert len(data)==used and b''.join(dictionary[i]for i in indices)==raw
     return used,data+bytes((-used)%B)
-def model(f,seed,logical,jobs,stamps,policy,cap,separate,*,one_mount=False,fixed_pipeline=False,fixed_worker=False,fixed_pack=False,fixed_late=False,entropy=False,packed_witness=None):
+def model(f,seed,logical,jobs,stamps,policy,cap,separate,*,one_mount=False,fixed_pipeline=False,fixed_worker=False,fixed_pack=False,fixed_late=False,entropy=False,packed_witness=None,s_layout=0,slot_witness=None,native_run_witness=None):
     a,b=logical;n,k=((x+B-1)//B for x in logical);tail=a%B;assert tail==b%B
     lcn=flatten(f['origins'][0])+flatten(f['origins'][1]);T=list(range(n));Q=list(range(n,n+k))
     pos,base=records(f,seed);rec=list(base);truth=bytearray(seed)
@@ -128,7 +199,8 @@ def model(f,seed,logical,jobs,stamps,policy,cap,separate,*,one_mount=False,fixed
             else:windows.append([v])
         for win in windows:
             if epoch-ce>=32:checkpoint()
-            fixed,why,A,R=choose(T,Q,lcn,base,logical,win[0],len(win),policy,cap)
+            fixed,why,A,R,slot=choose_extended(T,Q,lcn,base,logical,win[0],len(win),policy,cap,s_layout)
+            if not fixed and slot_witness is not None:slot_witness.append((epoch+1,slot))
             if fixed:
                 # A native-capacity fallback first attempted S and drains
                 # a preceding fixed run before that native builder.
@@ -143,8 +215,9 @@ def model(f,seed,logical,jobs,stamps,policy,cap,separate,*,one_mount=False,fixed
             prior=mask;T,Q=A,R;prior_layout=lay
             if not fixed:lay+=1
             rank=max(rank,max(who[v]for v in win));stamp=stamps[rank]
-            m=bytearray(marker(T,Q));struct.pack_into('<QQ',m,496,rank,stamp);mask=bytes(m)
+            m=bytearray(marker_layout(T,Q,s_layout));struct.pack_into('<QQ',m,496,rank,stamp);mask=bytes(m)
             runs=[compact([lcn[c]for c in t])for t in (T,Q)]
+            if native_run_witness is not None:native_run_witness.append(tuple(map(len,runs)))
             rec[0]=rg.pairs.new_record(rec[0],runs[0],n,logical_bytes=logical[0])
             if not separate or not fixed:
                 rec[1]=rg.pairs.new_record(rec[1],runs[1],k,logical_bytes=logical[1])
