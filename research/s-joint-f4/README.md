@@ -90,3 +90,17 @@ read-only ntfs3 run demonstrates file compatibility, not write throughput.
 The new format has no compatibility/migration path from previous RTJX;
 no general allocation, growth, mmap/splice/direct I/O, arbitrary-device
 or interrupted-write claims. The prior 32-native-run S bounds remain.
+
+
+## Unchanged wider S path (s-only.json)
+
+Five additional S-only volumes with the same tested .ko and new RTJ4
+registration: two aligned content-time tests and three matched partial
+EOF cases, including a real **2047-page** S window. All five exact full
+128 MiB postimages and native read-only reopens matched; 40 pwrite,
+30 fsync, 35 S decisions, 20 Road mount cycles. Thus the fixed route
+extension did not truncate the separate large S path. Total: 16 exact
+native postimages, 180 pwrite, 161 fsync, 100 S / 75 F decisions,
+64 Road mount cycles, 16 stock ntfs3 read-only reopens. Measurement
+witnesses use one printk per report to avoid serial output interleaving;
+earlier inconclusive attempts with torn text were discarded.
