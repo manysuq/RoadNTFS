@@ -1,0 +1,120 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-2.0-only
+"""Literal independent native ownership, DATA, SI and shared D/WAL model."""
+import struct
+import joint as gate
+from geometry_positive import marker
+from origin_fixture import flatten,compact
+fw=gate.fw;rg=fw.rg;nt=fw.nt;B=4096
+def records(f,seed):
+    mft=nt.get(seed,48,'Q')*B;ml=nt.data(nt.rec_decode(seed[mft:mft+1024],512))[3]
+    pos=[nt.mapstart(ml,i*1024,1024,B)for i in f['ids'][:2]]
+    return pos,[seed[p:p+1024]for p in pos]
+def choose(T,Q,lcn,base,logical,start,count,policy):
+    n,k=len(T),len(Q);tail=logical[0]%B;A=list(T);R=list(Q)
+    if policy==2 and count==1:return True,'small',A,R
+    for j in range(count):
+        v=start+j;slot=k-1 if tail and v==n-1 else j
+        A[v],R[slot]=R[slot],A[v]
+    reason=None
+    try:marker(A,R)
+    except AssertionError:reason='relative-capacity'
+    if reason is None:
+        runs=[compact([lcn[c]for c in t])for t in (A,R)]
+        if any(len(z)>32 for z in runs):reason='native-capacity'
+        else:
+            try:
+                for i,rs in enumerate(runs):rg.pairs.new_record(base[i],rs,(n,k)[i],logical_bytes=logical[i])
+            except rg.pairs.DoesNotFit:reason='native-capacity'
+    if reason is not None:
+        assert policy and count==1,(reason,count)
+        return True,reason,list(T),list(Q)
+    return False,'S',A,R
+def pressure(f,seed,logical):
+    n,k=((a+B-1)//B for a in logical);lcn=flatten(f['origins'][0])+flatten(f['origins'][1])
+    T=list(range(n));Q=list(range(n,n+k));_,base=records(f,seed)
+    jobs=[];last=None;saw=False
+    def add(v):
+        nonlocal T,Q,last,saw
+        fixed,why,T,Q=choose(T,Q,lcn,base,logical,v,1,1)
+        jobs.append([(v*B+7,53)])
+        if fixed:saw=True
+        else:last=v
+        return fixed
+    for j in range(24):add(32+j*13)
+    assert saw and last is not None
+    # F1 does not change the selected coordinates. The last successful S
+    # can exchange back with its old first reserve page and free capacity.
+    assert not add(last)
+    for j in range(8):add(620+j*13)
+    assert last is not None
+    assert not add(last)
+    return jobs
+def model(f,seed,logical,jobs,stamps,policy):
+    a,b=logical;n,k=((x+B-1)//B for x in logical);tail=a%B;assert tail==b%B
+    lcn=flatten(f['origins'][0])+flatten(f['origins'][1]);T=list(range(n));Q=list(range(n,n+k))
+    pos,base=records(f,seed);rec=list(base);truth=bytearray(seed)
+    ctl=f['ranges'][2];mask=bytes(512);tag=0;epoch=0;cs=ce=ct=0;cm=bytes(512);hs=0
+    rank=call=0;routes=[];checkpoints=[]
+    def physical(c):return lcn[c]*B
+    def block(c):p=physical(c);return bytes(truth[p:p+B])
+    def replicas(at,z):truth[ctl+at*B:ctl+(at+2)*B]=z*2
+    def checkpoint():
+        nonlocal cs,ce,ct,cm
+        if ce==epoch:return
+        cs+=1;ce=epoch;ct=tag;cm=mask
+        for p,r in zip(pos,rec):truth[p:p+1024]=r
+        replicas(8+2*(cs%2),gate.wire(f['cookie'],2,cs,ce,ct,after=cm));checkpoints.append(ce)
+    split=len(jobs)//2
+    for g,group in enumerate(jobs):
+        if g in (0,split):
+            hs+=1;replicas(2*(hs%2),gate.wire(f['cookie'],1,hs,epoch,tag,after=mask))
+        dirty={};who={}
+        for off,count in group:
+            assert 0<=off<a and off+count<=a
+            call+=1
+            for i in range(count):
+                v,j=divmod(off+i,B)
+                if v not in dirty:dirty[v]=bytearray(block(T[v]))
+                dirty[v][j]=(call*57+(i//B)*29+(i%B)*5)&255;who[v]=call
+        windows=[]
+        for v in sorted(dirty):
+            if windows and v==windows[-1][-1]+1 and len(windows[-1])<k-bool(tail):windows[-1].append(v)
+            else:windows.append([v])
+        for win in windows:
+            if epoch-ce>=32:checkpoint()
+            fixed,why,A,R=choose(T,Q,lcn,base,logical,win[0],len(win),policy)
+            if fixed:checkpoint()
+            old=None;new=None;delta=[]
+            for j,v in enumerate(win):
+                p=physical(A[v]);m=tail if tail and v==n-1 else B
+                if fixed:old=bytes(truth[p:p+B])
+                truth[p:p+m]=dirty[v][:m];z=bytes(truth[p:p+B]);delta.append(z)
+                if fixed:new=z
+            prior=mask;T,Q=A,R
+            rank=max(rank,max(who[v]for v in win));stamp=stamps[rank]
+            m=bytearray(marker(T,Q));struct.pack_into('<QQ',m,496,rank,stamp);mask=bytes(m)
+            runs=[compact([lcn[c]for c in t])for t in (T,Q)]
+            rec=[rg.pairs.new_record(rec[i],runs[i],(n,k)[i],logical_bytes=logical[i])for i in (0,1)]
+            z=nt.rec_decode(rec[0],512);p,=[x for kind,x,l in nt.attrs(z)if kind==16];si=p+nt.get(z,p+20,'H')
+            r=bytearray(rec[0]);struct.pack_into('<QQ',r,si+8,stamp,stamp);rec[0]=bytes(r)
+            whole=rg.typed.crc(b''.join(struct.pack('<I',rg.typed.crc(block(c)))for c in T))
+            epoch+=1
+            fixed_data=(win[0],old,new)if fixed else None
+            if fixed:
+                assert old is not None and new is not None and len(win)==1
+                bank=ctl+(12+2*(epoch%2))*B;truth[bank:bank+2*B]=old+new
+            z=gate.wire(f['cookie'],0,hs,epoch,rg.typed.crc(b''.join(delta)),prior,mask,
+                         base_epoch=ce,base_serial=cs,base_tag=ct,whole=whole,prev=tag,base_mask=cm,fixed=fixed_data)
+            tag=struct.unpack_from('<I',z,B-4)[0];replicas(4+2*(epoch%2),z)
+            routes.append((epoch,'F'if fixed else 'S',win[0],len(win),why))
+            if fixed:checkpoint()
+        if g in (split-1,len(jobs)-1):
+            checkpoint();hs+=1;replicas(2*(hs%2),gate.wire(f['cookie'],1,hs,epoch,tag,after=mask))
+    assert epoch==ce and call==len(stamps)
+    if tail:
+        assert {T[-1],Q[-1]}=={n-1,n+k-1}
+        for c in (n-1,n+k-1):
+            p=physical(c)+tail;assert truth[p:p+B-tail]==seed[p:p+B-tail]
+    visible=[b''.join(block(c)for c in t)[:l]for t,l in zip((T,Q),logical)]
+    return truth,visible,routes,checkpoints
