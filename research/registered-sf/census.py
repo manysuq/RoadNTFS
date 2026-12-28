@@ -25,7 +25,7 @@ def native_counts(f,logical,routes):
                 T[v],Q[slot]=Q[slot],T[v]
         result.append(len(oracle.compact([lcn[c]for c in T])))
     return result
-def run(module,select=None,reverse=False,dual=False,fixed_wave=False,fixed_pipeline=False,fixed_pack=False,fixed_late=False,late_pair=False):
+def run(module,select=None,reverse=False,dual=False,fixed_wave=False,fixed_pipeline=False,fixed_pack=False,fixed_late=False,late_pair=False,s_layout=0):
     assert os.geteuid()!=0 and module.is_file()and not module.is_symlink()
     k=Path(os.environ['RK_SWAP_MODULES']);vs,rs=rg.payload();ko=module.read_bytes()
     with tempfile.TemporaryDirectory(prefix='rntfs-private-census-ordinary-')as tmp:
@@ -56,6 +56,7 @@ def run(module,select=None,reverse=False,dual=False,fixed_wave=False,fixed_pipel
                 if fixed_pipeline:opts+=' joint_fixed_pipeline=1'
                 if fixed_pack:opts+=' joint_fixed_pack=1'
                 if fixed_late or late_pair:opts+=' joint_fixed_late_checkpoint=LATE_MODE'
+                if s_layout:opts+=f' joint_s_layout={s_layout}'
                 body=(fw.D/'tail_guest.c').read_text().replace('typed_delay_ms=60000',opts).replace('VISIBLE',str(a)).replace('JOBS',strj)
                 body=body.replace('groups[6][2]',f'groups[{len(jobs)}][2]').replace('g=m?3:0;g<(m?6:3)',f'g=m?{half}:0;g<(m?{len(jobs)}:{half})')
                 body=body.replace('for (unsigned m=0;m<4;m++){','for (unsigned m=0;m<4;m++){\\n  struct io begin=used();uint64_t total_start=ns();'.replace('\\n','\n'))
@@ -100,8 +101,8 @@ def run(module,select=None,reverse=False,dual=False,fixed_wave=False,fixed_pipel
                         ios=[tuple(map(int,row))for row in re.findall(r'LAYOUT_IO (\d+) (\d+) (\d+) (\d+) (\d+) (\d+) (\d+)',log)]
                         assert list(stamps)==list(range(1,1+sum(map(len,jobs)))) and [i for i,_ in times]==list(range(len(jobs))) and [x[0]for x in ios]==list(range(4))
                         assert all(stamp//10**7==11644473600+2000000000-i*7200 for i,stamp in stamps.items())
-                        packs=[]
-                        truth,(target,scratch),routes,checkpoints,homes,layouts=oracle.model(active,initial,[a,b],jobs,stamps,policy,cap,True,fixed_pipeline=fixed_pipeline,fixed_pack=fixed_pack,fixed_late=late,packed_witness=packs)
+                        packs=[];slots=[];nruns=[]
+                        truth,(target,scratch),routes,checkpoints,homes,layouts=oracle.model(active,initial,[a,b],jobs,stamps,policy,cap,True,fixed_pipeline=fixed_pipeline,fixed_pack=fixed_pack,fixed_late=late,packed_witness=packs,s_layout=s_layout,slot_witness=slots,native_run_witness=nruns)
                         obs=[(int(e),m,int(first),int(pages),w)for e,m,first,pages,w in re.findall(r'JOINT_ROUTE epoch=(\d+) ([SF]) first=(\d+) pages=(\d+) reason=([\w-]+)',log)]
                         assert obs==routes,(case,mode,obs,routes)
                         if fixed_wave or fixed_pipeline:
@@ -113,10 +114,12 @@ def run(module,select=None,reverse=False,dual=False,fixed_wave=False,fixed_pipel
                             assert [int(e)for e in re.findall(r'F_PIPE_ACK epoch=(\d+) checkpoint=',log)]==[e for e,m,_,_,_ in routes if m=='F']
                             stable=[int(e)for e in re.findall(r'F_PIPE_PRIOR_STABLE epoch=(\d+)',log)]
                             refault=[tuple(map(int,x))for x in re.findall(r'F_PIPE_REFAULT epoch=(\d+) vcn=(\d+)',log)]
-                            assert refault and all(any(e==gen and m=='F' and v<=page<v+n for e,m,v,n,why in routes)for gen,page in refault)
+                            assert (refault or all(r[1]=='S'for r in routes)) and all(any(e==gen and m=='F' and v<=page<v+n for e,m,v,n,why in routes)for gen,page in refault)
                         assert [int(e)for e in re.findall(r'SUPER_HOME epoch=(\d+) cursor=',log)]==checkpoints
                         assert [(int(w),int(s))for w,s in re.findall(r'JOINT_NATIVE_HOME pages=(\d+) skipped=(\d+)',log)]==homes
-                        expected_runs=native_counts(active,[a,b],routes)
+                        expected_runs=[x[0]for x in nruns]
+                        if s_layout:assert [(int(e),int(q))for e,q in re.findall(r'S_INTERVAL epoch=(\d+) reserve=(\d+)',log)]==slots
+                        else:assert expected_runs==native_counts(active,[a,b],routes)
                         proof=[tuple(map(int,x))for x in re.findall(r'NATIVE_PROOF mode=(\d+) pages=(\d+) runs=(\d+) lookups=(\d+) ns=(\d+)',log)]
                         admit=[tuple(map(int,x))for x in re.findall(r'NATIVE_ADMIT checkpoint_ns=(\d+) parser_ns=(\d+) proof_ns=(\d+) audit_ns=(\d+) total_ns=(\d+)',log)]
                         assert len(admit)==len(routes) and len(proof)==len(routes)
@@ -131,14 +134,16 @@ def run(module,select=None,reverse=False,dual=False,fixed_wave=False,fixed_pipel
                             assert all((x[3]==2 and x[6]==0 and x[4]>0)for x in census if mode==2 and x[5])
                         if mode==0:assert all(x[7]==0 and x[8]==0 for x in census)
                         if mode==1:assert all(x[7]==x[2] and x[2]>0 and x[8]>0 for x in census)
-                        if name in ('pressure','dense'):assert any(r[1]=='F'and r[3]==4 and r[4].endswith('capacity')for r in obs)
+                        if name in ('pressure','dense'):
+                            if s_layout:assert max(expected_runs)>32
+                            else:assert any(r[1]=='F'and r[3]==4 and r[4].endswith('capacity')for r in obs)
                         if name=='wide':assert any(r[1]=='S'and r[3]==2047 for r in obs)
                         raw=img.read_bytes()
                         if raw!=truth:
                             off=next(i for i,(l,r)in enumerate(zip(raw,truth))if l!=r);raise AssertionError(('physical expected',case,separate,off,raw[off:off+16].hex(),truth[off:off+16].hex()))
                         for filename,val in [('stream.bin',target),('lab-reserved.bin',scratch),('$Bitmap',bitmap)]:assert nt.cli('ntfscat',str(img),'/'+filename)==val
                         stockrd=rg.typed.native_init(d,k,native,[target,scratch]);rg.base.runvm(k,img,stockrd,readonly=True);assert img.read_bytes()==truth
-                    record=dict(case=case,mode=mode,module_sha256=hashlib.sha256(ko).hexdigest(),common_source_sha256=hashlib.sha256(seed).hexdigest(),logical_bytes=[a,b],allocated_pages=[n,q],groups=len(f['plans']),opts=opts.replace("CENSUS_MODE",str(mode)).replace("LATE_MODE",str(int(late))),fixed_pack=fixed_pack,late_checkpoint=late,pack_witness=packs,refault=refault,prior_home_stable=stable,origin=f['origins'],call_ranges=jobs,actual_routes=routes,checkpoints=checkpoints,home_groups=homes,layout_counts=layouts,clocks=stamps,pwrite=sum(map(len,jobs)),fsync=len(jobs),fsync_ns=[v for _,v in times],per_mount_io=ios,ordinary_mounts=4,proof=proof,admit=admit,census=census,native_logical_sha256=[hashlib.sha256(x).hexdigest()for x in (target,scratch)],full_image_sha256=hashlib.sha256(truth).hexdigest())
+                    record=dict(case=case,mode=mode,module_sha256=hashlib.sha256(ko).hexdigest(),common_source_sha256=hashlib.sha256(seed).hexdigest(),logical_bytes=[a,b],allocated_pages=[n,q],groups=len(f['plans']),opts=opts.replace("CENSUS_MODE",str(mode)).replace("LATE_MODE",str(int(late))),fixed_pack=fixed_pack,late_checkpoint=late,s_layout=s_layout,slot_witness=slots,native_runs=nruns,pack_witness=packs,refault=refault,prior_home_stable=stable,origin=f['origins'],call_ranges=jobs,actual_routes=routes,checkpoints=checkpoints,home_groups=homes,layout_counts=layouts,clocks=stamps,pwrite=sum(map(len,jobs)),fsync=len(jobs),fsync_ns=[v for _,v in times],per_mount_io=ios,ordinary_mounts=4,proof=proof,admit=admit,census=census,native_logical_sha256=[hashlib.sha256(x).hexdigest()for x in (target,scratch)],full_image_sha256=hashlib.sha256(truth).hexdigest())
                     pair.append(record);results.append(record);print('CENSUS_NATIVE '+json.dumps(record),flush=True)
                 if late_pair:
                     early,late=sorted(pair,key=lambda r:r['late_checkpoint'])
@@ -159,4 +164,4 @@ def run(module,select=None,reverse=False,dual=False,fixed_wave=False,fixed_pipel
         print('CENSUS_ORDINARY_PASS',flush=True)
 if __name__=='__main__':
     import argparse
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--s-module',type=Path,required=True);p.add_argument('--case');p.add_argument('--reverse',action='store_true');p.add_argument('--dual',action='store_true');p.add_argument('--fixed-wave',action='store_true');p.add_argument('--fixed-pipeline',action='store_true');p.add_argument('--fixed-pack',action='store_true');p.add_argument('--fixed-late',action='store_true');p.add_argument('--late-pair',action='store_true');a=p.parse_args();assert sum((a.dual,a.fixed_wave,a.fixed_pipeline))<=1;assert not(a.fixed_pack or a.fixed_late or a.late_pair)or a.fixed_pipeline;assert not a.late_pair or a.case in ('1-pressure','2-dense');assert not(a.fixed_late and a.late_pair);run(a.s_module,a.case,a.reverse,a.dual,a.fixed_wave,a.fixed_pipeline,a.fixed_pack,a.fixed_late,a.late_pair)
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--s-module',type=Path,required=True);p.add_argument('--case');p.add_argument('--reverse',action='store_true');p.add_argument('--dual',action='store_true');p.add_argument('--fixed-wave',action='store_true');p.add_argument('--fixed-pipeline',action='store_true');p.add_argument('--fixed-pack',action='store_true');p.add_argument('--fixed-late',action='store_true');p.add_argument('--late-pair',action='store_true');p.add_argument('--s-layout',type=int,choices=(0,1,2),default=0);a=p.parse_args();assert sum((a.dual,a.fixed_wave,a.fixed_pipeline))<=1;assert not(a.fixed_pack or a.fixed_late or a.late_pair)or a.fixed_pipeline;assert not a.late_pair or a.case in ('1-pressure','2-dense');assert not(a.fixed_late and a.late_pair);run(a.s_module,a.case,a.reverse,a.dual,a.fixed_wave,a.fixed_pipeline,a.fixed_pack,a.fixed_late,a.late_pair,a.s_layout)

@@ -4,12 +4,14 @@
 extern int rntfs_window_valid(size_t,size_t,u8,const u8 *);
 extern int rntfs_window_relation(size_t,size_t,u8,const u8 *,const u8 *);
 extern int rntfs_window_propose(size_t,size_t,u8,const u8 *,size_t,size_t,u8 *);
-static bool ps_valid(const struct en_state *ep,const u8 *m){return !rntfs_window_valid(ep->tp,ep->rp,!!(ep->logical[0]%B),m);}
+static bool ps_valid(const struct en_state *ep,const u8 *m){return (joint_s_layout||memcmp(m,"RWM2",4))&&!rntfs_window_valid(ep->tp,ep->rp,!!(ep->logical[0]%B),m);}
 static bool ps_relation(const struct en_state *ep,const u8 *a,const u8 *b){return !rntfs_window_relation(ep->tp,ep->rp,!!(ep->logical[0]%B),a,b);}
 static unsigned int rside(const struct rntfs_sb *mnt,const u8 *m,size_t v)
 {
  unsigned int j,at=0;if(v>=PS_N)return UINT_MAX;if(!m[0])return v;
- if(memcmp(m,"RWM1",4)||m[8]>32||get_unaligned_le16(m+4)!=PS_N||get_unaligned_le16(m+6)!=PS_K)return UINT_MAX;
+ if((memcmp(m,"RWM1",4)&&( !joint_s_layout||memcmp(m,"RWM2",4)))||
+    !m[8]||m[8]>(!memcmp(m,"RWM2",4)?S_NATIVE_RUNS:32)||!m[9]||m[9]>(!memcmp(m,"RWM2",4)?S_NATIVE_RUNS:32)||
+    m[8]+m[9]>(496-12)/4||get_unaligned_le16(m+4)!=PS_N||get_unaligned_le16(m+6)!=PS_K)return UINT_MAX;
  for(j=0;j<m[8];j++){
   unsigned int base=get_unaligned_le16(m+12+4*j),n=get_unaligned_le16(m+14+4*j);
   if(!n||at>PS_N||n>PS_N-at)return UINT_MAX;
@@ -38,7 +40,9 @@ static int rphys_piece(const struct rntfs_sb *mnt,const u8 *m,size_t v,u64 *disk
  if(v>=PS_N)return -EUCLEAN;
  if(!m[0]){code=v;left=PS_N-v;}
  else{
-  if(memcmp(m,"RWM1",4)||!m[8]||m[8]>32||get_unaligned_le16(m+4)!=PS_N||get_unaligned_le16(m+6)!=PS_K)return -EUCLEAN;
+  if((memcmp(m,"RWM1",4)&&(!joint_s_layout||memcmp(m,"RWM2",4)))||
+     !m[8]||m[8]>(!memcmp(m,"RWM2",4)?S_NATIVE_RUNS:32)||!m[9]||m[9]>(!memcmp(m,"RWM2",4)?S_NATIVE_RUNS:32)||
+     m[8]+m[9]>(496-12)/4||get_unaligned_le16(m+4)!=PS_N||get_unaligned_le16(m+6)!=PS_K)return -EUCLEAN;
   for(i=0;i<m[8];i++){
    size_t base=get_unaligned_le16(m+12+4*i),n=get_unaligned_le16(m+14+4*i);
    if(!n||at>PS_N||n>PS_N-at)return -EUCLEAN;

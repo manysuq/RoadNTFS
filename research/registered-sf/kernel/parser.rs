@@ -5139,7 +5139,8 @@ pub unsafe extern "C" fn rntfs_resident_resize_cache(file_state: *mut c_void, si
 // are written once by cache_file; no retained borrowed/FFI pointer in state.
 // The only allowed capacities are the small writer bound and three bounded
 // retry sizes. C retries on E2BIG and charges large allocations to a mount.
-const RUN_CAPACITIES: [usize; 4] = [MAX_RUNS, 256, 1024, 4096];
+const LAB_NATIVE_RUNS: usize = 96;
+const RUN_CAPACITIES: [usize; 5] = [MAX_RUNS, LAB_NATIVE_RUNS, 256, 1024, 4096];
 #[repr(C)]
 struct CachedFile {
     size: u64,
@@ -5216,11 +5217,15 @@ pub extern "C" fn rntfs_file_state_size() -> usize {
     map_bytes(MAX_RUNS)
 }
 #[no_mangle]
+pub extern "C" fn rntfs_lab_file_state_size() -> usize {
+    map_bytes(LAB_NATIVE_RUNS)
+}
+#[no_mangle]
 pub extern "C" fn rntfs_file_state_grow(old_size: usize) -> usize {
     let Ok(cap) = capacity_for_bytes(old_size) else {
         return 0;
     };
-    RUN_CAPACITIES
+    [256, 1024, 4096]
         .into_iter()
         .find(|&n| n > cap)
         .map_or(0, map_bytes)

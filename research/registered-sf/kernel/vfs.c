@@ -42,6 +42,10 @@
 #include <linux/errseq.h>
 
 #include "swap_fixture.h"
+/* 0 legacy prefix/capacity; 1 wider prefix; 2 native-coalescing reserve planning. */
+static unsigned int joint_s_layout;
+module_param(joint_s_layout,uint,0400);
+#define S_NATIVE_RUNS 96u
 static bool swap_hidden(const struct en_state *,u64);
 #define RNTFS_NAME "rustntfs"
 #define RNTFS_MAGIC 0x52544e46
@@ -96,7 +100,7 @@ struct rntfs_file_data {
     u64 typed_epoch;
 	struct rntfs_inode_times times;
 	struct rntfs_sb *mount;
-	size_t parser_charge;
+	size_t parser_charge, parser_bytes;
 	void *parser;
 	u8 *resident;
 	size_t compression_unit;
@@ -343,6 +347,7 @@ int rntfs_emit_index(void *ctx, u64 record, const u8 *name, size_t len, u8 direc
 extern int rntfs_file_read(void *, const void *, u64, u16, u64, u8 *, size_t,
 			   u8 *, size_t);
 extern size_t rntfs_file_state_size(void);
+extern size_t rntfs_lab_file_state_size(void);
 extern size_t rntfs_file_state_grow(size_t);
 extern int rntfs_cache_file(void *, const void *, u64, u16, u8 *, void *, size_t, u8 *);
 extern int rntfs_cache_file_checked_record(const void *, u16, const u8 *, void *, size_t, u8 *);
@@ -845,7 +850,9 @@ static int rntfs_init_file(struct inode *inode, const struct rntfs_info *info,
 {
 	struct super_block *sb = inode->i_sb;
 	struct rntfs_sb *mount = sb->s_fs_info;
-	size_t size = rntfs_file_state_size(), small = size;
+	size_t size = joint_s_layout && mount->profile && inode->i_ino==mount->profile->id[0] ?
+        rntfs_lab_file_state_size() : rntfs_file_state_size();
+    size_t small = size;
 	struct rntfs_file_data *data = NULL;
 	u8 *scratch = NULL;
 	u64 blocks;
@@ -899,6 +906,7 @@ static int rntfs_init_file(struct inode *inode, const struct rntfs_info *info,
 	}
 	if (rc < 0)
 		goto fail;
+    data->parser_bytes=size;
 	if (!rc) {
 		kfree(data->resident);
 		data->resident = NULL;

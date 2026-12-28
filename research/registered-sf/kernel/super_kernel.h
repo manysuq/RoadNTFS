@@ -9,7 +9,7 @@ static int super_checkpoint_group(struct rntfs_sb *mnt,struct typed_work *w)
  const struct en_state *enp=mnt->profile;
 
     return rntfs_range_expected(mnt->parser,&mnt->fragment,SWAP_TARGET,SWAP_TARGET_SEQ,SWAP_RESERVED,SWAP_RESERVED_SEQ,
-           mnt->sc_epoch,mnt->sc_layout,swap_group_at,SWAP_GROUPS,swap_initial_groups,mnt->sc_mask,w->sc_home,w->raw_plan);
+           mnt->sc_epoch,mnt->sc_layout,swap_group_at,SWAP_GROUPS,swap_initial_groups,mnt->sc_mask,w->sc_home,w->raw_plan,w->range_runs,ARRAY_SIZE(w->range_runs));
 }
 static int super_gain(struct super_block *sb,struct typed_work *w)
 {

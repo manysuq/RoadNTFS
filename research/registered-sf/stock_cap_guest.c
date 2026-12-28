@@ -21,7 +21,13 @@ int main(void){
  ctl("/proc/sys/vm/dirty_bytes","134217728\n");
  ctl("/proc/sys/vm/dirty_background_bytes","67108864\n");
  if(stock){module("/nls_utf8.ko","");module("/ntfs3.ko","");}
- else module("/rust_ntfs.ko",access("/capacity",F_OK)==0?
+ else module("/rust_ntfs.ko",access("/legacy",F_OK)==0?
+  "typed_delay_ms=60000 s_window_pages=2048 joint_policy=1 joint_fixed_pages=4 extent_submit=1 borrow_folios=1 admission_mode=1 census_mode=2 joint_fixed_trace=1 joint_fixed_wave=1 joint_fixed_pipeline=1 joint_fixed_late_checkpoint=1":
+  access("/wide",F_OK)==0?
+  "typed_delay_ms=60000 s_window_pages=2048 joint_policy=1 joint_fixed_pages=4 extent_submit=1 borrow_folios=1 admission_mode=1 census_mode=2 joint_fixed_trace=1 joint_fixed_wave=1 joint_fixed_pipeline=1 joint_fixed_late_checkpoint=1 joint_s_layout=1":
+  access("/adaptive",F_OK)==0?
+  "typed_delay_ms=60000 s_window_pages=2048 joint_policy=1 joint_fixed_pages=4 extent_submit=1 borrow_folios=1 admission_mode=1 census_mode=2 joint_fixed_trace=1 joint_fixed_wave=1 joint_fixed_pipeline=1 joint_fixed_late_checkpoint=1 joint_s_layout=2":
+  access("/capacity",F_OK)==0?
   "typed_delay_ms=60000 s_window_pages=2048 joint_policy=1 joint_fixed_pages=4 extent_submit=1 borrow_folios=1 admission_mode=1 census_mode=2 joint_fixed_trace=1":
   access("/pack",F_OK)==0?
   "typed_delay_ms=60000 s_window_pages=2048 joint_policy=2 joint_fixed_pages=4 extent_submit=1 borrow_folios=1 admission_mode=1 census_mode=2 joint_fixed_trace=1 joint_fixed_wave=1 joint_fixed_pipeline=1 joint_fixed_pack=1":
@@ -30,7 +36,7 @@ int main(void){
   access("/wave",F_OK)==0?
   "typed_delay_ms=60000 s_window_pages=2048 joint_policy=2 joint_fixed_pages=4 extent_submit=1 borrow_folios=1 admission_mode=1 census_mode=2 joint_fixed_trace=1 joint_fixed_wave=1":
   "typed_delay_ms=60000 s_window_pages=2048 joint_policy=2 joint_fixed_pages=4 extent_submit=1 borrow_folios=1 admission_mode=1 census_mode=2 joint_fixed_trace=1");
- int entropy=access("/entropy",F_OK)==0;
+ int entropy=access("/entropy",F_OK)==0,pressure=access("/pressure",F_OK)==0,revisit=access("/revisit",F_OK)==0;
  for(unsigned e=0;e<calls;e++){
     if(!entropy){
         for(unsigned i=0;i<width;i++)in[e][i]=(unsigned char)((e+1)*57+(i/B)*29+(i%B)*5);
@@ -51,7 +57,8 @@ int main(void){
  ck(!fstat(f,&st)&&st.st_size==16777216,"target logical size");
  struct io pre=used();uint64_t start=ns();last=start;
  for(unsigned e=0;e<calls;e++){
-  off_t pos=small?(off_t)(61+e*4)*B:(off_t)e*width;
+  off_t pos=pressure?(off_t)(32+e*13)*B:revisit?(off_t)(e<16?61+4*e:e<40?320+13*(e-16):e<56?61+4*(e-40):900+13*(e-56))*B:
+    small?(off_t)(61+e*4)*B:(off_t)e*width;
   uint64_t a=ns();ck(pwrite(f,in[e],width,pos)==width,"pwrite");uint64_t b=ns();pw[e]=b-a;
   ck(!fstat(f,&st)&&st.st_size==16777216,"live SI");
   marks[e]=((uint64_t)st.st_mtim.tv_sec+11644473600ULL)*10000000ULL+st.st_mtim.tv_nsec/100;
@@ -73,6 +80,14 @@ int main(void){
   str=msgs;
   while((str=strstr(str,"F_PIPE_"))!=NULL){
    char *end=strchr(str,'\n');ck(end!=NULL,"pipeline");printf("MATCH_PIPE %.*s\n",(int)(end-str),str);str=end+1;
+  }
+  str=msgs;
+  while((str=strstr(str,"S_INTERVAL epoch="))!=NULL){
+   char *end=strchr(str,'\n');ck(end!=NULL,"reserve interval");printf("MATCH_SLOT %.*s\n",(int)(end-str),str);str=end+1;
+  }
+  str=msgs;
+  while((str=strstr(str,"SUPER_HOME epoch="))!=NULL){
+   char *end=strchr(str,'\n');ck(end!=NULL,"checkpoint");printf("MATCH_C %.*s\n",(int)(end-str),str);str=end+1;
   }
   str=msgs;
   while((str=strstr(str,"F4_TRANSPORT wave="))!=NULL){

@@ -496,5 +496,10 @@ impl WindowMap {
  pub fn origin_piece(&self,o:usize,v:usize)->Result<(usize,usize,usize),Error>{self.0.origin_piece(o,v).map_err(werr)}
  pub fn relation(&self,n:&Self)->Result<(),Error>{if self.1!=n.1{return Err(Error::Invalid);}self.0.relation_with_tail(&n.0,self.1).map_err(werr)}
  pub fn proposed(&self,v:usize,n:usize)->Result<[u8;512],Error>{(if self.1{self.0.exchange_matched_tail(v,n)}else{self.0.exchange(v,n)}).map(|p|p.encode()).map_err(werr)}
+ pub fn proposed_at(&self,v:usize,n:usize,q:usize)->Result<Self,Error>{self.0.exchange_at(v,n,q,self.1,true).map(|p|Self(p,self.1)).map_err(werr)}
+ pub fn encoded(&self)->[u8;512]{self.0.encode()}
+ pub fn relative_runs(&self)->usize{self.0.run_count()}
+ pub fn reserve_code(&self,code:usize)->Option<usize>{self.0.locate(1,code)}
+
 }
 fn werr(e:window::Error)->Error{match e{window::Error::Capacity=>Error::Capacity,_=>Error::Invalid}}

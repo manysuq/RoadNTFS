@@ -704,7 +704,7 @@ pub unsafe extern "C" fn rntfs_window_propose(target:usize,k:usize,tail:u8,a:*co
 
 #[inline(never)]
 fn range_record(v:&Volume,rec:&mut [u8],mask:&[u8;PS_MASK],
-                owner:usize,basis:native_origins::Basis<'_>,epoch:u64,visible:u64)->Res<()> {
+                owner:usize,basis:native_origins::Basis<'_>,epoch:u64,visible:u64,storage:&mut [Run])->Res<()> {
     let map=ps_map(basis.dims,visible%B as u64!=0,mask)?;let pages=basis.dims[owner];let len=(pages*B) as u64;
     let a=data_attr(rec)?.ok_or(EIO)?;
     let ptr=(a.raw.as_ptr() as usize).checked_sub(rec.as_ptr() as usize).ok_or(EIO)?;
@@ -713,7 +713,8 @@ fn range_record(v:&Volume,rec:&mut [u8],mask:&[u8;PS_MASK],
     if allocated!=RS||used>allocated||end>used||!(4..=8).contains(&(used-end))||
        u32_at(rec,end)?!=0xffff_ffff||pair<64||pair>a.raw.len(){return Err(EOPNOTSUPP);}
     let mut enc=[0u8;RS];
-    let (n,_)=basis.encode(&map,owner,&mut enc,MAX_RUNS).map_err(|e|match e{
+    let limit=if &mask[..4]==b"RWM2"{LAB_NATIVE_RUNS}else{MAX_RUNS};
+    let (n,_)=basis.encode(&map,owner,&mut enc,limit).map_err(|e|match e{
         pool_map::Error::Capacity=>JOINT_CAPACITY,_=>EUCLEAN})?;
     let nlen=(pair+n+7)&!7;let newend=ptr+nlen;let newused=newend+(used-end);
     if newused>allocated{return Err(JOINT_CAPACITY);}
@@ -727,11 +728,16 @@ fn range_record(v:&Volume,rec:&mut [u8],mask:&[u8;PS_MASK],
     // Reparse with native driver, not codec: verify run identity, VCN
     // continuity and complement of all 4096 contiguous preallocated pairs.
     let a=data_attr(rec)?.ok_or(EIO)?;
-    let (runs,size,init)=a.nonresident(v.geometry,false)?;
-    if size!=visible||init!=size||u64_at(a.raw,40)?!=len{return Err(EUCLEAN);}
+    // The normal native FILE mapping parser decodes into the separately
+    // bounded caller-owned storage. Neither the global 32-run stack type
+    // nor unrelated inode capacity is enlarged. No list/sparse/compression.
+    let parsed=FileMapping::from_record_with_storage(v,u16_at(rec,16)?,rec,&mut [],
+        storage.get_mut(..limit).ok_or(EINVAL)?,EOPNOTSUPP)?;
+    if parsed.size!=visible||parsed.initialized!=visible||parsed.resident_len.is_some()||
+       parsed.listed||parsed.compression_unit!=0||u64_at(a.raw,40)?!=len{return Err(EUCLEAN);}
 
     let mut j=0usize;
-    for r in runs.all()?{
+    for r in parsed.runs.all()?{
         if r.logical!=j as u64*B as u64||r.bytes==0||r.bytes%B as u64!=0{return Err(EUCLEAN);}
         let count=usize::try_from(r.bytes/(B as u64)).map_err(|_|OVERFLOW)?;
         if r.disk==SPARSE||r.disk%B as u64!=0{return Err(EUCLEAN);}
@@ -752,7 +758,7 @@ fn range_record(v:&Volume,rec:&mut [u8],mask:&[u8;PS_MASK],
 }
 #[inline(never)]
 fn range_expected(v:&Volume,bound:&OriginState,owners:[u64;2],seq:[u16;2],epoch:u64,layout:u64,p:&[u64],
-                  base:&[u8],mask:&[u8;PS_MASK],out:&mut [u8],dec:&mut[u8])->Res<()>{
+                  base:&[u8],mask:&[u8;PS_MASK],out:&mut [u8],dec:&mut[u8],storage:&mut [Run])->Res<()>{
     if v.geometry.sector!=512||v.geometry.cluster!=B as u64||v.geometry.record_size!=RS||
        v.requires_ro()||epoch>1_000_000||layout>epoch||(layout==0&&mask[..496].iter().any(|b|*b!=0))||base.len()!=2*B||out.len()!=2*B||
        dec.len()!=RS||owners[0]==owners[1]{return Err(EOPNOTSUPP);}
@@ -768,9 +774,9 @@ fn range_expected(v:&Volume,bound:&OriginState,owners:[u64;2],seq:[u16;2],epoch:
         if mask.iter().any(|b|*b!=0){return Err(EUCLEAN);}
         out.copy_from_slice(base);
     }else{
-        range_record(v,record_mut(v,blk[0],p,out)?,mask,0,basis,epoch,bound.logical[0])?;
+        range_record(v,record_mut(v,blk[0],p,out)?,mask,0,basis,epoch,bound.logical[0],storage)?;
         if layout!=0 {
-            range_record(v,record_mut(v,blk[1],p,out)?,mask,1,basis,layout,bound.logical[1])?;
+            range_record(v,record_mut(v,blk[1],p,out)?,mask,1,basis,layout,bound.logical[1],storage)?;
         }else{
             // The immutable reserve FILE has never exchanged ownership.
             // fragment_seed decoded its USA in the output scratch; restore
@@ -786,9 +792,11 @@ fn range_expected(v:&Volume,bound:&OriginState,owners:[u64;2],seq:[u16;2],epoch:
 }
 #[no_mangle]
 pub unsafe extern "C" fn rntfs_range_expected(state:*const c_void,bind:*const c_void,target:u64,ts:u16,reserved:u64,rs:u16,
-    epoch:u64,layout:u64,plan:*const u64,n:usize,base:*const u8,mask:*const u8,out:*mut u8,decoded:*mut u8)->i32{
+    epoch:u64,layout:u64,plan:*const u64,n:usize,base:*const u8,mask:*const u8,out:*mut u8,decoded:*mut u8,
+    runs:*mut u64,words:usize)->i32{
+    const _:()=assert!(size_of::<Run>()==3*size_of::<u64>());
     if plan.is_null()||!plan.is_aligned()||base.is_null()||mask.is_null()||out.is_null()||decoded.is_null()||
-       !(1..=2).contains(&n){return EINVAL;}
+       runs.is_null()||!runs.cast::<Run>().is_aligned()||words!=LAB_NATIVE_RUNS*3||!(1..=2).contains(&n){return EINVAL;}
     let Some(v)=(unsafe{state.cast::<Volume>().as_ref()})else{return EINVAL;};
     // Private caller owns fixed, disjoint slices of these sizes.
     let m=unsafe{&*mask.cast::<[u8;PS_MASK]>()};
@@ -796,7 +804,116 @@ pub unsafe extern "C" fn rntfs_range_expected(state:*const c_void,bind:*const c_
     let w=unsafe{slice::from_raw_parts_mut(out,2*B)};let d=unsafe{slice::from_raw_parts_mut(decoded,RS)};
     if bind.is_null()||!bind.cast::<OriginState>().is_aligned(){return EINVAL;}
     let bound=unsafe{&*bind.cast::<OriginState>()};
-    match range_expected(v,bound,[target,reserved],[ts,rs],epoch,layout,p,b,m,w,d){Ok(())=>0,Err(e)=>e}
+    // C owns an independent aligned u64 array in its zeroed typed_work.
+    let storage=unsafe{slice::from_raw_parts_mut(runs.cast::<Run>(),LAB_NATIVE_RUNS)};
+    match range_expected(v,bound,[target,reserved],[ts,rs],epoch,layout,p,b,m,w,d,storage){Ok(())=>0,Err(e)=>e}
+}
+
+// Exact capacity of the original last DATA attribute, including the actual
+// zero-only expandable tail. The same geometry is rechecked by range_record
+// on every selected future FILE, not inferred merely from a run count.
+fn pair_room(rec:&[u8])->Res<usize>{
+    let a=data_attr(rec)?.ok_or(EUCLEAN)?;
+    if a.resident||a.named||a.flags!=0{return Err(EUCLEAN);}
+    let ptr=(a.raw.as_ptr() as usize).checked_sub(rec.as_ptr() as usize).ok_or(EUCLEAN)?;
+    let pair=usize::from(u16_at(a.raw,32)?);let end=ptr.checked_add(a.raw.len()).ok_or(OVERFLOW)?;
+    let used=u32_at(rec,24)? as usize;let allocated=u32_at(rec,28)? as usize;
+    if allocated!=RS||used>allocated||end>used||!(4..=8).contains(&(used-end))||
+       u32_at(rec,end)?!=0xffff_ffff||pair<64||pair>a.raw.len(){return Err(EUCLEAN);}
+    let zeros=rec[used..allocated].iter().take_while(|&&b|b==0).count();
+    let ceiling=(used+zeros).checked_sub(ptr).and_then(|n|n.checked_sub(used-end)).ok_or(EUCLEAN)?&!7;
+    ceiling.checked_sub(pair).ok_or(EUCLEAN)
+}
+fn reserve_lcn(basis:native_origins::Basis<'_>,old:&pool_map::WindowMap,lcn:u64)->Res<Option<usize>>{
+    let mut v=0;let k=basis.dims[1];
+    while v<k{
+        let(p,n)=basis.piece(old,1,v).map_err(|_|EUCLEAN)?;
+        if n==0||n>k-v{return Err(EUCLEAN);}
+        if lcn>=p&&lcn-p<n as u64{return Ok(Some(v+(lcn-p)as usize));}
+        v+=n;
+    }
+    Ok(None)
+}
+#[inline(never)]
+fn plan_interval(basis:native_origins::Basis<'_>,old:&pool_map::WindowMap,tail:bool,start:usize,n:usize,
+                 mode:u32,room:[usize;2])->Res<([u8;PS_MASK],usize)>{
+    let [a,b]=basis.dims;let usable=b-usize::from(tail);
+    if !(1..=2).contains(&mode)||n==0||n>usable||start>=a||n>a-start{return Err(EUCLEAN);}
+    let terminal=tail&&start+n==a;let full=n-usize::from(terminal);
+    // Seven bounded choices, not a scan of all candidate permutations.
+    // Every offset is a VCN in the PREDECESSOR reserve. None is physical.
+    let mut choices=[None;7];choices[0]=Some(0);
+    if mode==2&&full!=0{
+        choices[1]=Some(usable-full);
+        choices[2]=old.reserve_code(start);
+        if start>0{
+            let(p,_)=basis.piece(old,0,start-1).map_err(|_|EUCLEAN)?;
+            if let Some(after)=p.checked_add(1){choices[3]=reserve_lcn(basis,old,after)?;}
+        }
+        if start+n<a{
+            let(p,_)=basis.piece(old,0,start+n).map_err(|_|EUCLEAN)?;
+            if let Some(before)=p.checked_sub(full as u64){choices[4]=reserve_lcn(basis,old,before)?;}
+        }else if terminal {
+            let(p,_)=basis.piece(old,1,b-1).map_err(|_|EUCLEAN)?;
+            if let Some(before)=p.checked_sub(full as u64){choices[4]=reserve_lcn(basis,old,before)?;}
+        }
+        let(p,_)=basis.piece(old,0,start).map_err(|_|EUCLEAN)?;
+        if let Some(before)=p.checked_sub(1){choices[5]=reserve_lcn(basis,old,before)?.and_then(|q|q.checked_add(1));}
+        let(p,_)=basis.piece(old,0,start+full-1).map_err(|_|EUCLEAN)?;
+        if let Some(after)=p.checked_add(1){choices[6]=reserve_lcn(basis,old,after)?.and_then(|q|q.checked_sub(full));}
+    }
+    let mut best:Option<([usize;6],[u8;PS_MASK],usize)>=None;let mut relative=false;
+    let mut enc=[0u8;RS];
+    for (i,q) in choices.into_iter().enumerate(){
+        let Some(q)=q else{continue;};
+        if q>usable-full||(full==0&&q!=0)||choices[..i].contains(&Some(q)){continue;}
+        let next=match old.proposed_at(start,n,q){Ok(m)=>m,Err(pool_map::Error::Capacity)=>continue,Err(_)=>return Err(EUCLEAN)};
+        relative=true;let mut bytes=[0;2];let mut runs=[0;2];let mut fits=true;
+        for owner in 0..2{
+            match basis.encode(&next,owner,enc.get_mut(..room[owner]).ok_or(EUCLEAN)?,LAB_NATIVE_RUNS){
+                Ok((size,nr))=>{bytes[owner]=size;runs[owner]=nr;},
+                Err(pool_map::Error::Capacity)=>{fits=false;break;},Err(_)=>return Err(EUCLEAN)
+            }
+        }
+        if !fits{continue;}
+        let score=[runs[0]+runs[1],runs[0].max(runs[1]),runs[0],bytes[0]+bytes[1],next.relative_runs(),q];
+        if best.as_ref().is_none_or(|(s,_,_)|score<*s){
+            // Replay the complete exact relation, not the planner's score.
+            old.relation(&next).map_err(|_|EUCLEAN)?;
+            best=Some((score,next.encoded(),q));
+        }
+    }
+    let (_,wire,q)=best.ok_or(if relative{JOINT_CAPACITY}else{EOPNOTSUPP})?;
+    let next=ps_map([a,b],tail,&wire)?;old.relation(&next).map_err(|_|EUCLEAN)?;
+    Ok((wire,q))
+}
+#[no_mangle]
+pub unsafe extern "C" fn rntfs_window_plan(state:*const c_void,bind:*const c_void,target:u64,ts:u16,reserve:u64,rs:u16,
+    plan:*const u64,n:usize,base:*const u8,prior:*const u8,start:usize,count:usize,mode:u32,
+    scratch:*mut u8,out:*mut u8,slot:*mut usize)->i32{
+    if plan.is_null()||!plan.is_aligned()||base.is_null()||prior.is_null()||scratch.is_null()||out.is_null()||
+       slot.is_null()||!slot.is_aligned()||bind.is_null()||!bind.cast::<OriginState>().is_aligned()||!(1..=2).contains(&n){return EINVAL;}
+    let Some(v)=(unsafe{state.cast::<Volume>().as_ref()})else{return EINVAL;};
+    let bound=unsafe{&*bind.cast::<OriginState>()};let p=unsafe{slice::from_raw_parts(plan,n)};
+    let b=unsafe{slice::from_raw_parts(base,2*B)};let tmp=unsafe{slice::from_raw_parts_mut(scratch,RS)};
+    let old=unsafe{&*prior.cast::<[u8;PS_MASK]>()};
+    let result=(||->Res<([u8;PS_MASK],usize)>{
+        let bl=[mft_block(v,target)?,mft_block(v,reserve)?];
+        if bl[0]==bl[1]||p[0]!=bl[0].disk.min(bl[1].disk)||n!=if bl[0].disk==bl[1].disk{1}else{2}||
+           (n==2&&p[1]!=bl[0].disk.max(bl[1].disk))||(n==1&&b[B..].iter().any(|&v|v!=0)){return Err(EUCLEAN);}
+        let mut room=[0;2];let owners=[target,reserve];let seqs=[ts,rs];
+        for i in 0..2{
+            let at=p.iter().position(|&x|x==bl[i].disk).ok_or(EUCLEAN)?*B+bl[i].inner;
+            tmp.copy_from_slice(bytes(b,at,RS)?);
+            // Any malformed/unsupported pinned base is a hard refusal,
+            // never a capacity fallback or an excuse to try another route.
+            fragment_seed(v,bound,tmp,owners[i],seqs[i],i).map_err(|_|EUCLEAN)?;
+            room[i]=pair_room(tmp).map_err(|_|EUCLEAN)?;
+        }
+        let tail=bound.logical[0]%B as u64!=0;
+        plan_interval(bound.basis(v)?,&ps_map(bound.pages,tail,old)?,tail,start,count,mode,room)
+    })();
+    match result{Ok((wire,q))=>{unsafe{*out.cast::<[u8;PS_MASK]>()=wire;slot.write(q);}0},Err(e)=>e}
 }
 
 // SPDX-License-Identifier: GPL-2.0-only
