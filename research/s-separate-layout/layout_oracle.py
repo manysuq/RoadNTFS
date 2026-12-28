@@ -147,7 +147,7 @@ def pack_exact(raw):
     data=struct.pack('<4sIHHI',b'FPC1',used,len(indices),len(dictionary),0)+bytes(indices)+b''.join(dictionary)
     assert len(data)==used and b''.join(dictionary[i]for i in indices)==raw
     return used,data+bytes((-used)%B)
-def model(f,seed,logical,jobs,stamps,policy,cap,separate,*,one_mount=False,fixed_pipeline=False,fixed_worker=False,fixed_pack=False,fixed_late=False,entropy=False,packed_witness=None,s_layout=0,slot_witness=None,native_run_witness=None):
+def model(f,seed,logical,jobs,stamps,policy,cap,separate,*,one_mount=False,fixed_pipeline=False,fixed_worker=False,fixed_pack=False,fixed_late=False,entropy=False,packed_witness=None,s_layout=0,slot_witness=None,native_run_witness=None,witness_certificate=None):
     a,b=logical;n,k=((x+B-1)//B for x in logical);tail=a%B;assert tail==b%B
     lcn=flatten(f['origins'][0])+flatten(f['origins'][1]);T=list(range(n));Q=list(range(n,n+k))
     pos,base=records(f,seed);rec=list(base);truth=bytearray(seed)
@@ -206,9 +206,10 @@ def model(f,seed,logical,jobs,stamps,policy,cap,separate,*,one_mount=False,fixed
                 # a preceding fixed run before that native builder.
                 if not fixed_pipeline or not pending_fixed or (why=='native-capacity'and not fixed_late):checkpoint()
             elif pending_fixed:checkpoint()
-            old=[];new=[];delta=[]
+            old=[];new=[];delta=[]; old_dest=[]
             for j,v in enumerate(win):
                 p=physical(A[v]);m=tail if tail and v==n-1 else B
+                if witness_certificate is not None:old_dest.append(bytes(truth[p:p+B]))
                 if fixed:old.append(bytes(truth[p:p+B]))
                 truth[p:p+m]=dirty[v][:m];z=bytes(truth[p:p+B]);delta.append(z)
                 if fixed:new.append(z)
@@ -243,7 +244,12 @@ def model(f,seed,logical,jobs,stamps,policy,cap,separate,*,one_mount=False,fixed
                 if packed:struct.pack_into('<II',z,1672,packed[0],rg.typed.crc(packed[1]))
                 struct.pack_into('<I',z,B-4,rg.typed.crc(z[:-4]))
                 z=bytes(z)
-            tag=struct.unpack_from('<I',z,B-4)[0];replicas(4+2*(epoch%2),z)
+            if witness_certificate is not None:
+                assert not fixed and len(win)==4
+                z=witness_certificate(z,win[0],old_dest,delta)
+                bank=(4,6,12)[epoch%3]
+            else:bank=4+2*(epoch%2)
+            tag=struct.unpack_from('<I',z,B-4)[0];replicas(bank,z)
             layouts.append(lay);routes.append((epoch,'F'if fixed else 'S',win[0],len(win),why))
             if fixed:
                 if fixed_pipeline:
