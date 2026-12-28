@@ -13,7 +13,7 @@ static void report(const char *fmt,...){
  int fd=open("/dev/kmsg",O_WRONLY);ck(fd>=0&&n>0&&n<(int)sizeof(b)-3&&write(fd,b,n+3)==n+3&&!close(fd),"witness");
 }
 '''
-def run(base_module,module,select=None):
+def run(base_module,module,select=None,reverse=False):
     assert os.geteuid()!=0 and all(p.is_file()and not p.is_symlink()for p in (base_module,module))
     k=Path(os.environ['RK_SWAP_MODULES']);vs,rs=rg.payload();mods=[base_module.read_bytes(),module.read_bytes()]
     with tempfile.TemporaryDirectory(prefix='rntfs-private-layout-ordinary-')as tmp:
@@ -53,6 +53,7 @@ def run(base_module,module,select=None):
                 # Alternate order by case and layout so new does not
                 # always receive the second warmed QEMU invocation.
                 order=[False,True]if (shape+list(x[0]for x in cases).index(name))%2==0 else [True,False]
+                if reverse:order.reverse()
                 for separate in order:
                     d=cdir/('new' if separate else 'old');d.mkdir();img=d/'normal.img';shutil.copyfile(f['image'],img)
                     active=dict(f,image=img);ko=mods[int(separate)]
@@ -69,6 +70,7 @@ def run(base_module,module,select=None):
                         times=[(int(i),int(ns))for i,ns in re.findall(r'LAYOUT_FSYNC (\d+) (\d+)',log)]
                         ios=[tuple(map(int,row))for row in re.findall(r'LAYOUT_IO (\d+) (\d+) (\d+) (\d+) (\d+) (\d+) (\d+)',log)]
                         assert list(stamps)==list(range(1,1+sum(map(len,jobs)))) and [i for i,_ in times]==list(range(len(jobs))) and [x[0]for x in ios]==list(range(4))
+                        assert all(stamp//10**7==11644473600+2000000000-i*7200 for i,stamp in stamps.items())
                         truth,(target,scratch),routes,checkpoints,homes,layouts=oracle.model(active,initial,[a,b],jobs,stamps,policy,cap,separate)
                         obs=[(int(e),m,int(first),int(pages),w)for e,m,first,pages,w in re.findall(r'JOINT_ROUTE epoch=(\d+) ([SF]) first=(\d+) pages=(\d+) reason=([\w-]+)',log)]
                         assert obs==routes,(case,separate,obs,routes)
@@ -85,13 +87,14 @@ def run(base_module,module,select=None):
                             off=next(i for i,(l,r)in enumerate(zip(raw,truth))if l!=r);raise AssertionError(('physical expected',case,separate,off,raw[off:off+16].hex(),truth[off:off+16].hex()))
                         for filename,val in [('stream.bin',target),('lab-reserved.bin',scratch),('$Bitmap',bitmap)]:assert nt.cli('ntfscat',str(img),'/'+filename)==val
                         stockrd=rg.typed.native_init(d,k,native,[target,scratch]);rg.base.runvm(k,img,stockrd,readonly=True);assert img.read_bytes()==truth
-                    record=dict(case=case,format='RTL5'if separate else 'RTJ4',module_sha256=hashlib.sha256(ko).hexdigest(),common_source_sha256=hashlib.sha256(seed).hexdigest(),logical_bytes=[a,b],allocated_pages=[n,q],groups=len(f['plans']),opts=opts,origin=f['origins'],call_ranges=jobs,actual_routes=routes,checkpoints=checkpoints,home_groups=homes,layout_counts=layouts,clocks=stamps,pwrite=sum(map(len,jobs)),fsync=len(jobs),fsync_ns=[v for _,v in times],per_mount_io=ios,ordinary_mounts=4,full_image_sha256=hashlib.sha256(truth).hexdigest())
+                    record=dict(case=case,format='RTL5'if separate else 'RTJ4',module_sha256=hashlib.sha256(ko).hexdigest(),common_source_sha256=hashlib.sha256(seed).hexdigest(),logical_bytes=[a,b],allocated_pages=[n,q],groups=len(f['plans']),opts=opts,origin=f['origins'],call_ranges=jobs,actual_routes=routes,checkpoints=checkpoints,home_groups=homes,layout_counts=layouts,clocks=stamps,pwrite=sum(map(len,jobs)),fsync=len(jobs),fsync_ns=[v for _,v in times],per_mount_io=ios,ordinary_mounts=4,native_logical_sha256=[hashlib.sha256(x).hexdigest()for x in (target,scratch)],full_image_sha256=hashlib.sha256(truth).hexdigest())
                     pair.append(record);proof.append(record);print('LAYOUT_NATIVE '+json.dumps(record),flush=True)
                 old,new=sorted(pair,key=lambda v:v['format'])
                 assert old['format']=='RTJ4' and new['format']=='RTL5'
-                assert all(old[k]==new[k]for k in ('actual_routes','layout_counts','checkpoints','clocks','call_ranges','common_source_sha256'))
+                # Each guest independently checks exact observed native SI; a VM tick can change its subsecond stamp between otherwise identical runs.
+                assert all(old[k]==new[k]for k in ('actual_routes','layout_counts','checkpoints','call_ranges','common_source_sha256','native_logical_sha256'))
                 print('LAYOUT_PAIR '+json.dumps(dict(case=case,home_pages=[sum(h[0]for h in x['home_groups']) for x in (old,new)],skip_pages=sum(h[1]for h in new['home_groups']),total_write_sectors=[sum(y[4]for y in x['per_mount_io'])for x in (old,new)],total_flush=[sum(y[5]for y in x['per_mount_io'])for x in (old,new)],warm_write_sectors=[sum(y[1]for y in x['per_mount_io'])for x in (old,new)],warm_flush=[sum(y[2]for y in x['per_mount_io'])for x in (old,new)],fsync_ns=[sum(x['fsync_ns'])for x in (old,new)],warm_ns=[sum(y[3]for y in x['per_mount_io'])for x in (old,new)])),flush=True)
         assert len(proof)==(18 if select is None else 2);print('LAYOUT_ORDINARY_PASS',flush=True)
 if __name__=='__main__':
     import argparse
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--base-module',type=Path,required=True);p.add_argument('--s-module',type=Path,required=True);p.add_argument('--case');a=p.parse_args();run(a.base_module,a.s_module,a.case)
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--base-module',type=Path,required=True);p.add_argument('--s-module',type=Path,required=True);p.add_argument('--case');p.add_argument('--reverse',action='store_true');a=p.parse_args();run(a.base_module,a.s_module,a.case,a.reverse)
