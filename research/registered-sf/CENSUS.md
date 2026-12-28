@@ -59,7 +59,34 @@ hits, full audits, group reads, memory and elapsed nanoseconds.
 census.py compares all three modes using same module/seed and exact
 native oracle, a separate dual witness, and native stock read-only
 reopens. It includes a dense fixture made using ordinary ntfscp into a
-new synthetic regular image, with 1024 additional distinct native files
-(resident and nonresident), never writes a mounted raw disk.
+new synthetic regular image, with 1024 additional distinct resident native files, plus the pre-existing nonresident anchors and alias probe; never writes a mounted raw disk.
 Initial preliminary ordinary mixed guest checks passed; final matched
 qualification is underway. No shipping or interrupted-operation claim.
+
+
+## First qualified exact snapshot witness
+
+One module 56390d1e37261308e3e41f12be5a739eddc84f7c50154ec1698d056b6b5e538f:
+four ordinary triplets, 12 exact 128 MiB postimages with the native
+oracle and independent stock read-only reopens. The initial proposed
+mixed resident/nonresident dense root layout was refused during mount
+before any DATA or decision; a resident-only 1024-bystander fixture
+qualifies 1101 initialized native MFT records without changing the
+mount gate. Every triplet has exactly equal guest write sectors/flush
+counts, routes, SI and native DATA.
+
+| case | MFT records | read calls scalar/grouped/witness | decoded record calls scalar/grouped/witness | common write-admission census ms | sum fsync ms |
+|---|---:|---|---|---|---|
+| 0-mixed | 73 | 804 / 204 / 204 | 936 / 936 / 328 | 5.21 / 6.46 / 7.27 | 58.92 / 62.07 / 67.21 |
+| 1-pressure | 77 | 2546 / 646 / 646 | 3116 / 3116 / 396 | 24.25 / 29.87 / 16.22 | 234.50 / 217.57 / 228.11 |
+| 2-dense | 1101 | 41458 / 10374 / 10374 | 42028 / 42028 / 4492 | 161.49 / 253.74 / 143.22 | 395.34 / 465.00 / 361.91 |
+| 3-wide | 73 | 804 / 204 / 204 | 936 / 936 / 328 | 8.76 / 7.29 / 4.37 | 184.46 / 149.77 / 166.65 |
+
+Dense witness skips 34 repeated full decodes; the original live read /
+full proof becomes exact snapshot equality. However re-copying all
+1.1 MiB raw MFT bytes on every hit and comparing the second full buffer
+still carries substantial CPU/memory cost. This experiment is a starting
+point, not optimal: live exact comparison can be streamed from referenced
+coherent block buffers against the already validated witness, avoiding
+construction of a second full snapshot on hits. Retain the full new
+capture and complete validation on a mismatch.

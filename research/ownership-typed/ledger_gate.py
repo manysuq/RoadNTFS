@@ -81,10 +81,13 @@ def generate(t,split,values,reserved,*,fragmented=False,fragment_profile=0,regis
     # creation into this fresh regular image, never raw mutation of a
     # mounted disk. The protected owners/anchors are already allocated.
     if bystanders:
-        small=t/'census-resident-seed';small.write_bytes(bytes(range(47)))
-        large=t/'census-nonresident-seed';large.write_bytes(bytes(range(256))*24)
+        small=t/'census-resident-seed'
+        # Resident bystanders avoid interleaving many root-index extension
+        # allocations with unrelated data runs. The fixture still includes
+        # the ordinary nonresident fragment anchors and alias probe.
         for i in range(bystanders):
-            nt.cli('ntfscp','-q',str(d),str(large if i%32==0 else small),f'/census-by-{i:04d}.bin')
+            small.write_bytes(bytes([(i+41)&255])*183)
+            nt.cli('ntfscp','-q',str(d),str(small),f'/by-{i:04d}')
     # Optional dormant, real allocation shared by each comparative seed.
     if comparison_arena:
         assert fragmented and registered_pages is not None
