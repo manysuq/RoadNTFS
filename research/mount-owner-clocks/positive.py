@@ -73,4 +73,4 @@ def run(*,setup=None,sizes=None,far=False,prebuilt=None,cert=False,cert_fallback
 if __name__=='__main__':
  import argparse
  ap=argparse.ArgumentParser(description='Ordinary fresh regular-file NTFS images in QEMU only');ap.add_argument('--module',type=Path)
- g=ap.add_mutually_exclusive_group();g.add_argument('--cert',action='store_true');g.add_argument('--cert-fallback',action='store_true');args=ap.parse_args();run(prebuilt=args.module,cert=args.cert,cert_fallback=args.cert_fallback)
+ opts=ap.add_mutually_exclusive_group();opts.add_argument('--cert',action='store_true');opts.add_argument('--cert-fallback',action='store_true');args=ap.parse_args();run(prebuilt=args.module,cert=args.cert,cert_fallback=args.cert_fallback)
