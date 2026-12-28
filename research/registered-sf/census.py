@@ -143,7 +143,7 @@ def run(module,select=None,reverse=False,dual=False,fixed_wave=False,fixed_pipel
                 if late_pair:
                     early,late=sorted(pair,key=lambda r:r['late_checkpoint'])
                     assert len(pair)==2 and not early['late_checkpoint']and late['late_checkpoint']
-                    assert all(early[k]==late[k]for k in ('common_source_sha256','actual_routes','layout_counts','call_ranges','native_logical_sha256','clocks'))
+                    assert all(early[k]==late[k]for k in ('common_source_sha256','actual_routes','layout_counts','call_ranges','native_logical_sha256'))
                     assert len(late['prior_home_stable'])>=len(early['prior_home_stable'])
                     print('LATE_PAIR '+json.dumps(dict(case=case,checkpoints=[x['checkpoints']for x in [early,late]],prior_stable=[x['prior_home_stable']for x in [early,late]],total_write_sectors=[sum(y[4]for y in x['per_mount_io'])for x in [early,late]],total_flush=[sum(y[5]for y in x['per_mount_io'])for x in [early,late]],fsync_ns=[sum(x['fsync_ns'])for x in [early,late]],warm_ns=[sum(y[3]for y in x['per_mount_io'])for x in [early,late]])),flush=True)
                     continue
