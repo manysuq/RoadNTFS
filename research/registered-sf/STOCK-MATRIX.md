@@ -91,3 +91,71 @@ synthetic QEMU environment:
 
 This does not qualify unrestricted NTFS writing, growth, namespace
 mutation, arbitrary multi-owner layouts, real media or crash recovery.
+
+## Optional fixed-write completion wave; compare current S policy too
+
+The F4 route was still serializing each 4-KiB buffer completion in the
+OLD+NEW WAL bank, then each selected native DATA HOME block. This is
+not a barrier-count problem alone: 64 four-page fixed transactions have
+768 individual synchronous payload/home completions. Reuse the existing
+coherent bounded `rntfs_write_disk_run` and `rntfs_write_disk_blocks`
+transport (no new cache ownership scheme). `joint_fixed_wave=1` groups
+only each existing logical stage: exact OLD+NEW bank prefix completes
+before the original WAL fence, then original replicated D + fence, then
+exact admitted distinct DATA HOME addresses complete before the original
+HOME fence. Existing helper validates each physical bound, retains every
+coherent buffer ref, sorts locks, submits all under a plug, waits every
+completion, and propagates errors. Native FILE HOME/C, guard, D/H/C
+replicas, selected CRC, native proof and all fences unchanged. No altered
+wire/format or acknowledged ordering. This opt-in uses two completion
+*groups* per F4 transaction, not necessarily two physical requests. The
+ordinary reference transport remains default; extra witness logs only
+when joint_fixed_trace=1. Unclosed selected F remains unsupported; no
+interrupted-operation testing or qualification.
+
+One fresh candidate build, f731aefd1c83fdcf7f4f40d65054ec7492b97c43a7c3f3741ef130cf5335d543.
+[Exact input hashes](stock-fwave-sources.json). Same binary for F4 serial,
+F4 wave, and capacity-first (existing joint_policy=1, fixed wave off).
+Same underlying two MFT densities, same fresh byte-identical image clones,
+64 × 16 KiB, fsync each, identical guest executable across the four modes
+within each case. Two rotated repeats each (16 timed mounts). Independent
+full physical oracle (12 Road runs), both files native DATA/EOF, live
+native SI and bitmap checks, and all 16 stock read-only reopens exact as
+in baseline. Transport witness asserts each actual window; the serial/wave
+routes, logical byte digests, write sectors and flush count agree. The
+capacity-first mode uses 64 true S windows here, not F4 and not an
+uncompared historical prototype. S rotates reserve ownership and can
+postpone native HOME until checkpoint/clean close; this is its existing
+contract, not the same F4 native-home-before-ACK contract.
+
+| MFT | driver policy | mount/open ms | warm ms | full cycle ms | sum pwrite ms | sum fsync ms | written KiB / flushes | completion groups F |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+|77|F4 serial|266.14|343.51|609.64|11.36|304.62|4384 / 325|768|
+||F4 wave|285.17|287.31|572.48|12.87|246.53|4384 / 325|128|
+||S capacity-first|242.17|222.09|464.26|39.58|156.51|1600 / 137|0|
+||ntfs3|42.03|84.62|126.64|12.81|62.03|1464 / 65|--|
+|1101|F4 serial|370.60|444.85|815.45|13.53|403.56|4384 / 325|768|
+||F4 wave|315.98|434.24|750.23|17.17|386.96|4384 / 325|128|
+||S capacity-first|334.07|271.75|605.82|12.23|232.12|1600 / 137|0|
+||ntfs3|59.68|116.31|175.98|15.69|85.84|1532 / 65|--|
+
+F4 wave paired sum-fsync ratio (wave/serial) 0.750, 0.869 sparse and
+1.033, 0.886 dense. Thus a deterministic six-fold reduction in payload
+and HOME completion groups, observed ~19.1% lower sparse fsync median,
+only ~4.1% lower dense median and one dense pair slower. Keep opt-in;
+not a robust universal speedup. Tenser dense MFT census, unchanged native
+SI and ordered barriers still contribute. Existing capacity-first route
+avoids most F4 physical work on this favorable sequential small profile:
+4384→1600 KiB (−63.5%), 325→137 flushes (−57.8%), 304.62→156.51 /
+403.56→232.12 ms fsync sums. Capacity-first still 2.63x/2.34x stock warm,
+and 3.67x/3.44x full cycle; no ntfs3 parity claim and fragmented arbitrary
+writes can hit the actual native/relative run limits and fall back to F4.
+This does not justify changing the default route globally. Mandatory full
+selected DATA verification remains the large cold gap; prior exact cold
+read batching experiments failed to demonstrate a robust major gain. Do
+not sacrifice the current verification/fences solely for a timing number.
+
+[Raw 16-run comparison](stock-fwave-results.json).
+
+    python3 research/registered-sf/stock_matrix.py --s-module /fresh/private/build/rust_ntfs.ko --cap-small --wave --trials 2
+    python3 research/registered-sf/census.py --s-module /fresh/private/build/rust_ntfs.ko --fixed-wave
