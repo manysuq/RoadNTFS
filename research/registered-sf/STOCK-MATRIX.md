@@ -159,3 +159,13 @@ not sacrifice the current verification/fences solely for a timing number.
 
     python3 research/registered-sf/stock_matrix.py --s-module /fresh/private/build/rust_ntfs.ko --cap-small --wave --trials 2
     python3 research/registered-sf/census.py --s-module /fresh/private/build/rust_ntfs.ko --fixed-wave
+
+Four additional wave-on regression volumes: mixed aligned ordinary
+fragment-boundary writes, pressure partial EOF with actual native/relative
+capacity F4 fallback, dense equivalent, and staged-source 2047-page S
+ending at the partial EOF with smaller F windows around it. Each runs the
+existing exhaustive independent physical-image witness, exact actual
+routes, transport group count, live witness, timestamps, allocation bitmap
+and both logical files; each reopens readonly on stock. All four passed
+with no change to unrelated bytes or native hidden physical EOF suffix.
+[Full regression results](stock-fwave-regression.json).
