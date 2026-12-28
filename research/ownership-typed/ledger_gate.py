@@ -24,7 +24,9 @@ def dirty_block(raw):
     off=p+nt.get(rec,p+20,'H');nt.ck(rec[off+8:off+10]==b'\x03\x01' and nt.get(rec,off+10,'H')==0,'native clean version')
     nt.p16(rec,off+10,1)
     return raw[:3*1024]+nt.rec_encode(rec,512)
-def generate(t,split,values,reserved,*,fragmented=False,fragment_profile=0,registered_pages=None,tail_bytes=None,comparison_arena=False,media_mib=128,wide_reserve=False):
+def generate(t,split,values,reserved,*,fragmented=False,fragment_profile=0,registered_pages=None,tail_bytes=None,comparison_arena=False,media_mib=128,wide_reserve=False,control_pages=22):
+    assert control_pages in (22,38) and (control_pages==22 or (fragmented and registered_pages is not None))
+    CTL=control_pages*B
     assert media_mib in (128,192,320) and (media_mib==128 or (fragmented and registered_pages is not None))
     capacity=media_mib<<20
     # The size-qualified small-pool COW fixture shares this positive

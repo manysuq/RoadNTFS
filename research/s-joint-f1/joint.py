@@ -17,8 +17,8 @@ def wire(cookie,kind,*a,fixed=None,**kw):
         struct.pack_into('<III',z,1632,first,rg.typed.crc(old),rg.typed.crc(old+new))
     struct.pack_into('<I',z,B-4,rg.typed.crc(z[:-4]))
     return bytes(z)
-def prep(t,split,v,res,shape):
-    f=unified.prep(t,split,v,res,shape);img=f['image'];ctl=f['ranges'][2]
+def prep(t,split,v,res,shape,*,control_pages=22):
+    f=unified.prep(t,split,v,res,shape,control_pages=control_pages);img=f['image'];ctl=f['ranges'][2]
     n=len(fw.e.profile(f))
     with img.open('r+b')as fp:
         fp.seek(ctl+16*B);p=bytearray(fp.read(n));p[:8]=b'RTJXGEN1'
