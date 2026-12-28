@@ -21,7 +21,7 @@ def logical(original,spare,origins,width):
             target[j*B:(j+1)*B]=p*16
     lcn=st.flatten(origins[0])+st.flatten(origins[1])
     return bytes(target),bytes(other),[st.compact([lcn[i]for i in ids])for ids in (tids,qids)]
-def main(smod,fmod,smoke=False,clean_smoke=False,profile=False):
+def main(smod,fmod,smoke=False,clean_smoke=False,profile=False,wave=False):
     assert __debug__ and os.geteuid()!=0
     assert all(x.is_file()and not x.is_symlink()for x in (smod,fmod))
     k=Path(os.environ['RK_SWAP_MODULES']);v,res=rg.payload();res=res[:2048*B]
@@ -35,7 +35,7 @@ def main(smod,fmod,smoke=False,clean_smoke=False,profile=False):
         assert body.count('step=narrow?1:8')==1
         body=body.replace('step=narrow?1:8','step=access("/per_mib",F_OK)==0?8:128')
         body=body.replace('#include <sys/stat.h>','#include <sys/stat.h>\n#include <sys/klog.h>\nstatic char msgs[1<<20];')
-        body=body.replace('mode?"wal_pipeline=1":"typed_delay_ms=60000"','mode?"wal_pipeline=1":access("/wide",F_OK)==0?"typed_delay_ms=60000 s_window_pages=2048":"typed_delay_ms=60000 s_window_pages=256"')
+        body=body.replace('mode?"wal_pipeline=1":"typed_delay_ms=60000"','mode?"wal_pipeline=1":access("/wave",F_OK)==0?"typed_delay_ms=60000 s_window_pages=2048 extent_submit=1":access("/wide",F_OK)==0?"typed_delay_ms=60000 s_window_pages=2048":"typed_delay_ms=60000 s_window_pages=256"')
         idx=body.rindex(' stop(1);return 0;')
         body=body[:idx]+''' if(!stock&&!mode){int nr=klogctl(3,msgs,sizeof(msgs)-1);ck(nr>0,"log");msgs[nr]=0;char *str=msgs;
   while((str=strstr(str,"RANGE_DATA pages="))!=NULL){unsigned n=0;ck(sscanf(str,"RANGE_DATA pages=%u",&n)==1,"actual selected size");printf("WB %u\\n",n);str++;}
@@ -51,6 +51,7 @@ def main(smod,fmod,smoke=False,clean_smoke=False,profile=False):
             body=body.replace('ck(!close(f)&&!umount','cpu0=cpuns();ck(!close(f)&&!umount').replace('uint64_t end=ns();struct io z=used();','uint64_t end=ns();end_cpu=cpuns()-cpu0;struct io z=used();')
             body=body.replace(' printf("LIVE_SI',' printf("GUEST_CPU open=%llu pwrite=%llu fsync=%llu close=%llu\\n",(unsigned long long)open_cpu,(unsigned long long)p_cpu,(unsigned long long)f_cpu,(unsigned long long)end_cpu);\n printf("LIVE_SI')
             body=body.replace('char *str=msgs;', """char *str=msgs;while((str=strstr(str,"PHASE_ORDINARY epoch="))){char *end=strchr(str,'\\n');ck(end!=NULL,"phase");printf("OBS %.*s\\n",(int)(end-str),str);str=end+1;}
+                 str=strstr(msgs,"EXTENT_IO_ORDINARY ");if(str){char *end=strchr(str,'\\n');ck(end!=NULL,"extent line");printf("OBS %.*s\\n",(int)(end-str),str);}
                  str=strstr(msgs,"S_RESIDUAL bh_calls=");ck(str!=NULL,"residual");char *end=strchr(str,'\\n');ck(end!=NULL,"residual line");printf("OBS %.*s\\n",(int)(end-str),str);str=msgs;""")
         guest=st.cc(z,'same_pid',(rg.HERE/'range_bench_init.c').read_text().split('int main(void)')[0]+'\n#define GENERIC_FLAGS "'+FLAGS+'"\n'+body)
         stockfiles=[(Path(rel).name[:-4],0o100400,sp.check_output(['zstd','-dc',k/'kernel'/rel]),0,0)for rel in ('fs/nls/nls_utf8.ko.zst','fs/ntfs3/ntfs3.ko.zst')]
@@ -60,7 +61,8 @@ def main(smod,fmod,smoke=False,clean_smoke=False,profile=False):
             if mode=='stock':entries+=stockfiles
             elif mode.startswith('S'):
                 entries.extend([('rust_ntfs.ko',0o100400,s_ko,0,0),('roadntfs-test-pin',0o100400,pin,0,0)])
-                if mode=='S8':entries.append(('wide',0o100400,b'1',0,0))
+                if mode in ('S8','S8wave'):entries.append(('wide',0o100400,b'1',0,0))
+                if mode=='S8wave':entries.append(('wave',0o100400,b'1',0,0))
             else:entries.extend([('rust_ntfs.ko',0o100400,f_ko,0,0),('generic',0o100400,b'1',0,0)])
             for mark in markers:entries.append((mark,0o100400,b'1',0,0))
             dst=z/(name+'.gz');dst.write_bytes(rg.typed.newc(entries));return dst
@@ -75,12 +77,12 @@ def main(smod,fmod,smoke=False,clean_smoke=False,profile=False):
             for name,want in [('stream.bin',v[0]),('lab-reserved.bin',res)]:assert nt.cli('ntfscat',str(img),'/'+name)==want
         seedhash=[hashlib.sha256(q).hexdigest()for q in (original,generic)]
         print('WIDE_SEED '+json.dumps(dict(sha256=seedhash,arena=arena,target=phys[0],reserve=phys[1],s_ko_sha256=hashlib.sha256(s_ko).hexdigest(),f_ko_sha256=hashlib.sha256(f_ko).hexdigest())),flush=True)
-        order=['S1','S8','stock']if profile else ['S1','S8'] if clean_smoke else ['S1','S8','F','stock'];rows=[]
+        order=['S1','S8','S8wave','stock']if wave else ['S1','S8','stock']if profile else ['S1','S8'] if clean_smoke else ['S1','S8','F','stock'];rows=[]
         for per_mib in ((False,) if clean_smoke or profile else (False,True)):
             rounds=1 if smoke or clean_smoke or per_mib else len(order)
             profile='fsync-per-MiB' if per_mib else 'fsync-once'
             roots={m:rd(m+str(per_mib),m,['per_mib']if per_mib else [])for m in order}
-            goals={m:logical(v[0],res,f['origins'],256 if m=='S1'or per_mib else 2048)for m in ('S1','S8')}
+            goals={m:logical(v[0],res,f['origins'],256 if m=='S1'or per_mib else 2048)for m in ('S1','S8','S8wave')}
             target=goals['S1'][0];assert target==goals['S8'][0]
             with open(os.environ['POOL_TIMING_LOCK'],'a')as lk:
                 fcntl.flock(lk,fcntl.LOCK_EX)
@@ -133,8 +135,12 @@ def main(smod,fmod,smoke=False,clean_smoke=False,profile=False):
                                 assert residual and len(phases)==len(wb)
                                 assert [x['pages']for x in phases]==wb
                                 rec['phases']=phases;rec['residual']=parse(residual[1])
+                                if mode=='S8wave':
+                                    ew=re.search(r'^OBS EXTENT_IO_ORDINARY ([^\r\n]+)',log,re.M);assert ew
+                                    rec['extent']=parse(ew[1])
+                                    assert rec['extent']['batches']==2 and rec['extent']['blocks']==4096
                         rows.append(rec);print('WIDE_ROW ' +json.dumps(rec),flush=True)
 if __name__=='__main__':
     import argparse
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--s-module',type=Path,required=True);p.add_argument('--f-module',type=Path,required=True);p.add_argument('--smoke',action='store_true');p.add_argument('--clean-smoke',action='store_true');p.add_argument('--profile',action='store_true');a=p.parse_args()
-    main(a.s_module,a.f_module,a.smoke,a.clean_smoke,a.profile)
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--s-module',type=Path,required=True);p.add_argument('--f-module',type=Path,required=True);p.add_argument('--smoke',action='store_true');p.add_argument('--clean-smoke',action='store_true');p.add_argument('--profile',action='store_true');p.add_argument('--wave',action='store_true');a=p.parse_args();assert not a.wave or a.profile
+    main(a.s_module,a.f_module,a.smoke,a.clean_smoke,a.profile,a.wave)

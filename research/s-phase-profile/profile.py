@@ -7,8 +7,9 @@ D=Path(__file__).resolve().parent
 sys.path.insert(0,str(D.parent/'s-wide-epoch'))
 import wide
 import commit_profile
-def build(dst):
-    commit_profile.build(dst,base=wide)
+import wave_candidate
+def build(dst,wave=False):
+    commit_profile.build(dst,base=wave_candidate if wave else wide)
     p=dst/'vfs.c';s=p.read_text()
     def one(a,b):
         nonlocal s
@@ -49,5 +50,5 @@ def build(dst):
     one('    rc=super_restore_vector(sb,w,d);if(rc)goto done;','    {u64 t=ktime_get_ns();rc=super_restore_vector(sb,w,d);mnt->sp_restore+=ktime_get_ns()-t;}if(rc)goto done;');p.write_text(s)
 if __name__=='__main__':
     import argparse
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--out',type=Path,required=True);z=p.parse_args().out.absolute()
-    assert not z.exists() and not z.is_symlink();build(z)
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--out',type=Path,required=True);p.add_argument('--wave',action='store_true');a=p.parse_args();z=a.out.absolute()
+    assert not z.exists() and not z.is_symlink();build(z,a.wave)
