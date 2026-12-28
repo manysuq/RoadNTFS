@@ -227,20 +227,29 @@ impl Protected {
     fn new(disk:u64,len:u64,owner:u64,kind:u32,exact:bool)->Self{Self{disk,len,owner,kind,exact}}
 }
 fn typed_raw<'a>(v:&Volume,ctx:*mut c_void,n:u64,plan:&[u64],homes:&[u8],
-    primary:u64,guard:&[u8],scratch:&'a mut [u8])->Res<&'a [u8]>{
+    primary:u64,guard:&[u8],scratch:&'a mut [u8],raw:Option<&[u8]>,stats:&mut [u64;8])->Res<&'a [u8]>{
+    stats[2]+=1;
     // Do not decode a possibly torn live record from any protected MFT
     // group. Every other initialized record is read directly from disk.
     let block=mft_block(v,n)?;
     let source=if block.disk==primary{Some(guard)}else{
         match plan.iter().position(|p|*p==block.disk){Some(i)=>Some(bytes(homes,i*B,B)?),None=>None}
     };
-    let Some(source)=source else {return v.raw_record(ctx,n,scratch);};
-    let rec=scratch.get_mut(..RS).ok_or(EIO)?;
-    rec.copy_from_slice(bytes(source,block.inner,RS)?);
+    let protected=source.is_some();
+    let rec=if let Some(view)=raw {
+        let rec=scratch.get_mut(..RS).ok_or(EIO)?;
+        let at=usize::try_from(n).map_err(|_|OVERFLOW)?.checked_mul(RS).ok_or(OVERFLOW)?;
+        rec.copy_from_slice(bytes(view,at,RS)?);rec
+    }else if let Some(source)=source {
+        let rec=scratch.get_mut(..RS).ok_or(EIO)?;
+        rec.copy_from_slice(bytes(source,block.inner,RS)?);rec
+    }else {
+        stats[1]+=1;return v.raw_record(ctx,n,scratch);
+    };
     if rec.get(..4)==Some(&[0,0,0,0]){return Err(ENOENT);}
     fixup(rec)?;
     if u16_at(rec,22)?&1==0{return Err(ENOENT);}
-    if u16_at(rec,16)?==0{return Err(EUCLEAN);}
+    if u16_at(rec,16)?==0{return Err(if protected{EUCLEAN}else{EIO});}
     Ok(rec)
 }
 // Narrow fixture bitmap reader. Return exact physical allocation for the
@@ -263,10 +272,23 @@ fn typed_bitmap(v:&Volume,ctx:*mut c_void,record:&[u8],kind:u32,out:&mut [u8])->
     })?;
     found.ok_or(EUCLEAN)
 }
+/* Exact bitmap bytes and their validated native locators. The snapshot
+ * route reads these afresh, even on a witness hit. */
+#[inline(never)]
+fn census_bitmaps(v:&Volume,ctx:*mut c_void,plan:&[u64],homes:&[u8],primary:u64,guard:&[u8],
+    scratch:&mut [u8],mb:&mut[u8],vb:&mut[u8],raw:Option<&[u8]>,stats:&mut[u64;8])->Res<[u64;4]>{
+    let m0=typed_raw(v,ctx,0,plan,homes,primary,guard,scratch,raw,stats)?;
+    let (md,ml)=typed_bitmap(v,ctx,m0,BITMAP,mb)?;
+    let v6=typed_raw(v,ctx,6,plan,homes,primary,guard,scratch,raw,stats)?;
+    let (vd,vl)=typed_bitmap(v,ctx,v6,DATA,vb)?;
+    Ok([md,ml,vd,vl])
+}
 #[inline(never)]
 fn typed_audit(v:&Volume,bound:&OriginState,all:&mut [Protected],ctx:*mut c_void,owners:[u64;3],seq:[u16;3],ranges:[u64;3],
     length:u64,ctl_len:u64,plan:&[u64],homes:&[u8],primary:u64,mirror:u64,
-    ctrlgroup:u64,clean_guard:&[u8],scratch:&mut [u8],mft_bits:&mut [u8],vol_bits:&mut [u8])->Res<()>{
+    ctrlgroup:u64,clean_guard:&[u8],scratch:&mut [u8],mft_bits:&mut [u8],vol_bits:&mut [u8],
+    raw:Option<&[u8]>,preloaded:Option<[u64;4]>,stats:&mut[u64;8])->Res<()>{
+    stats[5]+=1;
     if v.requires_ro()||v.geometry.cluster!=B as u64||v.geometry.record_size!=RS||
        v.geometry.sector!=512||!(1..=2).contains(&plan.len())||homes.len()!=2*B||clean_guard.len()!=B {
         return Err(EOPNOTSUPP);
@@ -276,10 +298,10 @@ fn typed_audit(v:&Volume,bound:&OriginState,all:&mut [Protected],ctx:*mut c_void
     let vneed=usize::try_from(total.checked_add(7).ok_or(OVERFLOW)?/8).map_err(|_|OVERFLOW)?;
     let mb=mft_bits.get_mut(..mneed).ok_or(EOPNOTSUPP)?;
     let vb=vol_bits.get_mut(..vneed).ok_or(EOPNOTSUPP)?;
-    let m0=typed_raw(v,ctx,0,plan,homes,primary,clean_guard,scratch)?;
-    let (mb_disk,mb_len)=typed_bitmap(v,ctx,m0,BITMAP,mb)?;
-    let v6=typed_raw(v,ctx,6,plan,homes,primary,clean_guard,scratch)?;
-    let (vb_disk,vb_len)=typed_bitmap(v,ctx,v6,DATA,vb)?;
+    let [mb_disk,mb_len,vb_disk,vb_len]=match preloaded{
+        Some(p)=>p,
+        None=>census_bitmaps(v,ctx,plan,homes,primary,clean_guard,scratch,mb,vb,raw,stats)?,
+    };
     if mft_block(v,3)?.disk!=primary||mft_block(v,owners[2])?.disk!=ctrlgroup{
         return Err(EUCLEAN);
     }
@@ -291,7 +313,7 @@ fn typed_audit(v:&Volume,bound:&OriginState,all:&mut [Protected],ctx:*mut c_void
     let mut count=0;
     for i in 0..3 {
         if owners[i]<16||owners[..i].contains(&owners[i])||seq[i]==0{return Err(EUCLEAN);}
-        let rec=typed_raw(v,ctx,owners[i],plan,homes,primary,clean_guard,scratch)?;
+        let rec=typed_raw(v,ctx,owners[i],plan,homes,primary,clean_guard,scratch,raw,stats)?;
         if u16_at(rec,16)?!=seq[i]||u16_at(rec,22)?!=1||u64_at(rec,32)?!=0||record_nlink(rec)?!=1||u32_at(rec,44)? as u64!=owners[i]{
             return Err(EUCLEAN);
         }
@@ -340,7 +362,7 @@ fn typed_audit(v:&Volume,bound:&OriginState,all:&mut [Protected],ctx:*mut c_void
     let mut found=[false;72];
     for n in 0..v.records {
         let used=(*mb.get((n/8) as usize).ok_or(EIO)?&(1u8<<(n%8)))!=0;
-        let rec=match typed_raw(v,ctx,n,plan,homes,primary,clean_guard,scratch){
+        let rec=match typed_raw(v,ctx,n,plan,homes,primary,clean_guard,scratch,raw,stats){
             Ok(r)=>{if !used{return Err(EUCLEAN);}r},
             Err(ENOENT)=>{if used{return Err(EUCLEAN);}continue;},
             Err(e)=>return Err(e),
@@ -374,14 +396,165 @@ fn typed_audit(v:&Volume,bound:&OriginState,all:&mut [Protected],ctx:*mut c_void
     if !found[..count].iter().all(|b|*b){return Err(EUCLEAN);}
     Ok(())
 }
+/* Complete canonical input bytes, not a sampled or probabilistic digest.
+ * Read every live MFT group (excluding exactly the pre-existing protected
+ * seed substitutions), every relevant bitmap byte, and a serialized key
+ * for ALL fixed parser/native-origin/context inputs. No cache coherency
+ * assumption replaces a current read. A changed input triggers the same
+ * full audit on that exact captured snapshot, never a stale certificate. */
+const CENSUS_KEY:usize=4096;
+const CENSUS_MAX_RECORDS:usize=4096;
+fn key_word(key:&mut[u8],at:&mut usize,x:u64)->Res<()>{
+    let end=at.checked_add(8).ok_or(OVERFLOW)?;
+    key.get_mut(*at..end).ok_or(EINVAL)?.copy_from_slice(&x.to_le_bytes());*at=end;Ok(())
+}
+#[inline(never)]
+fn census_key(v:&Volume,bound:&OriginState,owners:[u64;3],seq:[u16;3],ranges:[u64;3],
+    length:u64,ctl_len:u64,plan:&[u64],primary:u64,mirror:u64,ctrlgroup:u64,
+    bitmaps:[u64;4],key:&mut[u8])->Res<()>{
+    let mut at=0;
+    for x in [v.geometry.volume_bytes,v.geometry.sector,v.geometry.cluster,v.geometry.record_size as u64,
+        v.geometry.mft_offset,v.geometry.serial,v.records,v.mft.covered,v.mft.count as u64,
+        v.mft_listed as u64,v.root_listed as u64,v.large_boot_index as u64,length,ctl_len,
+        primary,mirror,ctrlgroup,plan.len() as u64]{
+        key_word(key,&mut at,x)?;
+    }
+    // Runs derives Eq for its entire fixed backing array, including
+    // unused slots. Serialize precisely that whole comparison input.
+    for r in &v.mft.values{
+        for x in [r.logical,r.disk,r.bytes]{key_word(key,&mut at,x)?;}
+    }
+    for x in owners.into_iter().chain(seq.into_iter().map(u64::from)).chain(ranges).chain(plan.iter().copied()).chain(bitmaps){
+        key_word(key,&mut at,x)?;
+    }
+    for i in 0..2{
+        let runs=bound.stream(i)?;
+        for x in [bound.logical[i],bound.pages[i] as u64,runs.len() as u64]{key_word(key,&mut at,x)?;}
+        for r in runs{
+            for x in [r.vcn as u64,r.lcn,r.pages as u64]{key_word(key,&mut at,x)?;}
+        }
+    }
+    Ok(())
+}
+extern "C" {
+    fn rntfs_compare_native_block(ctx:*mut c_void,off:u64,expected:*const u8,len:usize)->i32;
+}
+/* Capture and compare share this exact logical-to-native group resolver. */
+fn census_group<'a>(v:&Volume,records:usize,n:usize,plan:&[u64],homes:&'a[u8],primary:u64,guard:&'a[u8])
+ ->Res<(MftBlock,usize,Option<&'a[u8]>)>{
+    let block=mft_block(v,n as u64)?;
+    if block.inner!=0||n>=records{return Err(EUCLEAN);}
+    let len=(records-n).min(B/RS)*RS;
+    let source=if block.disk==primary{Some(bytes(guard,0,len)?)}
+        else if let Some(i)=plan.iter().position(|p|*p==block.disk){Some(bytes(homes,i*B,len)?)}
+        else{None};
+    Ok((block,len,source))
+}
+#[inline(never)]
+fn capture_mft(v:&Volume,ctx:*mut c_void,plan:&[u64],homes:&[u8],primary:u64,guard:&[u8],
+    raw:&mut[u8],stats:&mut[u64;8])->Res<()>{
+    let records=usize::try_from(v.records).map_err(|_|OVERFLOW)?;
+    if v.geometry.record_size!=RS||v.geometry.cluster!=B as u64||v.geometry.sector!=512||
+       records==0||records>CENSUS_MAX_RECORDS||raw.len()!=records*RS{return Err(EOPNOTSUPP);}
+    for n in (0..records).step_by(B/RS){
+        let (block,len,source)=census_group(v,records,n,plan,homes,primary,guard)?;
+        let dst=raw.get_mut(n*RS..n*RS+len).ok_or(EIO)?;
+        if let Some(source)=source{dst.copy_from_slice(source);}
+        else{
+            disk_read(ctx,v.geometry.volume_bytes,block.disk,dst)?;
+            stats[1]+=1;stats[6]+=1;
+        }
+    }
+    Ok(())
+}
+#[inline(never)]
+fn compare_mft(v:&Volume,ctx:*mut c_void,plan:&[u64],homes:&[u8],primary:u64,guard:&[u8],
+    raw:&[u8],stats:&mut[u64;8])->Res<bool>{
+    let records=usize::try_from(v.records).map_err(|_|OVERFLOW)?;
+    if v.geometry.record_size!=RS||v.geometry.cluster!=B as u64||v.geometry.sector!=512||
+       records==0||records>CENSUS_MAX_RECORDS||raw.len()!=records*RS{return Err(EOPNOTSUPP);}
+    for n in (0..records).step_by(B/RS){
+        let (block,len,source)=census_group(v,records,n,plan,homes,primary,guard)?;
+        let expect=bytes(raw,n*RS,len)?;
+        stats[3]+=len as u64;
+        if let Some(source)=source{
+            if expect!=source{return Ok(false);}
+        }else{
+            // The referenced coherent native bh is compared directly to
+            // this immutable previously validated witness, exactly the
+            // same bytes the ordinary copying reader would return.
+            let rc=unsafe{rntfs_compare_native_block(ctx,block.disk,expect.as_ptr(),expect.len())};
+            stats[1]+=1;stats[6]+=1;
+            match rc{1=>{},0=>return Ok(false),e=>return Err(if e<0{e}else{EIO})}
+        }
+    }
+    Ok(true)
+}
+#[inline(never)]
+fn census_snapshot(v:&Volume,bound:&OriginState,all:&mut[Protected],ctx:*mut c_void,
+    owners:[u64;3],seq:[u16;3],ranges:[u64;3],length:u64,ctl_len:u64,plan:&[u64],homes:&[u8],
+    primary:u64,mirror:u64,ctrlgroup:u64,guard:&[u8],scratch:&mut[u8],
+    old_mb:&mut[u8],old_vb:&mut[u8],mode:u32,current:&mut[u8],saved:&mut[u8],
+    was_valid:bool,stats:&mut[u64;8])->Res<bool>{
+    let records=usize::try_from(v.records).map_err(|_|OVERFLOW)?;
+    if v.requires_ro()||v.geometry.record_size!=RS||v.geometry.cluster!=B as u64||
+       v.geometry.sector!=512||records==0||records>CENSUS_MAX_RECORDS||
+       !(1..=2).contains(&plan.len())||homes.len()!=2*B||guard.len()!=B{return Err(EOPNOTSUPP);}
+    let rawbytes=records.checked_mul(RS).ok_or(OVERFLOW)?;
+    let size=CENSUS_KEY+rawbytes+8192+B;
+    if current.len()!=size||saved.len()!=size{return Err(EINVAL);}
+    let mneed=(records+7)/8;
+    let vneed=usize::try_from((v.geometry.volume_bytes/(B as u64)+7)/8).map_err(|_|OVERFLOW)?;
+    if mneed>8192||vneed>B{return Err(EOPNOTSUPP);}
+    // On a previously certified input, compare every live canonical MFT
+    // byte directly against the prior raw record bytes. Only after that
+    // complete equality may its record 0/6 decode be reused to read both
+    // current bitmap prefixes. A changed context, locator or bitmap also
+    // triggers a full new capture+validation with no stale certificate.
+    let hit=if mode!=1&&was_valid{
+        let (saved_key,saved_rest)=saved.split_at(CENSUS_KEY);
+        let (saved_raw,saved_bits)=saved_rest.split_at(rawbytes);
+        let (saved_mb,saved_vb)=saved_bits.split_at(8192);
+        if compare_mft(v,ctx,plan,homes,primary,guard,saved_raw,stats)?{
+            let key=current.get_mut(..CENSUS_KEY).ok_or(EIO)?;
+            key.fill(0);
+            let mb=old_mb.get_mut(..mneed).ok_or(EIO)?;
+            let vb=old_vb.get_mut(..vneed).ok_or(EIO)?;
+            let bp=census_bitmaps(v,ctx,plan,homes,primary,guard,scratch,mb,vb,Some(saved_raw),stats)?;
+            census_key(v,bound,owners,seq,ranges,length,ctl_len,plan,primary,mirror,ctrlgroup,bp,key)?;
+            stats[3]+=(CENSUS_KEY+mneed+vneed) as u64;
+            key==saved_key&&mb==&saved_mb[..mneed]&&vb==&saved_vb[..vneed]
+        }else{false}
+    }else{false};
+    stats[4]=hit as u64;
+    if !hit{
+        let (key,rest)=current.split_at_mut(CENSUS_KEY);
+        let (raw,bits)=rest.split_at_mut(rawbytes);
+        let (mb,vb)=bits.split_at_mut(8192);
+        key.fill(0);mb.fill(0);vb.fill(0);
+        capture_mft(v,ctx,plan,homes,primary,guard,raw,stats)?;
+        let bp=census_bitmaps(v,ctx,plan,homes,primary,guard,scratch,&mut mb[..mneed],&mut vb[..vneed],Some(raw),stats)?;
+        census_key(v,bound,owners,seq,ranges,length,ctl_len,plan,primary,mirror,ctrlgroup,bp,key)?;
+        typed_audit(v,bound,all,ctx,owners,seq,ranges,length,ctl_len,plan,homes,primary,mirror,ctrlgroup,guard,scratch,
+            mb,vb,Some(raw),Some(bp),stats)?;
+    }
+    if mode==3 {
+        // Ordinary dual witness: re-run the original per-record reader
+        // and full audit independently, even when the exact snapshot hit.
+        typed_audit(v,bound,all,ctx,owners,seq,ranges,length,ctl_len,plan,homes,primary,mirror,ctrlgroup,guard,scratch,
+            old_mb,old_vb,None,None,stats)?;
+    }
+    if mode!=1&&!hit{saved.copy_from_slice(current);}
+    Ok(mode!=1)
+}
 #[no_mangle]
 pub unsafe extern "C" fn rntfs_typed_audit(ctx:*mut c_void,state:*const c_void,bind:*const c_void,area:*mut u64,
     owners:*const u64,seq:*const u16,ranges:*const u64,len:u64,ctl_len:u64,
     plan:*const u64,n:usize,homes:*const u8,primary:u64,mirror:u64,ctrlgroup:u64,guard:*const u8,
-    scratch:*mut u8,mb:*mut u8,vb:*mut u8)->i32{
+    scratch:*mut u8,mb:*mut u8,vb:*mut u8,mode:u32,current:*mut u8,saved:*mut u8,census_len:usize,valid:*mut u8,stats:*mut u64)->i32{
     if ctx.is_null()||owners.is_null()||!owners.is_aligned()||seq.is_null()||!seq.is_aligned()||
        ranges.is_null()||!ranges.is_aligned()||plan.is_null()||!plan.is_aligned()||!(1..=2).contains(&n)||
-       homes.is_null()||guard.is_null()||scratch.is_null()||mb.is_null()||vb.is_null(){return EINVAL;}
+       homes.is_null()||guard.is_null()||scratch.is_null()||mb.is_null()||vb.is_null()||mode>3||valid.is_null()||stats.is_null()||!stats.is_aligned(){return EINVAL;}
     let Some(v)=(unsafe{state.cast::<Volume>().as_ref()})else{return EINVAL;};
     // Distinct fixture-owned native parser workspace: two fixed MFT groups,
     // a separate fixed clean guard group and three initialized audit buffers.
@@ -395,9 +568,19 @@ pub unsafe extern "C" fn rntfs_typed_audit(ctx:*mut c_void,state:*const c_void,b
     if bind.is_null()||!bind.cast::<OriginState>().is_aligned()||area.is_null()||!area.is_aligned(){return EINVAL;}
     let bound=unsafe{&*bind.cast::<OriginState>()};unsafe{core::ptr::write_bytes(area,0,72*5)};
     let pa=unsafe{slice::from_raw_parts_mut(area.cast::<Protected>(),72)};
-    match typed_audit(v,bound,pa,ctx,own,sq,rg,len,ctl_len,p,h,primary,mirror,ctrlgroup,gu,s,m,b){
-        Ok(())=>0,Err(e)=>e
-    }
+    let stats=unsafe{&mut *stats.cast::<[u64;8]>()};stats.fill(0);stats[0]=v.records;
+    let was_valid=unsafe{*valid}==1;
+    unsafe{*valid=0;}
+    let result=if mode==0 {
+        typed_audit(v,bound,pa,ctx,own,sq,rg,len,ctl_len,p,h,primary,mirror,ctrlgroup,gu,s,m,b,None,None,stats).map(|_|false)
+    }else{
+        if current.is_null()||saved.is_null()||current==saved||
+           census_len>CENSUS_KEY+CENSUS_MAX_RECORDS*RS+8192+B{return EINVAL;}
+        let current=unsafe{slice::from_raw_parts_mut(current,census_len)};
+        let saved=unsafe{slice::from_raw_parts_mut(saved,census_len)};
+        census_snapshot(v,bound,pa,ctx,own,sq,rg,len,ctl_len,p,h,primary,mirror,ctrlgroup,gu,s,m,b,mode,current,saved,was_valid,stats)
+    };
+    match result{Ok(cached)=>{unsafe{*valid=cached as u8;}0},Err(e)=>e}
 }
 
 // SPDX-License-Identifier: GPL-2.0-only

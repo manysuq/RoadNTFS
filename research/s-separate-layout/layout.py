@@ -24,8 +24,8 @@ def convert(f):
         fp.seek(ctl+16*B);fp.write(p);fp.flush();os.fsync(fp.fileno())
     f['regpin']=hashlib.sha256(p).digest()
     return f
-def prep(t,split,v,res,shape):
-    return convert(multi.prep(t,split,v,res,shape))
+def prep(t,split,v,res,shape,*,bystanders=0):
+    return convert(multi.prep(t,split,v,res,shape,bystanders=bystanders))
 def build(dst):
     multi.build(dst)
     def replace(name,a,b,count=1):
