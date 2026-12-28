@@ -183,11 +183,24 @@ static u64 joint_bank(const struct en_state *ep,u64 gen)
 {
     return ep->ctl+(22+2*JOINT_FIXED_MAX*(gen&1))*B;
 }
+/* Optional completion wave inside the existing F4 durable stages.
+ * Compare to the original single-block transport in one build. WAL
+ * OLD+NEW slots only, then the original fence; DATA HOME only after
+ * the original fenced decision. No H/D/C or guard ordering change. */
+static bool joint_fixed_wave;
+module_param(joint_fixed_wave,bool,0400);
+static bool joint_fixed_trace;
+module_param(joint_fixed_trace,bool,0400);
 static int joint_wal_write(struct super_block *sb,struct typed_work *w,u64 gen,size_t count)
 {
     struct rntfs_sb *mnt=sb->s_fs_info;u64 at=joint_bank(mnt->profile,gen);int rc;size_t i;
     if(!count||count>JOINT_FIXED_MAX)return -EUCLEAN;
-    for(i=0;i<2*count;i++){
+    lockdep_assert_held(&mnt->write_lock);
+    if(joint_fixed_wave){
+        /* Exact aligned, contiguous bank prefix; complete all writes
+         * before the unchanged WAL fence or return an error. */
+        rc=rntfs_write_disk_run(sb,at,w->fixed_payload,2*count*B);if(rc)return rc;
+    }else for(i=0;i<2*count;i++){
         rc=rntfs_write_disk_raw(sb,at+i*B,w->fixed_payload+i*B,B);if(rc)return rc;
     }
     return fence(sb);
@@ -614,7 +627,14 @@ static int typed_publish_locked(struct inode *inode,struct rntfs_buffered_batch 
          * coherent native DATA HOME -> fence. Native FILE HOME/C below. */
         rc=joint_wal_write(sb,w,epoch+1,batch->count);if(rc)goto out;
         rc=ss_decide(sb,w,decision,epoch+1,typed_crc(w->fixed_payload+batch->count*B,batch->count*B));if(rc)goto out;
-        for(i=0;i<batch->count;i++){
+        if(joint_fixed_wave){
+            /* The already admitted VCN-ordered, distinct physical
+             * destinations can complete concurrently. The helper sorts
+             * locks, pins coherent buffers, waits every completion and
+             * reports all errors before the unchanged HOME fence. */
+            rc=rntfs_write_disk_blocks(sb,fixed_phys,batch->count,
+                                      w->fixed_payload+batch->count*B);if(rc)goto out;
+        }else for(i=0;i<batch->count;i++){
             rc=rntfs_write_disk_raw(sb,fixed_phys[i],w->fixed_payload+(batch->count+i)*B,B);if(rc)goto out;
         }
         rc=fence(sb);if(rc)goto out;
@@ -637,6 +657,9 @@ static int typed_publish_locked(struct inode *inode,struct rntfs_buffered_batch 
         memcpy(mnt->sp_crc,w->sp_next,PS_N*sizeof(*w->sp_next));
         rc=ss_home(sb,w);if(rc)goto out;
         pr_info("JOINT_ROUTE epoch=%llu F first=%zu pages=%zu reason=%s\n",mnt->typed_epoch,first,batch->count,why);
+        if(joint_fixed_trace)pr_info("F4_TRANSPORT wave=%u payload_pages=%zu home_pages=%zu completion_groups=%zu\n",
+                joint_fixed_wave,2*batch->count,batch->count,
+                joint_fixed_wave?(size_t)2:3*batch->count);
         goto out;
     }
     pr_info("JOINT_ROUTE epoch=%llu S first=%zu pages=%zu reason=S\n",mnt->typed_epoch,first,batch->count);

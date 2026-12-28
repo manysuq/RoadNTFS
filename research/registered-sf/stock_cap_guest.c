@@ -22,10 +22,10 @@ int main(void){
  ctl("/proc/sys/vm/dirty_background_bytes","67108864\n");
  if(stock){module("/nls_utf8.ko","");module("/ntfs3.ko","");}
  else module("/rust_ntfs.ko",access("/capacity",F_OK)==0?
-  "typed_delay_ms=60000 s_window_pages=2048 joint_policy=1 joint_fixed_pages=4 extent_submit=1 borrow_folios=1 admission_mode=1 census_mode=2":
+  "typed_delay_ms=60000 s_window_pages=2048 joint_policy=1 joint_fixed_pages=4 extent_submit=1 borrow_folios=1 admission_mode=1 census_mode=2 joint_fixed_trace=1":
   access("/wave",F_OK)==0?
-  "typed_delay_ms=60000 s_window_pages=2048 joint_policy=2 joint_fixed_pages=4 extent_submit=1 borrow_folios=1 admission_mode=1 census_mode=2 joint_fixed_wave=1":
-  "typed_delay_ms=60000 s_window_pages=2048 joint_policy=2 joint_fixed_pages=4 extent_submit=1 borrow_folios=1 admission_mode=1 census_mode=2");
+  "typed_delay_ms=60000 s_window_pages=2048 joint_policy=2 joint_fixed_pages=4 extent_submit=1 borrow_folios=1 admission_mode=1 census_mode=2 joint_fixed_trace=1 joint_fixed_wave=1":
+  "typed_delay_ms=60000 s_window_pages=2048 joint_policy=2 joint_fixed_pages=4 extent_submit=1 borrow_folios=1 admission_mode=1 census_mode=2 joint_fixed_trace=1");
  for(unsigned e=0;e<calls;e++)for(unsigned i=0;i<width;i++)
     in[e][i]=(unsigned char)((e+1)*57+(i/B)*29+(i%B)*5);
  struct timespec w={2000000000L,0};ck(!clock_settime(CLOCK_REALTIME,&w),"controlled baseline clock");

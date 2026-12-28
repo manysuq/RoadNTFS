@@ -25,7 +25,7 @@ def native_counts(f,logical,routes):
                 T[v],Q[slot]=Q[slot],T[v]
         result.append(len(oracle.compact([lcn[c]for c in T])))
     return result
-def run(module,select=None,reverse=False,dual=False):
+def run(module,select=None,reverse=False,dual=False,fixed_wave=False):
     assert os.geteuid()!=0 and module.is_file()and not module.is_symlink()
     k=Path(os.environ['RK_SWAP_MODULES']);vs,rs=rg.payload();ko=module.read_bytes()
     with tempfile.TemporaryDirectory(prefix='rntfs-private-census-ordinary-')as tmp:
@@ -52,6 +52,7 @@ def run(module,select=None,reverse=False,dual=False):
                 half=len(jobs)//2
                 opts=f'typed_delay_ms=60000 s_window_pages=2048 joint_policy={policy} joint_fixed_pages={cap} admission_mode=1 census_mode=CENSUS_MODE census_trace=1 admission_trace=1'
                 if not staged:opts+=' extent_submit=1 borrow_folios=1'
+                if fixed_wave:opts+=' joint_fixed_wave=1 joint_fixed_trace=1'
                 body=(fw.D/'tail_guest.c').read_text().replace('typed_delay_ms=60000',opts).replace('VISIBLE',str(a)).replace('JOBS',strj)
                 body=body.replace('groups[6][2]',f'groups[{len(jobs)}][2]').replace('g=m?3:0;g<(m?6:3)',f'g=m?{half}:0;g<(m?{len(jobs)}:{half})')
                 body=body.replace('for (unsigned m=0;m<4;m++){','for (unsigned m=0;m<4;m++){\\n  struct io begin=used();uint64_t total_start=ns();'.replace('\\n','\n'))
@@ -71,6 +72,7 @@ def run(module,select=None,reverse=False,dual=False):
                 order=[0,1,2]if shape%2==0 else [2,0,1]
                 if reverse:order.reverse()
                 if dual:order=[3]
+                if fixed_wave:order=[2]
                 for mode in order:
                     d=cdir/str(mode);d.mkdir();img=d/'normal.img';shutil.copyfile(f['image'],img)
                     active=dict(f,image=img)
@@ -87,7 +89,10 @@ def run(module,select=None,reverse=False,dual=False):
                         assert all(stamp//10**7==11644473600+2000000000-i*7200 for i,stamp in stamps.items())
                         truth,(target,scratch),routes,checkpoints,homes,layouts=oracle.model(active,initial,[a,b],jobs,stamps,policy,cap,True)
                         obs=[(int(e),m,int(first),int(pages),w)for e,m,first,pages,w in re.findall(r'JOINT_ROUTE epoch=(\d+) ([SF]) first=(\d+) pages=(\d+) reason=([\w-]+)',log)]
-                        assert obs==routes,(case,separate,obs,routes)
+                        assert obs==routes,(case,mode,obs,routes)
+                        if fixed_wave:
+                            transport=[tuple(map(int,x))for x in re.findall(r'F4_TRANSPORT wave=(\d+) payload_pages=(\d+) home_pages=(\d+) completion_groups=(\d+)',log)]
+                            assert transport==[(1,n*2,n,2)for e,m,v,n,why in routes if m=='F']
                         assert [int(e)for e in re.findall(r'SUPER_HOME epoch=(\d+) cursor=',log)]==checkpoints
                         assert [(int(w),int(s))for w,s in re.findall(r'JOINT_NATIVE_HOME pages=(\d+) skipped=(\d+)',log)]==homes
                         expected_runs=native_counts(active,[a,b],routes)
@@ -114,7 +119,7 @@ def run(module,select=None,reverse=False,dual=False):
                         stockrd=rg.typed.native_init(d,k,native,[target,scratch]);rg.base.runvm(k,img,stockrd,readonly=True);assert img.read_bytes()==truth
                     record=dict(case=case,mode=mode,module_sha256=hashlib.sha256(ko).hexdigest(),common_source_sha256=hashlib.sha256(seed).hexdigest(),logical_bytes=[a,b],allocated_pages=[n,q],groups=len(f['plans']),opts=opts.replace("CENSUS_MODE",str(mode)),origin=f['origins'],call_ranges=jobs,actual_routes=routes,checkpoints=checkpoints,home_groups=homes,layout_counts=layouts,clocks=stamps,pwrite=sum(map(len,jobs)),fsync=len(jobs),fsync_ns=[v for _,v in times],per_mount_io=ios,ordinary_mounts=4,proof=proof,admit=admit,census=census,native_logical_sha256=[hashlib.sha256(x).hexdigest()for x in (target,scratch)],full_image_sha256=hashlib.sha256(truth).hexdigest())
                     pair.append(record);results.append(record);print('CENSUS_NATIVE '+json.dumps(record),flush=True)
-                if dual:
+                if dual or fixed_wave:
                     assert len(pair)==1;continue
                 base,grouped,witness=sorted(pair,key=lambda v:v['mode'])
                 assert [x['mode']for x in (base,grouped,witness)]==[0,1,2]
@@ -122,8 +127,8 @@ def run(module,select=None,reverse=False,dual=False):
                     assert all(base[k]==other[k]for k in ('actual_routes','layout_counts','checkpoints','call_ranges','common_source_sha256','native_logical_sha256','home_groups'))
                 rows=(base,grouped,witness)
                 print('CENSUS_PAIR '+json.dumps(dict(case=case,records=base['census'][0][1],reads=[sum(y[2]for y in x['census'])for x in rows],decode=[sum(y[3]for y in x['census'])for x in rows],hits=[sum(y[5]for y in x['census'])for x in rows],full=[sum(y[6]for y in x['census'])for x in rows],memory=[max(y[8]for y in x['census'])for x in rows],census_ns=[sum(y[9]for y in x['census'])for x in rows],audit_ns=[sum(y[3]for y in x['admit'])for x in rows],admit_ns=[sum(y[4]for y in x['admit'])for x in rows],total_write_sectors=[sum(y[4]for y in x['per_mount_io'])for x in rows],total_flush=[sum(y[5]for y in x['per_mount_io'])for x in rows],fsync_ns=[sum(x['fsync_ns'])for x in rows],warm_ns=[sum(y[3]for y in x['per_mount_io'])for x in rows])),flush=True)
-        assert len(results)==((4 if dual else 12)if select is None else (1 if dual else 3))
+        assert len(results)==((4 if dual or fixed_wave else 12)if select is None else (1 if dual or fixed_wave else 3))
         print('CENSUS_ORDINARY_PASS',flush=True)
 if __name__=='__main__':
     import argparse
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--s-module',type=Path,required=True);p.add_argument('--case');p.add_argument('--reverse',action='store_true');p.add_argument('--dual',action='store_true');a=p.parse_args();run(a.s_module,a.case,a.reverse,a.dual)
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--s-module',type=Path,required=True);p.add_argument('--case');p.add_argument('--reverse',action='store_true');p.add_argument('--dual',action='store_true');p.add_argument('--fixed-wave',action='store_true');a=p.parse_args();assert not (a.dual and a.fixed_wave);run(a.s_module,a.case,a.reverse,a.dual,a.fixed_wave)
