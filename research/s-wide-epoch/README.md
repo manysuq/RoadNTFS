@@ -79,3 +79,20 @@ and should not become a default based on these timings alone.
 
 [Full matched matrix](matched.json), including actual origin runs,
 module identities, initial SHA256, per-call latency and all native checks.
+
+
+Two separate correctness-only cycles used fresh synthetic fixtures and the
+same two settings. Each performed another 128 writes and a single fsync,
+unmounted, independently read all bytes and both native SI timestamps in
+stock ntfs3, then freshly mounted RoadNTFS itself without further writes.
+Its complete read and live timestamp verification passed, and the entire
+128-MiB image was byte-for-byte unchanged after the ordinary no-edit
+RoadNTFS mount/unmount. [Clean-cycle witnesses](clean.json).
+
+Reproduce using isolated paths:
+
+    python3 research/s-wide-epoch/wide.py --out /absolute/new/build/s-wide
+    make -C "$RK_SWAP_MODULES/build" M=/absolute/new/build/s-wide RUSTC="$RK_SWAP_RUSTC" PAHOLE="$RK_SWAP_PAHOLE" modules
+    # F is the reviewed v4-lab-module target from exact #49 archive (or #47 same exporter).
+    python3 research/s-wide-epoch/matrix.py --s-module /absolute/new/build/s-wide/rust_ntfs.ko --f-module /absolute/verified/build/roadntfs-v4/rust_ntfs.ko
+    python3 research/s-wide-epoch/matrix.py --s-module /absolute/new/build/s-wide/rust_ntfs.ko --f-module /absolute/verified/build/roadntfs-v4/rust_ntfs.ko --clean-smoke

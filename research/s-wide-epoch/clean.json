@@ -1,0 +1,61 @@
+{
+  "meta": {
+    "date_utc": "2026-12-28",
+    "kernel": "7.3.8-arch1-1",
+    "rustc": "Arch 1:1.100.1-1 (20ddd0171)",
+    "cc": "Debian 14.2.0-19",
+    "qemu": "10.0.13, TCG, CPU=max, SMP=2, 512 MiB",
+    "source_F": "#49 archive 0ac94136c603c7490bc807dd5377b54d3a8166c1, verified v4-lab-source (unmodified base full-DATA module)",
+    "units": {
+      "write_sectors": "512-byte guest sectors",
+      "flush": "guest flush operations incl drain",
+      "warm_ns": "write loop, fsyncs, close+unmount after open",
+      "cold_ns": "mount + open + same ordinary workload",
+      "mount_read_sectors": "actual guest disk sectors during mount"
+    }
+  },
+  "clean": [
+    {
+      "mode": "S1",
+      "actual_epoch_pages": [
+        256,
+        256,
+        256,
+        256,
+        256,
+        256,
+        256,
+        256,
+        256,
+        256,
+        256,
+        256,
+        256,
+        256,
+        256,
+        256
+      ],
+      "bytes_unchanged": 134217728,
+      "native_clocks": [
+        136444736004349999,
+        136444736004349999
+      ],
+      "raw_sha256": "9b6de24213dd1003cae4caac51fbb6778602b2efdf79de99f71b0a23f092b73d"
+    },
+    {
+      "mode": "S8",
+      "actual_epoch_pages": [
+        2048,
+        2048
+      ],
+      "bytes_unchanged": 134217728,
+      "native_clocks": [
+        136444736004629999,
+        136444736004629999
+      ],
+      "raw_sha256": "b31854077e1c588e0a20dc85b16ad313ac0f0c522bcdd43a338e0a621813835c"
+    }
+  ],
+  "extra_writes": 256,
+  "extra_fsync": 2
+}
