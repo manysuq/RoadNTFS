@@ -23,13 +23,26 @@ int main(void){
  if(stock){module("/nls_utf8.ko","");module("/ntfs3.ko","");}
  else module("/rust_ntfs.ko",access("/capacity",F_OK)==0?
   "typed_delay_ms=60000 s_window_pages=2048 joint_policy=1 joint_fixed_pages=4 extent_submit=1 borrow_folios=1 admission_mode=1 census_mode=2 joint_fixed_trace=1":
+  access("/pack",F_OK)==0?
+  "typed_delay_ms=60000 s_window_pages=2048 joint_policy=2 joint_fixed_pages=4 extent_submit=1 borrow_folios=1 admission_mode=1 census_mode=2 joint_fixed_trace=1 joint_fixed_wave=1 joint_fixed_pipeline=1 joint_fixed_pack=1":
   access("/pipe",F_OK)==0?
   "typed_delay_ms=60000 s_window_pages=2048 joint_policy=2 joint_fixed_pages=4 extent_submit=1 borrow_folios=1 admission_mode=1 census_mode=2 joint_fixed_trace=1 joint_fixed_wave=1 joint_fixed_pipeline=1":
   access("/wave",F_OK)==0?
   "typed_delay_ms=60000 s_window_pages=2048 joint_policy=2 joint_fixed_pages=4 extent_submit=1 borrow_folios=1 admission_mode=1 census_mode=2 joint_fixed_trace=1 joint_fixed_wave=1":
   "typed_delay_ms=60000 s_window_pages=2048 joint_policy=2 joint_fixed_pages=4 extent_submit=1 borrow_folios=1 admission_mode=1 census_mode=2 joint_fixed_trace=1");
- for(unsigned e=0;e<calls;e++)for(unsigned i=0;i<width;i++)
-    in[e][i]=(unsigned char)((e+1)*57+(i/B)*29+(i%B)*5);
+ int entropy=access("/entropy",F_OK)==0;
+ for(unsigned e=0;e<calls;e++){
+    if(!entropy){
+        for(unsigned i=0;i<width;i++)in[e][i]=(unsigned char)((e+1)*57+(i/B)*29+(i%B)*5);
+    }else{
+        uint64_t state=0xd6e8feb86659fd93ULL^((uint64_t)(e+1)*0x9e3779b97f4a7c15ULL);
+        for(unsigned i=0;i<width;i+=8){
+            uint64_t x=(state+=0x9e3779b97f4a7c15ULL);
+            x=(x^(x>>30))*0xbf58476d1ce4e5b9ULL;x=(x^(x>>27))*0x94d049bb133111ebULL;x^=x>>31;
+            for(unsigned j=0;j<8;j++)in[e][i+j]=(unsigned char)(x>>(8*j));
+        }
+    }
+ }
  struct timespec w={2000000000L,0};ck(!clock_settime(CLOCK_REALTIME,&w),"controlled baseline clock");
  const char *opt=stock?"iocharset=utf8":"experimental_overwrite";
  struct io boot=used();uint64_t begin=ns();

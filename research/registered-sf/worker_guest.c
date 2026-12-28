@@ -26,7 +26,7 @@ int main(void){
     unsigned char *expect=malloc(VISIBLE),*actual=malloc(VISIBLE+1);
     ck(expect&&actual,"buffer");
     int f=open("/expected",O_RDONLY);ck(f>=0&&read(f,expect,VISIBLE)==VISIBLE&&!close(f),"seed");
-    module("/rust_ntfs.ko","typed_delay_ms=20 s_window_pages=2048 joint_policy=2 joint_fixed_pages=4 joint_fixed_wave=1 joint_fixed_pipeline=1 extent_submit=1 borrow_folios=1");
+    module("/rust_ntfs.ko","typed_delay_ms=20 s_window_pages=2048 joint_policy=2 joint_fixed_pages=4 joint_fixed_wave=1 joint_fixed_pipeline=1 PACK_OPTION extent_submit=1 borrow_folios=1");
     ck(!mount("/dev/vda","/mnt","rustntfs",MS_NOSUID|MS_NODEV|MS_NOATIME,"experimental_overwrite"),"mount");
     f=open("/mnt/stream.bin",O_RDWR);ck(f>=0,"target");
     struct stat st;ck(!fstat(f,&st)&&st.st_size==VISIBLE,"logical size");
