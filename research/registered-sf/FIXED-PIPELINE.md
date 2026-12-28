@@ -114,3 +114,24 @@ it does not copy observed control bytes into the oracle. Also exercise
 ordinary mixed paths, capacity fallback, overlap/partial EOF, native
 fragmentation, different density and staged wide S, including clean
 multi-mount. No simulated failure, crash, cut, or real disk tests.
+
+## Development gate: clean remount caught a real defect
+
+The first completed timed candidate passed 24 same-module timed cycles,
+full exact postimages and external stock read-only reopens. The ordinary
+RoadNTFS remount regression then correctly refused the closed image after
+three fixed transactions: the pre-existing last-WAL validator accepted
+only kind 1. Its closed-session caller already verifies the full selector
+and matching durable C. The correction admits kind 2 in that **same
+exact** OLD+NEW checksum and native-home validator; all bounds, CRCs,
+full data verification, and the explicit unclosed F refusal remain.
+Do not count initial timings as qualification of the final binary.
+
+The additional functional gate must cold-read all logical bytes after
+each normal fsync, including physically selected pages while C lags.
+The test requests clean page-cache eviction and checks actual kernel
+refault witnesses for the affected pages, not merely a successful read
+of still-cached bytes. The separate worker test uses a normal short
+checkpoint timer; waits for actual worker checkpoint completion between
+four partial/overlapping/terminal writes, and verifies complete native
+bytes and the independent closed image. Neither uses interrupted I/O.

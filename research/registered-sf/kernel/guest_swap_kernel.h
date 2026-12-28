@@ -216,7 +216,9 @@ static int joint_check_clean(struct super_block *sb,struct typed_work *w,const s
 {
     struct rntfs_sb *mnt=sb->s_fs_info;u64 at=joint_bank(mnt->profile,d->gen),p;int rc;
     size_t i,n=d->fixed_count;
-    if(d->kind!=1||d->first>=PS_N||!n||n>JOINT_FIXED_MAX||n>PS_N-d->first)return -EUCLEAN;
+    /* Both fixed kinds use identical immutable OLD+NEW bank geometry.
+     * ss_verify_open has already required CLOSED and an exact C for F. */
+    if((d->kind!=1&&d->kind!=2)||d->first>=PS_N||!n||n>JOINT_FIXED_MAX||n>PS_N-d->first)return -EUCLEAN;
     for(i=0;i<2*n;i++){
         rc=rntfs_read_disk(sb,at+i*B,w->fixed_payload+i*B,B);if(rc)return rc;
     }

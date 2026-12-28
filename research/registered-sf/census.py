@@ -71,7 +71,9 @@ def run(module,select=None,reverse=False,dual=False,fixed_wave=False,fixed_pipel
                     # the subsequent full read must reconstruct native
                     # current data even with C lagging. Next partial RMW
                     # cannot rely on stale pre-write pagecache bytes.
-                    body=body.replace('ck(pread(f,actual,VISIBLE+1,0)==VISIBLE&&!memcmp(actual,expect,VISIBLE),"post-ACK data");','ck(!posix_fadvise(f,0,0,POSIX_FADV_DONTNEED),"clean cache drop");ck(pread(f,actual,VISIBLE+1,0)==VISIBLE&&!memcmp(actual,expect,VISIBLE),"post-ACK data");')
+                    readback=f'ck(pread(f,actual,{a}+1,0)=={a}&&!memcmp(actual,expect,{a}),"post-ACK data");'
+                    assert body.count(readback)==1
+                    body=body.replace(readback,'ck(!posix_fadvise(f,0,0,POSIX_FADV_DONTNEED),"clean cache drop");'+readback)
                 c=(rg.HERE/'range_bench_init.c').read_text().split('int main(void)')[0]+'\n#include <sys/stat.h>\n'+REPORT+body
                 pair=[]
                 # Alternate order by case and layout so new does not

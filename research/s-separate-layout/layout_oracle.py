@@ -48,13 +48,14 @@ def pressure(f,seed,logical):
     assert last is not None
     assert not add(last)
     return jobs
-def model(f,seed,logical,jobs,stamps,policy,cap,separate,*,one_mount=False,fixed_pipeline=False):
+def model(f,seed,logical,jobs,stamps,policy,cap,separate,*,one_mount=False,fixed_pipeline=False,fixed_worker=False):
     a,b=logical;n,k=((x+B-1)//B for x in logical);tail=a%B;assert tail==b%B
     lcn=flatten(f['origins'][0])+flatten(f['origins'][1]);T=list(range(n));Q=list(range(n,n+k))
     pos,base=records(f,seed);rec=list(base);truth=bytearray(seed)
     ctl=f['ranges'][2];mask=bytes(512);tag=0;epoch=0;cs=ce=ct=0;cm=bytes(512);hs=0
     rank=call=lay=cl=0;routes=[];checkpoints=[];homes=[];layouts=[];pending_fixed=False
     assert not fixed_pipeline or separate
+    assert not fixed_worker or fixed_pipeline
     codec=gate if separate else gate.multi
     def wire(cookie,kind,*args,**kw):
         if separate:
@@ -142,6 +143,7 @@ def model(f,seed,logical,jobs,stamps,policy,cap,separate,*,one_mount=False,fixed
                 if fixed_pipeline:
                     materialize_file()
                     pending_fixed=True
+                    if fixed_worker:checkpoint()
                 else:checkpoint()
         if g in (split-1,len(jobs)-1):
             checkpoint();hs+=1;replicas(2*(hs%2),wire(f['cookie'],1,hs,epoch,tag,after=mask))
