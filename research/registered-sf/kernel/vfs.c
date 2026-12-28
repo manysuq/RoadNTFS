@@ -4634,6 +4634,12 @@ static int rntfs_buffered_fill_locked(struct folio *folio,size_t preserve)
             {
             if(inode->i_ino==mnt->profile->id[0] && typed_map(inode,mnt->typed_epoch)){rc=-EUCLEAN;goto out;}
             if(inode->i_ino==mnt->profile->id[0] && mnt->typed_pending && pos==0){pr_info("TYPED_REFAULT_ACTIVE epoch=%llu\n",mnt->typed_epoch);}
+            if(inode->i_ino==mnt->profile->id[0]&&mnt->typed_pending&&mnt->typed_pending->fixed_pipe){
+                const struct typed_work *w=mnt->typed_pending->w;
+                u64 v=(u64)pos/RNTFS_SCRATCH;
+                if(v>=w->pipe_first&&v-w->pipe_first<w->pipe_count)
+                    pr_info("F_PIPE_REFAULT epoch=%llu vcn=%llu\n",mnt->typed_epoch,v);
+            }
             rc=rntfs_cached_read(sb,mnt->parser,data->parser,data->resident,pos,mnt->redo_scratch,n);
             }
         if (rc!=n) {if(rc>=0)rc=-EIO;goto out;}

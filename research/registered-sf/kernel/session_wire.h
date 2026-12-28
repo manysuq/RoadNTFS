@@ -70,7 +70,7 @@ static int ss_decode(const struct en_state *enp,const u8 *p,u8 *canonical,unsign
         if(!r->gen){
             if(r->serial||r->sum||memchr_inv(r->next,0,RMASK)||memchr_inv(r->prior,0,RMASK))return -EUCLEAN;
         }else if(!(r->serial&1))return -EUCLEAN;
-        if(r->kind>1||(!r->kind&&(r->first||r->old_crc||r->wal_crc||r->fixed_count)))return -EUCLEAN;
+        if(r->kind>2||(!r->kind&&(r->first||r->old_crc||r->wal_crc||r->fixed_count)))return -EUCLEAN;
         /* Layout counts only actual accepted S decisions. A zero layout
          * still means the exact immutable native coordinates. F advances
          * content and SI but cannot advance or substitute a layout. */
@@ -83,6 +83,11 @@ static int ss_decode(const struct en_state *enp,const u8 *p,u8 *canonical,unsign
             (!r->base_layout&&memchr_inv(r->base_mask,0,496))||
             (r->base_layout==r->prior_layout&&memcmp(r->base_mask,r->prior,496))||
             (r->base_epoch==r->gen-1&&memcmp(r->base_mask,r->prior,RMASK)))return -EUCLEAN;
+        /* Kind 2 is a bounded fixed pipeline. All uncheckpointed
+         * generations have the same physical layout. Older readers fail
+         * closed on this distinct kind. */
+        if(r->kind==2&&(r->base_layout!=r->layout||
+           memcmp(r->base_mask,r->prior,496)))return -EUCLEAN;
         if(r->kind){
             u64 a=get_unaligned_le64(r->prior+496),b=get_unaligned_le64(r->next+496);
             /* F4 keeps its exact native coordinate schedule. Content

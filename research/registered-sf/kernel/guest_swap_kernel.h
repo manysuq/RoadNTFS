@@ -53,6 +53,7 @@ struct typed_work {
     u64 fragment_census[72*5];
 
     u64 old_layout,new_layout;
+    size_t pipe_first,pipe_count;
     u8 sc_home[2*B];__le32 sp_next[EN_MAX_TARGET_PAGES];
     u8 fixed_payload[2*JOINT_FIXED_MAX*B]; /* packed OLD then NEW physical blocks */
     u8 prior[RMASK],next[RMASK];
@@ -189,6 +190,12 @@ static u64 joint_bank(const struct en_state *ep,u64 gen)
  * the original fenced decision. No H/D/C or guard ordering change. */
 static bool joint_fixed_wave;
 module_param(joint_fixed_wave,bool,0400);
+/* Kind-2 fixed DATA+SI pipeline (ordinary closed-session research).
+ * Materialize the native HOME before ACK, but retain an immutable stable
+ * redo until the next WAL fence or explicit drain makes HOME durable.
+ * C remains the most recent *stable* checkpoint, not a volatile hint. */
+static bool joint_fixed_pipeline;
+module_param(joint_fixed_pipeline,bool,0400);
 static bool joint_fixed_trace;
 module_param(joint_fixed_trace,bool,0400);
 static int joint_wal_write(struct super_block *sb,struct typed_work *w,u64 gen,size_t count)
@@ -209,7 +216,9 @@ static int joint_check_clean(struct super_block *sb,struct typed_work *w,const s
 {
     struct rntfs_sb *mnt=sb->s_fs_info;u64 at=joint_bank(mnt->profile,d->gen),p;int rc;
     size_t i,n=d->fixed_count;
-    if(d->kind!=1||d->first>=PS_N||!n||n>JOINT_FIXED_MAX||n>PS_N-d->first)return -EUCLEAN;
+    /* Both fixed kinds use identical immutable OLD+NEW bank geometry.
+     * ss_verify_open has already required CLOSED and an exact C for F. */
+    if((d->kind!=1&&d->kind!=2)||d->first>=PS_N||!n||n>JOINT_FIXED_MAX||n>PS_N-d->first)return -EUCLEAN;
     for(i=0;i<2*n;i++){
         rc=rntfs_read_disk(sb,at+i*B,w->fixed_payload+i*B,B);if(rc)return rc;
     }
@@ -278,6 +287,7 @@ struct typed_active {
     struct typed_work *w;
     struct typed_choice s;
     u64 generation;
+    bool fixed_pipe;
 };
 static void rntfs_buffered_release_batch(struct rntfs_buffered_batch *b);
 static void rntfs_buffered_error_locked(struct rntfs_sb *mnt,struct address_space *mapping,int rc);
@@ -303,6 +313,32 @@ static int typed_map(struct inode *inode,u64 epoch)
     rc=rntfs_lab_cached_alloc_piece(mnt->parser,data->parser,0,mnt->profile->logical[0],&phys,&span);
     return rc==1&&phys==rphys(mnt,mnt->range_side,0)&&span>=B&&span<=(mnt->profile->tp*(u64)B)?0:-EUCLEAN;
 }
+/* Verify the complete preceding immutable WAL, its currently materialized
+ * DATA and full native FILE home using the independently admitted map.
+ * Bounds are retained from the validated batch, not disk-supplied LBAs.
+ * Coherent completion does not assert persistence; only fence() does. */
+static int pipe_verify(struct super_block *sb,const struct typed_active *a,struct typed_work *scratch)
+{
+    struct rntfs_sb *mnt=sb->s_fs_info;const struct typed_work *src=a->w;
+    size_t i,n=src->pipe_count;u64 at=joint_bank(mnt->profile,a->generation);int rc;
+    if(!a->fixed_pipe||!mnt->sp_crc||!n||n>JOINT_FIXED_MAX||src->pipe_first>=PS_N||
+       n>PS_N-src->pipe_first||a->generation!=mnt->typed_epoch||
+       src->new_layout!=mnt->typed_layout||mnt->sc_layout!=mnt->typed_layout||
+       memcmp(mnt->sc_mask,src->next,496)||
+       memcmp(src->next,mnt->range_side,RMASK))return -EUCLEAN;
+    for(i=0;i<2*n;i++){
+        rc=rntfs_read_disk(sb,at+i*B,scratch->a,B);if(rc)return rc;
+        if(memcmp(scratch->a,src->fixed_payload+i*B,B))return -EUCLEAN;
+    }
+    for(i=0;i<n;i++){
+        u64 p=rphys(mnt,src->next,src->pipe_first+i);
+        if(p==U64_MAX)return -EUCLEAN;
+        rc=rntfs_read_disk(sb,p,scratch->a,B);if(rc)return rc;
+        if(memcmp(scratch->a,src->fixed_payload+(n+i)*B,B)||
+           cpu_to_le32(typed_crc(scratch->a,B))!=mnt->sp_crc[src->pipe_first+i])return -EUCLEAN;
+    }
+    return home_check(sb,scratch,src->expected_new,src->expected_new,false);
+}
 static int typed_drain_locked(struct rntfs_sb *mnt,const char *who)
 {
     struct typed_active *a=mnt->typed_pending;
@@ -313,7 +349,15 @@ static int typed_drain_locked(struct rntfs_sb *mnt,const char *who)
     if(mnt->write_failed)return -EIO;
     if(!inode||a->generation!=mnt->typed_epoch||a->s.state!=ACTIVE||
        a->generation!=a->s.old_epoch+1||typed_map(inode,a->generation))return -EUCLEAN;
-    rc=ss_home(inode->i_sb,a->w);
+    if(a->fixed_pipe){
+        /* All DATA and FILE HOME have already completed. Fence the
+         * coherent native bytes before publishing the durable C.
+         * No bank can be reclaimed while this checkpoint is in flight. */
+        rc=pipe_verify(inode->i_sb,a,a->w);if(rc)return rc;
+        rc=fence(inode->i_sb);if(rc)return rc;
+        rc=super_gain(inode->i_sb,a->w);
+        if(!rc)pr_info("F_PIPE_DRAIN epoch=%llu\n",a->generation);
+    }else rc=ss_home(inode->i_sb,a->w);
     if(rc)return rc;
     pr_info("TYPED_DRAIN actor=%s epoch=%llu\n",who,a->generation);
     mnt->typed_pending=NULL;
@@ -498,9 +542,22 @@ static int prove_future(struct rntfs_sb *mnt,const u8 *mask,const void *future)
 static int native_future_admit(struct inode *inode,struct typed_work *w,void *future,size_t mapsz)
 {
     struct super_block *sb=inode->i_sb;struct rntfs_sb *mnt=sb->s_fs_info;int rc;
+    const struct en_state *enp=mnt->profile;
     u64 t0=admission_trace?ktime_get_ns():0,t1,t2,t3,t4;
     rc=super_checkpoint_group(mnt,w);if(rc)return rc;
-    rc=home_check(sb,w,w->sc_home,w->sc_home,false);if(rc)return rc;
+    if(mnt->typed_pending&&mnt->typed_pending->fixed_pipe){
+        /* C may lag, but actual native HOME is the prior immutable
+         * decision. Verify it and its complete retained WAL, then use
+         * the exact independently reconstructed previous native FILE
+         * for HOME's unchanged-group optimization. */
+        struct typed_active *p=mnt->typed_pending;
+        if(w->new_layout!=w->old_layout||
+           memcmp(p->w->expected_new,w->expected_old,SWAP_GROUPS*B))return -EUCLEAN;
+        rc=pipe_verify(sb,p,w);if(rc)return rc;
+        memcpy(w->sc_home,w->expected_old,SWAP_GROUPS*B);
+    }else{
+        rc=home_check(sb,w,w->sc_home,w->sc_home,false);if(rc)return rc;
+    }
     t1=admission_trace?ktime_get_ns():0;
     rc=rntfs_cache_file_checked_record(mnt->parser,inode->i_generation,w->decoded,future,mapsz,w->a);
     if(rc)return rc>0?-EUCLEAN:rc;
@@ -543,7 +600,16 @@ static int typed_publish_locked(struct inode *inode,struct rntfs_buffered_batch 
         if(rc==-EOPNOTSUPP&&joint_policy&&batch->count<=joint_fixed_pages){fixed=true;why="relative-capacity";}
         else if(rc)goto out;
     }
-    if(fixed){rc=typed_drain_locked(mnt,"joint-f4");if(rc)goto out;memcpy(w->next,w->prior,RMASK);}
+    if(fixed){
+        if(!joint_fixed_pipeline||!mnt->typed_pending||!mnt->typed_pending->fixed_pipe){
+            rc=typed_drain_locked(mnt,"joint-f4");if(rc)goto out;
+        }
+        memcpy(w->next,w->prior,RMASK);
+    }else if(mnt->typed_pending&&mnt->typed_pending->fixed_pipe){
+        /* Do not exchange the ownership of a selected fixed DATA page;
+         * the pipeline must have a stable native checkpoint first. */
+        rc=typed_drain_locked(mnt,"pipe-to-S");if(rc)goto out;
+    }
     {
         u64 prev=get_unaligned_le64(w->prior+496);
         if(!batch->time_batch.rank){rc=-EUCLEAN;goto out;}
@@ -617,15 +683,22 @@ static int typed_publish_locked(struct inode *inode,struct rntfs_buffered_batch 
             }else memcpy(new,batch->data+i*B,B);
             if(cpu_to_le32(typed_crc(new,B))!=w->sp_next[first+i]){rc=-EUCLEAN;goto out;}
         }
-        decision->kind=1;decision->first=first;decision->fixed_count=n;
+        decision->kind=joint_fixed_pipeline?2:1;decision->first=first;decision->fixed_count=n;
+        w->pipe_first=first;w->pipe_count=n;
         decision->old_crc=typed_crc(w->fixed_payload,n*B);decision->wal_crc=typed_crc(w->fixed_payload,2*n*B);
     }
     rc=ss_open(sb,w);if(rc)goto out;
     s=(struct typed_choice){.seq=epoch+1,.attempt=epoch+1,.old_epoch=epoch,.state=ACTIVE};
     if(fixed){
-        /* Fully selected physical OLD+NEW -> fence -> one D -> fence ->
-         * coherent native DATA HOME -> fence. Native FILE HOME/C below. */
+        /* Fully selected physical OLD+NEW -> fence -> one D -> fence.
+         * Kind 1 fences DATA HOME separately; kind 2 completes DATA and
+         * FILE HOME without claiming either stable until a later fence. */
         rc=joint_wal_write(sb,w,epoch+1,batch->count);if(rc)goto out;
+        /* Before publishing D, the shared first fence has also made all
+         * earlier completed native DATA and FILE HOME durable. The
+         * selected bank was not touched. C can safely continue to lag. */
+        if(joint_fixed_pipeline&&mnt->typed_pending)
+            pr_info("F_PIPE_PRIOR_STABLE epoch=%llu\n",epoch);
         rc=ss_decide(sb,w,decision,epoch+1,typed_crc(w->fixed_payload+batch->count*B,batch->count*B));if(rc)goto out;
         if(joint_fixed_wave){
             /* The already admitted VCN-ordered, distinct physical
@@ -637,7 +710,7 @@ static int typed_publish_locked(struct inode *inode,struct rntfs_buffered_batch 
         }else for(i=0;i<batch->count;i++){
             rc=rntfs_write_disk_raw(sb,fixed_phys[i],w->fixed_payload+(batch->count+i)*B,B);if(rc)goto out;
         }
-        rc=fence(sb);if(rc)goto out;
+        if(!joint_fixed_pipeline){rc=fence(sb);if(rc)goto out;}
     }else{
         rc=wf_data(sb,w->next,batch);if(rc)goto out;
         pr_info("RANGE_DATA pages=%zu bytes=%zu\n",batch->count,batch->count*(size_t)B);
@@ -652,10 +725,28 @@ static int typed_publish_locked(struct inode *inode,struct rntfs_buffered_batch 
     data->typed_epoch=++mnt->typed_epoch;
     mnt->typed_layout=w->new_layout;
     if(fixed){
-        /* Unlike S, F4 is acknowledged only after native HOME and C. */
-        if(mnt->typed_pending){rc=-EUCLEAN;goto out;}
         memcpy(mnt->sp_crc,w->sp_next,PS_N*sizeof(*w->sp_next));
-        rc=ss_home(sb,w);if(rc)goto out;
+        if(joint_fixed_pipeline){
+            /* The stable D selects complete OLD+NEW. Native DATA has
+             * completed above and FILE HOME completes here, so ordinary
+             * cold folio reads and partial RMW use the latest bytes
+             * without a special overlay. Do NOT claim these HOME writes
+             * are stable yet, and do not advance durable C yet. */
+            rc=ss_home_write(sb,w);if(rc)goto out;
+            rc=home_check(sb,w,w->expected_new,w->expected_new,false);if(rc)goto out;
+            a->w=w;a->s=s;a->generation=mnt->typed_epoch;a->fixed_pipe=true;
+            if(mnt->typed_pending){
+                struct typed_active *old=mnt->typed_pending;
+                if(!old->fixed_pipe){rc=-EUCLEAN;goto out;}
+                kvfree(old->w);kfree(old);
+            }
+            mnt->typed_pending=a;a=NULL;w=NULL;
+            mod_delayed_work(system_dfl_wq,&mnt->typed_drain_work,msecs_to_jiffies(typed_delay_ms));
+            pr_info("F_PIPE_ACK epoch=%llu checkpoint=%llu\n",mnt->typed_epoch,mnt->sc_epoch);
+        }else{
+            if(mnt->typed_pending){rc=-EUCLEAN;goto out;}
+            rc=ss_home(sb,w);if(rc)goto out;
+        }
         pr_info("JOINT_ROUTE epoch=%llu F first=%zu pages=%zu reason=%s\n",mnt->typed_epoch,first,batch->count,why);
         if(joint_fixed_trace)pr_info("F4_TRANSPORT wave=%u payload_pages=%zu home_pages=%zu completion_groups=%zu\n",
                 joint_fixed_wave,2*batch->count,batch->count,

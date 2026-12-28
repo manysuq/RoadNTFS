@@ -3,7 +3,7 @@
  * previous HOME fence; the selected DATA twin then remains untouched while
  * the complement is filled. A separate OPEN controls the dirty boundary.
  */
-static int ss_home(struct super_block *sb,struct typed_work *w)
+static int ss_home_write(struct super_block *sb,struct typed_work *w)
 {
  const struct en_state *enp=((struct rntfs_sb *)sb->s_fs_info)->profile;
 
@@ -21,9 +21,14 @@ static int ss_home(struct super_block *sb,struct typed_work *w)
         rc=rntfs_write_disk_raw(sb,swap_group_at[i],after,B);if(rc)return rc;
         writes++;
     }
+    pr_info("JOINT_NATIVE_HOME pages=%u skipped=%u\n",writes,skips);
+    return 0;
+}
+static int ss_home(struct super_block *sb,struct typed_work *w)
+{
+    int rc=ss_home_write(sb,w);if(rc)return rc;
     rc=fence(sb);if(rc)return rc;
     rc=home_check(sb,w,w->expected_new,w->expected_new,false);if(rc)return rc;
-    pr_info("JOINT_NATIVE_HOME pages=%u skipped=%u\n",writes,skips);
     return super_gain(sb,w);
 }
 static int ss_close(struct super_block *sb,struct typed_work *w)
@@ -67,6 +72,8 @@ static int ss_decide(struct super_block *sb,struct typed_work *w,struct ss_rec *
     struct rntfs_sb *mnt=sb->s_fs_info;
     if(!(mnt->ss_serial&1)||next!=mnt->typed_epoch+1||next>LIMIT_EPOCH)return -EUCLEAN;
     if(w->old_layout!=mnt->typed_layout||w->new_layout!=w->old_layout+!d->kind)return -EUCLEAN;
+    if(d->kind==2&&(mnt->sc_epoch>=next||next-mnt->sc_epoch>SUPER_DEPTH||
+       mnt->sc_layout!=w->old_layout||memcmp(mnt->sc_mask,w->prior,496)))return -EUCLEAN;
     d->serial=mnt->ss_serial;d->gen=next;d->sum=payload;
     d->prior_layout=w->old_layout;d->layout=w->new_layout;d->base_layout=mnt->sc_layout;
     d->base_epoch=mnt->sc_epoch;d->base_serial=mnt->sc_serial;d->base_tag=mnt->sc_tag;
@@ -93,8 +100,9 @@ static int ss_verify_open(struct super_block *sb,struct typed_work *w)
        (!changed&&(h->sum!=tag||memcmp(h->next,d->next,RMASK)))||
        (changed&&d->gen==h->gen+1&&(d->prior_layout!=h->layout||memcmp(d->prior,h->next,RMASK)))||
        (!changed&&d->gen&&d->serial==h->serial)){rc=-EUCLEAN;goto done;}
-    /* This F4 pilot qualifies ordinary closed sessions only. Never
-     * replay or guess any unclosed selected F record. */
+    /* Both fixed kinds qualify ordinary closed sessions only. Never
+     * replay or guess any unclosed selected F record, including kind 2
+     * with a stable WAL and a deliberately lagging native checkpoint. */
     if(d->kind&&(open||c->gen!=d->gen)){rc=-EUCLEAN;goto done;}
     rc=super_cursor_view(mnt,d,c,tag);if(rc)goto done;
     if((!open||!changed)&&c->gen!=d->gen){rc=-EUCLEAN;goto done;}
