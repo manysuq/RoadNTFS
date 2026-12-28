@@ -123,7 +123,9 @@ static int guard_write(struct super_block *sb,struct typed_work *w,bool dirty,bo
     if(!dirty)return rntfs_typed_clean_volume(sb,((struct rntfs_sb *)sb->s_fs_info)->parser,w->a);
     return 0;
 }
-static int audit(struct super_block *sb,struct typed_work *w,u64 epoch,const u8 *homes)
+/* The original allocation census is independent of selected content.
+ * Keep a complete live bystander/bitmap audit on every admission. */
+static int origin_audit(struct super_block *sb,struct typed_work *w)
 {
  const struct en_state *enp=((struct rntfs_sb *)sb->s_fs_info)->profile;
 
@@ -223,6 +225,12 @@ static unsigned int joint_policy;
 module_param(joint_policy,uint,0400);
 static unsigned int joint_fixed_pages=JOINT_FIXED_MAX;
 module_param(joint_fixed_pages,uint,0400);
+/* 1 is the canonical native affine check; 0/2 are ordinary proof
+ * comparison controls, not changes to wire format or durability. */
+static unsigned int admission_mode=1;
+module_param(admission_mode,uint,0400);
+static bool admission_trace;
+module_param(admission_trace,bool,0400);
 static unsigned int typed_delay_ms=30000;
 module_param(typed_delay_ms,uint,0400);
 struct typed_active {
@@ -314,7 +322,7 @@ static u32 borrow_crc_join(const struct rntfs_buffered_batch *b,u32 a,u32 c)
 static int typed_buffered_setup(struct super_block *sb)
 {
     struct rntfs_sb *mnt=sb->s_fs_info;
-    if(PAGE_SIZE!=B||typed_delay_ms>60000||joint_policy>2||!joint_fixed_pages||joint_fixed_pages>JOINT_FIXED_MAX||mnt->redo||mnt->journal||mnt->redo_async)return -EOPNOTSUPP;
+    if(PAGE_SIZE!=B||typed_delay_ms>60000||joint_policy>2||admission_mode>2||!joint_fixed_pages||joint_fixed_pages>JOINT_FIXED_MAX||mnt->redo||mnt->journal||mnt->redo_async)return -EOPNOTSUPP;
     size_t cap;
     if(!s_window_pages||s_window_pages>EN_MAX_RESERVE_PAGES ||
        PS_K>RNTFS_ARENA_WB_PAGES)return -EOPNOTSUPP;
@@ -377,6 +385,92 @@ out:
     mutex_unlock(&mnt->write_lock);inode_unlock(inode);return rc;
 }
 
+struct future_proof {unsigned int runs,lookups;};
+static int proof_check_run(struct rntfs_sb *mnt,const void *future,size_t v,u64 base,size_t count,
+                           struct future_proof *p)
+{
+    u64 live=0,left=0;int rc;
+    if(base==U64_MAX||!count||v>=PS_N||count>PS_N-v||++p->runs>32)return -EUCLEAN;
+    rc=rntfs_lab_cached_alloc_piece(mnt->parser,future,v*B,mnt->profile->logical[0],&live,&left);
+    if(rc!=1||base!=live||left!=count*(u64)B)return -EUCLEAN;
+    return 0;
+}
+/* Retain the #57 every-page exhaustive check as an independent ordinary
+ * comparison witness, including the original extra first-page lookup. */
+static u64 proof_addr(struct rntfs_sb *mnt,const u8 *mask,size_t v,struct future_proof *p)
+{
+    p->lookups++;return rphys(mnt,mask,v);
+}
+static int prove_linear(struct rntfs_sb *mnt,const u8 *mask,const void *future,struct future_proof *p)
+{
+    size_t i=0;
+    while(i<PS_N){
+        size_t end=i+1;u64 base=proof_addr(mnt,mask,i,p),again;
+        while(end<PS_N&&proof_addr(mnt,mask,end,p)==base+(end-i)*B)end++;
+        again=proof_addr(mnt,mask,i,p);
+        if(again!=base||proof_check_run(mnt,future,i,again,end-i,p))return -EUCLEAN;
+        i=end;
+    }
+    return 0;
+}
+/* Compose independent native origin pieces into maximal physical runs.
+ * Every target VCN is covered exactly once by an affine interval, even
+ * across an owner exchange or a non-contiguous origin. The native parser
+ * must return the same start AND entire maximal allocated run length.
+ * Neither a sampled page nor an unverified native run can pass. */
+static int prove_affine(struct rntfs_sb *mnt,const u8 *mask,const void *future,struct future_proof *p)
+{
+    size_t v=0,start=0,len=0,n;u64 base=0,disk;int rc;
+    while(v<PS_N){
+        p->lookups++;
+        rc=rphys_piece(mnt,mask,v,&disk,&n);if(rc)return rc;
+        if(len&&disk!=base+len*(u64)B){
+            rc=proof_check_run(mnt,future,start,base,len,p);if(rc)return rc;
+            len=0;
+        }
+        if(!len){start=v;base=disk;}
+        if(!n||n>PS_N-v)return -EUCLEAN;
+        len+=n;v+=n;
+    }
+    if(v!=PS_N||!len)return -EUCLEAN;
+    return proof_check_run(mnt,future,start,base,len,p);
+}
+static int prove_future(struct rntfs_sb *mnt,const u8 *mask,const void *future)
+{
+    struct future_proof old={},now={};int rc;u64 t0,dt;
+    if(admission_mode!=1){
+        t0=admission_trace?ktime_get_ns():0;
+        rc=prove_linear(mnt,mask,future,&old);if(rc)return rc;
+        if(admission_trace){dt=ktime_get_ns()-t0;pr_info("NATIVE_PROOF mode=0 pages=%zu runs=%u lookups=%u ns=%llu\n",PS_N,old.runs,old.lookups,dt);}
+    }
+    if(admission_mode!=0){
+        t0=admission_trace?ktime_get_ns():0;
+        rc=prove_affine(mnt,mask,future,&now);if(rc)return rc;
+        if(admission_mode==2&&old.runs!=now.runs)return -EUCLEAN;
+        if(admission_trace){dt=ktime_get_ns()-t0;pr_info("NATIVE_PROOF mode=1 pages=%zu runs=%u lookups=%u ns=%llu\n",PS_N,now.runs,now.lookups,dt);}
+    }
+    return 0;
+}
+/* The common native admission boundary for S and F. Do not remove the
+ * complete origin census or the exact current checkpoint comparison:
+ * this optimization changes only how the full future parser is proved. */
+static int native_future_admit(struct inode *inode,struct typed_work *w,void *future,size_t mapsz)
+{
+    struct super_block *sb=inode->i_sb;struct rntfs_sb *mnt=sb->s_fs_info;int rc;
+    u64 t0=admission_trace?ktime_get_ns():0,t1,t2,t3,t4;
+    rc=super_checkpoint_group(mnt,w);if(rc)return rc;
+    rc=home_check(sb,w,w->sc_home,w->sc_home,false);if(rc)return rc;
+    t1=admission_trace?ktime_get_ns():0;
+    rc=rntfs_cache_file_checked_record(mnt->parser,inode->i_generation,w->decoded,future,mapsz,w->a);
+    if(rc)return rc>0?-EUCLEAN:rc;
+    t2=admission_trace?ktime_get_ns():0;
+    rc=prove_future(mnt,w->next,future);if(rc)return rc;
+    t3=admission_trace?ktime_get_ns():0;
+    rc=origin_audit(sb,w);if(rc)return rc;
+    if(admission_trace){t4=ktime_get_ns();pr_info("NATIVE_ADMIT checkpoint_ns=%llu parser_ns=%llu proof_ns=%llu audit_ns=%llu total_ns=%llu\n",t1-t0,t2-t1,t3-t2,t4-t3,t4-t0);}
+    return 0;
+}
+
 /* Publish one immutable, fully reconstructed logical file. Prior selected
  * layout is still checked cold and on each admission in this experiment;
  * do not reuse any earlier physical-target redo plan. No allocation or
@@ -387,7 +481,7 @@ static int typed_publish_locked(struct inode *inode,struct rntfs_buffered_batch 
     struct rntfs_file_data *data=inode->i_private;
     struct typed_active *a=NULL;struct typed_work *w=NULL;u8 *future=NULL;
     struct typed_choice s={};struct ss_rec *decision=NULL;size_t mapsz=rntfs_file_state_size(),i;
-    u64 epoch=mnt->typed_epoch,phys=0,span=0,fixed_phys[JOINT_FIXED_MAX]={};
+    u64 epoch=mnt->typed_epoch,fixed_phys[JOINT_FIXED_MAX]={};
     int rc=-EUCLEAN;u32 payload_sum=0;size_t first=0;bool fixed=false;
     const char *why="S";
     lockdep_assert_held(&mnt->write_lock);
@@ -429,22 +523,7 @@ static int typed_publish_locked(struct inode *inode,struct rntfs_buffered_batch 
         rc=expected(mnt,w,epoch);
     }
     if(rc)goto out;
-    rc=super_checkpoint_group(mnt,w);if(rc)goto out;
-    rc=home_check(sb,w,w->sc_home,w->sc_home,false);if(rc)goto out;
-    rc=rntfs_cache_file_checked_record(mnt->parser,inode->i_generation,w->decoded,future,mapsz,w->a);
-    if(rc){if(rc>0)rc=-EUCLEAN;goto out;}
-    {
-        unsigned int proof_runs=0;
-        for(i=0;i<(mnt->profile->tp*(u64)B)/B;){
-            size_t end=i+1;u64 base=rphys(mnt,w->next,i);
-            while(end<(mnt->profile->tp*(u64)B)/B && rphys(mnt,w->next,end)==base+(end-i)*B)end++;
-            rc=rntfs_lab_cached_alloc_piece(mnt->parser,future,i*B,mnt->profile->logical[0],&phys,&span);
-            if(rc!=1||phys!=rphys(mnt,w->next,i)||span!=(end-i)*B||++proof_runs>32){rc=-EUCLEAN;goto out;}
-            i=end;
-        }
-        pr_debug("RANGE_PROOF segments=%u pages=%u\n",proof_runs,(unsigned int)((mnt->profile->tp*(u64)B)/B));
-    }
-    rc=audit(sb,w,epoch+1,w->expected_new);if(rc)goto out;
+    rc=native_future_admit(inode,w,future,mapsz);if(rc)goto out;
     /* The complete future parser, physical destinations, preservation of
      * unrelated records and both possible masks are validated before OPEN. */
     batch->tail_valid=false;

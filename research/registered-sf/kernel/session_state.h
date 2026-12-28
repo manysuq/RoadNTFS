@@ -111,7 +111,7 @@ static int ss_verify_open(struct super_block *sb,struct typed_work *w)
         put_unaligned_le32(d->sum,w->desc+72);
         rc=d->kind?joint_check_clean(sb,w,d):check_payload(sb,w,d->gen-1);if(rc)goto done;
     }
-    rc=audit(sb,w,d->gen,d->gen?w->expected_new:w->expected_old);if(rc)goto done;
+    rc=origin_audit(sb,w);if(rc)goto done;
     rc=super_restore_vector(sb,w,d);if(rc)goto done;
     rc=ss_replicate(sb,w,2,c);if(rc)goto done;
     rc=ss_replicate(sb,w,true,h);if(rc)goto done;

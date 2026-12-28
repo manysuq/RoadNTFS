@@ -27,6 +27,37 @@ static u64 rphys(const struct rntfs_sb *mnt,const u8 *m,size_t v)
  }
  return U64_MAX;
 }
+/* Independent C affine piece of the validated target view. The complete
+ * piece is bounded by the relative owner-code interval, its original
+ * stream boundary, and that original native extent. Unlike rphys(v),
+ * this carries the number of consecutive pages proved by those two
+ * immutable affine schedules. No candidate native run is trusted here. */
+static int rphys_piece(const struct rntfs_sb *mnt,const u8 *m,size_t v,u64 *disk,size_t *pages)
+{
+ size_t i,q,left,at=0,o;unsigned int code=UINT_MAX;
+ if(v>=PS_N)return -EUCLEAN;
+ if(!m[0]){code=v;left=PS_N-v;}
+ else{
+  if(memcmp(m,"RWM1",4)||!m[8]||m[8]>32||get_unaligned_le16(m+4)!=PS_N||get_unaligned_le16(m+6)!=PS_K)return -EUCLEAN;
+  for(i=0;i<m[8];i++){
+   size_t base=get_unaligned_le16(m+12+4*i),n=get_unaligned_le16(m+14+4*i);
+   if(!n||at>PS_N||n>PS_N-at)return -EUCLEAN;
+   if(v<at+n){q=v-at;code=base+q;left=n-q;break;}at+=n;
+  }
+ }
+ if(code>=PS_N+PS_K)return -EUCLEAN;
+ o=code>=PS_N;q=o?code-PS_N:code;
+ left=min(left,(o?PS_K:PS_N)-q);
+ for(i=0;i<mnt->fragment.count[o];i++){
+  const struct fragment_span *sp=&mnt->fragment.spans[o][i];u64 lcn;
+  if(q<sp->vcn||q-sp->vcn>=sp->pages)continue;
+  if(check_add_overflow(sp->lcn,(u64)(q-sp->vcn),&lcn)||!lcn||lcn>=SWAP_VOLUME/B)return -EUCLEAN;
+  left=min(left,sp->pages-(q-sp->vcn));
+  if(!left||left>PS_N-v||left>SWAP_VOLUME/B-lcn)return -EUCLEAN;
+  *disk=lcn*B;*pages=left;return 0;
+ }
+ return -EUCLEAN;
+}
 static int wf_data_small(struct super_block *sb,const u8 *m,const struct rntfs_buffered_batch *batch)
 {
  struct rntfs_sb *mnt=sb->s_fs_info;size_t i=0;
