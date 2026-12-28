@@ -18,6 +18,14 @@ extern int rntfs_lab_cached_alloc_piece(const void *,const void *,u64,u64,u64 *,
 #define CLEAN_NEW 4U
 #define LIMIT_EPOCH 1000000ULL
 
+/* 0 original full per-record audit, 1 exact grouped snapshot/full audit,
+ * 2 exact live witness (default), 3 witness plus original full audit. */
+#define CENSUS_KEY_BYTES 4096U
+#define CENSUS_MAX_RECORDS 4096U
+static unsigned int census_mode=2;
+module_param(census_mode,uint,0400);
+static bool census_trace;
+module_param(census_trace,bool,0400);
 static int ownership_cut;
 module_param(ownership_cut,int,0400);
 static bool swap_hidden(const struct en_state *enp,u64 n) {return enp&&(n==SWAP_RESERVED||n==SWAP_CONTROL);}
@@ -33,7 +41,7 @@ extern int rntfs_typed_expected(const void *,u64,u16,u64,u16,u64,u64,const u64 *
 extern int rntfs_typed_guard(const void *,u64,u64,const u8 *,u8 *);
 extern int rntfs_typed_clean_volume(void *,const void *,u8 *);
 extern int rntfs_typed_audit(void *,const void *,const void *,u64 *,const u64 *,const u16 *,const u64 *,u64,u64,
-    const u64 *,size_t,const u8 *,u64,u64,u64,const u8 *,u8 *,u8 *,u8 *);
+    const u64 *,size_t,const u8 *,u64,u64,u64,const u8 *,u8 *,u8 *,u8 *,u32,u8 *,u8 *,size_t,u8 *,u64 *);
 
 struct typed_choice {u64 seq,attempt,old_epoch;u32 state,digest;};
 #define RMASK 512u
@@ -133,9 +141,29 @@ static int origin_audit(struct super_block *sb,struct typed_work *w)
     u64 owners[3]={SWAP_TARGET,SWAP_RESERVED,SWAP_CONTROL};
     u16 seq[3]={SWAP_TARGET_SEQ,SWAP_RESERVED_SEQ,SWAP_CONTROL_SEQ};
     u64 ranges[3]={swap_ranges[0],swap_ranges[1],SWAP_CTL};
-    return rntfs_typed_audit(sb,mnt->parser,&mnt->fragment,w->fragment_census,owners,seq,ranges,mnt->profile->logical[0],CTL_BYTES,
+    u64 nr=rntfs_record_count(mnt->parser),stats[8]={};
+    unsigned int mode=census_mode;u64 t0=census_trace?ktime_get_ns():0;int rc;
+    if(mode>3)return -EOPNOTSUPP;
+    /* Bounded optional mount-local memory. Allocation failure/unsupported
+     * census size retains the complete original per-record audit. Never
+     * use a witness from another mount, or one not fully validated. */
+    if(mode&&(!nr||nr>CENSUS_MAX_RECORDS||mnt->census_disabled))mode=0;
+    if(mode&&!mnt->census_current){
+        size_t len=CENSUS_KEY_BYTES+(size_t)nr*1024+8192+B;
+        mnt->census_current=kvzalloc(len,GFP_NOFS);
+        mnt->census_saved=kvzalloc(len,GFP_NOFS);
+        if(!mnt->census_current||!mnt->census_saved){
+            kvfree(mnt->census_current);mnt->census_current=NULL;
+            kvfree(mnt->census_saved);mnt->census_saved=NULL;
+            mnt->census_disabled=true;mnt->census_len=0;mode=0;
+        }else mnt->census_len=len;
+    }
+    rc=rntfs_typed_audit(sb,mnt->parser,&mnt->fragment,w->fragment_census,owners,seq,ranges,mnt->profile->logical[0],CTL_BYTES,
        swap_group_at,SWAP_GROUPS,swap_initial_groups,SWAP_DIRTY_GROUP,SWAP_MIRROR_GROUP,SWAP_CONTROL_GROUP,
-       swap_guard_clean,w->a,w->mft_bits,w->vol_bits);
+       swap_guard_clean,w->a,w->mft_bits,w->vol_bits,mode,mnt->census_current,mnt->census_saved,mnt->census_len,&mnt->census_valid,stats);
+    if(census_trace)pr_info("CENSUS_AUDIT mode=%u records=%llu reads=%llu decoded=%llu compared=%llu hit=%llu full=%llu blocks=%llu memory=%zu ns=%llu rc=%d\n",
+       mode,stats[0],stats[1],stats[2],stats[3],stats[4],stats[5],stats[6],2*mnt->census_len,ktime_get_ns()-t0,rc);
+    return rc;
 }
 static int check_payload(struct super_block *sb,struct typed_work *w,u64 epoch)
 {

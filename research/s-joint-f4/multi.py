@@ -18,8 +18,8 @@ def wire(cookie,kind,*a,fixed=None,**kw):
         struct.pack_into('<I',z,1116,1)
         struct.pack_into('<IIII',z,1632,first,rg.typed.crc(old),rg.typed.crc(old+new),len(old)//B)
     struct.pack_into('<I',z,B-4,rg.typed.crc(z[:-4]));return bytes(z)
-def prep(t,split,v,res,shape):
-    f=joint.prep(t,split,v,res,shape,control_pages=CTL_PAGES);img=f['image'];ctl=f['ranges'][2]
+def prep(t,split,v,res,shape,*,bystanders=0):
+    f=joint.prep(t,split,v,res,shape,control_pages=CTL_PAGES,bystanders=bystanders);img=f['image'];ctl=f['ranges'][2]
     n=len(fw.e.profile(f))
     with img.open('r+b')as fp:
         fp.seek(ctl+16*B);p=bytearray(fp.read(n));p[:8]=b'RTJ4GEN1';assert struct.unpack_from('<Q',p,192)[0]==CTL_PAGES*B

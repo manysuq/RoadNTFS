@@ -145,6 +145,10 @@ struct rntfs_sb {
     u64 typed_layout,sc_layout;
     u64 ss_serial,ss_base,sc_serial,sc_epoch;u32 ss_tag,sc_tag;
     u8 sc_mask[512];__le32 *sp_crc;
+    u8 *census_current,*census_saved;
+    size_t census_len;
+    u8 census_valid;
+    bool census_disabled;
     struct ew_work *extent_io;
     struct rntfs_dirtystamp {u64 rank,ticks;} *time_folio;
     struct rntfs_dirtystamp time_call; /* protected by inode write lock */
@@ -5773,6 +5777,9 @@ static void rntfs_redo_free_resources(struct rntfs_sb *mnt)
     if(mnt->extent_io){
         kvfree(mnt->extent_io);mnt->extent_io=NULL;
     }
+    kvfree(mnt->census_current);mnt->census_current=NULL;
+    kvfree(mnt->census_saved);mnt->census_saved=NULL;
+    mnt->census_len=0;mnt->census_valid=0;
     kvfree(mnt->time_folio);mnt->time_folio=NULL;
     if(mnt->buffered_work) {
         if(mnt->buffered_work->borrowed)pr_info("S_BORROW_WAIT count=%lld\n",(long long)atomic64_read(&mnt->borrowed_waits));

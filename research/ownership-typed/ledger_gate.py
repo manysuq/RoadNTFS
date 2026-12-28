@@ -24,7 +24,8 @@ def dirty_block(raw):
     off=p+nt.get(rec,p+20,'H');nt.ck(rec[off+8:off+10]==b'\x03\x01' and nt.get(rec,off+10,'H')==0,'native clean version')
     nt.p16(rec,off+10,1)
     return raw[:3*1024]+nt.rec_encode(rec,512)
-def generate(t,split,values,reserved,*,fragmented=False,fragment_profile=0,registered_pages=None,tail_bytes=None,comparison_arena=False,media_mib=128,wide_reserve=False,control_pages=22):
+def generate(t,split,values,reserved,*,fragmented=False,fragment_profile=0,registered_pages=None,tail_bytes=None,comparison_arena=False,media_mib=128,wide_reserve=False,control_pages=22,bystanders=0):
+    assert 0<=bystanders<=2048 and (not bystanders or (fragmented and registered_pages is not None))
     assert control_pages in (22,38) and (control_pages==22 or (fragmented and registered_pages is not None))
     CTL=control_pages*B
     assert media_mib in (128,192,320) and (media_mib==128 or (fragmented and registered_pages is not None))
@@ -76,6 +77,14 @@ def generate(t,split,values,reserved,*,fragmented=False,fragment_profile=0,regis
     add('lab-control.bin',bytes(CTL))
     for i in range(3-names['lab-control.bin']%4):add(f'pad-c-{i}',bytes([i+10])*61)
     add('alias-probe.bin',random.Random(555).randbytes((64*B) if fragmented else N))
+    # Dense ordinary native census fixture: only standard NTFS file
+    # creation into this fresh regular image, never raw mutation of a
+    # mounted disk. The protected owners/anchors are already allocated.
+    if bystanders:
+        small=t/'census-resident-seed';small.write_bytes(bytes(range(47)))
+        large=t/'census-nonresident-seed';large.write_bytes(bytes(range(256))*24)
+        for i in range(bystanders):
+            nt.cli('ntfscp','-q',str(d),str(large if i%32==0 else small),f'/census-by-{i:04d}.bin')
     # Optional dormant, real allocation shared by each comparative seed.
     if comparison_arena:
         assert fragmented and registered_pages is not None
