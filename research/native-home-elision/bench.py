@@ -5,7 +5,10 @@ from pathlib import Path
 import tempfile,sys,os,re,subprocess as sp,random,json,shutil
 D=Path(__file__).resolve().parent
 sys.path.insert(0,str(D.parent/'mount-owner-clocks'))
-import positive
+import many
+import importlib.util
+spec=importlib.util.spec_from_file_location('rotation_runner',D.parent/'mount-owner-clocks/positive.py')
+positive=importlib.util.module_from_spec(spec);spec.loader.exec_module(positive)
 import check_v4 as c
 B=c.B; t,nt,g=c.t,c.nt,c.g
 PROFILES=['disjoint','half-overlap','repeat','stream','partial-overlap']
