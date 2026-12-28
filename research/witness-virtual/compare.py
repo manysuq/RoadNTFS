@@ -1,0 +1,115 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-2.0-only
+"""Clean, matched single-guest #63 / Witness model / split-control / ntfs3.
+No existing image argument, device argument, interrupted writes or fault modes.
+"""
+import argparse,fcntl,hashlib,json,os,re,struct,subprocess as sp,sys,tempfile
+from pathlib import Path
+here=Path(__file__).resolve().parent
+sys.path.insert(0,str(here.parent/'registered-sf'))
+import stock_matrix as sm
+gate,oracle,rg,nt,B=sm.gate,sm.oracle,sm.rg,sm.nt,4096
+def certificate(wire,first,old,new):
+    # Independent integer-bit extraction; whole-image model computes its
+    # own old destination bytes before overwriting, not via a guest trace.
+    votes=[]
+    for a,b in zip(old,new,strict=True):
+        assert len(a)==len(b)==B
+        x,y=int.from_bytes(a,'little'),int.from_bytes(b,'little')
+        d=x^y
+        if d:
+            bit=(d&-d).bit_length()-1
+            votes.append((bit<<1)|((y>>bit)&1))
+            assert ((x>>bit)&1)!=votes[-1]%2
+        else:votes.append(65536)
+    assert len(votes)==4
+    z=bytearray(wire);z[:8]=b'WSCLEAN1'
+    struct.pack_into('<5I',z,1680,first,*votes)
+    struct.pack_into('<I',z,B-4,rg.typed.crc(z[:-4]))
+    return bytes(z)
+def run(args):
+    assert os.geteuid()!=0 and args.trials>0
+    mods={}
+    for name,p in [('strict',args.strict),('witness',args.witness)]:
+        assert p.is_file()and not p.is_symlink();mods[name]=p.read_bytes()
+    assert mods['strict']!=mods['witness']
+    k=Path(os.environ['RK_SWAP_MODULES'])
+    native_modules=[(Path(rel).name[:-4],0o100400,sp.check_output(['zstd','-dc',k/'kernel'/rel]),0,0)for rel in ('fs/nls/nls_utf8.ko.zst','fs/ntfs3/ntfs3.ko.zst')]
+    with tempfile.TemporaryDirectory(prefix='rntfs-witness-clean-')as tmp:
+        z=Path(tmp);native=sm.stock_init(z)
+        source=(here.parent/'registered-sf'/'stock_cap_guest.c').read_text()
+        anchor='access("/adaptive",F_OK)==0?'
+        assert source.count(anchor)==1
+        opts=source.split(anchor)[1].split('":',1)[0].strip()[1:]
+        source=source.replace(anchor,'access("/witness",F_OK)==0?"'+opts+' witness_clean=1":\naccess("/split",F_OK)==0?"'+opts+' witness_clean=1 witness_split=1":\n'+anchor)
+        anchor='str=msgs;\n  while((str=strstr(str,"S_INTERVAL epoch="))'
+        assert source.count(anchor)==1
+        source=source.replace(anchor,'str=msgs;\n  if((str=strstr(str,"WITNESS_VIRTUAL ordinary-only"))!=NULL){char *e=strchr(str,\'\\n\');ck(e!=NULL,"capability");printf("CAP %.*s\\n",(int)(e-str),str);}\n  '+anchor)
+        anchor='int f=open("/mnt/stream.bin",O_RDWR);'
+        assert source.count(anchor)==1
+        source=source.replace(anchor,'if(access("/verify",F_OK)==0){ck(!umount("/mnt"),"clean verify close");puts("WITNESS_CLEAN_REOPEN=PASS");stop(1);return 0;}\n '+anchor)
+        exe=sm.cc(z,'guest',(rg.HERE/'range_bench_init.c').read_text().split('int main(void)')[0]+'\n'+source)
+        vs,rs=rg.payload();v=vs[0];r=rs[:2048*B]
+        jobs=[[(B*(61+4*e if e<16 else 320+13*(e-16) if e<40 else 61+4*(e-40) if e<56 else 900+13*(e-56)),4*B)]for e in range(64)]
+        truth=bytearray(v)
+        for e,[(p,n)] in enumerate(jobs):truth[p:p+n]=oracle.payload(e+1,n,True)
+        rows=[]
+        for density in args.density:
+            d=z/density;d.mkdir();f=gate.prep(d,True,[v]*3,r,0,bystanders=1024 if density=='dense'else 0)
+            img=f['image'];seed=img.read_bytes();bitmap=nt.cli('ntfscat',str(img),'/$Bitmap')
+            before=sm.native_records(seed,f['ids'])
+            assert len(seed)==128<<20
+            for trial in range(args.trials):
+                modes=['strict','witness','split','ntfs3']
+                n=(trial+(density=='dense'))%4;order=modes[n:]+modes[:n]
+                for mode in order:
+                    w=d/f'{mode}-{trial}';w.mkdir();im=w/'disk.img';im.write_bytes(seed)
+                    entries=[('dev',0o40755,b'',0,0),('dev/console',0o20600,b'',5,1),('mnt',0o40755,b'',0,0),('proc',0o40755,b'',0,0),('init',0o100755,exe,0,0)]
+                    for flag in ('small','revisit','entropy', 'adaptive' if mode=='strict' else mode):entries.append((flag,0o100400,b'1',0,0))
+                    entries+=native_modules if mode=='ntfs3'else [('rust_ntfs.ko',0o100400,mods['strict'if mode=='strict'else'witness'],0,0),('roadntfs-test-pin',0o100400,f['regpin'],0,0)]
+                    rd=w/'writer.gz';rd.write_bytes(rg.typed.newc(entries))
+                    with open(os.environ['POOL_TIMING_LOCK'],'a')as lk:
+                        fcntl.flock(lk,fcntl.LOCK_EX);log=rg.base.runvm(k,im,rd)
+                    io={k:int(v)for k,v in re.findall(r'(\w+)=(\d+)',re.search(r'MATCH_RESULT ([^\r\n]+)',log)[1])}
+                    measured=[tuple(map(int,m))for m in re.findall(r'MATCH_PW (\d+) (\d+) (\d+) (\d+)',log)]
+                    fs=[int(t)for _,t in re.findall(r'MATCH_FS (\d+) (\d+)',log)]
+                    assert [x[0]for x in measured]==list(range(64))and len(fs)==64
+                    raw=im.read_bytes();now=sm.native_records(raw,f['ids'])
+                    assert tuple(now[0][1][1:3])==tuple(measured[-1][2:4])and now[1][1]==before[1][1]
+                    cap=None
+                    if mode=='ntfs3':
+                        ctl=f['ranges'][2];assert raw[ctl:ctl+38*B]==seed[ctl:ctl+38*B];want_res=r
+                    else:
+                        witness=mode in ('witness','split');cap=re.findall(r'CAP WITNESS_VIRTUAL ordinary-only atomic_min=(\d+) atomic_max=(\d+) split=(\d+)',log)
+                        if witness:assert len(cap)==1 and int(cap[0][2])==(mode=='split')
+                        else:assert not cap
+                        expected,visible,routes,_,_,_=oracle.model(dict(f,image=im),seed,[len(v),len(r)],jobs,{e+1:m for e,_,m,c in measured},1,4,True,one_mount=True,fixed_pipeline=True,fixed_late=True,entropy=True,s_layout=2,witness_certificate=certificate if witness else None)
+                        out=re.findall(r'MATCH_ROUTE JOINT_ROUTE epoch=(\d+) ([SF]) first=(\d+) pages=(\d+)',log)
+                        assert [(int(e),s,int(o),int(n))for e,s,o,n in out]==[x[:4]for x in routes]and all(x[1]=='S'for x in routes)
+                        assert visible[0]==truth
+                        if raw!=expected:
+                            off=next(i for i,(a,b) in enumerate(zip(raw,expected)) if a!=b)
+                            raise ValueError(f'full-image oracle mismatch: {mode} at {off}')
+                        want_res=visible[1]
+                    for name,val in [('stream.bin',truth),('lab-reserved.bin',want_res),('$Bitmap',bitmap)]: assert nt.cli('ntfscat',str(im),'/'+name)==val
+                    native_rd=rg.typed.native_init(w,k,native,[bytes(truth),want_res]);rg.base.runvm(k,im,native_rd,readonly=True)
+                    assert im.read_bytes()==raw
+                    if mode in ('witness','split'):
+                        # Reopen with Road itself as well. This runs the latest
+                        # vote-checker after all three banks have wrapped many
+                        # times. Permit no changed byte from this extra mount.
+                        verify=w/'verify.gz'
+                        verify.write_bytes(rg.typed.newc(entries+[('verify',0o100400,b'1',0,0)]))
+                        assert 'WITNESS_CLEAN_REOPEN=PASS' in rg.base.runvm(k,im,verify)
+                        assert im.read_bytes()==raw
+                    row=dict(case=density,trial=trial+1,mode=mode,order=order,source_bytes=64*4*B,
+                             exact_image=mode!='ntfs3',native_readonly=True,atomic=cap,
+                             seed_sha256=sm.sha(seed),module_sha256=sm.sha(native_modules[-1][2] if mode=='ntfs3'else mods['strict'if mode=='strict'else'witness']),
+                             pwrite_ns=[j[1]for j in measured],fsync_ns=fs,**io)
+                    rows.append(row);print('WITNESS_ROW '+json.dumps(row),flush=True)
+                    im.unlink()
+        return rows
+if __name__=='__main__':
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--strict',type=Path,required=True);p.add_argument('--witness',type=Path,required=True)
+    p.add_argument('--density',choices=['dense','sparse'],nargs='+',default=['sparse','dense']);p.add_argument('--trials',type=int,default=3)
+    r=run(p.parse_args());print('WITNESS_CLEAN_PASS rows='+str(len(r)))
