@@ -48,7 +48,7 @@ def pressure(f,seed,logical):
     assert last is not None
     assert not add(last)
     return jobs
-def model(f,seed,logical,jobs,stamps,policy,cap,separate):
+def model(f,seed,logical,jobs,stamps,policy,cap,separate,*,one_mount=False):
     a,b=logical;n,k=((x+B-1)//B for x in logical);tail=a%B;assert tail==b%B
     lcn=flatten(f['origins'][0])+flatten(f['origins'][1]);T=list(range(n));Q=list(range(n,n+k))
     pos,base=records(f,seed);rec=list(base);truth=bytearray(seed)
@@ -71,7 +71,7 @@ def model(f,seed,logical,jobs,stamps,policy,cap,separate):
         changed=sum(old!=truth[p:p+B]for p,old in zip(f['plans'],before))
         homes.append((changed,len(f['plans'])-changed)if separate else (len(f['plans']),0))
         replicas(8+2*(cs%2),wire(f['cookie'],2,cs,ce,ct,after=cm));checkpoints.append(ce)
-    split=len(jobs)//2
+    split=len(jobs) if one_mount else len(jobs)//2
     for g,group in enumerate(jobs):
         if g in (0,split):
             hs+=1;replicas(2*(hs%2),wire(f['cookie'],1,hs,epoch,tag,after=mask))
@@ -79,10 +79,17 @@ def model(f,seed,logical,jobs,stamps,policy,cap,separate):
         for off,count in group:
             assert 0<=off<a and off+count<=a
             call+=1
-            for i in range(count):
-                v,j=divmod(off+i,B)
-                if v not in dirty:dirty[v]=bytearray(block(T[v]))
-                dirty[v][j]=(call*57+(i//B)*29+(i%B)*5)&255;who[v]=call
+            if off%B==0 and count%B==0:
+                # Exact same repeating byte oracle, for full aligned pages.
+                for j in range(count//B):
+                    v=off//B+j
+                    dirty[v]=bytearray(bytes((call*57+j*29+i*5)&255 for i in range(256))*16)
+                    who[v]=call
+            else:
+                for i in range(count):
+                    v,j=divmod(off+i,B)
+                    if v not in dirty:dirty[v]=bytearray(block(T[v]))
+                    dirty[v][j]=(call*57+(i//B)*29+(i%B)*5)&255;who[v]=call
         windows=[]
         for v in sorted(dirty):
             if windows and v==windows[-1][-1]+1 and len(windows[-1])<k-bool(tail):windows[-1].append(v)
