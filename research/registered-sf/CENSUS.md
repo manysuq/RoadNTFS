@@ -60,8 +60,7 @@ census.py compares all three modes using same module/seed and exact
 native oracle, a separate dual witness, and native stock read-only
 reopens. It includes a dense fixture made using ordinary ntfscp into a
 new synthetic regular image, with 1024 additional distinct resident native files, plus the pre-existing nonresident anchors and alias probe; never writes a mounted raw disk.
-Initial preliminary ordinary mixed guest checks passed; final matched
-qualification is underway. No shipping or interrupted-operation claim.
+The completed ordinary matched evidence and its subsequent streamed optimization are documented below. No shipping or interrupted-operation claim.
 
 
 ## First qualified exact snapshot witness
@@ -194,3 +193,21 @@ reversed dense repeat) plus one dense dual witness: 16 exact 128 MiB
 postimages, 388 pwrite / 382 fsync, 64 Road mounts, 16 stock read-only
 reopens. The previous snapshot intermediate separately qualified
 12 exact images (252 pwrite / 246 fsync), not counted as stream mode.
+
+
+Five retained prior S-only ordinary native regressions with final stream
+module **default** census_mode=2 and tracing off, including the actual
+2047-page partial EOF S window. All exact full native images and stock
+read-only reopens matched. Final stream totals: **21 exact 128 MiB
+postimages, 428 ordinary pwrite / 412 fsync, 84 ordinary Road mount
+cycles, 21 independent stock ntfs3 read-only reopens**. With the earlier
+whole-snapshot intermediate, 33 exact image runs overall. The two
+dense matched trials establish a large reduction in repeated full
+native validation work and lower paired fsync sums, with the same
+durability ordering and guest write/flush counts. No arbitrary-device,
+namespace allocation/growth or interruption qualification; the
+full-input witness is specifically a bounded registered-profile research
+optimization. For future general mutable file operation support, any
+new owner/layout/namespace mutation must retain complete live input
+comparison/revalidation and formally expand the underlying admission
+proofs; this is not a generic NTFS certificate.

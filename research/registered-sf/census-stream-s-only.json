@@ -1,0 +1,416 @@
+[
+  {
+    "module_sha256": "78a259ff30cfdf2a3250baa59945a6e6b2d02c31281176e6d7565dd41fee6c0e",
+    "module_options": "typed_delay_ms=60000 s_window_pages=2048 extent_submit=1 borrow_folios=1 joint_policy=0 joint_fixed_pages=4",
+    "target_pages": 1537,
+    "reserve_pages": 47,
+    "call_bytes": 94208,
+    "decision_pages": [
+      46,
+      23,
+      23,
+      23,
+      23,
+      23,
+      23
+    ],
+    "fsync": 6,
+    "pwrite": 8,
+    "observed_100ns": {
+      "1": 136442144001234567,
+      "2": 136439552001234567,
+      "3": 136436960001234567,
+      "4": 136434368001234567,
+      "5": 136431776001234567,
+      "6": 136429184001234567,
+      "7": 136426592001234567,
+      "8": 136424000001234567
+    },
+    "run_counts": [
+      [
+        5,
+        3
+      ],
+      [
+        7,
+        4
+      ],
+      [
+        5,
+        3
+      ],
+      [
+        5,
+        4
+      ],
+      [
+        6,
+        5
+      ],
+      [
+        9,
+        4
+      ],
+      [
+        11,
+        3
+      ]
+    ],
+    "origin": [
+      [
+        [
+          0,
+          16896,
+          307
+        ],
+        [
+          307,
+          18242,
+          615
+        ],
+        [
+          922,
+          19657,
+          615
+        ]
+      ],
+      [
+        [
+          0,
+          17203,
+          15
+        ],
+        [
+          15,
+          19369,
+          32
+        ]
+      ]
+    ],
+    "whole_128MiB_sha256": "2bf232419ac4a89c4767c21948f720ecf18a95b61546d79b5005c3c9de9741d7"
+  },
+  {
+    "module_sha256": "78a259ff30cfdf2a3250baa59945a6e6b2d02c31281176e6d7565dd41fee6c0e",
+    "module_options": "typed_delay_ms=60000 s_window_pages=2048 extent_submit=1 borrow_folios=1 joint_policy=0 joint_fixed_pages=4",
+    "target_pages": 4099,
+    "reserve_pages": 83,
+    "call_bytes": 167936,
+    "decision_pages": [
+      82,
+      41,
+      41,
+      41,
+      41,
+      41,
+      41
+    ],
+    "fsync": 6,
+    "pwrite": 8,
+    "observed_100ns": {
+      "1": 136442144001234567,
+      "2": 136439552001234567,
+      "3": 136436960001234567,
+      "4": 136434368001234567,
+      "5": 136431776001234567,
+      "6": 136429184001234567,
+      "7": 136426592001234567,
+      "8": 136424000001234567
+    },
+    "run_counts": [
+      [
+        5,
+        3
+      ],
+      [
+        7,
+        4
+      ],
+      [
+        5,
+        3
+      ],
+      [
+        5,
+        3
+      ],
+      [
+        5,
+        5
+      ],
+      [
+        8,
+        4
+      ],
+      [
+        10,
+        3
+      ]
+    ],
+    "origin": [
+      [
+        [
+          0,
+          16896,
+          585
+        ],
+        [
+          585,
+          18225,
+          1757
+        ],
+        [
+          2342,
+          4420,
+          1757
+        ]
+      ],
+      [
+        [
+          0,
+          17481,
+          41
+        ],
+        [
+          41,
+          4201,
+          42
+        ]
+      ]
+    ],
+    "whole_128MiB_sha256": "f7c97277900d1e92543672e0b809fd25b923decba4d19e8107ebac02bec91995"
+  },
+  {
+    "module_sha256": "78a259ff30cfdf2a3250baa59945a6e6b2d02c31281176e6d7565dd41fee6c0e",
+    "module_options": "typed_delay_ms=60000 s_window_pages=2048 extent_submit=1 borrow_folios=1 joint_policy=0 joint_fixed_pages=4",
+    "eof_refusal": true,
+    "logical_bytes": [
+      6291493,
+      188453
+    ],
+    "allocated_pages": [
+      1537,
+      47
+    ],
+    "visible_tail": 37,
+    "call_ranges": [
+      [
+        [
+          6291439,
+          54
+        ]
+      ],
+      [
+        [
+          1257469,
+          13
+        ]
+      ],
+      [
+        [
+          6291492,
+          1
+        ],
+        [
+          6291456,
+          1
+        ]
+      ],
+      [
+        [
+          6283297,
+          8196
+        ]
+      ],
+      [
+        [
+          6291490,
+          3
+        ]
+      ],
+      [
+        [
+          1257479,
+          17
+        ],
+        [
+          6291488,
+          5
+        ]
+      ]
+    ],
+    "decision_pages": [
+      2,
+      2,
+      1,
+      3,
+      1,
+      1,
+      1
+    ],
+    "checkpoint_epochs": [
+      3,
+      7
+    ],
+    "native_logical_sha256": [
+      "5afe395dc42ed47d7b1d196cb9b2138e359ddfc5d882ea11f91adbff81c147a5",
+      "171b545530c0d93287619bb6c8af0b30af6d7f6a45d76b2c61135919285e1902"
+    ],
+    "whole_volume_sha256": "6dc94369f821ddfa139eb472f06648c001f1b74c3c142ed3f575a97177137d69"
+  },
+  {
+    "module_sha256": "78a259ff30cfdf2a3250baa59945a6e6b2d02c31281176e6d7565dd41fee6c0e",
+    "module_options": "typed_delay_ms=60000 s_window_pages=2048 extent_submit=1 borrow_folios=1 joint_policy=0 joint_fixed_pages=4",
+    "eof_refusal": true,
+    "logical_bytes": [
+      16786185,
+      336649
+    ],
+    "allocated_pages": [
+      4099,
+      83
+    ],
+    "visible_tail": 777,
+    "call_ranges": [
+      [
+        [
+          16785391,
+          794
+        ]
+      ],
+      [
+        [
+          2396157,
+          13
+        ]
+      ],
+      [
+        [
+          16786184,
+          1
+        ],
+        [
+          16785408,
+          1
+        ]
+      ],
+      [
+        [
+          16777249,
+          8936
+        ]
+      ],
+      [
+        [
+          16786182,
+          3
+        ]
+      ],
+      [
+        [
+          2396167,
+          17
+        ],
+        [
+          16786180,
+          5
+        ]
+      ]
+    ],
+    "decision_pages": [
+      2,
+      2,
+      1,
+      3,
+      1,
+      1,
+      1
+    ],
+    "checkpoint_epochs": [
+      3,
+      7
+    ],
+    "native_logical_sha256": [
+      "b9f4610e35af4aa85c1d47a15a080c8ba9b45a3a70f888fea749b111b3a9e216",
+      "24d14d49ecbb52ca318c3b21854041a4a2e1aed7c1dd6b7b466d8ccf954e4d36"
+    ],
+    "whole_volume_sha256": "eb0a45dd3d509dcd98c6326a27f19e469e348617d0f535dbf63192db7e379808"
+  },
+  {
+    "module_sha256": "78a259ff30cfdf2a3250baa59945a6e6b2d02c31281176e6d7565dd41fee6c0e",
+    "module_options": "typed_delay_ms=60000 s_window_pages=2048 extent_submit=1 borrow_folios=1 joint_policy=0 joint_fixed_pages=4",
+    "eof_refusal": true,
+    "logical_bytes": [
+      16787457,
+      8386561
+    ],
+    "allocated_pages": [
+      4099,
+      2048
+    ],
+    "visible_tail": 2049,
+    "call_ranges": [
+      [
+        [
+          16785391,
+          2066
+        ]
+      ],
+      [
+        [
+          3354621,
+          13
+        ]
+      ],
+      [
+        [
+          16787456,
+          1
+        ],
+        [
+          16785408,
+          1
+        ]
+      ],
+      [
+        [
+          8405025,
+          8382432
+        ]
+      ],
+      [
+        [
+          16787454,
+          3
+        ]
+      ],
+      [
+        [
+          3354631,
+          17
+        ],
+        [
+          16787452,
+          5
+        ]
+      ]
+    ],
+    "decision_pages": [
+      2,
+      2,
+      1,
+      2047,
+      1,
+      1,
+      1
+    ],
+    "checkpoint_epochs": [
+      3,
+      7
+    ],
+    "native_logical_sha256": [
+      "2800e9cdb170e06f99cada154b0ff6491a8edc347cef916e720b89ed61ab64c0",
+      "81ebea03541e9152eb0122d6e1bde8f737b67864829b7cdac9a791627ae9bca9"
+    ],
+    "whole_volume_sha256": "0105e6c57c3724cce30f65241dc643a88a3bdfef8dac4134b285d452079041ee"
+  }
+]
