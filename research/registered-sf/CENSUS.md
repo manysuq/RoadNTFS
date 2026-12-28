@@ -173,3 +173,24 @@ approach reduced decoding but consumed much of the benefit copying raw
 bytes; this live exact streaming path is the measured improvement.
 No general physical-disk, arbitrary namespace or interrupted-write
 qualification.
+
+
+### Mixed and dual full-census witness
+
+Small aligned mixed 1–4 block F and S profile, same three-mode match:
+73 native records, reads 804/204/204, decoded 936/936/328 for
+legacy/grouped/streamed; summed fsync 58.87/62.00/56.81 ms.
+Dense mode 3 (streamed comparison plus original complete full per-record
+audit) on 1101 records: all 34 selected transactions hit the exact
+witness while each independently ran the old full audit, and four fresh
+mounts each performed both full validation paths. Independent exact
+raw image and stock native reopens pass. This does not claim altered
+live bytes under unsupported outside-device writers have been tested.
+The equality/miss design rejects such equality and invokes a full
+new snapshot audit on any observed difference.
+
+Final streamed source qualified in five matched triplets (including
+reversed dense repeat) plus one dense dual witness: 16 exact 128 MiB
+postimages, 388 pwrite / 382 fsync, 64 Road mounts, 16 stock read-only
+reopens. The previous snapshot intermediate separately qualified
+12 exact images (252 pwrite / 246 fsync), not counted as stream mode.
