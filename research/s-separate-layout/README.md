@@ -108,3 +108,22 @@ including the genuine 2047-page partial EOF S window. No truncation of
 large buffered S, no growth claim. Together: 23 exact synthetic volumes,
 320 ordinary pwrite / 300 fsync, 92 Road mount cycles and 23 stock
 ntfs3 read-only reopens. All tests are ordinary, no interruption tests.
+
+
+## Repeated split-group comparisons
+
+Two additional ordinary matched pairs each for fixed-only and pressure,
+with reversed order on the second trial. These eight full native images
+and independent stock reopens all pass. Each timing/byte pair below is
+from its own matched seed; no cross-build unpaired comparisons.
+
+| case | total KiB / flush RTJ4→RTL5 | triplicate fsync-sum ms RTJ4→RTL5 | median fsync ms RTJ4→RTL5 |
+|---|---|---|---|
+| 1-fixed-only | 1216→1152 / 92→92 | 110.67→131.26, 118.77→101.49, 152.49→128.45 | 118.77→128.45 |
+| 1-pressure | 1744→1676 / 137→137 | 259.96→322.05, 248.94→239.95, 270.14→268.77 | 259.96→268.77 |
+
+The byte reduction and unchanged flush count reproduce in all three
+paired trials. Timing pairs vary in sign; no reliable acceleration.
+Across nine main matched pairs, four repeated pairs, and five retained
+S-only volumes: 31 exact 128 MiB postimages, 520 normal pwrite/500 fsync,
+124 Road mount cycles and 31 stock read-only reopens.
