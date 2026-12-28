@@ -12,11 +12,11 @@ fw=stamped.fw;rg=fw.rg;nt=fw.nt;B=4096
 TAGS=(b'RTUXMD01',b'RTUXHD01',b'RTUXCK01')
 def wire(cookie,kind,*a,**kw):
     z=bytearray(stamped.wire(cookie,kind,*a,**kw));z[:8]=TAGS[kind];struct.pack_into('<I',z,B-4,rg.typed.crc(z[:-4]));return bytes(z)
-def prep(t,split,v,res,shape):
+def prep(t,split,v,res,shape,*,control_pages=22):
     a,r=len(v[0]),len(res);n=(a+B-1)//B;k=(r+B-1)//B;tail=a%B
     assert a>=r>0 and tail==r%B and (not tail or k>=2)
-    f=rg.typed.generate(t,split,v,res,fragmented=True,fragment_profile=shape,registered_pages=(n,k),tail_bytes=tail or None,wide_reserve=True)
-    p=bytearray(fw.e.profile(f));p[:8]=b'RTUXGEN1';struct.pack_into('<Q',p,24,a);struct.pack_into('<Q',p,184,r);struct.pack_into('<I',p,len(p)-4,rg.typed.crc(p[:-4]))
+    f=rg.typed.generate(t,split,v,res,fragmented=True,fragment_profile=shape,registered_pages=(n,k),tail_bytes=tail or None,wide_reserve=True,control_pages=control_pages)
+    p=bytearray(fw.e.profile(f));p[:8]=b'RTUXGEN1';struct.pack_into('<Q',p,24,a);struct.pack_into('<Q',p,184,r);struct.pack_into('<Q',p,192,control_pages*B);struct.pack_into('<I',p,len(p)-4,rg.typed.crc(p[:-4]))
     with f['image'].open('r+b')as fp:
         if tail:
             # Distinct known nonzero physical slack in this fresh synthetic
@@ -24,7 +24,7 @@ def prep(t,split,v,res,shape):
             for owner,runs in enumerate(f['origins']):
                 _,lcn,pages=runs[-1];fp.seek((lcn+pages-1)*B+tail)
                 fp.write(bytes((owner*97+j*11+23)&255 for j in range(B-tail)))
-        fp.seek(f['ranges'][2]);fp.write(bytes(22*B))
+        fp.seek(f['ranges'][2]);fp.write(bytes(control_pages*B))
         for kind,n in [(1,0),(0,4),(2,8)]:
             fp.seek(f['ranges'][2]+n*B);fp.write(wire(f['cookie'],kind,0,0)*2)
         fp.seek(f['ranges'][2]+16*B);fp.write(p);fp.flush();os.fsync(fp.fileno())
