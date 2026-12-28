@@ -60,7 +60,7 @@ A successful native parser run equivalence is based on coverage by the
 exact same piecewise affine relative+origin composition, not on independent
 sampling. All original live MFT bitmap/volume bitmap/bystander records,
 both current and future owner FILE reconstruction and target SI checks
-remain. The normal qualification is being performed with the same RTL5
+remain. The ordinary qualification uses the same RTL5
 module, same byte-identical image clones, matched pwrite/fsync jobs,
 independent native physical-image oracle and native stock read-only reopen.
 Experimental registered preallocated target/reserve files only; one
@@ -137,3 +137,29 @@ The allocation census now dominates the traced common preflight in
 pressure cases; next meaningful work is reducing repeated native MFT
 census reads through a whole-block bounded scan without dropping any
 current owner/bitmap validation. No broader durability claim.
+
+
+## Repeat and default-mode regression
+
+Five retained prior S-only ordinary native volumes on the canonical
+module's actual default admission_mode=1 and tracing *off*, including
+the prior real 2047-page partial EOF S window. All exact full images,
+visible native SI and stock read-only reopens matched. No staged source
+generation or policy-specific module build. A repeated 4099/83-page
+pressure pair in opposite run order verifies 141068→868 coordinate
+lookups again with exact paired DATA/FILE/control/bitmap state and
+identical write/flush counters. Its direct proof 43.53→1.09 ms,
+common admission 74.71→32.06 ms, fsync sum 262.74→213.56 ms.
+Original paired pressure fsync 296.21→231.08 ms. Both observed
+fsync sums are lower (approximately 18.7–22.0% lower in these two
+controlled pairs), while full warm DATA readback interval varies, so
+do not generalize to production write benchmarks. The exact work
+reduction is independent of TCG timing variability; the unchanged
+owner census/audit is now the larger admission component.
+
+Total: 8 ordinary matched pairs, 2 dual-witness volumes and 5 default-mode
+S-only regressions, **23 exact 128 MiB postimages, 418 normal pwrite /
+399 fsync, 92 ordinary Road mount cycles and 23 stock ntfs3 read-only
+reopens**. Native run proof remains complete, allocation census remains
+live. No wire-format change, no accelerated ordering or new deployment,
+growth, arbitrary file/multi-owner or interrupted-operation claims.
