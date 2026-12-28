@@ -44,10 +44,61 @@ or a claim to have ported all #49 generic F.
   attempt to recover. This ordinary pilot has no interrupted-write
   qualification or relabelled production guarantees.
 
-Preliminary verified result: case 0 (aligned 1537/47 pages, borrowed
-source, policy 2) used one same buffered interface for three S and four
-F publications, eight pwrite / six fsync across two writer mounts and
-two no-edit cold reopens. Independent literal raw image oracle matched
-all 128 MiB incl native FILEs, SI, guard, reserve, D/H/C and OLD+NEW
-bank; native stock reader checked both complete files. Further positive
-cases are being run. [Verified rows](ordinary.json).
+## Verified ordinary mixed and actual capacity selection
+
+One identical compiled module (SHA256
+`4cd60f1fcba9cd5dd658ab94fb3d3ea14468ea29e037007fb7aa07d7be62e5e9`)
+in five independently generated 128-MiB native images. Actual target
+and reserve start with 3 and 2 native physical extents respectively,
+shared or separate MFT groups. Each guest has two writing mounts and
+two no-edit cold reopens, native mtime/ctime deliberately decreasing
+with application rank, no growth beyond logical EOF, plus an independent
+stock ntfs3 read-only full-file handoff. One ordinary buffered
+pwrite/fsync interface for both selected routes. Partial EOF seeds
+retain distinct nonzero hidden physical suffixes as in #54.
+
+| Target/reserve allocated pages | Logical remainder | Source/policy | S / F1 | pwrite / fsync |
+|---|---:|---|---:|---:|
+| 1537/47 | aligned | borrowed/prefer F1 | 3 / 4 | 8 / 6 |
+| 4099/83 | 777 bytes | borrowed/prefer F1 | 3 / 4 | 8 / 6 |
+| 1537/47 | aligned | borrowed/capacity only | 17 / 17 | 34 / 34 |
+| 4099/83 | 777 bytes | borrowed/capacity only | 17 / 17 | 34 / 34 |
+| 4099/83 | 777 bytes | staged/prefer F1 | 3 / 4 | 8 / 6 |
+
+The prefer-small trace actually selects SSFSFFF; F includes a page
+previously exchanged by S, both EOF and unaligned overwrites. For the
+capacity-only traces, the independent literal ownership/FILE builder
+predicts 14 S, 10 F, 2 S, 7 F, 1 S; the kernel logs exactly those
+publication families and reasons. The first F in both occurs at epoch
+15: the proposed native target would have 33 physical runs (limit 32).
+F1 retains both current logical owner schedules and applies the
+application write in place. The ordinary later rewrite of the last
+accepted swapped VCN releases compact run capacity, and returns to S.
+This is a demonstrated **native capacity** fallback, not an observed
+relative-coordinate-capacity fallback (the latter branch is defined but
+not needed by these traces). No EIO or unsupported current-owner fallback.
+
+All five complete final images match the independent literal physical
+oracle including *every* byte of OLD+NEW banks, canonical H/D/C
+replicas, selected whole-vector digests, actual native FILEs and their
+SI, target and private reserve, native guards, allocation bitmap and
+all bystanders. The oracle independently selects families using the
+actual native run and FILE byte envelope, constructs every DATA image,
+native record, bank and checkpoint, then compares the actual
+chronological kernel route/checkpoint log and the full physical output.
+No result is inferred from a hash of the same disk alone. All 5
+stock RO complete-file handoffs also passed without changing images.
+
+Total mixed ordinary evidence: **92 pwrite, 86 fsync, 43 S and 46 F1**
+(34 native-capacity F, 12 preferential small F), 20 ordinary mount
+cycles on the five images, 5 stock readback. No performance claim.
+Bounded one-page F only, no generic F/S merge across arbitrary
+inodes, resizing, allocation or real-media trust. Default S-only
+regression is being checked separately.
+
+[Full verified mixed rows](ordinary.json).
+
+    python3 research/s-joint-f1/joint.py --out /absolute/new/build/s-joint
+    make -C "$RK_SWAP_MODULES/build" M=/absolute/new/build/s-joint RUSTC="$RK_SWAP_RUSTC" PAHOLE="$RK_SWAP_PAHOLE" modules
+    python3 research/s-joint-f1/positive.py --s-module /absolute/new/build/s-joint/rust_ntfs.ko
+    python3 research/s-joint-f1/positive.py --s-module /absolute/new/build/s-joint/rust_ntfs.ko --case 1 --staged
