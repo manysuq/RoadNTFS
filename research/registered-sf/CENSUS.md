@@ -148,3 +148,28 @@ Unlike the initial snapshot design, stream compare avoids bulk
 copying all those unchanged raw bytes on every hit. No reduction in
 full byte validation, native SI persistence, write ordering or flush
 count. This is a scoped ordinary TCG observation, not real-device throughput.
+
+
+### Wide and repeated dense qualification
+
+The wide 4099/2048-page matched partial-EOF staged case retains a real
+2047-page S transaction and ordinary S/F4 readback. The identical
+dense 1101-record pressure workload is repeated in reverse mode order
+with the same final module. Each triplet independently matches all
+native postimages, guest counters, DATA digests, and stock native
+read-only reopens.
+
+| case | MFT records | read calls scalar/grouped/streamed | decoded calls scalar/grouped/streamed | write census ms | sum fsync ms |
+|---|---:|---|---|---|---|
+| 3-wide | 73 | 804 / 204 / 204 | 936 / 936 / 328 | 9.38 / 6.40 / 2.81 | 163.94 / 154.33 / 159.51 |
+| 2-dense | 1101 | 41458 / 10374 / 10374 | 42028 / 42028 / 4492 | 154.42 / 221.97 / 56.68 | 342.73 / 408.51 / 268.18 |
+
+Both dense matched trials reproduce the exact read/decode/full-check
+reductions. Write-admission census 182.69→48.32 / 154.42→56.68 ms,
+fsync sums 392.63→244.77 / 342.73→268.18 ms (37.7%/21.8% lower in these
+two scoped trials). End-to-end warm intervals include mandatory full
+post-ACK file verification and vary. The earlier whole-snapshot
+approach reduced decoding but consumed much of the benefit copying raw
+bytes; this live exact streaming path is the measured improvement.
+No general physical-disk, arbitrary namespace or interrupted-write
+qualification.
