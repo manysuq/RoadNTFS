@@ -1,0 +1,107 @@
+--- a/arena_redo.rs
++++ b/arena_redo.rs
+@@ -329,6 +329,7 @@
+ };
+ use super::namespace::times_write::{co_time_stage,GroupPlan,ContentClock};
+ include!("v4_bank.rs");
++include!("retire_home.rs");
+ pub(crate) struct State {
+     si:[ClockSlot;2],si_tmp:[u8;BLOCK],
+     pub desc: Desc,
+@@ -345,6 +346,7 @@
+     payload: u64,
+     retires: u64,
+     pipelined:bool,
++    elide_home:bool, home_elided:u64,
+     records: [[Record; ARENA_MEMBERS];2],
+     index: [[Index; ARENA_PAGES];2],
+     header: [u8; HEADER_PAGES * BLOCK],
+@@ -366,7 +368,7 @@
+             headers: 0,
+             payload: 0,
+             retires: 0,
+-            si:[NO_TIME;2],si_tmp:[0;BLOCK],pipelined:false, records: [[EMPTY; ARENA_MEMBERS];2],
++            si:[NO_TIME;2],si_tmp:[0;BLOCK],pipelined:false,elide_home:false,home_elided:0, records: [[EMPTY; ARENA_MEMBERS];2],
+             index: [[EMPTY_INDEX; ARENA_PAGES];2],
+             header: [0; HEADER_PAGES * BLOCK],
+         }
+@@ -393,6 +395,7 @@
+             4 => self.headers,
+             5 => self.payload,
+             6 => self.retires,
++            7 => self.home_elided,
+             _ => 0,
+         }
+     }
+@@ -496,7 +499,7 @@
+             return Err(EINVAL);
+         }
+         d.check()?;
+-        self.desc = d;self.pipelined=false;
++        self.desc = d;self.pipelined=false;self.elide_home=false;self.home_elided=0;
+         self.sel = EMPTY_SEL;
+         self.count = 0;
+         self.peak_members = 0;
+@@ -692,14 +695,16 @@
+         // Old records/index/cache stay intact until the new marker has returned.
+         io.write_run(self.desc.block(NDISK-4+bidx*2)?,&clock.post[..clock.plan.groups*BLOCK])?;
+         let prior_active=self.sel.active();
++        let mut skipped=0;
+         if prior_active{
+             if !self.pipelined{return Err(EUCLEAN);}
+             self.cache_valid(cache)?;let prev=bank(cache,self.sel.slot()?)?;
+-            for r in self.pending()?{io.write_blocks(r.plan()?,r.cache(prev)?)?;}
++            skipped=self.preceding_home(io,bidx,prev)?;
+             self.si[self.sel.slot()?].native_home(io,&mut self.si_tmp)?;
+         }
+         io.flush()?;io.write(marker,scratch)?;io.flush()?;
+         if prior_active{self.retires=self.retires.saturating_add(1);}
++        self.home_elided=self.home_elided.saturating_add(skipped);
+         self.sel = s;
+         self.count = m;
+         self.peak_members = self.peak_members.max(m as u64);
+--- a/parser.rs
++++ b/parser.rs
+@@ -4594,6 +4594,12 @@
+ }
+ #[cfg(not(test))]
+ #[no_mangle]
++pub unsafe extern "C" fn rntfs_lab_home_elision(s:*mut c_void,on:u8)->i32{
++    if s.is_null() || !s.cast::<redo::State>().is_aligned() || on>1{return EINVAL;}
++    match unsafe{s.cast::<redo::State>().as_mut()}.ok_or(EINVAL).and_then(|j|j.home_elision_policy(on==1)){Ok(())=>0,Err(e)=>e}
++}
++#[cfg(not(test))]
++#[no_mangle]
+ pub extern "C" fn rntfs_redo_cache_size()->usize { redo::CACHE }
+ 
+ #[cfg(not(test))]
+--- a/vfs.c
++++ b/vfs.c
+@@ -369,6 +369,10 @@
+ extern size_t rntfs_redo_cache_size(void);
+ extern int rntfs_lab_pipeline(void *,u8);
+ static bool wal_pipeline;module_param(wal_pipeline,bool,0400);
++extern int rntfs_lab_home_elision(void *,u8);
++static bool wal_elide_home;
++module_param(wal_elide_home,bool,0400);
++MODULE_PARM_DESC(wal_elide_home,"Experimental omit exact superseded DATA HOME in v4 pipeline");
+ extern size_t rntfs_redo_pending(const void *);
+ extern int rntfs_redo_can_admit(const void *, size_t, size_t);
+ extern int rntfs_redo_should_checkpoint(const void *,u8);
+@@ -6063,6 +6067,8 @@
+             pr_info("RNTFS_REDO_PACKED_POLICY highwater=%u dir_trigger=%u payload_trigger=%u\n",mnt->redo_packed_highwater,
+                     mnt->redo_packed_highwater?12:7,mnt->redo_packed_highwater?193:129);
+         if (mnt->redo_arena)
++            pr_info("RNTFS_HOME_ELISION pages=%llu\n",rntfs_redo_packed_stat(mnt->redo,7));
++        if (mnt->redo_arena)
+             pr_info("RNTFS_REDO_ARENA peak_epochs=%llu peak_members=%llu peak_payload=%llu epochs=%llu headers=%llu payload=%llu retires=%llu precommit_drains=%llu\n",
+                     (unsigned long long)rntfs_redo_packed_stat(mnt->redo,0),(unsigned long long)rntfs_redo_packed_stat(mnt->redo,1),
+                     (unsigned long long)rntfs_redo_packed_stat(mnt->redo,2),(unsigned long long)rntfs_redo_packed_stat(mnt->redo,3),
+@@ -6175,6 +6181,7 @@
+                               aux, block, mnt->redo, opt->initialize_redo, mnt->redo_epoch,
+                               &mnt->journal_number);
+         if(!rc && mnt->redo_arena)rc=rntfs_lab_pipeline(mnt->redo,wal_pipeline?1:0);
++        if(!rc && mnt->redo_arena)rc=rntfs_lab_home_elision(mnt->redo,wal_elide_home?1:0);
+         if (!rc && (mnt->redo_marker_fua || mnt->redo_log_bio_enabled || mnt->redo_arena))
+             rc = rntfs_redo_anchor_info(mnt->redo, &mnt->redo_anchor_base,
+                                        &mnt->redo_anchor_limit, &mnt->redo_anchor_sequence);
