@@ -35,6 +35,7 @@ def build(dst):
     replace('swap_fixture.h','RTJXGEN1','RTJ4GEN1')
     replace('swap_fixture.h','#define EN_B 4096U','#define EN_B 4096U\n#define JOINT_FIXED_MAX 4U\n#define JOINT_CONTROL_PAGES 38U')
     replace('swap_fixture.h','22ULL*EN_B','(u64)JOINT_CONTROL_PAGES*EN_B',2)
+    replace('vfs.c','info.size!=22ULL*EN_B','info.size!=(u64)JOINT_CONTROL_PAGES*EN_B')
     for a,b in zip(joint.TAGS,TAGS):replace('session_wire.h',a.decode(),b.decode(),2)
     replace('session_wire.h','kind,first,old_crc,wal_crc;','kind,first,old_crc,wal_crc,fixed_count;')
     replace('session_wire.h','put_unaligned_le32(r->wal_crc,p+1640);','put_unaligned_le32(r->wal_crc,p+1640);put_unaligned_le32(r->fixed_count,p+1644);')
