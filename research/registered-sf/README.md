@@ -68,3 +68,45 @@ target per mount, matched partial-EOF remainder, no arbitrary growth or
 namespace mutation, fixed fallback up to 4 blocks, S up to 2048 available
 reserve pages. Unclosed selected F remains unsupported. No real-device
 or interrupted-operation claims.
+
+
+## First five ordinary matched pairs
+
+The new canonical module SHA256 042c9d92aedd89803f7e4e3f292c8e091e0a9af9dc39e3b7779f46e6333ab626.
+A second clean stage checked all 46 input bytes against the built source
+tree (tested-sources.json). These five matched pairs on two distinct
+noncontiguous native target/reserve allocations produced ten exact
+128 MiB postimages / 184 pwrite / 178 fsync, 40 Road mount cycles and
+10 independent stock ntfs3 read-only reopens. Same exact RTL5 image
+cloned for each mode, same pwrite offsets/bytes and fsync groups, same
+complete route sequence and native logical DATA digests, exact native
+SI according to each guest's actual observed timestamps. Each native
+parser run count is independently predicted by the literal native
+physical ownership map. No weakening of origin/bystander/bitmap audit
+or ordering; bytes and flush counts agree in each pair.
+
+The whole future proof now scales with relative/origin pieces rather
+than individual target clusters. Nanosecond timing around just the
+proof excludes its own reporting printk, while common admission time
+includes checkpoint reconstruction/check, future native parser creation,
+proof and the unchanged complete origin audit. Full fsync sums are
+guest monotonic clocks, not device latency; scoped paired observations,
+not a statistically qualified performance ranking.
+
+| case | coordinate lookups old→affine | proof ms old→affine | common native admission ms old→affine | sum fsync ms old→affine | written KiB / flush both |
+|---|---:|---:|---:|---:|---:|
+| 0-mixed | 12352→32 | 2.63→0.54 | 9.65→7.60 | 94.53→67.40 | 472 / 51 |
+| 0-pressure | 53976→876 | 20.90→1.35 | 59.54→31.29 | 277.59→259.98 | 1676 / 139 |
+| 1-mixed | 32848→32 | 3.31→0.61 | 10.02→8.69 | 121.02→71.72 | 476 / 51 |
+| 1-pressure | 141068→868 | 52.60→1.12 | 84.23→36.13 | 296.21→231.08 | 1676 / 137 |
+| 1-staged | 32848→32 | 3.43→0.51 | 9.62→7.06 | 66.50→61.99 | 476 / 51 |
+
+For the 4099-page pressure workload, 141068→868 coordinate lookups
+and 52.60→1.12 ms direct proof. Common admission 84.23→36.13 ms;
+the unchanged live origin census now dominates this timed section.
+The total fsync sum 296.21→231.08 ms is one pair, further repeat underway.
+An attempted 8192-page fixture was rejected by the existing independent
+native allocation builder (it did not meet the mandatory three-/two-run
+fragmentation shape); no module was mounted on it. Remaining tests use
+the known prior 4099/2048-page matched-tail native profile; neither
+arbitrary new geometry nor 8192-page live qualification is claimed.

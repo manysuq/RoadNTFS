@@ -30,9 +30,10 @@ def run(module,select=None,reverse=False,dual=False):
     k=Path(os.environ['RK_SWAP_MODULES']);vs,rs=rg.payload();ko=module.read_bytes()
     with tempfile.TemporaryDirectory(prefix='rntfs-private-affine-ordinary-')as tmp:
         z=Path(tmp);native=stock_init(z);results=[]
-        for shape,(n,q,tail)in enumerate([(1537,47,0),(4099,83,777),(8192,2048,2049)]):
+        for shape,(n,q,tail)in enumerate([(1537,47,0),(4099,83,777),(4099,2048,2049)]):
+            if select is not None and not select.startswith(f'{shape}-'):continue
             t=z/str(shape);t.mkdir();a=(n-1)*B+(tail or B);b=(q-1)*B+(tail or B)
-            v=(vs[0]*2)[:a];r=rs[:b];f=gate.prep(t,bool(shape),[v]*3,r,shape%2);seed=f['image'].read_bytes()
+            v=(vs[0]*2)[:a];r=rs[:b];f=gate.prep(t,bool(shape%2),[v]*3,r,shape%2);seed=f['image'].read_bytes()
             x=f['origins'][0][1][0];edge=(n-1)*B
             assert x>1 and f['origins'][0][0][1]+f['origins'][0][0][2]!=f['origins'][0][1][1]
             ordinary=[[(x*B-B+11,4*B-22)],[(x*B-7,B+14)],[(a-1,1)],[(edge-B+11,a-edge+B-11)],[(170*B+3,5*B-6)],[(169*B+9,4*B-18),(a-5,5)],[(edge-3*B+19,a-edge+3*B-19)]]
@@ -41,7 +42,7 @@ def run(module,select=None,reverse=False,dual=False):
             if shape==2:
                 huge=list(ordinary)
                 huge[4]=[(edge-2046*B+33,2046*B-33+tail)]
-                huge[5]=[(edge-2046*B-7,4*B-18),(a-5,5)]
+                huge[5]=[(edge-2047*B+9,4*B-18),(a-5,5)]
                 cases=[('wide',2,4,False,huge),('pressure',1,4,False,None)]
             for name,policy,cap,staged,jobs in cases:
                 case=f'{shape}-{name}'
