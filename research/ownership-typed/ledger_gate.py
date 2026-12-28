@@ -35,7 +35,7 @@ def generate(t,split,values,reserved,*,fragmented=False,fragment_profile=0,regis
     else:
         n,k=registered_pages
         assert fragmented and 1<=k<=min(2048 if wide_reserve else 256,n) and 256<=n<=8192
-        assert not wide_reserve or tail_bytes is None
+        # Wide registered fixtures may have the same verified partial EOF on both owners.
         suffix=0 if tail_bytes is None else B-tail_bytes
         assert tail_bytes is None or (0<tail_bytes<B and k>=2)
         size_bytes=n*B-suffix;assert reserve_n==k*B-suffix and len(values[0])==size_bytes
