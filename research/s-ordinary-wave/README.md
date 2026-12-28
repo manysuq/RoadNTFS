@@ -66,5 +66,60 @@ digest; its performance is a separate measurement, not assumed here.
     python3 research/s-wide-epoch/matrix.py --s-module /absolute/new/build/s-ordinary/rust_ntfs.ko --ordinary-wave --fragment-profile 1
     python3 research/s-wide-epoch/matrix.py --s-module /absolute/new/build/s-ordinary/rust_ntfs.ko --ordinary-wave --fragment-profile 0 --same-mft-group
 
-Ordinary waveform source and module hash are recorded with every matrix.
+Ordinary wave source and module hash are recorded with every matrix.
 No power-loss qualification is inferred.
+
+## Cold exact checksum transport: no robust speedup
+
+The separate opt-in `restore.py` candidate retains the same native audit,
+all mandatory per-page checksums, and the complete logical digest in the
+original on-volume grammar. After native owner validation and before
+exposing the mount, it acquires a bounded set of 256 exact coherent block
+buffer refs, validates offsets/bounds/geometry, issues the kernel
+`bh_read_batch`, drains every completion, verifies success/cleanliness
+and calculates CRC directly from each pinned buffer. No speculative
+neighbour reads, duplicate per-page buffer lookup, intermediate scratch
+copy or shortening of validation. The original verifier is still the
+default, independent of the write wave. Allocation is a temporary
+256-pointer heap workspace, not a second file-sized data buffer.
+
+Same-binary comparison S8wave versus S8read (both already have the DATA
+completion wave), and stock, with fresh identical byte images within each
+layout. Three rotated orders, 16 MiB / one fsync. All 18 ordinary timed
+cycles verified the full native target, reserve, runlists, SI, allocation
+bitmap and bystanders. Four independent stock full readbacks plus two
+actual S8read clean reopen cycles passed. The mount proof logged exactly
+4096 checksummed pages when the candidate was selected, including the
+post-write no-edit clean rereads; the complete images stayed unchanged
+after those clean reopens. In particular this is not just a generation-zero
+benchmark: both clean reopens verified the final selected vector of
+the published nonzero generation.
+
+| Layout | Mode | Mount/open median ms | Cold total ms | Warm total ms | Mount read sectors |
+|---|---|---:|---:|---:|---:|
+| 0 | S8wave | 331.21 | 615.61 | 284.40 | 33360 |
+| | S8read | 322.87 | 672.75 | 349.88 | 33360 |
+| | stock | 37.16 | 299.64 | 256.67 | 448 |
+| 1 | S8wave | 382.23 | 682.36 | 323.46 | 33368 |
+| | S8read | 355.00 | 705.70 | 335.09 | 33368 |
+| | stock | 45.18 | 223.53 | 177.00 | 448 |
+
+Paired mount/open S8read / S8wave ratios 0.976, 1.006, 0.919
+(layout 0); 0.766, 1.204, 0.929 (layout 1).
+No reduction in necessary read bytes; no reproducible major mount
+speedup and no improved full elapsed median. Keep this isolated,
+disabled-by-default result as a negative finding. Do not spend more
+time tuning this same window based on these medians. A fundamentally
+different end-to-end cold verification transport could be studied, but
+a lazy or omitted checksum would change the present contract. The
+warm write-wave's established fsync benefit is not a license to
+claim overall parity. No power-loss qualification, arbitrary-device
+or shipping guarantee.
+
+[Matched cold experiment](matched-restore.json), 2304 pwrite and
+18 fsync calls in addition to the 36 ordinary wave runs above.
+
+    python3 research/s-ordinary-wave/restore.py --out /absolute/new/build/s-restore
+    make -C "$RK_SWAP_MODULES/build" M=/absolute/new/build/s-restore RUSTC="$RK_SWAP_RUSTC" PAHOLE="$RK_SWAP_PAHOLE" modules
+    python3 research/s-wide-epoch/matrix.py --s-module /absolute/new/build/s-restore/rust_ntfs.ko --ordinary-wave --restore-compare --fragment-profile 1
+    python3 research/s-wide-epoch/matrix.py --s-module /absolute/new/build/s-restore/rust_ntfs.ko --ordinary-wave --restore-compare --fragment-profile 0 --same-mft-group
