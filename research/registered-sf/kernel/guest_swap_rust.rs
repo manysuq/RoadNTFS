@@ -835,8 +835,9 @@ fn reserve_lcn(basis:native_origins::Basis<'_>,old:&pool_map::WindowMap,lcn:u64)
     Ok(None)
 }
 #[inline(never)]
-fn plan_interval(basis:native_origins::Basis<'_>,old:&pool_map::WindowMap,tail:bool,start:usize,n:usize,
-                 mode:u32,room:[usize;2])->Res<([u8;PS_MASK],usize)>{
+fn plan_interval(basis:native_origins::Basis<'_>,work:&mut pool_map::PlanWorkspace,tail:bool,start:usize,n:usize,
+                 mode:u32,room:[usize;2],wire:&mut[u8;PS_MASK])->Res<usize>{
+    let old=&work.old;let trial=&mut work.trial;let replay=&mut work.replay;
     let [a,b]=basis.dims;let usable=b-usize::from(tail);
     if !(1..=2).contains(&mode)||n==0||n>usable||start>=a||n>a-start{return Err(EUCLEAN);}
     let terminal=tail&&start+n==a;let full=n-usize::from(terminal);
@@ -862,42 +863,48 @@ fn plan_interval(basis:native_origins::Basis<'_>,old:&pool_map::WindowMap,tail:b
         let(p,_)=basis.piece(old,0,start+full-1).map_err(|_|EUCLEAN)?;
         if let Some(after)=p.checked_add(1){choices[6]=reserve_lcn(basis,old,after)?.and_then(|q|q.checked_sub(full));}
     }
-    let mut best:Option<([usize;6],[u8;PS_MASK],usize)>=None;let mut relative=false;
+    let mut best:Option<[usize;6]>=None;let mut relative=false;
     let mut enc=[0u8;RS];
     for (i,q) in choices.into_iter().enumerate(){
         let Some(q)=q else{continue;};
         if q>usable-full||(full==0&&q!=0)||choices[..i].contains(&Some(q)){continue;}
-        let next=match old.proposed_at(start,n,q){Ok(m)=>m,Err(pool_map::Error::Capacity)=>continue,Err(_)=>return Err(EUCLEAN)};
+        match old.propose_into(start,n,q,trial){Ok(())=>{},Err(pool_map::Error::Capacity)=>continue,Err(_)=>return Err(EUCLEAN)}
         relative=true;let mut bytes=[0;2];let mut runs=[0;2];let mut fits=true;
         for owner in 0..2{
-            match basis.encode(&next,owner,enc.get_mut(..room[owner]).ok_or(EUCLEAN)?,LAB_NATIVE_RUNS){
+            match basis.encode(trial,owner,enc.get_mut(..room[owner]).ok_or(EUCLEAN)?,LAB_NATIVE_RUNS){
                 Ok((size,nr))=>{bytes[owner]=size;runs[owner]=nr;},
                 Err(pool_map::Error::Capacity)=>{fits=false;break;},Err(_)=>return Err(EUCLEAN)
             }
         }
         if !fits{continue;}
-        let score=[runs[0]+runs[1],runs[0].max(runs[1]),runs[0],bytes[0]+bytes[1],next.relative_runs(),q];
-        if best.as_ref().is_none_or(|(s,_,_)|score<*s){
+        let score=[runs[0]+runs[1],runs[0].max(runs[1]),runs[0],bytes[0]+bytes[1],trial.relative_runs(),q];
+        if best.as_ref().is_none_or(|s|score<*s){
             // Replay the complete exact relation, not the planner's score.
-            old.relation(&next).map_err(|_|EUCLEAN)?;
-            best=Some((score,next.encoded(),q));
+            old.relation_into(trial,replay).map_err(|_|EUCLEAN)?;
+            trial.encode_into(wire);best=Some(score);
         }
     }
-    let (_,wire,q)=best.ok_or(if relative{JOINT_CAPACITY}else{EOPNOTSUPP})?;
-    let next=ps_map([a,b],tail,&wire)?;old.relation(&next).map_err(|_|EUCLEAN)?;
-    Ok((wire,q))
+    let q=best.ok_or(if relative{JOINT_CAPACITY}else{EOPNOTSUPP})?[5];
+    trial.parse_into(wire,[a,b],tail).map_err(|_|EUCLEAN)?;old.relation_into(trial,replay).map_err(|_|EUCLEAN)?;
+    Ok(q)
 }
 #[no_mangle]
 pub unsafe extern "C" fn rntfs_window_plan(state:*const c_void,bind:*const c_void,target:u64,ts:u16,reserve:u64,rs:u16,
     plan:*const u64,n:usize,base:*const u8,prior:*const u8,start:usize,count:usize,mode:u32,
-    scratch:*mut u8,out:*mut u8,slot:*mut usize)->i32{
+    scratch:*mut u8,out:*mut u8,slot:*mut usize,maps:*mut u64,words:usize)->i32{
+    const _:()=assert!(size_of::<pool_map::PlanWorkspace>()<=384*size_of::<u64>());
     if plan.is_null()||!plan.is_aligned()||base.is_null()||prior.is_null()||scratch.is_null()||out.is_null()||
-       slot.is_null()||!slot.is_aligned()||bind.is_null()||!bind.cast::<OriginState>().is_aligned()||!(1..=2).contains(&n){return EINVAL;}
+       slot.is_null()||!slot.is_aligned()||bind.is_null()||!bind.cast::<OriginState>().is_aligned()||
+       maps.is_null()||!maps.cast::<pool_map::PlanWorkspace>().is_aligned()||words!=384||!(1..=2).contains(&n){return EINVAL;}
     let Some(v)=(unsafe{state.cast::<Volume>().as_ref()})else{return EINVAL;};
     let bound=unsafe{&*bind.cast::<OriginState>()};let p=unsafe{slice::from_raw_parts(plan,n)};
     let b=unsafe{slice::from_raw_parts(base,2*B)};let tmp=unsafe{slice::from_raw_parts_mut(scratch,RS)};
-    let old=unsafe{&*prior.cast::<[u8;PS_MASK]>()};
-    let result=(||->Res<([u8;PS_MASK],usize)>{
+    let old=unsafe{&*prior.cast::<[u8;PS_MASK]>()};let wire=unsafe{&mut *out.cast::<[u8;PS_MASK]>()};
+    // Private caller owns fresh zeroed, aligned storage. Every field of
+    // PlanWorkspace is an integer or bool with a valid all-zero value.
+    // No disk-supplied pointer or retained borrow; work is mount serialized.
+    let work=unsafe{&mut *maps.cast::<pool_map::PlanWorkspace>()};
+    let result=(||->Res<usize>{
         let bl=[mft_block(v,target)?,mft_block(v,reserve)?];
         if bl[0]==bl[1]||p[0]!=bl[0].disk.min(bl[1].disk)||n!=if bl[0].disk==bl[1].disk{1}else{2}||
            (n==2&&p[1]!=bl[0].disk.max(bl[1].disk))||(n==1&&b[B..].iter().any(|&v|v!=0)){return Err(EUCLEAN);}
@@ -911,9 +918,12 @@ pub unsafe extern "C" fn rntfs_window_plan(state:*const c_void,bind:*const c_voi
             room[i]=pair_room(tmp).map_err(|_|EUCLEAN)?;
         }
         let tail=bound.logical[0]%B as u64!=0;
-        plan_interval(bound.basis(v)?,&ps_map(bound.pages,tail,old)?,tail,start,count,mode,room)
+        let rank=u64_at(old,496)?;let ticks=u64_at(old,504)?;
+        if (rank==0&&ticks!=0)||ticks>i64::MAX as u64{return Err(EUCLEAN);}
+        work.old.parse_into(old,bound.pages,tail).map_err(|_|EUCLEAN)?;
+        plan_interval(bound.basis(v)?,work,tail,start,count,mode,room,wire)
     })();
-    match result{Ok((wire,q))=>{unsafe{*out.cast::<[u8;PS_MASK]>()=wire;slot.write(q);}0},Err(e)=>e}
+    match result{Ok(q)=>{unsafe{slot.write(q);}0},Err(e)=>e}
 }
 
 // SPDX-License-Identifier: GPL-2.0-only

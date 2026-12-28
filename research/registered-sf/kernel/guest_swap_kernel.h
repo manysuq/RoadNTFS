@@ -46,13 +46,14 @@ extern int rntfs_typed_audit(void *,const void *,const void *,u64 *,const u64 *,
 struct typed_choice {u64 seq,attempt,old_epoch;u32 state,digest;};
 #define RMASK 512u
 extern int rntfs_range_expected(const void *,const void *,u64,u16,u64,u16,u64,u64,const u64 *,size_t,const u8 *,const u8 *,u8 *,u8 *,u64 *,size_t);
-extern int rntfs_window_plan(const void *,const void *,u64,u16,u64,u16,const u64 *,size_t,const u8 *,const u8 *,size_t,size_t,unsigned int,u8 *,u8 *,size_t *);
+extern int rntfs_window_plan(const void *,const void *,u64,u16,u64,u16,const u64 *,size_t,const u8 *,const u8 *,size_t,size_t,unsigned int,u8 *,u8 *,size_t *,u64 *,size_t);
 #include "pool_map.h"
 extern size_t rntfs_native_origin_size(void);
 extern int rntfs_native_origin_derive(const void *,u64,u16,u64,u16,const u64 *,size_t,const u8 *,u8 *,void *);
 struct typed_work {
     u64 fragment_census[72*5];
     u64 range_runs[S_NATIVE_RUNS*3]; /* private aligned native parser scratch, never disk-supplied */
+    u64 range_plan[384]; /* fixed caller-owned predecessor/candidate/replay map workspace */
 
     u64 old_layout,new_layout;
     size_t pipe_first,pipe_count;
@@ -631,7 +632,7 @@ static int typed_publish_locked(struct inode *inode,struct rntfs_buffered_batch 
         if(joint_s_layout){
             const struct en_state *enp=mnt->profile;
             rc=rntfs_window_plan(mnt->parser,&mnt->fragment,SWAP_TARGET,SWAP_TARGET_SEQ,SWAP_RESERVED,SWAP_RESERVED_SEQ,
-                swap_group_at,SWAP_GROUPS,swap_initial_groups,w->prior,first,batch->count,joint_s_layout,w->decoded,w->next,&slot);
+                swap_group_at,SWAP_GROUPS,swap_initial_groups,w->prior,first,batch->count,joint_s_layout,w->decoded,w->next,&slot,w->range_plan,ARRAY_SIZE(w->range_plan));
         }else rc=rntfs_window_propose(PS_N,PS_K,!!(mnt->profile->logical[0]%B),w->prior,first,batch->count,w->next);
         if((rc==-EOPNOTSUPP||rc==-ENOSPC)&&joint_policy&&batch->count<=joint_fixed_pages){fixed=true;why=rc==-ENOSPC?"native-capacity":"relative-capacity";}
         else if(rc)goto out;

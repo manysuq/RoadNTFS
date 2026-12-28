@@ -81,7 +81,14 @@ basis, not a permission from a physical guess. Candidate with bad bound,
 relative capacity or exact native capacity cannot be chosen. Score compares
 complete native run counts of both owners, then max count, target count,
 actual encoded bytes, total relative spans and q; the selected choice has
-its entire relation checked again. Mode 1 keeps only the prefix to isolate
+its entire relation checked again. The predecessor, candidate and complete
+replay maps use an explicit fixed 3072-byte zeroed caller-owned aligned
+workspace in `typed_work`, with a Rust compile-time size bound. The planner
+never retains these references after its synchronous call. The final object
+code subtracts 1608 bytes of stack in `plan_interval` (initial draft 4808),
+200 in the FFI entry (initial 3048), 248 in its separate closure and 56 in
+the in-place exchange helper (initial 840); these are function-frame
+observations, not a whole-kernel stack proof. Mode 1 keeps only the prefix to isolate
 capacity versus planning effects. A planner is not an exhaustive optimizer:
 there may be eligible ranges outside the finite candidate set, and no new
 allocation/relocation is attempted to make them fit. If no candidate fits,

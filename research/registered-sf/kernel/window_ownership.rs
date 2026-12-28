@@ -24,6 +24,7 @@ struct Span { first: u16, n: u16 }
 pub struct Window { g: Geometry, runs: [[Span;WIDE_RUNS];2], count:[u8;2], wide:bool }
 impl Window {
     fn blank(g: Geometry, wide:bool) -> Self { Self{g,runs:[[Span::default();WIDE_RUNS];2],count:[0;2],wide} }
+    fn reset(&mut self,g:Geometry,wide:bool){self.g=g;self.wide=wide;self.count=[0;2];self.runs[0].fill(Span::default());self.runs[1].fill(Span::default());}
     pub fn initial(g:Geometry)->Self {
         let mut m=Self::blank(g,false);m.runs[0][0]=Span{first:0,n:g.n};m.runs[1][0]=Span{first:g.n,n:g.k};
         m.count=[1,1];m
@@ -74,27 +75,30 @@ impl Window {
     /// disjoint peer interval. If partial EOF is present, its two terminal
     /// physical blocks are always paired and never made fully visible.
     pub fn exchange_at(&self,start:usize,n:usize,q:usize,partial:bool,wide:bool)->Res<Self>{
+        let mut r=Self::blank(self.g,wide);self.exchange_into(start,n,q,partial,wide,&mut r)?;Ok(r)
+    }
+    pub fn exchange_into(&self,start:usize,n:usize,q:usize,partial:bool,wide:bool,r:&mut Self)->Res<()>{
         let [a,b]=self.sizes();let usable=b.checked_sub(usize::from(partial)).ok_or(Error::Invalid)?;
         if partial{self.tail_pair()?;}
         if n==0||n>usable||start>=a||n>a-start||(!wide&&(q!=0||self.wide)){return Err(Error::Invalid);}
         let terminal=partial&&start+n==a;let full=n-usize::from(terminal);
         if q>usable||full>usable-q||(full==0&&q!=0){return Err(Error::Invalid);}
-        let mut r=Self::blank(self.g,wide);
-        self.slice_to(&mut r,0,0,0,start)?;
-        self.slice_to(&mut r,0,1,q,full)?;
-        if terminal{self.slice_to(&mut r,0,1,b-1,1)?;}
-        self.slice_to(&mut r,0,0,start+n,a-start-n)?;
-        self.slice_to(&mut r,1,1,0,q)?;
-        self.slice_to(&mut r,1,0,start,full)?;
+        r.reset(self.g,wide);
+        self.slice_to(r,0,0,0,start)?;
+        self.slice_to(r,0,1,q,full)?;
+        if terminal{self.slice_to(r,0,1,b-1,1)?;}
+        self.slice_to(r,0,0,start+n,a-start-n)?;
+        self.slice_to(r,1,1,0,q)?;
+        self.slice_to(r,1,0,start,full)?;
         if terminal{
-            self.slice_to(&mut r,1,1,q+full,b-1-q-full)?;
-            self.slice_to(&mut r,1,0,a-1,1)?;
-        }else{self.slice_to(&mut r,1,1,q+full,b-q-full)?;}
+            self.slice_to(r,1,1,q+full,b-1-q-full)?;
+            self.slice_to(r,1,0,a-1,1)?;
+        }else{self.slice_to(r,1,1,q+full,b-q-full)?;}
         if partial{r.tail_pair()?;}
         // Slicing a checked bijection into disjoint intervals and exchanging
         // equal lengths preserves its complete union and ownership exactly.
         if r.is_initial(){r.wide=false;}
-        Ok(r)
+        Ok(())
     }
     pub fn exchange(&self,start:usize,n:usize)->Res<Self>{self.exchange_at(start,n,0,false,false)}
     pub fn exchange_matched_tail(&self,start:usize,n:usize)->Res<Self>{self.exchange_at(start,n,0,true,false)}
@@ -104,6 +108,9 @@ impl Window {
     }
     pub fn relation(&self,new:&Self)->Res<()>{self.relation_with_tail(new,false)}
     pub fn relation_with_tail(&self,new:&Self,partial:bool)->Res<()>{
+        let mut expected=Self::blank(self.g,false);self.relation_into(new,partial,&mut expected)
+    }
+    pub fn relation_into(&self,new:&Self,partial:bool,expected:&mut Self)->Res<()>{
         if self.g!=new.g || self.wide&&!new.wide&&!new.is_initial(){return Err(Error::Invalid);}
         let [a,b]=self.sizes();let(mut v,mut start,mut end)=(0,None,0);
         while v<a{
@@ -117,24 +124,25 @@ impl Window {
         // Infer the unique former reserve VCN from the new first coordinate.
         // No independently supplied physical pointer or reserve-offset claim.
         let q=if wide&&full!=0{self.locate(1,new.at(0,s)?.0).ok_or(Error::Invalid)?}else{0};
-        let expected=self.exchange_at(s,len,q,partial,wide)?;
-        if expected!=*new{return Err(Error::Invalid);}Ok(())
+        self.exchange_into(s,len,q,partial,wide,expected)?;
+        if *expected!=*new{return Err(Error::Invalid);}Ok(())
     }
-    pub fn encode(&self)->[u8;WIRE]{
-        if self.is_initial(){return [0;WIRE];}
-        let mut x=[0;WIRE];x[..4].copy_from_slice(if self.wide{b"RWM2"}else{b"RWM1"});
+    pub fn encode(&self)->[u8;WIRE]{let mut x=[0;WIRE];self.encode_into(&mut x);x}
+    pub fn encode_into(&self,x:&mut[u8;WIRE]){
+        x.fill(0);if self.is_initial(){return;}
+        x[..4].copy_from_slice(if self.wide{b"RWM2"}else{b"RWM1"});
         x[4..6].copy_from_slice(&self.g.n.to_le_bytes());x[6..8].copy_from_slice(&self.g.k.to_le_bytes());
         x[8..10].copy_from_slice(&self.count);let mut p=12;
         for o in 0..2{for s in self.active(o){x[p..p+2].copy_from_slice(&s.first.to_le_bytes());x[p+2..p+4].copy_from_slice(&s.n.to_le_bytes());p+=4;}}
-        x
     }
-    pub fn decode(g:Geometry,x:&[u8;WIRE])->Res<Self>{
-        if x[..496].iter().all(|b|*b==0){return Ok(Self::initial(g));}
+    pub fn decode(g:Geometry,x:&[u8;WIRE])->Res<Self>{let mut r=Self::blank(g,false);Self::decode_into(g,x,&mut r)?;Ok(r)}
+    pub fn decode_into(g:Geometry,x:&[u8;WIRE],r:&mut Self)->Res<()>{
+        if x[..496].iter().all(|b|*b==0){r.reset(g,false);r.runs[0][0]=Span{first:0,n:g.n};r.runs[1][0]=Span{first:g.n,n:g.k};r.count=[1,1];return Ok(());}
         let get=|p:usize|u16::from_le_bytes([x[p],x[p+1]]);
         let wide=match &x[..4]{b"RWM1"=>false,b"RWM2"=>true,_=>return Err(Error::Invalid)};
         let max=if wide{WIDE_RUNS}else{LEGACY_RUNS};
         if get(4)!=g.n||get(6)!=g.k||get(10)!=0||usize::from(x[8])+usize::from(x[9])>TOTAL_RUNS{return Err(Error::Invalid);}
-        let mut r=Self::blank(g,wide);let mut p=12;
+        r.reset(g,wide);let mut p=12;
         for (o,&pages) in g.sizes().iter().enumerate(){
             let count=usize::from(x[8+o]);if !(1..=max).contains(&count){return Err(Error::Invalid);}
             let mut end=0;
@@ -146,7 +154,7 @@ impl Window {
             if r.count[o] as usize!=count||end!=pages{return Err(Error::Invalid);}
         }
         if x[p..496].iter().any(|b|*b!=0)||r.is_initial(){return Err(Error::Invalid);}
-        Ok(r)
+        Ok(())
     }
 }
 
