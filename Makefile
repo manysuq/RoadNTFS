@@ -75,3 +75,12 @@ v4-cert-source:
 v4-cert-module: v4-cert-source
 	$(MAKE) -C "$(KDIR)" M="$(abspath $(V4_CERT_DIR))" RUSTC="$(RUSTC)" $(if $(PAHOLE),PAHOLE="$(PAHOLE)",) modules
 endif
+
+ifeq ($(KERNELRELEASE),)
+V4_ELIDE_DIR ?= $(CURDIR)/build/roadntfs-v4-elide
+.PHONY: v4-elide-source v4-elide-module
+v4-elide-source:
+	python3 "$(CURDIR)/research/native-home-elision/stage.py" --out "$(V4_ELIDE_DIR)"
+v4-elide-module: v4-elide-source
+	$(MAKE) -C "$(KDIR)" M="$(abspath $(V4_ELIDE_DIR))" RUSTC="$(RUSTC)" $(if $(PAHOLE),PAHOLE="$(PAHOLE)",) modules
+endif

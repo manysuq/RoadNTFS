@@ -37,11 +37,18 @@ def init(q,k,exe,ko,mode):
  e=[('dev',0o40755,b'',0,0),('dev/console',0o20600,b'',5,1),('mnt',0o40755,b'',0,0),('proc',0o40755,b'',0,0),('init',0o100755,exe,0,0),('rust_ntfs.ko',0o100400,ko,0,0)]
  if mode in ('prepare','more'):e.append((mode,0o100444,b'1',0,0))
  raw=q/(mode+'.gz');raw.write_bytes(t.newc(e));return raw
-def run():
+def run(prebuilt=None,elide=False):
  k=Path(os.environ['RK_SWAP_MODULES']).resolve();data=[random.Random(seed).randbytes(N)for seed in (3102,8673,404)];sec=random.Random(93).randbytes(N)
  with tempfile.TemporaryDirectory(prefix='rntfs-normal-clock-groups-')as tmp:
-  d=Path(tmp);setup(d/'src');ko=g.build(d/'src',k)
+  d=Path(tmp)
+  if prebuilt is None:setup(d/'src');ko=g.build(d/'src',k)
+  else:
+   assert prebuilt.is_file() and not prebuilt.is_symlink()
+   ko=prebuilt.read_bytes()
   source=(D.parent/'ownership-range/range_bench_init.c').read_text().split('int main(void)')[0]+(D/'ordinary.c').read_text().replace('GEN_FLAGS',sf.bas.base.FLAGS)
+  if elide:
+   assert prebuilt is not None and source.count('cohort_ms=20 wal_pipeline=1')==1
+   source=source.replace('cohort_ms=20 wal_pipeline=1','cohort_ms=20 wal_pipeline=1 wal_elide_home=1')
   app=d/'ordinary';cc=d/'app.c';cc.write_text(source)
   sp.run(['cc','-static','-pthread','-O2','-Wall','-Wextra','-Wno-misleading-indentation','-Werror',cc,'-o',app],check=True)
   rd={m:init(d,k,app.read_bytes(),ko,m)for m in ('prepare','first','more')}
@@ -54,6 +61,7 @@ def run():
    for mode,first in [('first',1),('more',4)]:
     log=g.runvm(k,img,rd[mode]);records=[tuple(map(int,a))for a in re.findall(r'COTIME_ACK e=(\d+) owner=(\d+) ticks=(\d+)',log)];assert [(e,k)for e,k,_ in records]==[(e,k) for e in range(first,first+3)for k in range(2)]
     gstat=re.search(r'MULTI_COHORT pairs=(\d+) solo=(\d+)',log);assert gstat and int(gstat[1])>=1
+    if elide:assert 'RNTFS_HOME_ELISION pages=8' in log
     preceding={}
     for e,l,ticks in records:
      own=ids[l];latest[own]=ticks;start=(37+2*(e%2))*B
@@ -74,4 +82,6 @@ def run():
     rdstock=t.native_init(q,k,app.read_bytes(),target);out=g.runvm(k,img,rdstock,readonly=True)
     assert 'SWAP_NTFS3_READONLY=PASS' in out and img.read_bytes()==current
     print('V4_ORDINARY',json.dumps(dict(layout=q.name,session=mode,owners=ids,ack=records,group=[int(gstat[i])for i in (1,2)],native_groups=decoded,exact_volume_bytes=len(current),native_ro='passed',sha=[hashlib.sha256(z).hexdigest()for z in target])),flush=True)
-if __name__=='__main__':run()
+if __name__=='__main__':
+ import argparse
+ p=argparse.ArgumentParser(description="Ordinary two-owner QEMU test with optional prebuilt module");p.add_argument('--module',type=Path);p.add_argument('--elide',action='store_true');a=p.parse_args();run(a.module,a.elide)
