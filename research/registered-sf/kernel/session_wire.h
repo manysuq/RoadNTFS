@@ -3,7 +3,7 @@
  * and is canonical across every byte. Never use a supplied disk pointer.
  * Header slots 0/1,2/3. Manifest slots 4/5,6/7. Each is a full 4KiB page.
  */
-struct ss_rec { u64 serial,gen,base_epoch,base_serial,layout,prior_layout,base_layout; u32 sum,base_tag,whole,prev_tag,checked_tag,kind,first,old_crc,wal_crc,fixed_count; u8 prior[RMASK],next[RMASK],base_mask[RMASK]; };
+struct ss_rec { u64 serial,gen,base_epoch,base_serial,layout,prior_layout,base_layout; u32 sum,base_tag,whole,prev_tag,checked_tag,kind,first,old_crc,wal_crc,fixed_count,packed_bytes,packed_crc; u8 prior[RMASK],next[RMASK],base_mask[RMASK]; };
 static u64 ss_off(const struct en_state *enp,unsigned int h,int i){return SWAP_CTL+(h==2?8+i:h?i:4+i)*B;}
 static void ss_wire(const struct en_state *enp,u8 *p,unsigned int head,const struct ss_rec *r)
 {
@@ -20,6 +20,7 @@ static void ss_wire(const struct en_state *enp,u8 *p,unsigned int head,const str
         put_unaligned_le32(r->kind,p+1116);put_unaligned_le32(r->first,p+1632);
         put_unaligned_le32(r->old_crc,p+1636);put_unaligned_le32(r->wal_crc,p+1640);put_unaligned_le32(r->fixed_count,p+1644);
         put_unaligned_le64(r->prior_layout,p+1656);put_unaligned_le64(r->base_layout,p+1664);
+        put_unaligned_le32(r->packed_bytes,p+1672);put_unaligned_le32(r->packed_crc,p+1676);
     }
     put_unaligned_le32(typed_crc(p,B-4),p+B-4);
 }
@@ -63,6 +64,7 @@ static int ss_decode(const struct en_state *enp,const u8 *p,u8 *canonical,unsign
         r->kind=get_unaligned_le32(p+1116);r->first=get_unaligned_le32(p+1632);
         r->old_crc=get_unaligned_le32(p+1636);r->wal_crc=get_unaligned_le32(p+1640);r->fixed_count=get_unaligned_le32(p+1644);
         r->prior_layout=get_unaligned_le64(p+1656);r->base_layout=get_unaligned_le64(p+1664);
+        r->packed_bytes=get_unaligned_le32(p+1672);r->packed_crc=get_unaligned_le32(p+1676);
         if((r->gen&&r->base_epoch>=r->gen)||r->base_serial>r->base_epoch||
            ((!r->base_epoch)!=(!r->base_serial))||r->gen-r->base_epoch>32||
            (!r->base_epoch&&(r->base_tag||memchr_inv(r->base_mask,0,RMASK)))||
@@ -70,7 +72,8 @@ static int ss_decode(const struct en_state *enp,const u8 *p,u8 *canonical,unsign
         if(!r->gen){
             if(r->serial||r->sum||memchr_inv(r->next,0,RMASK)||memchr_inv(r->prior,0,RMASK))return -EUCLEAN;
         }else if(!(r->serial&1))return -EUCLEAN;
-        if(r->kind>2||(!r->kind&&(r->first||r->old_crc||r->wal_crc||r->fixed_count)))return -EUCLEAN;
+        if(r->kind>3||(!r->kind&&(r->first||r->old_crc||r->wal_crc||r->fixed_count))||
+           (r->kind!=3&&(r->packed_bytes||r->packed_crc)))return -EUCLEAN;
         /* Layout counts only actual accepted S decisions. A zero layout
          * still means the exact immutable native coordinates. F advances
          * content and SI but cannot advance or substitute a layout. */
@@ -86,7 +89,7 @@ static int ss_decode(const struct en_state *enp,const u8 *p,u8 *canonical,unsign
         /* Kind 2 is a bounded fixed pipeline. All uncheckpointed
          * generations have the same physical layout. Older readers fail
          * closed on this distinct kind. */
-        if(r->kind==2&&(r->base_layout!=r->layout||
+        if(r->kind>=2&&(r->base_layout!=r->layout||
            memcmp(r->base_mask,r->prior,496)))return -EUCLEAN;
         if(r->kind){
             u64 a=get_unaligned_le64(r->prior+496),b=get_unaligned_le64(r->next+496);
@@ -95,6 +98,11 @@ static int ss_decode(const struct en_state *enp,const u8 *p,u8 *canonical,unsign
             if(!r->gen||r->first>=enp->tp||!r->fixed_count||r->fixed_count>JOINT_FIXED_MAX||
                r->fixed_count>enp->tp-r->first||memcmp(r->prior,r->next,496)||
                !b||b<a||(b==a&&memcmp(r->prior+504,r->next+504,8)))return -EUCLEAN;
+            /* Validate the exact bounded storage prefix before any read.
+             * The Rust canonical codec will check the internal extent,
+             * all dictionary references, padding, and logical length. */
+            if(r->kind==3&&(r->packed_bytes<16||
+               r->packed_bytes>(2*r->fixed_count-1)*B))return -EUCLEAN;
         }
     }
     if(!ps_valid(enp,r->next)||(!head&&(!ps_valid(enp,r->prior)||!ps_valid(enp,r->base_mask)||

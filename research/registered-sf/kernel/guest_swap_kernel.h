@@ -55,7 +55,8 @@ struct typed_work {
     u64 old_layout,new_layout;
     size_t pipe_first,pipe_count;
     u8 sc_home[2*B];__le32 sp_next[EN_MAX_TARGET_PAGES];
-    u8 fixed_payload[2*JOINT_FIXED_MAX*B]; /* packed OLD then NEW physical blocks */
+    u8 fixed_payload[2*JOINT_FIXED_MAX*B]; /* full OLD then NEW physical blocks */
+    size_t packed_bytes;
     u8 prior[RMASK],next[RMASK];
     u8 desc[DES_BYTES],a[B],b[B],expected_old[2*B],expected_new[2*B],
        dirty_guard[2*B],decoded[1024],raw_plan[2*B],mft_bits[8192],vol_bits[B];
@@ -196,31 +197,52 @@ module_param(joint_fixed_wave,bool,0400);
  * C remains the most recent *stable* checkpoint, not a volatile hint. */
 static bool joint_fixed_pipeline;
 module_param(joint_fixed_pipeline,bool,0400);
+static bool joint_fixed_pack;
+module_param(joint_fixed_pack,bool,0400);
+static bool joint_fixed_late_checkpoint;
+module_param(joint_fixed_late_checkpoint,bool,0400);
+extern int rntfs_fixed_pack(const u8 *,size_t,u8 *,size_t);
+extern int rntfs_fixed_unpack(const u8 *,size_t,size_t,u8 *,size_t);
+extern int rntfs_fixed_verify(const u8 *,size_t,size_t,const u8 *,size_t);
 static bool joint_fixed_trace;
 module_param(joint_fixed_trace,bool,0400);
 static int joint_wal_write(struct super_block *sb,struct typed_work *w,u64 gen,size_t count)
 {
-    struct rntfs_sb *mnt=sb->s_fs_info;u64 at=joint_bank(mnt->profile,gen);int rc;size_t i;
+    struct rntfs_sb *mnt=sb->s_fs_info;u64 at=joint_bank(mnt->profile,gen);int rc;size_t i,pages=2*count;
+    const u8 *payload=w->fixed_payload;
     if(!count||count>JOINT_FIXED_MAX)return -EUCLEAN;
+    if(w->packed_bytes){
+        if(w->packed_bytes>(2*count-1)*B)return -EUCLEAN;
+        pages=DIV_ROUND_UP(w->packed_bytes,B);payload=w->desc;
+    }
     lockdep_assert_held(&mnt->write_lock);
     if(joint_fixed_wave){
         /* Exact aligned, contiguous bank prefix; complete all writes
          * before the unchanged WAL fence or return an error. */
-        rc=rntfs_write_disk_run(sb,at,w->fixed_payload,2*count*B);if(rc)return rc;
-    }else for(i=0;i<2*count;i++){
-        rc=rntfs_write_disk_raw(sb,at+i*B,w->fixed_payload+i*B,B);if(rc)return rc;
+        rc=rntfs_write_disk_run(sb,at,payload,pages*B);if(rc)return rc;
+    }else for(i=0;i<pages;i++){
+        rc=rntfs_write_disk_raw(sb,at+i*B,payload+i*B,B);if(rc)return rc;
     }
     return fence(sb);
 }
 static int joint_check_clean(struct super_block *sb,struct typed_work *w,const struct ss_rec *d)
 {
     struct rntfs_sb *mnt=sb->s_fs_info;u64 at=joint_bank(mnt->profile,d->gen),p;int rc;
-    size_t i,n=d->fixed_count;
-    /* Both fixed kinds use identical immutable OLD+NEW bank geometry.
-     * ss_verify_open has already required CLOSED and an exact C for F. */
-    if((d->kind!=1&&d->kind!=2)||d->first>=PS_N||!n||n>JOINT_FIXED_MAX||n>PS_N-d->first)return -EUCLEAN;
-    for(i=0;i<2*n;i++){
-        rc=rntfs_read_disk(sb,at+i*B,w->fixed_payload+i*B,B);if(rc)return rc;
+    size_t i,n=d->fixed_count,pages;u8 *payload=w->fixed_payload;
+    /* ss_verify_open has already required CLOSED and an exact C for
+     * every fixed kind. Packed kind 3 recovers *both* full images exactly. */
+    if(d->kind<1||d->kind>3||d->first>=PS_N||!n||n>JOINT_FIXED_MAX||n>PS_N-d->first)return -EUCLEAN;
+    pages=2*n;
+    if(d->kind==3){
+        if(d->packed_bytes<16||d->packed_bytes>(2*n-1)*B)return -EUCLEAN;
+        pages=DIV_ROUND_UP(d->packed_bytes,B);payload=w->desc;
+    }
+    for(i=0;i<pages;i++){
+        rc=rntfs_read_disk(sb,at+i*B,payload+i*B,B);if(rc)return rc;
+    }
+    if(d->kind==3){
+        if(typed_crc(payload,pages*B)!=d->packed_crc)return -EUCLEAN;
+        rc=rntfs_fixed_unpack(payload,pages*B,d->packed_bytes,w->fixed_payload,2*n*B);if(rc)return rc;
     }
     if(typed_crc(w->fixed_payload,n*B)!=d->old_crc||
        typed_crc(w->fixed_payload+n*B,n*B)!=d->sum||
@@ -320,15 +342,21 @@ static int typed_map(struct inode *inode,u64 epoch)
 static int pipe_verify(struct super_block *sb,const struct typed_active *a,struct typed_work *scratch)
 {
     struct rntfs_sb *mnt=sb->s_fs_info;const struct typed_work *src=a->w;
-    size_t i,n=src->pipe_count;u64 at=joint_bank(mnt->profile,a->generation);int rc;
+    size_t i,n=src->pipe_count,pages;u64 at=joint_bank(mnt->profile,a->generation);int rc;
+    const u8 *payload=src->fixed_payload;
     if(!a->fixed_pipe||!mnt->sp_crc||!n||n>JOINT_FIXED_MAX||src->pipe_first>=PS_N||
        n>PS_N-src->pipe_first||a->generation!=mnt->typed_epoch||
        src->new_layout!=mnt->typed_layout||mnt->sc_layout!=mnt->typed_layout||
        memcmp(mnt->sc_mask,src->next,496)||
        memcmp(src->next,mnt->range_side,RMASK))return -EUCLEAN;
-    for(i=0;i<2*n;i++){
+    pages=2*n;
+    if(src->packed_bytes){
+        if(src->packed_bytes>(2*n-1)*B)return -EUCLEAN;
+        pages=DIV_ROUND_UP(src->packed_bytes,B);payload=src->desc;
+    }
+    for(i=0;i<pages;i++){
         rc=rntfs_read_disk(sb,at+i*B,scratch->a,B);if(rc)return rc;
-        if(memcmp(scratch->a,src->fixed_payload+i*B,B))return -EUCLEAN;
+        if(memcmp(scratch->a,payload+i*B,B))return -EUCLEAN;
     }
     for(i=0;i<n;i++){
         u64 p=rphys(mnt,src->next,src->pipe_first+i);
@@ -409,6 +437,8 @@ static int typed_buffered_setup(struct super_block *sb)
     struct rntfs_sb *mnt=sb->s_fs_info;
     if(PAGE_SIZE!=B||typed_delay_ms>60000||joint_policy>2||admission_mode>2||!joint_fixed_pages||joint_fixed_pages>JOINT_FIXED_MAX||mnt->redo||mnt->journal||mnt->redo_async)return -EOPNOTSUPP;
     size_t cap;
+    if((joint_fixed_pack&&(!joint_fixed_pipeline||!joint_fixed_wave))||
+       (joint_fixed_late_checkpoint&&!joint_fixed_pipeline))return -EOPNOTSUPP;
     if(!s_window_pages||s_window_pages>EN_MAX_RESERVE_PAGES ||
        PS_K>RNTFS_ARENA_WB_PAGES)return -EOPNOTSUPP;
     cap=min_t(size_t,PS_K-!!(mnt->profile->logical[0]%B),s_window_pages);
@@ -580,7 +610,7 @@ static int typed_publish_locked(struct inode *inode,struct rntfs_buffered_batch 
     struct typed_active *a=NULL;struct typed_work *w=NULL;u8 *future=NULL;
     struct typed_choice s={};struct ss_rec *decision=NULL;size_t mapsz=rntfs_file_state_size(),i;
     u64 epoch=mnt->typed_epoch,fixed_phys[JOINT_FIXED_MAX]={};
-    int rc=-EUCLEAN;u32 payload_sum=0;size_t first=0;bool fixed=false;
+    int rc=-EUCLEAN;u32 payload_sum=0;size_t first=0,wal_pages=0;bool fixed=false;
     const char *why="S";
     lockdep_assert_held(&mnt->write_lock);
     if(!mnt->sp_crc||mnt->typed_pin!=inode||typed_map(inode,epoch)||!mapsz||mapsz>4096)return rc;
@@ -605,9 +635,9 @@ static int typed_publish_locked(struct inode *inode,struct rntfs_buffered_batch 
             rc=typed_drain_locked(mnt,"joint-f4");if(rc)goto out;
         }
         memcpy(w->next,w->prior,RMASK);
-    }else if(mnt->typed_pending&&mnt->typed_pending->fixed_pipe){
-        /* Do not exchange the ownership of a selected fixed DATA page;
-         * the pipeline must have a stable native checkpoint first. */
+    }else if(!joint_fixed_late_checkpoint&&mnt->typed_pending&&mnt->typed_pending->fixed_pipe){
+        /* The original conservative route drains before the pure builder.
+         * The opt-in late path first asks whether a future S FILE fits. */
         rc=typed_drain_locked(mnt,"pipe-to-S");if(rc)goto out;
     }
     {
@@ -624,12 +654,20 @@ static int typed_publish_locked(struct inode *inode,struct rntfs_buffered_batch 
         /* Exact old proof succeeded; only the future builder's native
          * capacity failed. No payload or decision was written. */
         fixed=true;why="native-capacity";
-        rc=typed_drain_locked(mnt,"joint-f4");if(rc)goto out;
+        if(!joint_fixed_late_checkpoint||!mnt->typed_pending||!mnt->typed_pending->fixed_pipe){
+            rc=typed_drain_locked(mnt,"joint-f4");if(rc)goto out;
+        }
         memcpy(w->next,w->prior,496); /* retain the proposed content time */
         w->new_layout=w->old_layout;
         rc=expected(mnt,w,epoch);
     }
     if(rc)goto out;
+    /* expected() only derives the immutable old/future FILE and guard.
+     * Before actual admission/writes of a feasible S, checkpoint every
+     * previous F. A capacity fallback leaves ownership unchanged. */
+    if(!fixed&&mnt->typed_pending&&mnt->typed_pending->fixed_pipe){
+        rc=typed_drain_locked(mnt,"pipe-to-S");if(rc)goto out;
+    }
     rc=native_future_admit(inode,w,future,mapsz);if(rc)goto out;
     /* The complete future parser, physical destinations, preservation of
      * unrelated records and both possible masks are validated before OPEN. */
@@ -686,7 +724,28 @@ static int typed_publish_locked(struct inode *inode,struct rntfs_buffered_batch 
         decision->kind=joint_fixed_pipeline?2:1;decision->first=first;decision->fixed_count=n;
         w->pipe_first=first;w->pipe_count=n;
         decision->old_crc=typed_crc(w->fixed_payload,n*B);decision->wal_crc=typed_crc(w->fixed_payload,2*n*B);
+        if(joint_fixed_pack){
+            /* Full physical OLD+NEW already passed exact source checks.
+             * Only a smaller, canonical lossless storage representation
+             * may be chosen, and all old/new/whole digests remain raw. */
+            rc=rntfs_fixed_pack(w->fixed_payload,2*n*B,w->desc,2*n*B);
+            if(rc<0)goto out;
+            if(rc){
+                if(rc>(2*n-1)*B){rc=-EUCLEAN;goto out;}
+                w->packed_bytes=rc;
+                /* Walk the canonical decoded stripes and compare every
+                 * byte to the original OLD+NEW before publishing D.
+                 * The existing descriptor scratch holds the encoded
+                 * bank; no extra per-transaction DATA allocation. */
+                rc=rntfs_fixed_verify(w->desc,DIV_ROUND_UP(w->packed_bytes,B)*B,
+                                      w->packed_bytes,w->fixed_payload,2*n*B);
+                if(rc)goto out;
+                decision->kind=3;decision->packed_bytes=w->packed_bytes;
+                decision->packed_crc=typed_crc(w->desc,DIV_ROUND_UP(w->packed_bytes,B)*B);
+            }
+        }
     }
+    if(fixed)wal_pages=w->packed_bytes?DIV_ROUND_UP(w->packed_bytes,B):2*batch->count;
     rc=ss_open(sb,w);if(rc)goto out;
     s=(struct typed_choice){.seq=epoch+1,.attempt=epoch+1,.old_epoch=epoch,.state=ACTIVE};
     if(fixed){
@@ -749,8 +808,8 @@ static int typed_publish_locked(struct inode *inode,struct rntfs_buffered_batch 
         }
         pr_info("JOINT_ROUTE epoch=%llu F first=%zu pages=%zu reason=%s\n",mnt->typed_epoch,first,batch->count,why);
         if(joint_fixed_trace)pr_info("F4_TRANSPORT wave=%u payload_pages=%zu home_pages=%zu completion_groups=%zu\n",
-                joint_fixed_wave,2*batch->count,batch->count,
-                joint_fixed_wave?(size_t)2:3*batch->count);
+                joint_fixed_wave,wal_pages,batch->count,
+                joint_fixed_wave?(size_t)2:wal_pages+batch->count);
         goto out;
     }
     pr_info("JOINT_ROUTE epoch=%llu S first=%zu pages=%zu reason=S\n",mnt->typed_epoch,first,batch->count);

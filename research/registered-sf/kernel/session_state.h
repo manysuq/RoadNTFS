@@ -72,7 +72,7 @@ static int ss_decide(struct super_block *sb,struct typed_work *w,struct ss_rec *
     struct rntfs_sb *mnt=sb->s_fs_info;
     if(!(mnt->ss_serial&1)||next!=mnt->typed_epoch+1||next>LIMIT_EPOCH)return -EUCLEAN;
     if(w->old_layout!=mnt->typed_layout||w->new_layout!=w->old_layout+!d->kind)return -EUCLEAN;
-    if(d->kind==2&&(mnt->sc_epoch>=next||next-mnt->sc_epoch>SUPER_DEPTH||
+    if(d->kind>=2&&(mnt->sc_epoch>=next||next-mnt->sc_epoch>SUPER_DEPTH||
        mnt->sc_layout!=w->old_layout||memcmp(mnt->sc_mask,w->prior,496)))return -EUCLEAN;
     d->serial=mnt->ss_serial;d->gen=next;d->sum=payload;
     d->prior_layout=w->old_layout;d->layout=w->new_layout;d->base_layout=mnt->sc_layout;

@@ -48,14 +48,42 @@ def pressure(f,seed,logical):
     assert last is not None
     assert not add(last)
     return jobs
-def model(f,seed,logical,jobs,stamps,policy,cap,separate,*,one_mount=False,fixed_pipeline=False,fixed_worker=False):
+def payload(call,count,entropy=False):
+    if not entropy:
+        return bytes((call*57+(i//B)*29+(i%B)*5)&255 for i in range(count))
+    # Independent integer SplitMix64, not the kernel dictionary.
+    mask=(1<<64)-1;step=0x9e3779b97f4a7c15
+    state=0xd6e8feb86659fd93^((call*step)&mask)
+    out=bytearray()
+    for _ in range((count+7)//8):
+        state=(state+step)&mask
+        x=state;x=((x^(x>>30))*0xbf58476d1ce4e5b9)&mask
+        x=((x^(x>>27))*0x94d049bb133111eb)&mask;x^=x>>31
+        out.extend(struct.pack('<Q',x))
+    return bytes(out[:count])
+def pack_exact(raw):
+    # Literal independent first-use dictionary. No hash-table or kernel
+    # FFI shared with the Rust implementation.
+    assert len(raw) in (2*B,4*B,6*B,8*B)
+    chunks=[raw[i:i+256]for i in range(0,len(raw),256)]
+    dictionary=[];index={}
+    indices=[]
+    for z in chunks:
+        if z not in index:index[z]=len(dictionary);dictionary.append(z)
+        indices.append(index[z])
+    used=16+len(indices)+256*len(dictionary)
+    if (used+B-1)//B>=len(raw)//B:return None
+    data=struct.pack('<4sIHHI',b'FPC1',used,len(indices),len(dictionary),0)+bytes(indices)+b''.join(dictionary)
+    assert len(data)==used and b''.join(dictionary[i]for i in indices)==raw
+    return used,data+bytes((-used)%B)
+def model(f,seed,logical,jobs,stamps,policy,cap,separate,*,one_mount=False,fixed_pipeline=False,fixed_worker=False,fixed_pack=False,fixed_late=False,entropy=False,packed_witness=None):
     a,b=logical;n,k=((x+B-1)//B for x in logical);tail=a%B;assert tail==b%B
     lcn=flatten(f['origins'][0])+flatten(f['origins'][1]);T=list(range(n));Q=list(range(n,n+k))
     pos,base=records(f,seed);rec=list(base);truth=bytearray(seed)
     ctl=f['ranges'][2];mask=bytes(512);tag=0;epoch=0;cs=ce=ct=0;cm=bytes(512);hs=0
     rank=call=lay=cl=0;routes=[];checkpoints=[];homes=[];layouts=[];pending_fixed=False
     assert not fixed_pipeline or separate
-    assert not fixed_worker or fixed_pipeline
+    assert not(fixed_worker or fixed_pack or fixed_late)or fixed_pipeline
     codec=gate if separate else gate.multi
     def wire(cookie,kind,*args,**kw):
         if separate:
@@ -83,18 +111,17 @@ def model(f,seed,logical,jobs,stamps,policy,cap,separate,*,one_mount=False,fixed
         dirty={};who={}
         for off,count in group:
             assert 0<=off<a and off+count<=a
-            call+=1
+            call+=1;data=payload(call,count,entropy)
             if off%B==0 and count%B==0:
-                # Exact same repeating byte oracle, for full aligned pages.
                 for j in range(count//B):
                     v=off//B+j
-                    dirty[v]=bytearray(bytes((call*57+j*29+i*5)&255 for i in range(256))*16)
+                    dirty[v]=bytearray(data[j*B:(j+1)*B])
                     who[v]=call
             else:
                 for i in range(count):
                     v,j=divmod(off+i,B)
                     if v not in dirty:dirty[v]=bytearray(block(T[v]))
-                    dirty[v][j]=(call*57+(i//B)*29+(i%B)*5)&255;who[v]=call
+                    dirty[v][j]=data[i];who[v]=call
         windows=[]
         for v in sorted(dirty):
             if windows and v==windows[-1][-1]+1 and len(windows[-1])<k-bool(tail):windows[-1].append(v)
@@ -105,7 +132,7 @@ def model(f,seed,logical,jobs,stamps,policy,cap,separate,*,one_mount=False,fixed
             if fixed:
                 # A native-capacity fallback first attempted S and drains
                 # a preceding fixed run before that native builder.
-                if not fixed_pipeline or not pending_fixed or why=='native-capacity':checkpoint()
+                if not fixed_pipeline or not pending_fixed or (why=='native-capacity'and not fixed_late):checkpoint()
             elif pending_fixed:checkpoint()
             old=[];new=[];delta=[]
             for j,v in enumerate(win):
@@ -126,15 +153,21 @@ def model(f,seed,logical,jobs,stamps,policy,cap,separate,*,one_mount=False,fixed
             whole=rg.typed.crc(b''.join(struct.pack('<I',rg.typed.crc(block(c)))for c in T))
             epoch+=1
             fixed_data=(win[0],b"".join(old),b"".join(new))if fixed else None
+            packed=None
             if fixed:
                 assert 1<=len(old)==len(new)==len(win)<=cap
                 bank=ctl+(22+8*(epoch%2))*B
-                truth[bank:bank+2*len(win)*B]=b"".join(old+new)
+                rawbody=b"".join(old+new)
+                packed=pack_exact(rawbody)if fixed_pack else None
+                body=packed[1]if packed else rawbody
+                truth[bank:bank+len(body)]=body
+                if packed_witness is not None:packed_witness.append((epoch,2*len(win),len(body)//B,packed[0]if packed else 0))
             z=wire(f['cookie'],0,hs,epoch,rg.typed.crc(b''.join(delta)),prior,mask,
                          base_epoch=ce,base_serial=cs,base_tag=ct,whole=whole,prev=tag,base_mask=cm,fixed=fixed_data)
             if fixed and fixed_pipeline:
                 z=bytearray(z);assert struct.unpack_from('<I',z,1116)[0]==1
-                struct.pack_into('<I',z,1116,2)
+                struct.pack_into('<I',z,1116,3 if packed else 2)
+                if packed:struct.pack_into('<II',z,1672,packed[0],rg.typed.crc(packed[1]))
                 struct.pack_into('<I',z,B-4,rg.typed.crc(z[:-4]))
                 z=bytes(z)
             tag=struct.unpack_from('<I',z,B-4)[0];replicas(4+2*(epoch%2),z)

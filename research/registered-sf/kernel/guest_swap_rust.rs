@@ -798,3 +798,37 @@ pub unsafe extern "C" fn rntfs_range_expected(state:*const c_void,bind:*const c_
     let bound=unsafe{&*bind.cast::<OriginState>()};
     match range_expected(v,bound,[target,reserved],[ts,rs],epoch,layout,p,b,m,w,d){Ok(())=>0,Err(e)=>e}
 }
+
+// SPDX-License-Identifier: GPL-2.0-only
+#[path = "fixed_pack.rs"]
+mod fixed_pack;
+
+fn distinct_slices(a:*const u8,an:usize,b:*mut u8,bn:usize)->bool{
+    if a.is_null()||b.is_null(){return false;}
+    let x=a as usize;let y=b as usize;
+    match (x.checked_add(an),y.checked_add(bn)){
+        (Some(xe),Some(ye))=>xe<=y||ye<=x,
+        _=>false,
+    }
+}
+#[no_mangle]
+pub unsafe extern "C" fn rntfs_fixed_pack(raw:*const u8,n:usize,packed:*mut u8,cap:usize)->i32{
+    if n<2*B||n>8*B||n%(2*B)!=0||cap!=n||!distinct_slices(raw,n,packed,cap){return EINVAL;}
+    let a=unsafe{slice::from_raw_parts(raw,n)};let b=unsafe{slice::from_raw_parts_mut(packed,cap)};
+    match fixed_pack::encode(a,b){Ok(v)=>v as i32,Err(_)=>EINVAL}
+}
+#[no_mangle]
+pub unsafe extern "C" fn rntfs_fixed_unpack(packed:*const u8,storage:usize,used:usize,raw:*mut u8,n:usize)->i32{
+    if n<2*B||n>8*B||n%(2*B)!=0||storage==0||storage>n-B||storage%B!=0||
+       used>storage||!distinct_slices(packed,storage,raw,n){return EINVAL;}
+    let a=unsafe{slice::from_raw_parts(packed,storage)};let b=unsafe{slice::from_raw_parts_mut(raw,n)};
+    match fixed_pack::decode(a,used,b){Ok(())=>0,Err(_)=>EUCLEAN}
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn rntfs_fixed_verify(packed:*const u8,storage:usize,used:usize,raw:*const u8,n:usize)->i32{
+    if n<2*B||n>8*B||n%(2*B)!=0||storage==0||storage>n-B||storage%B!=0||
+       used>storage||!distinct_slices(packed,storage,raw.cast_mut(),n){return EINVAL;}
+    let a=unsafe{slice::from_raw_parts(packed,storage)};let b=unsafe{slice::from_raw_parts(raw,n)};
+    match fixed_pack::verify(a,used,b){Ok(())=>0,Err(_)=>EUCLEAN}
+}
