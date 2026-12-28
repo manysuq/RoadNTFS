@@ -21,7 +21,7 @@ def logical(original,spare,origins,width):
             target[j*B:(j+1)*B]=p*16
     lcn=st.flatten(origins[0])+st.flatten(origins[1])
     return bytes(target),bytes(other),[st.compact([lcn[i]for i in ids])for ids in (tids,qids)]
-def main(smod,fmod,smoke=False,clean_smoke=False,profile=False,wave=False,ordinary_wave=False,shape=1,split=True,restore_compare=False):
+def main(smod,fmod,smoke=False,clean_smoke=False,profile=False,wave=False,ordinary_wave=False,shape=1,split=True,restore_compare=False,borrow_compare=False):
     assert __debug__ and os.geteuid()!=0
     assert all(x.is_file()and not x.is_symlink()for x in ((smod,)if ordinary_wave else (smod,fmod)))
     k=Path(os.environ['RK_SWAP_MODULES']);v,res=rg.payload();res=res[:2048*B]
@@ -41,6 +41,9 @@ def main(smod,fmod,smoke=False,clean_smoke=False,profile=False,wave=False,ordina
         if restore_compare:
             body=body.replace('access("/wave",F_OK)==0?"typed_delay_ms=60000 s_window_pages=2048 extent_submit=1"',
                               'access("/restore",F_OK)==0?"typed_delay_ms=60000 s_window_pages=2048 extent_submit=1 restore_wave=1":access("/wave",F_OK)==0?"typed_delay_ms=60000 s_window_pages=2048 extent_submit=1"')
+        if borrow_compare:
+            body=body.replace('access("/wave",F_OK)==0?"typed_delay_ms=60000 s_window_pages=2048 extent_submit=1"',
+                              'access("/borrow",F_OK)==0?"typed_delay_ms=60000 s_window_pages=2048 extent_submit=1 borrow_folios=1":access("/wave",F_OK)==0?"typed_delay_ms=60000 s_window_pages=2048 extent_submit=1"')
         idx=body.rindex(' stop(1);return 0;')
         body=body[:idx]+''' if(!stock&&!mode){int nr=klogctl(3,msgs,sizeof(msgs)-1);ck(nr>0,"log");msgs[nr]=0;char *str=msgs;
   while((str=strstr(str,"RANGE_DATA pages="))!=NULL){unsigned n=0;ck(sscanf(str,"RANGE_DATA pages=%u",&n)==1,"actual selected size");printf("WB %u\\n",n);str++;}
@@ -48,6 +51,8 @@ def main(smod,fmod,smoke=False,clean_smoke=False,profile=False,wave=False,ordina
 '''+body[idx:]
         if restore_compare:
             body=body.replace('char *str=msgs;', 'char *str=msgs;int rw=strstr(msgs,"SUPER_CRC_WAVE pages=4096")!=NULL;ck(rw==(access("/restore",F_OK)==0),"exact checksum wave selection");printf("RESTORE_WAVE %d\\n",rw);')
+        if borrow_compare:
+            body=body.replace('char *str=msgs;', 'char *str=msgs;char *src=strstr(msgs,"S_SOURCE borrowed=");int borrow=0;size_t stage=0;ck(src&&sscanf(src,"S_SOURCE borrowed=%d stage_bytes=%zu",&borrow,&stage)==2&&borrow==(access("/borrow",F_OK)==0)&&stage==(borrow?0:8*1024*1024),"actual staging");printf("S_STAGE %zu\\n",stage);')
         if profile:
             body=body.replace('static char msgs[1<<20];','static char msgs[1<<20];\nstatic uint64_t cpuns(void){struct timespec t;ck(!clock_gettime(CLOCK_PROCESS_CPUTIME_ID,&t),"cpu");return (uint64_t)t.tv_sec*1000000000+t.tv_nsec;}')
             body=body.replace('unsigned nsync=0;','unsigned nsync=0;uint64_t p_cpu=0,f_cpu=0,cpu0,open_cpu,end_cpu;')
@@ -68,9 +73,10 @@ def main(smod,fmod,smoke=False,clean_smoke=False,profile=False,wave=False,ordina
             if mode=='stock':entries+=stockfiles
             elif mode.startswith('S'):
                 entries.extend([('rust_ntfs.ko',0o100400,s_ko,0,0),('roadntfs-test-pin',0o100400,pin,0,0)])
-                if mode in ('S8','S8wave','S8read'):entries.append(('wide',0o100400,b'1',0,0))
-                if mode in ('S8wave','S8read'):entries.append(('wave',0o100400,b'1',0,0))
+                if mode in ('S8','S8wave','S8read','S8borrow'):entries.append(('wide',0o100400,b'1',0,0))
+                if mode in ('S8wave','S8read','S8borrow'):entries.append(('wave',0o100400,b'1',0,0))
                 if mode=='S8read':entries.append(('restore',0o100400,b'1',0,0))
+                if mode=='S8borrow':entries.append(('borrow',0o100400,b'1',0,0))
             else:entries.extend([('rust_ntfs.ko',0o100400,f_ko,0,0),('generic',0o100400,b'1',0,0)])
             for mark in markers:entries.append((mark,0o100400,b'1',0,0))
             dst=z/(name+'.gz');dst.write_bytes(rg.typed.newc(entries));return dst
@@ -87,12 +93,12 @@ def main(smod,fmod,smoke=False,clean_smoke=False,profile=False,wave=False,ordina
                 for name,want in [('stream.bin',v[0]),('lab-reserved.bin',res)]:assert nt.cli('ntfscat',str(img),'/'+name)==want
         seedhash=[hashlib.sha256(q).hexdigest()for q in (original,generic)if q is not None]
         print('WIDE_SEED '+json.dumps(dict(sha256=seedhash,arena=arena,target=phys[0],reserve=phys[1],s_ko_sha256=hashlib.sha256(s_ko).hexdigest(),f_ko_sha256=hashlib.sha256(f_ko).hexdigest()if f_ko else None,fragment_profile=shape,split_native_groups=split)),flush=True)
-        order=['S8wave','S8read','stock'] if restore_compare else ['S8','S8wave','stock'] if ordinary_wave else ['S1','S8','S8wave','stock']if wave else ['S1','S8','stock']if profile else ['S1','S8'] if clean_smoke else ['S1','S8','F','stock'];rows=[]
+        order=['S8wave','S8borrow','stock'] if borrow_compare else ['S8wave','S8read','stock'] if restore_compare else ['S8','S8wave','stock'] if ordinary_wave else ['S1','S8','S8wave','stock']if wave else ['S1','S8','stock']if profile else ['S1','S8'] if clean_smoke else ['S1','S8','F','stock'];rows=[]
         for per_mib in ((False,) if clean_smoke or profile or restore_compare else (False,True)):
             rounds=1 if smoke or clean_smoke or (per_mib and not ordinary_wave) else len(order)
             workload='fsync-per-MiB' if per_mib else 'fsync-once'
             roots={m:rd(m+str(per_mib),m,['per_mib']if per_mib else [])for m in order}
-            goals={m:logical(v[0],res,f['origins'],256 if m=='S1'or per_mib else 2048)for m in ('S1','S8','S8wave','S8read')}
+            goals={m:logical(v[0],res,f['origins'],256 if m=='S1'or per_mib else 2048)for m in ('S1','S8','S8wave','S8read','S8borrow')}
             target=goals['S1'][0];assert target==goals['S8'][0]
             with open(os.environ['POOL_TIMING_LOCK'],'a')as lk:
                 fcntl.flock(lk,fcntl.LOCK_EX)
@@ -125,7 +131,7 @@ def main(smod,fmod,smoke=False,clean_smoke=False,profile=False,wave=False,ordina
                             native=st.cc(z,'stock-check',readback.replace(anchor,native_clock+anchor))
                             nr=rg.typed.native_init(z,k,native,[target,expected_scratch]);rg.base.runvm(k,img,nr,readonly=True);assert img.read_bytes()==raw
                             native_checked=True
-                            if (clean_smoke and mode.startswith('S')) or (ordinary_wave and mode==('S8read'if restore_compare else 'S8wave')):
+                            if (clean_smoke and mode.startswith('S')) or (ordinary_wave and mode==('S8borrow'if borrow_compare else 'S8read'if restore_compare else 'S8wave')):
                                 reader=readback.replace('  module("/nls_utf8.ko");module("/ntfs3.ko");','  module("/rust_ntfs.ko");')
                                 reader=reader.replace('mount("/dev/vda","/mnt","ntfs3",MS_RDONLY|MS_NOSUID|MS_NODEV,"iocharset=utf8")','mount("/dev/vda","/mnt","rustntfs",MS_NOSUID|MS_NODEV|MS_NOATIME,"experimental_overwrite")')
                                 reader=reader.replace('same("/mnt/lab-reserved.bin","/scratch-expected");','')
@@ -141,6 +147,9 @@ def main(smod,fmod,smoke=False,clean_smoke=False,profile=False,wave=False,ordina
                                 road_clean=True
                                 print('WIDE_CLEAN '+json.dumps(dict(mode=mode,fragment_profile=shape,split_native_groups=split,profile=workload,actual_epoch_pages=wb,bytes_unchanged=len(raw),native_clocks=times,raw_sha256=hashlib.sha256(raw).hexdigest())),flush=True)
                         rec=dict(profile=workload,driver=mode,trial=trial+1,fragment_profile=shape,split_native_groups=split,**timing,fsync_ns=fs,pwrite_ns=pws,decision_pages=wb,mtime_100ns=times[0],ctime_100ns=times[1],native_remount=native_checked,road_clean_remount=road_clean)
+                        if borrow_compare and mode.startswith("S"):
+                            r=re.search(r"^S_STAGE (\d+)",log,re.M);assert r and int(r[1])==(0 if mode=="S8borrow"else 8388608)
+                            rec["private_staging_bytes"]=int(r[1])
                         if restore_compare and mode.startswith("S"):
                             r=re.search(r"^RESTORE_WAVE ([01])",log,re.M);assert r and int(r[1])==(mode=="S8read");rec["restore_wave"]=bool(int(r[1]))
                         if profile:
@@ -160,8 +169,9 @@ def main(smod,fmod,smoke=False,clean_smoke=False,profile=False,wave=False,ordina
                         rows.append(rec);print('WIDE_ROW ' +json.dumps(rec),flush=True)
 if __name__=='__main__':
     import argparse
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--s-module',type=Path,required=True);p.add_argument('--f-module',type=Path);p.add_argument('--smoke',action='store_true');p.add_argument('--clean-smoke',action='store_true');p.add_argument('--profile',action='store_true');p.add_argument('--wave',action='store_true');p.add_argument('--ordinary-wave',action='store_true');p.add_argument('--fragment-profile',type=int,choices=(0,1),default=1);p.add_argument('--same-mft-group',action='store_true');p.add_argument('--restore-compare',action='store_true');a=p.parse_args();assert not a.wave or a.profile
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--s-module',type=Path,required=True);p.add_argument('--f-module',type=Path);p.add_argument('--smoke',action='store_true');p.add_argument('--clean-smoke',action='store_true');p.add_argument('--profile',action='store_true');p.add_argument('--wave',action='store_true');p.add_argument('--ordinary-wave',action='store_true');p.add_argument('--fragment-profile',type=int,choices=(0,1),default=1);p.add_argument('--same-mft-group',action='store_true');p.add_argument('--restore-compare',action='store_true');p.add_argument('--borrow-compare',action='store_true');a=p.parse_args();assert not a.wave or a.profile
     assert not a.ordinary_wave or not (a.wave or a.profile or a.clean_smoke)
     assert a.ordinary_wave or a.f_module is not None
-    assert not a.restore_compare or a.ordinary_wave
-    main(a.s_module,a.f_module,a.smoke,a.clean_smoke,a.profile,a.wave,a.ordinary_wave,a.fragment_profile,not a.same_mft_group,a.restore_compare)
+    assert not (a.restore_compare or a.borrow_compare) or a.ordinary_wave
+    assert not (a.restore_compare and a.borrow_compare)
+    main(a.s_module,a.f_module,a.smoke,a.clean_smoke,a.profile,a.wave,a.ordinary_wave,a.fragment_profile,not a.same_mft_group,a.restore_compare,a.borrow_compare)

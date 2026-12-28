@@ -1,0 +1,153 @@
+{
+  "ordinary_concurrent": [
+    {
+      "shape": 0,
+      "wait_count": 6,
+      "actual_ranges": [
+        [
+          0,
+          2048
+        ],
+        [
+          480,
+          1568
+        ],
+        [
+          0,
+          2048
+        ],
+        [
+          0,
+          2048
+        ],
+        [
+          0,
+          2048
+        ],
+        [
+          0,
+          2048
+        ],
+        [
+          0,
+          2048
+        ],
+        [
+          0,
+          2048
+        ],
+        [
+          0,
+          2048
+        ],
+        [
+          0,
+          2048
+        ],
+        [
+          0,
+          2048
+        ],
+        [
+          0,
+          2048
+        ],
+        [
+          3000,
+          1
+        ],
+        [
+          3000,
+          1
+        ]
+      ],
+      "pwrite_calls": 770,
+      "fsync_calls": 8,
+      "sync_file_range_calls": 6,
+      "full_target_sha256": "257a7d4c853a73aabab516fe7b02a5c8e910f6cb02ed5cb427a0c347e0935455",
+      "validated_native_reserve_sha256": "7b76d208647c9e0789a84cced76f419405f43947c6c4a0954fbc568d497713c4",
+      "native_clocks": [
+        136444736019540000,
+        136444736019540000
+      ],
+      "unchanged_clean_bytes": 134217728,
+      "raw_sha256": "433533b04fadc0cb3a29582a859f8c9cba066a4724d6d6ae7adb1c926560bbcd",
+      "ko_sha256": "0e15acefaaa4e330667acd2328c3d433978ed7da51392d73dde26b7cf376052b"
+    },
+    {
+      "shape": 1,
+      "wait_count": 6,
+      "actual_ranges": [
+        [
+          0,
+          2048
+        ],
+        [
+          320,
+          1728
+        ],
+        [
+          0,
+          2048
+        ],
+        [
+          0,
+          2048
+        ],
+        [
+          0,
+          2048
+        ],
+        [
+          0,
+          2048
+        ],
+        [
+          0,
+          2048
+        ],
+        [
+          0,
+          2048
+        ],
+        [
+          0,
+          2048
+        ],
+        [
+          0,
+          2048
+        ],
+        [
+          0,
+          2048
+        ],
+        [
+          0,
+          2048
+        ],
+        [
+          3000,
+          1
+        ],
+        [
+          3000,
+          1
+        ]
+      ],
+      "pwrite_calls": 770,
+      "fsync_calls": 8,
+      "sync_file_range_calls": 6,
+      "full_target_sha256": "257a7d4c853a73aabab516fe7b02a5c8e910f6cb02ed5cb427a0c347e0935455",
+      "validated_native_reserve_sha256": "7b76d208647c9e0789a84cced76f419405f43947c6c4a0954fbc568d497713c4",
+      "native_clocks": [
+        136444736019349999,
+        136444736019349999
+      ],
+      "unchanged_clean_bytes": 134217728,
+      "raw_sha256": "cdc33bbdce7f25e1720abe85557314d991a640db525e1524b9cf9374c643d4ae",
+      "ko_sha256": "0e15acefaaa4e330667acd2328c3d433978ed7da51392d73dde26b7cf376052b"
+    }
+  ],
+  "oracle": "exact target and native runlists, reserve every full page legitimate historical version of assigned VCN; stock readback plus default RoadNTFS clean no-edit remount"
+}
