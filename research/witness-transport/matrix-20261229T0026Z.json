@@ -1,0 +1,19 @@
+{
+  "source_revision": "36825729f2d5130481ea4cf1763f5d931c63c525",
+  "run_id": "cloud-20261229T0026Z",
+  "paired_complete": true,
+  "shadow_complete": true,
+  "paired_rows": 24,
+  "shadow_rows": 2,
+  "paired_groups": [
+    "dense-1",
+    "dense-2",
+    "dense-3",
+    "sparse-1",
+    "sparse-2",
+    "sparse-3"
+  ],
+  "native_readonly": 26,
+  "full_road_oracle": 20,
+  "witness_clean_reopen": 20
+}

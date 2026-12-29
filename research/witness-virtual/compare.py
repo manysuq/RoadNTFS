@@ -36,7 +36,7 @@ def run(args):
         assert args.fast_module.is_file()and not args.fast_module.is_symlink()
         mods['fast']=args.fast_module.read_bytes()
     assert len(set(mods.values()))==len(mods)
-    assert not args.shadow or args.fast_module
+    assert not (args.shadow or args.transport) or args.fast_module
     k=Path(os.environ['RK_SWAP_MODULES'])
     native_modules=[(Path(rel).name[:-4],0o100400,sp.check_output(['zstd','-dc',k/'kernel'/rel]),0,0)for rel in ('fs/nls/nls_utf8.ko.zst','fs/ntfs3/ntfs3.ko.zst')]
     with tempfile.TemporaryDirectory(prefix='rntfs-witness-clean-')as tmp:
@@ -49,12 +49,18 @@ def run(args):
         if args.fast_module:
             anchor='access("/adaptive",F_OK)==0?'
             source=source.replace(anchor,'access("/fast",F_OK)==0?"'+opts+' witness_clean=1 ws_fast=1":\naccess("/shadow",F_OK)==0?"'+opts+' witness_clean=1 ws_fast=1 ws_shadow=1":\n'+anchor)
+        if args.transport:
+            anchor='access("/adaptive",F_OK)==0?'
+            source=source.replace(anchor,'access("/wave",F_OK)==0?"'+opts+' witness_clean=1 ws_fast=1 ws_wave=1":\naccess("/wave_shadow",F_OK)==0?"'+opts+' witness_clean=1 ws_fast=1 ws_wave=1 ws_shadow=1":\n'+anchor)
         anchor='str=msgs;\n  while((str=strstr(str,"S_INTERVAL epoch="))'
         assert source.count(anchor)==1
         source=source.replace(anchor,'str=msgs;\n  if((str=strstr(str,"WITNESS_VIRTUAL ordinary-only"))!=NULL){char *e=strchr(str,\'\\n\');ck(e!=NULL,"capability");printf("CAP %.*s\\n",(int)(e-str),str);}\n  '+anchor)
         if args.fast_module:
             anchor='str=msgs;\n  while((str=strstr(str,"S_INTERVAL epoch="))'
             source=source.replace(anchor,'str=msgs;\n  if((str=strstr(str,"WS_FAST_COUNTS "))!=NULL){char *e=strchr(str,\'\\n\');ck(e!=NULL,"fast counters");printf("%.*s\\n",(int)(e-str),str);}\n  '+anchor)
+        if args.transport:
+            anchor='str=msgs;\n  while((str=strstr(str,"S_INTERVAL epoch="))'
+            source=source.replace(anchor,'str=msgs;\n  if((str=strstr(str,"WS_WAVE_COUNTS "))!=NULL){char *e=strchr(str,\'\\n\');ck(e!=NULL,"wave counters");printf("%.*s\\n",(int)(e-str),str);}\n  '+anchor)
         anchor='int f=open("/mnt/stream.bin",O_RDWR);'
         assert source.count(anchor)==1
         source=source.replace(anchor,'if(access("/verify",F_OK)==0){ck(!umount("/mnt"),"clean verify close");puts("WITNESS_CLEAN_REOPEN=PASS");stop(1);return 0;}\n '+anchor)
@@ -75,13 +81,13 @@ def run(args):
             before=sm.native_records(seed,f['ids'])
             assert len(seed)==128<<20
             for trial in range(args.trials):
-                modes=['shadow'] if args.shadow else ['strict','witness','fast','ntfs3'] if args.fast_module else ['strict','witness','split','ntfs3']
+                modes=(['wave_shadow'] if args.shadow else ['witness','fast','wave','ntfs3']) if args.transport else ['shadow'] if args.shadow else ['strict','witness','fast','ntfs3'] if args.fast_module else ['strict','witness','split','ntfs3']
                 n=(trial+(density=='dense'))%4;order=modes[n:]+modes[:n]
                 for mode in order:
                     w=d/f'{mode}-{trial}';w.mkdir();im=w/'disk.img';im.write_bytes(seed)
                     entries=[('dev',0o40755,b'',0,0),('dev/console',0o20600,b'',5,1),('mnt',0o40755,b'',0,0),('proc',0o40755,b'',0,0),('init',0o100755,exe,0,0)]
                     for flag in ('small','revisit','entropy', 'adaptive' if mode=='strict' else mode):entries.append((flag,0o100400,b'1',0,0))
-                    entries+=native_modules if mode=='ntfs3'else [('rust_ntfs.ko',0o100400,mods['fast' if mode in ('fast','shadow') else 'strict'if mode=='strict'else'witness'],0,0),('roadntfs-test-pin',0o100400,f['regpin'],0,0)]
+                    entries+=native_modules if mode=='ntfs3'else [('rust_ntfs.ko',0o100400,mods['fast' if mode in ('fast','shadow','wave','wave_shadow') else 'strict'if mode=='strict'else'witness'],0,0),('roadntfs-test-pin',0o100400,f['regpin'],0,0)]
                     rd=w/'writer.gz';rd.write_bytes(rg.typed.newc(entries))
                     with open(os.environ['POOL_TIMING_LOCK'],'a')as lk:
                         fcntl.flock(lk,fcntl.LOCK_EX);log=rg.base.runvm(k,im,rd)
@@ -95,7 +101,7 @@ def run(args):
                     if mode=='ntfs3':
                         ctl=f['ranges'][2];assert raw[ctl:ctl+38*B]==seed[ctl:ctl+38*B];want_res=r
                     else:
-                        witness=mode in ('witness','split','fast','shadow');cap=re.findall(r'CAP WITNESS_VIRTUAL ordinary-only atomic_min=(\d+) atomic_max=(\d+) split=(\d+)',log)
+                        witness=mode in ('witness','split','fast','shadow','wave','wave_shadow');cap=re.findall(r'CAP WITNESS_VIRTUAL ordinary-only atomic_min=(\d+) atomic_max=(\d+) split=(\d+)',log)
                         if witness:assert len(cap)==1 and int(cap[0][2])==(mode=='split')
                         else:assert not cap
                         expected,visible,routes,_,_,_=oracle.model(dict(f,image=im),seed,[len(v),len(r)],jobs,{e+1:m for e,_,m,c in measured},1,4,True,one_mount=True,fixed_pipeline=True,fixed_late=True,entropy=True,s_layout=2,witness_certificate=certificate if witness else None)
@@ -109,7 +115,7 @@ def run(args):
                     for name,val in [('stream.bin',truth),('lab-reserved.bin',want_res),('$Bitmap',bitmap)]: assert nt.cli('ntfscat',str(im),'/'+name)==val
                     native_rd=rg.typed.native_init(w,k,native,[bytes(truth),want_res]);rg.base.runvm(k,im,native_rd,readonly=True)
                     assert im.read_bytes()==raw
-                    if mode in ('witness','split','fast','shadow'):
+                    if mode in ('witness','split','fast','shadow','wave','wave_shadow'):
                         # Reopen with Road itself as well. This runs the latest
                         # vote-checker after all three banks have wrapped many
                         # times. Permit no changed byte from this extra mount.
@@ -119,22 +125,32 @@ def run(args):
                         assert im.read_bytes()==raw
                     row=dict(case=density,trial=trial+1,mode=mode,order=order,source_bytes=64*4*B,
                              exact_image=mode!='ntfs3',native_readonly=True,atomic=cap,
-                             seed_sha256=sm.sha(seed),module_sha256=sm.sha(native_modules[-1][2] if mode=='ntfs3'else mods['fast' if mode in ('fast','shadow') else 'strict'if mode=='strict'else'witness']),
+                             seed_sha256=sm.sha(seed),module_sha256=sm.sha(native_modules[-1][2] if mode=='ntfs3'else mods['fast' if mode in ('fast','shadow','wave','wave_shadow') else 'strict'if mode=='strict'else'witness']),
                              pwrite_ns=[j[1]for j in measured],fsync_ns=fs,**io)
                     if args.fast_module:
                         from guest_cpu import collect
                         row['cpu'],row['block_ms']=collect(log)
                         hits=re.findall(r'WS_FAST_COUNTS prior=(\d+) cursor=(\d+) scratch=(\d+) shadow=(\d+)',log)
-                        if mode in ('fast','shadow'):
+                        if mode in ('fast','shadow','wave','wave_shadow'):
                             assert len(hits)==1
-                            a,b,c,shadow_hit=map(int,hits[0]);assert a==b==62 and c>=60 and shadow_hit==(mode=='shadow')
+                            a,b,c,shadow_hit=map(int,hits[0]);assert a==b==62 and c>=60 and shadow_hit==(mode in ('shadow','wave_shadow'))
                             row['reuse']=[a,b,c,shadow_hit]
                         else:assert not hits
+                    if args.transport:
+                        wt=re.findall(r'WS_WAVE_COUNTS ([^\r\n]+)',log)
+                        if mode in ('fast','wave','wave_shadow'):
+                            assert len(wt)==1
+                            wd={k:int(v)for k,v in re.findall(r'(\w+)=(\d+)',wt[0])}
+                            grouped=mode in ('wave','wave_shadow')
+                            assert wd['mode']==grouped and wd['reads']==256 and wd['decisions']==64
+                            assert wd['groups']==(64 if grouped else 256) and wd['fences']==io['warm_flush']
+                            row['wave']=wd
+                        else:assert not wt
                     rows.append(row);print('WITNESS_ROW '+json.dumps(row),flush=True)
                     im.unlink()
         return rows
 if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__);p.add_argument('--strict',type=Path,required=True);p.add_argument('--witness',type=Path,required=True)
     p.add_argument('--density',choices=['dense','sparse'],nargs='+',default=['sparse','dense']);p.add_argument('--trials',type=int,default=3)
-    p.add_argument('--fast-module',type=Path);p.add_argument('--shadow',action='store_true')
+    p.add_argument('--fast-module',type=Path);p.add_argument('--shadow',action='store_true');p.add_argument('--transport',action='store_true')
     r=run(p.parse_args());print('WITNESS_CLEAN_PASS rows='+str(len(r)))
