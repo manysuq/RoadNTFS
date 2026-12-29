@@ -9,7 +9,7 @@ spec=importlib.util.spec_from_file_location('pair_fault',P)
 base=importlib.util.module_from_spec(spec);spec.loader.exec_module(base)
 writer,sm,pr,nt,B,R,a,rg=base.writer,base.sm,base.pr,base.nt,base.B,base.R,base.a,base.rg
 WRITES=[(181,0x71),(32,0x83),(800,0x95),(413,0xa7)]
-def guest(out,cold_policy=0,compiled_wave=False,typed_meta=False):
+def guest(out,cold_policy=0,compiled_wave=False,typed_meta=False,owned_cohort=False,owned_shadow=False):
     s=(P.parent/'fault_guest.c').read_text()
     s=s.replace('"DIRECT_WAVE_SUMMARY ",','"DIRECT_SCATTER_SUMMARY ","registered extent DATA completion returned ","DIRECT_WAVE_SUMMARY ",')
     i=s.index(' module("/rust_ntfs.ko",');j=s.index('\n',i)
@@ -19,7 +19,13 @@ def guest(out,cold_policy=0,compiled_wave=False,typed_meta=False):
     if typed_meta:
         assert compiled_wave and not cold_policy
         s=s.replace('ordinary_meta_wave=1"','ordinary_meta_wave=1 ordinary_native_meta_txn=1"')
-        s=s.replace('const char *tags[]={','const char *tags[]={"DIRECT_NATIVE_META_SUMMARY ",')
+        s=s.replace('const char *tags[]={','const char *tags[]={"DIRECT_NATIVE_META_SUMMARY ","DIRECT_OWNED_COHORT_SUMMARY ",')
+    if owned_cohort:
+        assert typed_meta
+        s=s.replace('ordinary_native_meta_txn=1"','ordinary_native_meta_txn=1 ordinary_owned_cohort=1"')
+    if owned_shadow:
+        assert owned_cohort
+        s=s.replace('ordinary_owned_cohort=1"','ordinary_owned_cohort=1 ordinary_scope_shadow=1 direct_projection_shadow=1 direct_locator_shadow=1"')
     if cold_policy:
         assert cold_policy in (1,2)
         s=s.replace('ordinary_scatter_epochs=1"',f'ordinary_scatter_epochs=1 ordinary_cold_policy={cold_policy}"')
@@ -32,6 +38,9 @@ def guest(out,cold_policy=0,compiled_wave=False,typed_meta=False):
     return exe.read_bytes()
 def main(args):
     typed_meta=getattr(args,'typed_meta',False)
+    owned_cohort=getattr(args,'owned_cohort',False);owned_shadow=getattr(args,'owned_shadow',False)
+    assert not owned_cohort or typed_meta
+    assert not owned_shadow or owned_cohort
     assert not typed_meta or (args.compiled_wave and not args.cold_policy)
     assert not args.compiled_wave or (not args.cold_policy and set(args.faults)<={'data-first','data-last','file','indx','flush'}), 'existing isolated ordinary error fixtures only'
     assert os.geteuid()!=0 and args.module.is_file()and not args.module.is_symlink()
@@ -41,7 +50,7 @@ def main(args):
     for pos,val in WRITES:truth[pos*B:(pos+4)*B]=bytes([val])*(4*B)
     truth=bytes(truth);rows=[]
     with tempfile.TemporaryDirectory(prefix='rntfs-scatter-eio-')as tmp:
-        z=Path(tmp);exe=guest(z,args.cold_policy,args.compiled_wave,typed_meta)
+        z=Path(tmp);exe=guest(z,args.cold_policy,args.compiled_wave,typed_meta,owned_cohort,owned_shadow)
         for density in args.density:
             d=z/density;d.mkdir()
             f=sm.gate.prep(d,True,[v]*3,r,0,bystanders=1024 if density=='dense'else 0)
@@ -79,11 +88,19 @@ def main(args):
                 data_failed=mode.startswith('data-')
                 bs=None if typed_meta else writer.bound_oracle(log,1,True,False)
                 raw_stamp=None if typed_meta else writer.raw_oracle(log,1,True,False)
-                native=None
+                native=None;owned=None
                 if typed_meta:
                     native=base.kv(log,'DIRECT_NATIVE_META_SUMMARY')
-                    assert native['enabled']==1 and native['state']==3 and native['prepares']==2 and native['commits']==native['aborts']==1 and native['shadows']==0,native
-                    assert native['resident']==native['engine']<native['legacy'],native
+                    assert native['enabled']==1 and native['state']==3 and native['prepares']==2 and native['commits']==native['aborts']==1 and native['shadows']==(2 if owned_shadow else 0),native
+                    if not owned_shadow:assert native['resident']==native['engine']<native['legacy'],native
+                    if 'DIRECT_OWNED_COHORT_SUMMARY ' in log:
+                        owned=base.kv(log,'DIRECT_OWNED_COHORT_SUMMARY')
+                        assert owned['enabled']==int(owned_cohort) and owned['state']==3 and owned['token']==0 and owned['mutable_alias']==int(not owned_cohort),owned
+                        if owned_cohort:
+                            assert 0<owned['owner_bytes']<owned['copy_engine_bytes'],owned
+                            assert owned['copy_prepares']==(2 if owned_shadow else 0) and owned['copy_commits']==(1 if owned_shadow else 0),owned
+                            assert owned['shadow_checks']==((7 if data_failed else 8) if owned_shadow else 0) and owned['shadow_state']==(3 if owned_shadow else 0),owned
+                    else:assert not owned_cohort
                 ps=base.kv(log,'DIRECT_PAIR_SUMMARY')
                 wave=None;compiled=None
                 if args.compiled_wave:
@@ -128,7 +145,7 @@ def main(args):
                     expect[at:at+4*B]=obs;outcomes[str(pos)]='old'if obs==seed[at:at+4*B]else'new'
                 assert raw==bytes(expect),'unexpected raw bytes outside exact guarded scatter epoch'
                 row=dict(case=density,fault=mode,locations=loc,data_positions=data,dirty_primary=g,dirty_mirror=mirror,result=result,
-                    writer=ds,pair=ps,bound=bs,raw_stamp=raw_stamp,standard=ss,outcomes=outcomes,exact_raw=True,cold_admission=admission,compiled_wave=wave,compiled=compiled,native_meta=native,
+                    writer=ds,pair=ps,bound=bs,raw_stamp=raw_stamp,standard=ss,outcomes=outcomes,exact_raw=True,cold_admission=admission,compiled_wave=wave,compiled=compiled,native_meta=native,owned_cohort=owned,
                     module_sha256=writer.sha(ko),postimage_sha256=writer.sha(raw),guest_sha256=writer.sha(exe),cfg=(w/'fault.conf').read_text())
                 rows.append(row);print('SCATTER_EIO_ROW '+json.dumps(row),flush=True)
                 if args.output:args.output.write_text(json.dumps(rows,indent=2)+'\n')
@@ -138,5 +155,7 @@ if __name__=='__main__':
     p.add_argument('--faults',nargs='+',choices=['data-first','data-last','file','indx','flush'],default=['data-first','data-last','file','indx','flush'])
     p.add_argument('--compiled-wave',action='store_true')
     p.add_argument('--typed-meta',action='store_true',help='same metadata fault, unified ordinary metadata transaction only')
+    p.add_argument('--owned-cohort',action='store_true',help='same error fixture, unique const-leased cohort')
+    p.add_argument('--owned-shadow',action='store_true',help='same error fixture, independent full copy shadow')
     p.add_argument('--cold-policy',type=int,choices=[0,1,2],default=0)
     p.add_argument('--output',type=Path);main(p.parse_args())
