@@ -9,13 +9,11 @@ implementation or a rule for arbitrary media.
 import argparse
 import collections
 import hashlib
-import importlib.util
 import io
 import json
 from pathlib import Path
 import stat
 import struct
-import sys
 import zipfile
 
 ARCHIVE = 'b39098444d6114610f414d6a5318c850bb30b98d56de2673f427377352cd1ac7'
@@ -223,6 +221,12 @@ class Reference:
         check(self.tails[0]['destination'] == self.tails[1]['destination'] == 47 and
               self.raw(47) == b'\xff'*PAGE,'sample missing circular destination')
         self.latest_tail = max(self.tails,key=lambda t:t['end_lsn'])['source']
+        # The old checkpoint must be present in both actual tail snapshots.
+        logical,off = self.parser.lsn_to_offset(self.rstr[1]['restart'])
+        end = off+self.hdr+112
+        check(logical == 47 and end <= min(self.pages[2][5],self.pages[3][5]) and
+              self.pages[2][0][off:end] == self.pages[3][0][off:end],
+              'previous checkpoint exact equality in both tail copies')
 
     def raw(self,i):
         check(0 <= i < len(self.log)//PAGE,'page range')
@@ -239,7 +243,7 @@ class Reference:
               self.dat <= off <= PAGE-self.hdr and off % 8 == 0,'LSN mapping')
         src = self.source(logical)
         b,last,flags,count,pos,nxt,end = self.pages[src]
-        h = unpack(b,off,'QQQIII IH'.replace(' ',''))
+        h = unpack(b,off,'QQQIIIIH')
         this,prev,undo,size,client,ty,tx,fl = h
         independent = self.parser.get_log_record_page_by_number(src).get_log_record_at_offset(off,self.hdr)
         check(h == (independent.get_this_lsn(),independent.get_client_previous_lsn(),
@@ -337,7 +341,12 @@ class Reference:
                 check(r.get_redo_operation() == 29+i and r.get_undo_operation() == 0 and
                       len(red) == n and not und,'checkpoint table-dump operation')
                 result = dict(lsn=lsn,bytes=n,physical_record_pages=hh['source_pages'])
-                if i != 1:
+                if i == 1:
+                    names = self.d.AttributeNamesDumpParser(red)
+                    check(names.find_name_by_index(24) is None,
+                          'MFT DATA open attribute unexpectedly named')
+                    result['mft_data_unnamed'] = True
+                else:
                     summary,entries = self.table(red)
                     result.update(summary)
                     if i == 0:
@@ -361,7 +370,23 @@ class Reference:
         actions = [r for r in records if isinstance(r,self.d.NTFSLogRecord)]
         by_lsn = {r.lsn:r for r in actions}
         updates = []
+        short_updates = []
         for r in actions:
+            if (r.get_redo_operation() == r.get_undo_operation() == 7 and
+                    r.get_redo_length() == r.get_undo_length() == 40 and
+                    r.get_record_offset() == 56 and r.get_attribute_offset() == 32 and
+                    r.get_target_block_size() == 2):
+                h,t,red,und = self.op(r.lsn)
+                n = r.calculate_mft_target_number()
+                m = volume.file(n)
+                si = [(p,l) for ty,p,l in attrs(m) if ty == 0x10]
+                check(n == 5 and len(si) == 1 and si[0][0] == 56 and
+                      u(m,si[0][0]+16,'I') == 48,'short native SI geometry')
+                diff = [i for i,(x,y) in enumerate(zip(red,und)) if x != y]
+                check(red == r.get_redo_data() and und == r.get_undo_data() and
+                      diff and max(diff) >= 16,'short native SI distinct effects')
+                short_updates.append(dict(lsn=r.lsn,file_record=n,logged_bytes=40,
+                                          changed_first=min(diff),changed_last=max(diff)))
             if not (r.get_redo_operation() == r.get_undo_operation() == 7 and
                     r.get_redo_length() == r.get_undo_length() == 64 and
                     r.get_record_offset() == 56 and r.get_attribute_offset() == 32 and
@@ -400,11 +425,13 @@ class Reference:
                                 transaction=h['tx'],prior=h['prev'],undo_next=h['undo_next'],
                                 successor_lsn=nxt,successor_undo_next=hh['undo_next'],
                                 successor_redo=27,successor_undo=1))
-        check(len(updates) == 10,'native timestamp-only suffix observations')
+        check(len(updates) == 10 and len(short_updates) == 9,
+              'native timestamp/short suffix observations')
         return dict(raw_records=len(records),raw_actions=len(actions),
                     explicit_commit_actions=sum(r.get_redo_operation()==26 for r in actions),
                     raw_forget_actions=sum(r.get_redo_operation()==27 for r in actions),
-                    timestamp_suffix_updates=updates)
+                    timestamp_suffix_updates=updates,
+                    other_short_si_updates=short_updates)
 
 
 def main():
@@ -441,7 +468,8 @@ def main():
                                     mft_runs=vol.mft,volume_flags=vol.volume_flags),
                           lfs=dict(pages=dict(r.counts),restart=r.rstr,
                                    tails=r.tails,latest_tail_source=r.latest_tail,
-                                   circular_destination_all_ff=True),
+                                   circular_destination_all_ff=True,
+                                   previous_checkpoint_equal_both_tails=True),
                           checkpoints=cp,observations=si,
                           native_log_bytes_equal=True,reference_unchanged=True),indent=2))
 
