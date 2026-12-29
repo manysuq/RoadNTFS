@@ -169,3 +169,54 @@ pub fn capture<'a,H:TrustedSha256>(seed:&'a[u8],current:&'a mut[u8],expected:[u8
     a::audit(&pin,c,dirty,&mut w.spans,&mut w.record,&mut w.audit)
 }
 
+
+// Pure framing and mapped-read unit cases only; no storage I/O.
+#[cfg(test)]
+mod tests{
+    extern crate std;
+    use super::*;
+    use std::{vec,vec::Vec};
+    fn q(b:&mut Vec<u8>,n:u64){b.extend_from_slice(&n.to_le_bytes());}
+    fn frame()->Vec<u8>{
+        let mut b=DOMAIN.to_vec();
+        for n in [64,1,5,5,32768,68,1,75,1]{q(&mut b,n);}
+        for tag in 1..=8{q(&mut b,tag);q(&mut b,0);}
+        q(&mut b,9);q(&mut b,1);q(&mut b,4101);q(&mut b,10);q(&mut b,4096);
+        b.extend_from_slice(&[0;GROUP]);b
+    }
+    #[test]
+    fn canonical_framing_has_no_trailing_or_short_payload(){
+        let b=frame();let shape=Shape::parse(&b).unwrap();
+        assert_eq!(shape.index_count,1);
+        assert_eq!(shape.block(&b,0).unwrap().0,4101);
+        for n in [0,1,DOMAIN.len(),DOMAIN.len()+71,b.len()-1]{
+            assert!(Shape::parse(&b[..n]).is_err());
+        }
+        let mut long=b.clone();long.push(0);assert!(Shape::parse(&long).is_err());
+        let mut wrong=b.clone();wrong[0]=0;assert!(Shape::parse(&wrong).is_err());
+        let mut wrong=b.clone();wrong[DOMAIN.len()+72]=2;assert!(Shape::parse(&wrong).is_err());
+        let mut wrong=b.clone();wrong[shape.index_start..shape.index_start+8].fill(0);
+        assert!(Shape::parse(&wrong).is_err());
+    }
+    struct Reader{calls:Vec<(u64,usize)>}
+    impl ReadExact for Reader{
+        fn read(&mut self,physical:u64,out:&mut[u8])->Result<()>{
+            self.calls.push((physical,out.len()));out.fill((physical/GROUP as u64)as u8);Ok(())
+        }
+    }
+    fn span(vcn:u64,lcn:u64,n:u64)->Span{
+        let mut p=Span::EMPTY;p.owner=0;p.kind=0x80;p.vcn=vcn;p.lcn=lcn;p.clusters=n;p
+    }
+    #[test]
+    fn complete_visible_native_run_coverage_and_partial_final_record(){
+        let spans=[span(0,100,1),span(1,200,2),span(3,300,1)];
+        let mut r=Reader{calls:vec![]};let mut bytes=vec![0;GROUP+RECORD];
+        stream(&mut r,&spans,0,0x80,a::Name::Unnamed,&mut bytes).unwrap();
+        assert_eq!(r.calls,vec![(100*GROUP as u64,GROUP),(200*GROUP as u64,RECORD)]);
+        assert!(bytes[..GROUP].iter().all(|&x|x==100));
+        assert!(bytes[GROUP..].iter().all(|&x|x==200));
+        let short=[span(0,100,1)];assert!(stream(&mut r,&short,0,0x80,a::Name::Unnamed,&mut bytes).is_err());
+        let gap=[span(0,100,1),span(2,200,1)];assert!(stream(&mut r,&gap,0,0x80,a::Name::Unnamed,&mut bytes).is_err());
+    }
+}
+
