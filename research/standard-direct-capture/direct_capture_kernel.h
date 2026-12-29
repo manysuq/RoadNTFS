@@ -91,7 +91,7 @@ static int direct_mount_capture(struct super_block *sb,struct typed_work *w)
     struct rntfs_sb *mnt=sb->s_fs_info;const struct en_state *ep=mnt->profile;
     struct rntfs_info root={};size_t ws=rntfs_direct_workspace_size();
     u64 ids[9],report[12]={},start=ktime_get_ns();u8 digest[SHA256_DIGEST_SIZE];
-    void *work=NULL;u8 *current=NULL;int rc=-ENOMEM;
+    void *work=NULL;u8 *live_bytes=NULL;int rc=-ENOMEM;
     lockdep_assert_held(&mnt->write_lock);
     if(!direct_seed||!direct_seed_len||!ws||ws>65536)return -EOPNOTSUPP;
     rc=rntfs_info(sb,mnt->parser,5,w->a,B,&root);if(rc)return rc;
@@ -99,11 +99,11 @@ static int direct_mount_capture(struct super_block *sb,struct typed_work *w)
     ids[0]=ep->id[0];ids[1]=ep->seq[0];ids[2]=5;ids[3]=root.sequence;
     ids[4]=bdev_nr_bytes(sb->s_bdev)/B;ids[5]=ep->id[1];ids[6]=ep->seq[1];
     ids[7]=ep->id[2];ids[8]=ep->seq[2];
-    rc=-ENOMEM;work=kvzalloc(ws,GFP_NOFS);current=kvmalloc(direct_seed_len,GFP_NOFS);
-    if(!work||!current)goto out;
-    rc=rntfs_direct_capture_verify(sb,direct_seed,direct_pin,direct_seed_len,current,ids,work,ws,report);
+    rc=-ENOMEM;work=kvzalloc(ws,GFP_NOFS);live_bytes=kvmalloc(direct_seed_len,GFP_NOFS);
+    if(!work||!live_bytes)goto out;
+    rc=rntfs_direct_capture_verify(sb,direct_seed,direct_pin,direct_seed_len,live_bytes,ids,work,ws,report);
     if(rc)goto out;
-    sha256(current,direct_seed_len,digest);
+    sha256(live_bytes,direct_seed_len,digest);
     // This first gate accepts only initial clean native state. Future dirty
     // / updated snapshots require exact new home checks before admission.
     if(!report[11]||memcmp(digest,direct_pin,sizeof(digest))){rc=-EUCLEAN;goto out;}
@@ -111,6 +111,6 @@ static int direct_mount_capture(struct super_block *sb,struct typed_work *w)
         direct_seed_len,ws,report[0],report[1],report[2],report[3],report[4],report[5],report[6],
         report[7],report[8],report[9],report[10],report[11],ktime_get_ns()-start,32,digest);
 out:
-    kvfree(current);kvfree(work);return rc;
+    kvfree(live_bytes);kvfree(work);return rc;
 }
 

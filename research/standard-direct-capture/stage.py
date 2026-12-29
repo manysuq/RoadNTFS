@@ -62,7 +62,7 @@ def stage(out):
         content=(HERE.parent/'standard-direct-native'/n).read_text()
         if n=='lib.rs':
             assert content.count('#![no_std]')==1
-            content=content.replace('#![no_std]','#![allow(dead_code)]')
+            content=content.replace('#![no_std]','#![allow(dead_code,unreachable_pub)]')
         (d/n).write_text(content)
     p=out/'parser.rs';p.write_text(p.read_text()+'\n#[path="direct_native/lib.rs"]\nmod direct_native;\nmod direct_capture_ffi;\n')
     return {'baseline':origin,'staged':{str(p.relative_to(out)):hashlib.sha256(p.read_bytes()).hexdigest()for p in sorted(out.rglob('*'))if p.is_file()}}

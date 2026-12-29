@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 //! C ABI for the isolated native capture gate. No references escape this call.
+#![allow(unreachable_pub)]
 use core::{ffi::c_void,mem::{size_of,align_of},slice};
 use super::direct_native::{self as d,authority::{Layout,TrustedSha256},capture::{self,Workspace,ReadExact},parent::Binding};
 extern "C"{
