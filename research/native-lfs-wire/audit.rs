@@ -90,18 +90,17 @@ fn table(data:&[u8],kind:usize,g:Geometry)->(u16,u16,u16) {
     (t.entry_size,t.capacity,t.allocated)
 }
 fn name_dump(data:&[u8])->usize {
-    // The sample's name entries are bounded UTF-16LE byte arrays with a
-    // terminator. We do not interpret or publish the names.
-    let mut off=0;let mut count=0;
+    // Decode and serialize the name entries into a separate in-memory buffer.
+    // No names are printed. The exact sample OAT DATA slot is unnamed.
+    let mut off=0;let mut count=0;let mut encoded=vec![0u8;data.len()];
     while off<data.len(){
-        if data.len()-off<6 {assert!(data[off..].iter().all(|&x|x==0));break;}
-        let index=u16_at(data,off);let size=u16_at(data,off+2) as usize;
-        if index==0 {assert!(data[off..].iter().all(|&x|x==0));break;}
+        let Some((name,n))=AttributeName::decode_prefix(&data[off..]).unwrap() else {break;};
+        let index=name.slot;
         assert!(index>=24&&index<=264&&(index-24)%40==0&&index!=24);
-        assert!(size>0&&size%2==0&&off+4+size+2<=data.len());
-        assert_eq!(&data[off+4+size..off+6+size],&[0,0]);
-        off+=6+size;count+=1;
+        assert_eq!(name.encode(&mut encoded[off..]).unwrap(),n);
+        off+=n;count+=1;
     }
+    assert_eq!(encoded,data,"exact attribute names dump encoder");
     count
 }
 fn main(){

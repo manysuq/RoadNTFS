@@ -122,6 +122,7 @@ fn restart_table_extent_and_free_list() {
     oa.encode(&mut b[24..64]).unwrap();bytes32(&mut b,64,104);
     t.encode(&mut b).unwrap();
     let a=TableHeader::decode(&b).unwrap();assert_eq!(a,t);
+    let mut invalid=t;invalid.entry_size=0;assert!(invalid.at_offset(&b,24).is_err());
     assert_eq!(OpenAttribute::decode(a.at_offset(&b,24).unwrap()).unwrap(),oa);
     assert!(a.at_offset(&b,25).is_err());assert!(a.entry(&b,3).is_err());
     assert!(TableHeader::decode(&b[..143]).is_err());
@@ -143,3 +144,16 @@ fn typed_dirty_and_transaction_entries() {
     let mut bad=tr;bad.state=4;assert!(bad.encode(&mut b,g()).is_err());
 }
 
+
+#[test]
+fn name_entry_wire_and_terminator() {
+    let name=AttributeName{slot:64,utf16le:&[b'A',0,b'B',0]};
+    let mut b=[0u8;14];
+    assert_eq!(name.encode(&mut b).unwrap(),10);
+    let (a,n)=AttributeName::decode_prefix(&b).unwrap().unwrap();
+    assert_eq!((a,n),(name,10));
+    assert_eq!(AttributeName::decode_prefix(&b[n..]).unwrap(),None);
+    assert!(AttributeName::decode_prefix(&b[..9]).is_err());
+    let bad=AttributeName{slot:0,utf16le:&[b'A',0]};
+    assert!(bad.encode(&mut b).is_err());
+}

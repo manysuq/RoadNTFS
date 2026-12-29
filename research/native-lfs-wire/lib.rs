@@ -437,13 +437,15 @@ impl TableHeader {
     fn extent(self)->Result<usize>{
         require(self.entry_size>=8 && self.entry_size%8==0 &&
                 self.capacity>0 && self.allocated<=self.capacity,Error::Table)?;
-        24usize.checked_add(self.entry_size as usize*self.capacity as usize).ok_or(Error::Overflow)
+        let n=(self.entry_size as usize).checked_mul(self.capacity as usize).ok_or(Error::Overflow)?;
+        24usize.checked_add(n).ok_or(Error::Overflow)
     }
     pub fn entry(self,b:&[u8],index:usize)->Result<&[u8]>{
         require(index<self.capacity as usize&&b.len()==self.extent()?,Error::Table)?;
         range(b,24+index*self.entry_size as usize,self.entry_size as usize)
     }
     fn index(self,offset:u32)->Result<usize>{
+        self.extent()?;
         let off=offset as usize;let size=self.entry_size as usize;
         require(off>=24&&(off-24)%size==0&&(off-24)/size<self.capacity as usize,
                 Error::Table)?;Ok((off-24)/size)
@@ -550,3 +552,37 @@ impl Transaction {
     }
 }
 
+
+/// One v1.1 attribute-name entry (UTF-16LE bytes, then a NUL code unit).
+/// This does not interpret UTF-16 or allocate names.
+#[derive(Clone,Copy,Debug,Eq,PartialEq)]
+pub struct AttributeName<'a> {
+    pub slot:u16,
+    pub utf16le:&'a [u8],
+}
+impl<'a> AttributeName<'a> {
+    pub fn encoded_len(self)->Result<usize>{
+        require(self.slot!=0 && !self.utf16le.is_empty() &&
+                self.utf16le.len()%2==0 && self.utf16le.len()<=u16::MAX as usize,
+                Error::Table)?;
+        Ok(6+self.utf16le.len())
+    }
+    /// Accept an all-zero trailing terminator/padding as end, otherwise a
+    /// complete entry only. Return the number of bytes consumed by the entry.
+    pub fn decode_prefix(b:&'a[u8])->Result<Option<(Self,usize)>>{
+        if b.iter().all(|&x|x==0){return Ok(None);}
+        let slot=r16(b,0)?;
+        let n=r16(b,2)? as usize;
+        let s=Self{slot,utf16le:range(b,4,n)?};
+        let extent=s.encoded_len()?;
+        require(range(b,4+n,2)?==[0,0],Error::Table)?;
+        Ok(Some((s,extent)))
+    }
+    pub fn encode(self,b:&mut[u8])->Result<usize>{
+        let n=self.encoded_len()?;
+        require(b.len()>=n,Error::Bounds)?;
+        w16(b,0,self.slot)?;w16(b,2,self.utf16le.len() as u16)?;
+        range_mut(b,4,self.utf16le.len())?.copy_from_slice(self.utf16le);
+        w16(b,n-2,0)?;Ok(n)
+    }
+}
