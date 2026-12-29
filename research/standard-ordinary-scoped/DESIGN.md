@@ -21,3 +21,14 @@ This explicitly does **not** rescan unrelated MFT records, nonpath I30 nodes or 
 Per fsync/dirty close, check every scoped current actual byte using exactly the existing locked folio+BH comparison and strict scalar fallback. The full #87 projection is not claimed current on the reduced ordinary path. Its binding is an initial internal owner certificate, with exact preservation of its expected bytes by all registered DATA/metadata sinks. Optional ordinary shadow repeats the old FULL actual #84 comparison, followed by exact #87 projection and independent #74 old admission; any disagreement refuses instead of falling back. Full native initial/clean-reopen, witness scopes and checked successor are unchanged. Test actual kernel sparse/dense, full shadow each invocation, native whole-image oracle and native reopens in two sessions, and repeated paired #87/ordinary/stock same-effects with separate warm/cold timing, bytes, flushes. Ordinary scope derived independently from native raw mappings, not from logged candidate coordinates. No fault/cut or real disks.
 
 The first candidate retains the same pure exact #86 local timestamp prepare and metadata sink; only unnecessary actual full-cohort rescanning is removed under this new explicit normal filesystem contract. If scope is not defensible or full actual shadow disagrees, refuse the mount/update and report, not alter expected semantics.
+
+## First actual clean verification
+
+Kernel 7.3.8-arch1-1 staged module source b4e6771, SHA-256 `851c6d3313fb1d4cd9a6e15f0cfb6acf92b6f3e2100673c4cd12512d77ba3fc3`. Both two-session sparse/dense ordinary shadows passed: scoped actual gate, independent complete actual #84 and old #87/#74 gate, complete successor tree shadow, exact full native image and native NTFS3 and Direct reopens. Original external pins retained across changed clean image, fresh guard USA 2→4→6. Independent Python native mapping/tree path exact span SHA and counters:
+
+| fixture | full #87 bytes/pages | scoped bytes/pages | native spans | external path |
+|---|---:|---:|---:|---|
+| sparse | 2,475,536 / 607 | 324,112 / 81 | 13 | [0] |
+| dense | 3,733,136 / 914 | 328,336 / 82 | 14 | two external nodes, ending selected 51 |
+
+See `second-session-results.json` for current actual native path, exact scope SHA, all actual shadow and preserved pair counters; full repeat and matched timing matrix still pending.
