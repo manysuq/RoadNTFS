@@ -91,3 +91,60 @@ fsync calls exercised the same exact live-byte read path: typed owner
 retains no folio/BH pointers. See `results/shadow-second.json` and
 `results/cache-stress.json`. Longer timing/phase-fault matrices are
 separate evidence, not inferred from these proof runs.
+
+## Long old-producer shadow and native guard qualification
+
+Final module: `fb801b2ee85bdbf08d8df86dd11ef25e01ab5fff11fe2f` prefix
+(complete module SHA-256 recorded per verified row). Across two namespaces:
+
+| Proof workload | Arms | Exact old full-producer shadow transitions |
+|---|---:|---:|
+| 64 writes, one fsync each | 2 | 132 (66/session each) |
+| 64 scattered writes, fsync per 4 | 2 | 36 (18/session each) |
+| 8 writes with a cache eviction after each fsync | 2 | 20 (10/session each) |
+| Two distinct changed clean sessions, 1 write each | 2 | 12 (3/session × four sessions) |
+| **Total** | **8** | **200** |
+
+Every typed predecessor/successor role was bound and every proposed complete
+pair (DIRTY, TIMES, CLEAN) matched the old independent decoded producer and
+physical+wire coordinates before IO. Each successful transaction committed
+exactly once; no poison/aborts, no re-opening a pending view. Whole raw
+expected image, untouched native log, independent native read and original
+pin re-open all passed. In no shadow or normal case is this a dirty re-open
+recovery test. [Single-fsync full shadow](results/shadow-g1.json) ·
+[grouped full shadow](results/shadow-g4.json).
+
+The 12 paired FILE/INDX/final shared-flush EIO arms also passed, across both
+namespaces in both old and typed paths. Each initial guard was checked and
+durable, failed TIMES epoch was never acknowledged, first/repeated fsync and
+next write failed EIO(5), ordinary dirty reopen refused EUCLEAN(117), and
+the entire independently allowed raw postimage matched. Typed state had
+`prepares=2, commits=1, aborts=1, state=Poisoned`; only the opening guard
+could advance expected state. No fallback to old metadata transport for
+these cases. See [typed faults](results/errors-typed.json) and
+[old controls](results/errors-old.json).
+
+Separate **16/16** new paired native guard EIO arms used an actual generated
+regular-file QEMU blkdebug failure on the old and typed paths at the same
+phase, not a mock state transition. All complete raw images validated. The
+following outcomes occurred in both namespaces and both modes:
+
+| Injection | Previously acknowledged writes | Actual guard pair after orderly VM finish | Next ordinary mount |
+|---|---:|---|---|
+| Opening mirror write | 0 | Dirty primary, original clean mirror | Refused EUCLEAN |
+| Opening checked flush | 0 | Both dirty | Refused EUCLEAN |
+| Closing mirror write | 1 | Clean primary, dirty mirror | Refused EUCLEAN |
+| Closing checked flush | 1 | Both clean | Clean mount succeeded |
+
+The typed opening-error transaction was prepared but never published
+(`1/0/1`, prepares/commits/aborts). The typed closing-error transition
+also poisoned (`3/2/1`): only the opening guard and successful earlier
+TIMES epoch committed, never the closing guard after its EIO. All cases
+log checked shutdown failure. After the failed **closing** flush, prior
+DATA/metadata had already completed and been acknowledged by their earlier
+successful fsync; no new fsync was acknowledged during closure. Both newly
+clean guard bytes were observed after orderly QEMU shutdown, so the clean
+reopen succeeded (as in old control). This is not a dirty re-open or proof
+that an erroring flush survives abrupt power loss. A mirror mismatch is
+not a clean image and still refuses. No guard flag is reset on remount.
+[Full exact guard error evidence](results/guard-errors.json).

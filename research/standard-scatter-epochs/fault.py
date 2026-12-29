@@ -33,7 +33,7 @@ def guest(out,cold_policy=0,compiled_wave=False,typed_meta=False):
 def main(args):
     typed_meta=getattr(args,'typed_meta',False)
     assert not typed_meta or (args.compiled_wave and not args.cold_policy)
-    assert not args.compiled_wave or (not args.cold_policy and set(args.faults)<={'file','indx','flush'}), 'isolated metadata error fixtures only'
+    assert not args.compiled_wave or (not args.cold_policy and set(args.faults)<={'data-first','data-last','file','indx','flush'}), 'existing isolated ordinary error fixtures only'
     assert os.geteuid()!=0 and args.module.is_file()and not args.module.is_symlink()
     k=Path(os.environ['RK_SWAP_MODULES']);ko=args.module.read_bytes()
     vs,rs=rg.payload();v=vs[0];r=rs[:2048*B]
@@ -90,10 +90,16 @@ def main(args):
                     writer.pair_oracle(log,0,True)
                     compiled=None if typed_meta else writer.compiled_oracle(log,1,True,False)
                     wave=base.kv(log,'DIRECT_WAVE_SUMMARY')
-                    assert wave['enabled']==wave['attempts']==1 and wave['fallbacks']==0
-                    assert wave['submits']==wave['waits']==2 and 'I/O error' in log
-                    if mode=='flush':assert wave['completed']==1 and wave['errors']==0 and ds['metadata_pages']==4
-                    else:assert wave['completed']==0 and wave['errors']==1 and ds['metadata_pages']==2
+                    assert wave['enabled']==1 and wave['fallbacks']==0
+                    if data_failed:
+                        # Existing unchanged ordinary DATA completion failed;
+                        # typed pending metadata must be aborted, not submitted.
+                        assert wave['attempts']==wave['completed']==wave['errors']==wave['submits']==wave['waits']==0,wave
+                        assert ds['metadata_pages']==2 and 'registered extent DATA completion returned -5' in log
+                    else:
+                        assert wave['attempts']==1 and wave['submits']==wave['waits']==2 and 'I/O error' in log
+                        if mode=='flush':assert wave['completed']==1 and wave['errors']==0 and ds['metadata_pages']==4
+                        else:assert wave['completed']==0 and wave['errors']==1 and ds['metadata_pages']==2
                 elif data_failed:
                     writer.pair_oracle(log,0,True)
                     assert ds['metadata_pages']==2 and 'registered extent DATA completion returned -5' in log
