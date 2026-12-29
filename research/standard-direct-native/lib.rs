@@ -225,3 +225,5 @@ pub fn next_guard(seed:&[u8;GROUP],primary:&[u8;GROUP],mirror:&[u8;GROUP],from_d
 }
 
 pub mod parent;
+
+pub mod authority;
