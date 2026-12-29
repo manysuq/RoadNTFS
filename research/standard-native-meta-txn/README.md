@@ -94,8 +94,8 @@ separate evidence, not inferred from these proof runs.
 
 ## Long old-producer shadow and native guard qualification
 
-Final module: `fb801b2ee85bdbf08d8df86dd11ef25e01ab5fff11fe2f` prefix
-(complete module SHA-256 recorded per verified row). Across two namespaces:
+Final module: `fb801b2ee85bdbf08d8df86dd11ef25e01ab5fff11fe2f109324a69a371c8972` (SHA-256,
+also recorded per verified row). Across two namespaces:
 
 | Proof workload | Arms | Exact old full-producer shadow transitions |
 |---|---:|---:|
@@ -148,3 +148,13 @@ reopen succeeded (as in old control). This is not a dirty re-open or proof
 that an erroring flush survives abrupt power loss. A mirror mismatch is
 not a clean image and still refuses. No guard flag is reset on remount.
 [Full exact guard error evidence](results/guard-errors.json).
+
+The existing ordinary DATA-completion failure fixture was also run unchanged
+for both old and typed metadata modes (first/last failed member, both
+namespaces). All 8/8 arms reproduced the original ordinary error behavior,
+exact independent allowed raw bytes, no FILE or INDX submission, zero
+acknowledged batches, first/repeated fsync and next write EIO, dirty refuse.
+The typed pending metadata view is now explicitly poisoned on that old
+completion failure (`prepares=2, commits=1, aborts=1, state=Poisoned`). This
+is testing metadata ownership cleanup, not a new/improved DATA transport.
+[Typed error results](results/errors-data-typed.json) · [old controls](results/errors-data-old.json).
