@@ -1,0 +1,24 @@
+[
+  {
+    "fault": "none",
+    "file": "$UpCase",
+    "vcn": 16,
+    "sector": 33480,
+    "errno": 0,
+    "image_unchanged": true,
+    "image_sha256": "cbe3e212ee61fb24c34e9fb0a0483b0a250e96b853b83fdd6dda24b49c89f776",
+    "guest_sha256": "e268f15498e2d6cd1fd21197272be1b59926f411c0a4fc6b20c8e5ae772c640d",
+    "module_sha256": "eea789f321dd66369d48892f99cf56a45ddaa37892e76705ebce4eff427dbdd3"
+  },
+  {
+    "fault": "read",
+    "file": "$UpCase",
+    "vcn": 16,
+    "sector": 33480,
+    "errno": 5,
+    "image_unchanged": true,
+    "image_sha256": "cbe3e212ee61fb24c34e9fb0a0483b0a250e96b853b83fdd6dda24b49c89f776",
+    "guest_sha256": "e268f15498e2d6cd1fd21197272be1b59926f411c0a4fc6b20c8e5ae772c640d",
+    "module_sha256": "eea789f321dd66369d48892f99cf56a45ddaa37892e76705ebce4eff427dbdd3"
+  }
+]

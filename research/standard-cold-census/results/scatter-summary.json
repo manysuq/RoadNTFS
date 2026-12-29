@@ -1,0 +1,292 @@
+{
+  "sparse": {
+    "arms": {
+      "ordinary-scatter": {
+        "samples": {
+          "mount_ms": [
+            156.075,
+            136.654,
+            160.72
+          ],
+          "warm_write_sync_ms": [
+            60.167,
+            56.918,
+            76.009
+          ],
+          "cold_until_last_sync_ms": [
+            216.243,
+            193.571,
+            236.728
+          ],
+          "read_sectors": [
+            4856,
+            4856,
+            4856
+          ],
+          "initial_capture_ms": [
+            64.752,
+            59.355,
+            63.081
+          ],
+          "changed_reopen_capture_ms": [
+            154.848,
+            160.678,
+            168.515
+          ],
+          "metadata_apply_ms": [
+            20.905,
+            18.592,
+            27.253
+          ],
+          "prepare_ms": [
+            4.291,
+            3.914,
+            4.655
+          ]
+        },
+        "medians": {
+          "mount_ms": 156.075,
+          "warm_write_sync_ms": 60.167,
+          "cold_until_last_sync_ms": 216.243,
+          "read_sectors": 4856,
+          "initial_capture_ms": 63.081,
+          "changed_reopen_capture_ms": 160.678,
+          "metadata_apply_ms": 20.905,
+          "prepare_ms": 4.291
+        }
+      },
+      "ordinary-scatter-compiled-wave": {
+        "samples": {
+          "mount_ms": [
+            143.533,
+            267.915,
+            158.492
+          ],
+          "warm_write_sync_ms": [
+            54.859,
+            63.41,
+            55.784
+          ],
+          "cold_until_last_sync_ms": [
+            198.393,
+            331.325,
+            214.276
+          ],
+          "read_sectors": [
+            4856,
+            4856,
+            4856
+          ],
+          "initial_capture_ms": [
+            58.801,
+            160.392,
+            60.485
+          ],
+          "changed_reopen_capture_ms": [
+            249.662,
+            160.585,
+            185.682
+          ],
+          "metadata_apply_ms": [
+            17.385,
+            19.685,
+            18.919
+          ],
+          "prepare_ms": [
+            2.812,
+            4.852,
+            3.184
+          ]
+        },
+        "medians": {
+          "mount_ms": 158.492,
+          "warm_write_sync_ms": 55.784,
+          "cold_until_last_sync_ms": 214.276,
+          "read_sectors": 4856,
+          "initial_capture_ms": 60.485,
+          "changed_reopen_capture_ms": 185.682,
+          "metadata_apply_ms": 18.919,
+          "prepare_ms": 3.184
+        }
+      },
+      "ntfs3": {
+        "samples": {
+          "mount_ms": [
+            32.392,
+            35.798,
+            46.211
+          ],
+          "warm_write_sync_ms": [
+            44.335,
+            51.355,
+            58.973
+          ],
+          "cold_until_last_sync_ms": [
+            76.727,
+            87.153,
+            105.183
+          ],
+          "read_sectors": [
+            448,
+            448,
+            448
+          ]
+        },
+        "medians": {
+          "mount_ms": 35.798,
+          "warm_write_sync_ms": 51.355,
+          "cold_until_last_sync_ms": 87.153,
+          "read_sectors": 448
+        }
+      }
+    },
+    "mount_change_percent": 1.55,
+    "warm_write_sync_change_percent": -7.28,
+    "warm_write_sync_over_stock": 1.086
+  },
+  "dense": {
+    "arms": {
+      "ordinary-scatter": {
+        "samples": {
+          "mount_ms": [
+            463.665,
+            390.634,
+            444.405
+          ],
+          "warm_write_sync_ms": [
+            67.554,
+            84.89,
+            69.024
+          ],
+          "cold_until_last_sync_ms": [
+            531.218,
+            475.524,
+            513.429
+          ],
+          "read_sectors": [
+            7312,
+            7312,
+            7312
+          ],
+          "initial_capture_ms": [
+            329.802,
+            211.257,
+            311.606
+          ],
+          "changed_reopen_capture_ms": [
+            325.447,
+            165.447,
+            183.078
+          ],
+          "metadata_apply_ms": [
+            20.468,
+            30.829,
+            22.492
+          ],
+          "prepare_ms": [
+            5.487,
+            6.593,
+            4.617
+          ]
+        },
+        "medians": {
+          "mount_ms": 444.405,
+          "warm_write_sync_ms": 69.024,
+          "cold_until_last_sync_ms": 513.429,
+          "read_sectors": 7312,
+          "initial_capture_ms": 311.606,
+          "changed_reopen_capture_ms": 183.078,
+          "metadata_apply_ms": 22.492,
+          "prepare_ms": 5.487
+        }
+      },
+      "ordinary-scatter-compiled-wave": {
+        "samples": {
+          "mount_ms": [
+            294.233,
+            298.517,
+            321.379
+          ],
+          "warm_write_sync_ms": [
+            66.927,
+            58.992,
+            58.355
+          ],
+          "cold_until_last_sync_ms": [
+            361.161,
+            357.509,
+            379.733
+          ],
+          "read_sectors": [
+            7312,
+            7312,
+            7312
+          ],
+          "initial_capture_ms": [
+            166.765,
+            172.296,
+            190.113
+          ],
+          "changed_reopen_capture_ms": [
+            171.191,
+            351.397,
+            184.172
+          ],
+          "metadata_apply_ms": [
+            19.91,
+            18.272,
+            17.761
+          ],
+          "prepare_ms": [
+            3.268,
+            2.788,
+            4.359
+          ]
+        },
+        "medians": {
+          "mount_ms": 298.517,
+          "warm_write_sync_ms": 58.992,
+          "cold_until_last_sync_ms": 361.161,
+          "read_sectors": 7312,
+          "initial_capture_ms": 172.296,
+          "changed_reopen_capture_ms": 184.172,
+          "metadata_apply_ms": 18.272,
+          "prepare_ms": 3.268
+        }
+      },
+      "ntfs3": {
+        "samples": {
+          "mount_ms": [
+            35.435,
+            38.582,
+            39.018
+          ],
+          "warm_write_sync_ms": [
+            50.833,
+            46.668,
+            67.833
+          ],
+          "cold_until_last_sync_ms": [
+            86.268,
+            85.25,
+            106.851
+          ],
+          "read_sectors": [
+            456,
+            456,
+            456
+          ]
+        },
+        "medians": {
+          "mount_ms": 38.582,
+          "warm_write_sync_ms": 50.833,
+          "cold_until_last_sync_ms": 86.268,
+          "read_sectors": 456
+        }
+      }
+    },
+    "mount_change_percent": -32.83,
+    "warm_write_sync_change_percent": -14.53,
+    "warm_write_sync_over_stock": 1.161
+  }
+}

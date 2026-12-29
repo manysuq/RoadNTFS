@@ -1,0 +1,244 @@
+{
+  "sparse": {
+    "arms": {
+      "ordinary-scatter": {
+        "samples": {
+          "mount_ms": [
+            148.519,
+            138.572,
+            251.555
+          ],
+          "warm_write_sync_ms": [
+            51.094,
+            42.75,
+            48.448
+          ],
+          "cold_until_last_sync_ms": [
+            199.613,
+            181.322,
+            300.003
+          ],
+          "read_sectors": [
+            4856,
+            4856,
+            4856
+          ],
+          "initial_capture_ms": [
+            61.595,
+            54.675,
+            158.25
+          ],
+          "changed_reopen_capture_ms": [
+            70.126,
+            60.254,
+            156.919
+          ]
+        },
+        "medians": {
+          "mount_ms": 148.519,
+          "warm_write_sync_ms": 48.448,
+          "cold_until_last_sync_ms": 199.613,
+          "read_sectors": 4856,
+          "initial_capture_ms": 61.595,
+          "changed_reopen_capture_ms": 70.126
+        }
+      },
+      "ordinary-scatter-cold": {
+        "samples": {
+          "mount_ms": [
+            148.304,
+            213.609,
+            153.982
+          ],
+          "warm_write_sync_ms": [
+            42.874,
+            44.328,
+            47.528
+          ],
+          "cold_until_last_sync_ms": [
+            191.178,
+            257.937,
+            201.51
+          ],
+          "read_sectors": [
+            4856,
+            4856,
+            4856
+          ],
+          "initial_capture_ms": [
+            61.383,
+            128.172,
+            55.473
+          ],
+          "changed_reopen_capture_ms": [
+            75.499,
+            152.576,
+            149.116
+          ]
+        },
+        "medians": {
+          "mount_ms": 153.982,
+          "warm_write_sync_ms": 44.328,
+          "cold_until_last_sync_ms": 201.51,
+          "read_sectors": 4856,
+          "initial_capture_ms": 61.383,
+          "changed_reopen_capture_ms": 149.116
+        }
+      },
+      "ntfs3": {
+        "samples": {
+          "mount_ms": [
+            32.579,
+            35.319,
+            33.543
+          ],
+          "warm_write_sync_ms": [
+            30.923,
+            32.562,
+            34.427
+          ],
+          "cold_until_last_sync_ms": [
+            63.502,
+            67.881,
+            67.97
+          ],
+          "read_sectors": [
+            448,
+            448,
+            448
+          ]
+        },
+        "medians": {
+          "mount_ms": 33.543,
+          "warm_write_sync_ms": 32.562,
+          "cold_until_last_sync_ms": 67.881,
+          "read_sectors": 448
+        }
+      }
+    },
+    "mount_change_percent": 3.68,
+    "warm_write_sync_change_percent": -8.5,
+    "warm_write_sync_over_stock": 1.361
+  },
+  "dense": {
+    "arms": {
+      "ordinary-scatter": {
+        "samples": {
+          "mount_ms": [
+            328.047,
+            515.573,
+            281.014
+          ],
+          "warm_write_sync_ms": [
+            51.434,
+            50.87,
+            47.342
+          ],
+          "cold_until_last_sync_ms": [
+            379.481,
+            566.443,
+            328.356
+          ],
+          "read_sectors": [
+            7312,
+            7312,
+            7312
+          ],
+          "initial_capture_ms": [
+            189.012,
+            339.588,
+            161.387
+          ],
+          "changed_reopen_capture_ms": [
+            185.932,
+            175.758,
+            283.287
+          ]
+        },
+        "medians": {
+          "mount_ms": 328.047,
+          "warm_write_sync_ms": 50.87,
+          "cold_until_last_sync_ms": 379.481,
+          "read_sectors": 7312,
+          "initial_capture_ms": 189.012,
+          "changed_reopen_capture_ms": 185.932
+        }
+      },
+      "ordinary-scatter-cold": {
+        "samples": {
+          "mount_ms": [
+            466.145,
+            346.269,
+            265.934
+          ],
+          "warm_write_sync_ms": [
+            53.471,
+            63.593,
+            53.708
+          ],
+          "cold_until_last_sync_ms": [
+            519.616,
+            409.861,
+            319.642
+          ],
+          "read_sectors": [
+            7312,
+            7312,
+            7312
+          ],
+          "initial_capture_ms": [
+            284.232,
+            235.29,
+            147.226
+          ],
+          "changed_reopen_capture_ms": [
+            327.122,
+            300.356,
+            163.182
+          ]
+        },
+        "medians": {
+          "mount_ms": 346.269,
+          "warm_write_sync_ms": 53.708,
+          "cold_until_last_sync_ms": 409.861,
+          "read_sectors": 7312,
+          "initial_capture_ms": 235.29,
+          "changed_reopen_capture_ms": 300.356
+        }
+      },
+      "ntfs3": {
+        "samples": {
+          "mount_ms": [
+            44.829,
+            44.255,
+            45.148
+          ],
+          "warm_write_sync_ms": [
+            35.948,
+            35.84,
+            38.115
+          ],
+          "cold_until_last_sync_ms": [
+            80.776,
+            80.095,
+            83.263
+          ],
+          "read_sectors": [
+            456,
+            456,
+            456
+          ]
+        },
+        "medians": {
+          "mount_ms": 44.829,
+          "warm_write_sync_ms": 35.948,
+          "cold_until_last_sync_ms": 80.776,
+          "read_sectors": 456
+        }
+      }
+    },
+    "mount_change_percent": 5.55,
+    "warm_write_sync_change_percent": 5.58,
+    "warm_write_sync_over_stock": 1.494
+  }
+}
