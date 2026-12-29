@@ -61,6 +61,22 @@ static int direct_prepare(struct super_block *sb,enum direct_phase phase,u64 tic
     // piece in BOTH coordinate spaces, verified before any write.
     for(i=0;i<2;i++)memcpy(d->live+d->pair[i].offset,d->pair[i].after,B);
     d->projection_preserved++;''')
+    sub(c,'static int direct_projection_preserves(const struct direct_state *d)',
+        '''static int direct_projection_data_preserves(const struct direct_state *d,u64 physical)
+{
+    size_t i;u64 end;
+    if(!d->projection_bound||!d->projection_count||d->projection_count>d->projection_cap||!d->projection_map||
+       check_add_overflow(physical,(u64)B,&end))return -EUCLEAN;
+    for(i=0;i<d->projection_count;i++){
+        const struct direct_projection_piece *q=d->projection_map+i;u64 stop;
+        if(!q->bytes||check_add_overflow(q->physical,q->bytes,&stop)||
+           (physical<stop&&q->physical<end))return -EUCLEAN;
+    }
+    return 0;
+}
+static int direct_projection_preserves(const struct direct_state *d)''')
+    sub(s,'        batch->plan[i]=p;',
+        '        rc=direct_projection_data_preserves(d,p);if(rc)return rc;\n        batch->plan[i]=p;')
     # Definition after standard_home/standard_controls and direct_state.
     sub(s,'#include "direct_capture_kernel.h"', '#include "direct_capture_kernel.h"\n#include "direct_projection_kernel.h"')
     sub(s,'    if(mnt->census_valid!=1)return -EOPNOTSUPP;', '''    if(mnt->census_valid!=1)return -EOPNOTSUPP;
