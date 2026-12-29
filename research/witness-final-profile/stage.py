@@ -5,7 +5,7 @@ from pathlib import Path
 import argparse,subprocess,sys
 h=Path(__file__).resolve().parent
 METRICS=('publish','alloc','plan','expected','admit','cursor','home','parser','proof','source',
-         'open','data','data_wait','decision','d_wait','drain','close','pwrite','fsync','writepages','commit')
+         'open','data','data_wait','decision','d_wait','drain','close','pwrite','fsync','writepages','commit','open_first','open_active')
 def stage(out):
     subprocess.run([sys.executable,h.parent/'witness-census'/'stage.py','--out',out],check=True)
     def sub(name,old,new,n=1):
@@ -59,6 +59,8 @@ static void fp_dump(struct rntfs_sb *mnt)
     wrap(g,'static int home_check(struct super_block *sb,struct typed_work *w,const u8 *old,const u8 *new,bool mixed)','home_check','sb,w,old,new,mixed','sb->s_fs_info','home')
     wrap(g,'static int prove_future(struct rntfs_sb *mnt,const u8 *mask,const void *future)','prove_future','mnt,mask,future','mnt','proof')
     wrap(wire,'static int ss_open(struct super_block *sb,struct typed_work *w)','ss_open','sb,w','sb->s_fs_info','open')
+    sub(wire,'    u64 t=fp_now(fm);int rc=ss_open_fp_impl(sb,w);\n    fp_add(fm,FP_OPEN,t);return rc;',
+        '    bool already_open=fm->ss_serial&1;u64 t=fp_now(fm);int rc=ss_open_fp_impl(sb,w);\n    fp_add(fm,FP_OPEN,t);fp_add(fm,already_open?FP_OPEN_ACTIVE:FP_OPEN_FIRST,t);return rc;')
     wrap(wire,'static int ss_close(struct super_block *sb,struct typed_work *w)','ss_close','sb,w','sb->s_fs_info','close')
     wrap(wire,'static int ss_decide(struct super_block *sb,struct typed_work *w,struct ss_rec *d,u64 next,u32 payload)','ss_decide','sb,w,d,next,payload','sb->s_fs_info','decision')
     wrap(pool,'static int wf_data(struct super_block *sb,const u8 *view,const struct rntfs_buffered_batch *batch)','wf_data','sb,view,batch','sb->s_fs_info','data')

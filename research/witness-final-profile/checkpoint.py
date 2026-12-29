@@ -12,7 +12,10 @@ def getrow(r):
     mode=r['mode'];assert mode in ('census','census_profile','ntfs3')
     q=clean(dict(r,mode='census' if mode=='census_profile' else mode));q['mode']=mode
     if mode=='census_profile':
-        fp=r['profile'];assert set(fp)=={m+'_'+k for m in METRICS for k in ('ns','calls')}
+        fp=r['profile'];fields={m+'_'+k for m in METRICS for k in ('ns','calls')}
+        split_fields={m+'_'+k for m in ('open_first','open_active') for k in ('ns','calls')}
+        assert set(fp) in (fields,fields-split_fields)
+        if 'open_first_calls' in fp:assert fp['open_first_calls']==1 and fp['open_active_calls']==63
         assert all(isinstance(v,int) and v>=0 for v in fp.values())
         for m in ('publish','alloc','plan','expected','admit','cursor','parser','proof','source','open','data','data_wait','decision','d_wait','pwrite','fsync','commit'):
             assert fp[m+'_calls']==64,(m,fp[m+'_calls'])
@@ -20,6 +23,9 @@ def getrow(r):
             assert fp[m+'_calls']>0
         q['profile']=fp
     else:assert 'profile' not in r
+    import statistics
+    f=r['fsync_ns'];q.update(first_sync_ms=round(f[0]/1e6,3),after_first_sync_sum_ms=round(sum(f[1:])/1e6,3),
+       after_first_sync_p50_ms=round(statistics.median(f[1:])/1e6,3),sync_33_ms=round(f[32]/1e6,3))
     return q
 
 def snapshot(path):
