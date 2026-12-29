@@ -1,0 +1,3478 @@
+{
+  "evidence": {
+    "source_commit": "ea82786a4415c87b7b7e58e99b4ad26e8c8e60f3",
+    "module_sha256": "a8d2d76dc2ac480a8d08f25e1947ca06e3c56c2b1115cc014220426e7aac10c2",
+    "existing_road_arms": 48,
+    "existing_stock_arms": 16,
+    "new_timing_arms": 0,
+    "timers": "inclusive counterfactual arithmetic, not speed prediction",
+    "g1_sha256": "e7ae5d01ed3bd54b12440ce078062227ad2f974ae9087c0bb0f7c3c52aa112a4",
+    "g4_sha256": "8c483dd8a686cd0b68511d31106edc6ab09b5d1484c84dd44144412ff95cfd6d"
+  },
+  "cases": {
+    "g1-sparse": {
+      "stock_warm_ms": {
+        "median": 85.44777,
+        "min": 80.72791,
+        "max": 176.98625
+      },
+      "best_observed_median_mode": "ordinary-scatter-compiled-wave",
+      "best_counterfactual_broad_median_mode": "ordinary-scatter-compiled-wave",
+      "arms": {
+        "ordinary-scatter-compiled-wave": {
+          "warm_ms": {
+            "median": 125.26889,
+            "min": 118.17856,
+            "max": 135.38722
+          },
+          "stock_warm_ms": {
+            "median": 85.44777,
+            "min": 80.72791,
+            "max": 176.98625
+          },
+          "times_envelope_ms": {
+            "median": 4.3865,
+            "min": 4.09427,
+            "max": 4.7401
+          },
+          "broad_envelope_ms": {
+            "median": 4.82401,
+            "min": 4.46869,
+            "max": 5.09224
+          },
+          "scope_fantasy_envelope_ms": {
+            "median": 16.07829,
+            "min": 14.76406,
+            "max": 16.73903
+          },
+          "actual_scope_ms": {
+            "median": 11.25428,
+            "min": 9.67182,
+            "max": 12.27034
+          },
+          "adjusted_times_ms": {
+            "median": 120.88238,
+            "min": 113.43845,
+            "max": 131.29295
+          },
+          "adjusted_broad_ms": {
+            "median": 120.44488,
+            "min": 113.08632,
+            "max": 130.91853
+          },
+          "adjusted_scope_fantasy_ms": {
+            "median": 109.1906,
+            "min": 103.41449,
+            "max": 118.64819
+          },
+          "metadata_transport_ms": {
+            "median": 25.448,
+            "min": 22.36311,
+            "max": 32.62597
+          },
+          "metadata_flush_ms": {
+            "median": 22.5133,
+            "min": 21.46472,
+            "max": 28.20904
+          },
+          "wave_pin_ms": {
+            "median": 1.1084,
+            "min": 1.03274,
+            "max": 1.19871
+          },
+          "wave_join_ms": {
+            "median": 16.79491,
+            "min": 13.9432,
+            "max": 20.23803
+          },
+          "wave_submit_ms": {
+            "median": 1.85148,
+            "min": 1.81029,
+            "max": 2.03269
+          },
+          "recurrence_pre_ms": {
+            "median": 1.58626,
+            "min": 1.50338,
+            "max": 2.32083
+          },
+          "recurrence_post_ms": {
+            "median": 1.56072,
+            "min": 1.38653,
+            "max": 1.65445
+          },
+          "guard_transport_ms": {
+            "median": 4.57385,
+            "min": 4.0804,
+            "max": 10.3634
+          },
+          "actual_data_call_ms": {
+            "median": 28.1279,
+            "min": 24.64016,
+            "max": 29.04484
+          },
+          "mount_ms": {
+            "median": 153.53649,
+            "min": 140.70593,
+            "max": 156.76612
+          },
+          "stock_mount_ms": {
+            "median": 37.84217,
+            "min": 32.63129,
+            "max": 45.62406
+          },
+          "broad_percent_median": 3.8508,
+          "warm_ns_faster_than_stock": 1,
+          "adjusted_times_ns_faster_than_stock": 1,
+          "adjusted_broad_ns_faster_than_stock": 1,
+          "adjusted_scope_fantasy_ns_faster_than_stock": 1,
+          "pairs": [
+            {
+              "case": "sparse",
+              "trial": 1,
+              "mode": "ordinary-scatter-compiled-wave",
+              "order": [
+                "ordinary-scatter-compiled-wave",
+                "ordinary-scatter-compiled-wave-typed",
+                "ordinary-scatter-compiled-wave-typed-owned",
+                "ntfs3"
+              ],
+              "warm_ns": 127991359,
+              "stock_warm_ns": 80727908,
+              "times_envelope_ns": 4494846,
+              "broad_envelope_ns": 4934301,
+              "scope_fantasy_envelope_ns": 16414138,
+              "actual_scope_ns": 11479837,
+              "adjusted_times_ns": 123496513,
+              "adjusted_broad_ns": 123057058,
+              "adjusted_scope_fantasy_ns": 111577221,
+              "broad_percent": 3.855183,
+              "metadata_transport_ns": 32625968,
+              "metadata_flush_ns": 21706029,
+              "wave_pin_ns": 1198710,
+              "wave_join_ns": 18591509,
+              "wave_submit_ns": 1877788,
+              "recurrence_pre_ns": 1641688,
+              "recurrence_post_ns": 1654448,
+              "guard_transport_ns": 10363404,
+              "actual_data_call_ns": 24640157,
+              "mount_ns": 151586322,
+              "stock_mount_ns": 32631290,
+              "warm_read_sectors": 0,
+              "scope_pages": 5265,
+              "scope_hot": 5265,
+              "scope_fallback": 0,
+              "metadata_pages": 132,
+              "checked_flushes": 66,
+              "stock_flushes": 65,
+              "times_sb_bread_old": 384,
+              "times_sb_bread_candidate": 128,
+              "apply_sb_bread_old": 396,
+              "apply_sb_bread_candidate": 140,
+              "times_compare_bytes": 2097152
+            },
+            {
+              "case": "sparse",
+              "trial": 2,
+              "mode": "ordinary-scatter-compiled-wave",
+              "order": [
+                "ordinary-scatter-compiled-wave-typed",
+                "ordinary-scatter-compiled-wave-typed-owned",
+                "ntfs3",
+                "ordinary-scatter-compiled-wave"
+              ],
+              "warm_ns": 135387221,
+              "stock_warm_ns": 88311598,
+              "times_envelope_ns": 4094271,
+              "broad_envelope_ns": 4468691,
+              "scope_fantasy_envelope_ns": 16739028,
+              "actual_scope_ns": 12270337,
+              "adjusted_times_ns": 131292950,
+              "adjusted_broad_ns": 130918530,
+              "adjusted_scope_fantasy_ns": 118648193,
+              "broad_percent": 3.300674,
+              "metadata_transport_ns": 28226238,
+              "metadata_flush_ns": 28209041,
+              "wave_pin_ns": 1096125,
+              "wave_join_ns": 20238026,
+              "wave_submit_ns": 2032687,
+              "recurrence_pre_ns": 1503378,
+              "recurrence_post_ns": 1494768,
+              "guard_transport_ns": 4197143,
+              "actual_data_call_ns": 28827047,
+              "mount_ns": 140705928,
+              "stock_mount_ns": 33781969,
+              "warm_read_sectors": 0,
+              "scope_pages": 5265,
+              "scope_hot": 5265,
+              "scope_fallback": 0,
+              "metadata_pages": 132,
+              "checked_flushes": 66,
+              "stock_flushes": 65,
+              "times_sb_bread_old": 384,
+              "times_sb_bread_candidate": 128,
+              "apply_sb_bread_old": 396,
+              "apply_sb_bread_candidate": 140,
+              "times_compare_bytes": 2097152
+            },
+            {
+              "case": "sparse",
+              "trial": 3,
+              "mode": "ordinary-scatter-compiled-wave",
+              "order": [
+                "ordinary-scatter-compiled-wave-typed-owned",
+                "ntfs3",
+                "ordinary-scatter-compiled-wave",
+                "ordinary-scatter-compiled-wave-typed"
+              ],
+              "warm_ns": 122546415,
+              "stock_warm_ns": 82583938,
+              "times_envelope_ns": 4278162,
+              "broad_envelope_ns": 4713714,
+              "scope_fantasy_envelope_ns": 15742436,
+              "actual_scope_ns": 11028722,
+              "adjusted_times_ns": 118268253,
+              "adjusted_broad_ns": 117832701,
+              "adjusted_scope_fantasy_ns": 106803979,
+              "broad_percent": 3.846472,
+              "metadata_transport_ns": 22669754,
+              "metadata_flush_ns": 23320574,
+              "wave_pin_ns": 1120666,
+              "wave_join_ns": 14998316,
+              "wave_submit_ns": 1825166,
+              "recurrence_pre_ns": 1530832,
+              "recurrence_post_ns": 1626664,
+              "guard_transport_ns": 4080398,
+              "actual_data_call_ns": 27428747,
+              "mount_ns": 156766117,
+              "stock_mount_ns": 41902362,
+              "warm_read_sectors": 0,
+              "scope_pages": 5265,
+              "scope_hot": 5265,
+              "scope_fallback": 0,
+              "metadata_pages": 132,
+              "checked_flushes": 66,
+              "stock_flushes": 65,
+              "times_sb_bread_old": 384,
+              "times_sb_bread_candidate": 128,
+              "apply_sb_bread_old": 396,
+              "apply_sb_bread_candidate": 140,
+              "times_compare_bytes": 2097152
+            },
+            {
+              "case": "sparse",
+              "trial": 4,
+              "mode": "ordinary-scatter-compiled-wave",
+              "order": [
+                "ntfs3",
+                "ordinary-scatter-compiled-wave",
+                "ordinary-scatter-compiled-wave-typed",
+                "ordinary-scatter-compiled-wave-typed-owned"
+              ],
+              "warm_ns": 118178556,
+              "stock_warm_ns": 176986247,
+              "times_envelope_ns": 4740104,
+              "broad_envelope_ns": 5092239,
+              "scope_fantasy_envelope_ns": 14764063,
+              "actual_scope_ns": 9671824,
+              "adjusted_times_ns": 113438452,
+              "adjusted_broad_ns": 113086317,
+              "adjusted_scope_fantasy_ns": 103414493,
+              "broad_percent": 4.308937,
+              "metadata_transport_ns": 22363108,
+              "metadata_flush_ns": 21464721,
+              "wave_pin_ns": 1032742,
+              "wave_join_ns": 13943197,
+              "wave_submit_ns": 1810286,
+              "recurrence_pre_ns": 2320832,
+              "recurrence_post_ns": 1386530,
+              "guard_transport_ns": 4950562,
+              "actual_data_call_ns": 29044837,
+              "mount_ns": 155486658,
+              "stock_mount_ns": 45624062,
+              "warm_read_sectors": 0,
+              "scope_pages": 5265,
+              "scope_hot": 5265,
+              "scope_fallback": 0,
+              "metadata_pages": 132,
+              "checked_flushes": 66,
+              "stock_flushes": 65,
+              "times_sb_bread_old": 384,
+              "times_sb_bread_candidate": 128,
+              "apply_sb_bread_old": 396,
+              "apply_sb_bread_candidate": 140,
+              "times_compare_bytes": 2097152
+            }
+          ]
+        },
+        "ordinary-scatter-compiled-wave-typed": {
+          "warm_ms": {
+            "median": 139.40885,
+            "min": 113.23812,
+            "max": 146.8029
+          },
+          "stock_warm_ms": {
+            "median": 85.44777,
+            "min": 80.72791,
+            "max": 176.98625
+          },
+          "times_envelope_ms": {
+            "median": 5.70694,
+            "min": 5.07035,
+            "max": 6.25526
+          },
+          "broad_envelope_ms": {
+            "median": 6.34926,
+            "min": 5.66273,
+            "max": 6.92928
+          },
+          "scope_fantasy_envelope_ms": {
+            "median": 17.98728,
+            "min": 15.94527,
+            "max": 24.52356
+          },
+          "actual_scope_ms": {
+            "median": 11.33684,
+            "min": 10.28254,
+            "max": 18.19663
+          },
+          "adjusted_times_ms": {
+            "median": 133.70191,
+            "min": 108.16777,
+            "max": 140.54764
+          },
+          "adjusted_broad_ms": {
+            "median": 133.05959,
+            "min": 107.57539,
+            "max": 139.87362
+          },
+          "adjusted_scope_fantasy_ms": {
+            "median": 118.45847,
+            "min": 97.29285,
+            "max": 128.20553
+          },
+          "metadata_transport_ms": {
+            "median": 26.83219,
+            "min": 21.33811,
+            "max": 29.69089
+          },
+          "metadata_flush_ms": {
+            "median": 27.92791,
+            "min": 19.73902,
+            "max": 35.39919
+          },
+          "wave_pin_ms": {
+            "median": 1.03834,
+            "min": 0.98516,
+            "max": 1.13832
+          },
+          "wave_join_ms": {
+            "median": 18.62297,
+            "min": 13.14914,
+            "max": 21.6014
+          },
+          "wave_submit_ms": {
+            "median": 2.18226,
+            "min": 2.05436,
+            "max": 2.32222
+          },
+          "recurrence_pre_ms": {
+            "median": 1.84287,
+            "min": 1.69811,
+            "max": 2.01901
+          },
+          "recurrence_post_ms": {
+            "median": 2.81282,
+            "min": 2.32761,
+            "max": 3.1832
+          },
+          "guard_transport_ms": {
+            "median": 4.19666,
+            "min": 4.0073,
+            "max": 4.75562
+          },
+          "actual_data_call_ms": {
+            "median": 26.75415,
+            "min": 26.00488,
+            "max": 29.01814
+          },
+          "mount_ms": {
+            "median": 249.76699,
+            "min": 171.90987,
+            "max": 265.84076
+          },
+          "stock_mount_ms": {
+            "median": 37.84217,
+            "min": 32.63129,
+            "max": 45.62406
+          },
+          "broad_percent_median": 4.6588,
+          "warm_ns_faster_than_stock": 1,
+          "adjusted_times_ns_faster_than_stock": 1,
+          "adjusted_broad_ns_faster_than_stock": 1,
+          "adjusted_scope_fantasy_ns_faster_than_stock": 1,
+          "pairs": [
+            {
+              "case": "sparse",
+              "trial": 1,
+              "mode": "ordinary-scatter-compiled-wave-typed",
+              "order": [
+                "ordinary-scatter-compiled-wave",
+                "ordinary-scatter-compiled-wave-typed",
+                "ordinary-scatter-compiled-wave-typed-owned",
+                "ntfs3"
+              ],
+              "warm_ns": 140230488,
+              "stock_warm_ns": 80727908,
+              "times_envelope_ns": 5672845,
+              "broad_envelope_ns": 6326931,
+              "scope_fantasy_envelope_ns": 24523564,
+              "actual_scope_ns": 18196633,
+              "adjusted_times_ns": 134557643,
+              "adjusted_broad_ns": 133903557,
+              "adjusted_scope_fantasy_ns": 115706924,
+              "broad_percent": 4.511808,
+              "metadata_transport_ns": 27155043,
+              "metadata_flush_ns": 26031065,
+              "wave_pin_ns": 1138323,
+              "wave_join_ns": 19213354,
+              "wave_submit_ns": 2171961,
+              "recurrence_pre_ns": 1928162,
+              "recurrence_post_ns": 2606360,
+              "guard_transport_ns": 4007303,
+              "actual_data_call_ns": 26004880,
+              "mount_ns": 171909866,
+              "stock_mount_ns": 32631290,
+              "warm_read_sectors": 0,
+              "scope_pages": 5265,
+              "scope_hot": 5265,
+              "scope_fallback": 0,
+              "metadata_pages": 132,
+              "checked_flushes": 66,
+              "stock_flushes": 65,
+              "times_sb_bread_old": 384,
+              "times_sb_bread_candidate": 128,
+              "apply_sb_bread_old": 396,
+              "apply_sb_bread_candidate": 140,
+              "times_compare_bytes": 2097152
+            },
+            {
+              "case": "sparse",
+              "trial": 2,
+              "mode": "ordinary-scatter-compiled-wave-typed",
+              "order": [
+                "ordinary-scatter-compiled-wave-typed",
+                "ordinary-scatter-compiled-wave-typed-owned",
+                "ntfs3",
+                "ordinary-scatter-compiled-wave"
+              ],
+              "warm_ns": 113238125,
+              "stock_warm_ns": 88311598,
+              "times_envelope_ns": 5070351,
+              "broad_envelope_ns": 5662733,
+              "scope_fantasy_envelope_ns": 15945274,
+              "actual_scope_ns": 10282541,
+              "adjusted_times_ns": 108167774,
+              "adjusted_broad_ns": 107575392,
+              "adjusted_scope_fantasy_ns": 97292851,
+              "broad_percent": 5.00073,
+              "metadata_transport_ns": 21338115,
+              "metadata_flush_ns": 19739017,
+              "wave_pin_ns": 985163,
+              "wave_join_ns": 13149137,
+              "wave_submit_ns": 2192568,
+              "recurrence_pre_ns": 1757580,
+              "recurrence_post_ns": 2327608,
+              "guard_transport_ns": 4363575,
+              "actual_data_call_ns": 27049625,
+              "mount_ns": 238302369,
+              "stock_mount_ns": 33781969,
+              "warm_read_sectors": 0,
+              "scope_pages": 5265,
+              "scope_hot": 5265,
+              "scope_fallback": 0,
+              "metadata_pages": 132,
+              "checked_flushes": 66,
+              "stock_flushes": 65,
+              "times_sb_bread_old": 384,
+              "times_sb_bread_candidate": 128,
+              "apply_sb_bread_old": 396,
+              "apply_sb_bread_candidate": 140,
+              "times_compare_bytes": 2097152
+            },
+            {
+              "case": "sparse",
+              "trial": 3,
+              "mode": "ordinary-scatter-compiled-wave-typed",
+              "order": [
+                "ordinary-scatter-compiled-wave-typed-owned",
+                "ntfs3",
+                "ordinary-scatter-compiled-wave",
+                "ordinary-scatter-compiled-wave-typed"
+              ],
+              "warm_ns": 146802897,
+              "stock_warm_ns": 82583938,
+              "times_envelope_ns": 6255256,
+              "broad_envelope_ns": 6929280,
+              "scope_fantasy_envelope_ns": 18597367,
+              "actual_scope_ns": 11668087,
+              "adjusted_times_ns": 140547641,
+              "adjusted_broad_ns": 139873617,
+              "adjusted_scope_fantasy_ns": 128205530,
+              "broad_percent": 4.720125,
+              "metadata_transport_ns": 26509337,
+              "metadata_flush_ns": 35399193,
+              "wave_pin_ns": 1053046,
+              "wave_join_ns": 18032592,
+              "wave_submit_ns": 2054364,
+              "recurrence_pre_ns": 2019008,
+              "recurrence_post_ns": 3183202,
+              "guard_transport_ns": 4755621,
+              "actual_data_call_ns": 26458674,
+              "mount_ns": 265840761,
+              "stock_mount_ns": 41902362,
+              "warm_read_sectors": 0,
+              "scope_pages": 5265,
+              "scope_hot": 5265,
+              "scope_fallback": 0,
+              "metadata_pages": 132,
+              "checked_flushes": 66,
+              "stock_flushes": 65,
+              "times_sb_bread_old": 384,
+              "times_sb_bread_candidate": 128,
+              "apply_sb_bread_old": 396,
+              "apply_sb_bread_candidate": 140,
+              "times_compare_bytes": 2097152
+            },
+            {
+              "case": "sparse",
+              "trial": 4,
+              "mode": "ordinary-scatter-compiled-wave-typed",
+              "order": [
+                "ntfs3",
+                "ordinary-scatter-compiled-wave",
+                "ordinary-scatter-compiled-wave-typed",
+                "ordinary-scatter-compiled-wave-typed-owned"
+              ],
+              "warm_ns": 138587208,
+              "stock_warm_ns": 176986247,
+              "times_envelope_ns": 5741038,
+              "broad_envelope_ns": 6371588,
+              "scope_fantasy_envelope_ns": 17377187,
+              "actual_scope_ns": 11005599,
+              "adjusted_times_ns": 132846170,
+              "adjusted_broad_ns": 132215620,
+              "adjusted_scope_fantasy_ns": 121210021,
+              "broad_percent": 4.59753,
+              "metadata_transport_ns": 29690885,
+              "metadata_flush_ns": 29824760,
+              "wave_pin_ns": 1023642,
+              "wave_join_ns": 21601399,
+              "wave_submit_ns": 2322220,
+              "recurrence_pre_ns": 1698107,
+              "recurrence_post_ns": 3019289,
+              "guard_transport_ns": 4029736,
+              "actual_data_call_ns": 29018139,
+              "mount_ns": 261231602,
+              "stock_mount_ns": 45624062,
+              "warm_read_sectors": 0,
+              "scope_pages": 5265,
+              "scope_hot": 5265,
+              "scope_fallback": 0,
+              "metadata_pages": 132,
+              "checked_flushes": 66,
+              "stock_flushes": 65,
+              "times_sb_bread_old": 384,
+              "times_sb_bread_candidate": 128,
+              "apply_sb_bread_old": 396,
+              "apply_sb_bread_candidate": 140,
+              "times_compare_bytes": 2097152
+            }
+          ]
+        },
+        "ordinary-scatter-compiled-wave-typed-owned": {
+          "warm_ms": {
+            "median": 144.01919,
+            "min": 130.34686,
+            "max": 170.4267
+          },
+          "stock_warm_ms": {
+            "median": 85.44777,
+            "min": 80.72791,
+            "max": 176.98625
+          },
+          "times_envelope_ms": {
+            "median": 5.35765,
+            "min": 4.77701,
+            "max": 6.51668
+          },
+          "broad_envelope_ms": {
+            "median": 5.98807,
+            "min": 5.42454,
+            "max": 7.33258
+          },
+          "scope_fantasy_envelope_ms": {
+            "median": 19.66897,
+            "min": 17.43087,
+            "max": 22.21094
+          },
+          "actual_scope_ms": {
+            "median": 12.76862,
+            "min": 11.92283,
+            "max": 16.78641
+          },
+          "adjusted_times_ms": {
+            "median": 138.70152,
+            "min": 125.48989,
+            "max": 163.91002
+          },
+          "adjusted_broad_ms": {
+            "median": 138.03112,
+            "min": 124.92232,
+            "max": 163.09412
+          },
+          "adjusted_scope_fantasy_ms": {
+            "median": 125.62894,
+            "min": 108.13592,
+            "max": 150.43839
+          },
+          "metadata_transport_ms": {
+            "median": 27.53556,
+            "min": 23.64967,
+            "max": 30.63989
+          },
+          "metadata_flush_ms": {
+            "median": 27.80851,
+            "min": 21.51642,
+            "max": 35.90075
+          },
+          "wave_pin_ms": {
+            "median": 1.18666,
+            "min": 1.00341,
+            "max": 1.30377
+          },
+          "wave_join_ms": {
+            "median": 17.98841,
+            "min": 14.71289,
+            "max": 21.02351
+          },
+          "wave_submit_ms": {
+            "median": 2.06347,
+            "min": 1.72976,
+            "max": 2.92924
+          },
+          "recurrence_pre_ms": {
+            "median": 1.64272,
+            "min": 1.39982,
+            "max": 1.98337
+          },
+          "recurrence_post_ms": {
+            "median": 2.61851,
+            "min": 2.1933,
+            "max": 3.22953
+          },
+          "guard_transport_ms": {
+            "median": 5.09055,
+            "min": 4.73865,
+            "max": 5.44598
+          },
+          "actual_data_call_ms": {
+            "median": 30.47643,
+            "min": 26.75685,
+            "max": 43.35006
+          },
+          "mount_ms": {
+            "median": 230.57004,
+            "min": 162.498,
+            "max": 321.26645
+          },
+          "stock_mount_ms": {
+            "median": 37.84217,
+            "min": 32.63129,
+            "max": 45.62406
+          },
+          "broad_percent_median": 4.1664,
+          "warm_ns_faster_than_stock": 1,
+          "adjusted_times_ns_faster_than_stock": 1,
+          "adjusted_broad_ns_faster_than_stock": 1,
+          "adjusted_scope_fantasy_ns_faster_than_stock": 1,
+          "pairs": [
+            {
+              "case": "sparse",
+              "trial": 1,
+              "mode": "ordinary-scatter-compiled-wave-typed-owned",
+              "order": [
+                "ordinary-scatter-compiled-wave",
+                "ordinary-scatter-compiled-wave-typed",
+                "ordinary-scatter-compiled-wave-typed-owned",
+                "ntfs3"
+              ],
+              "warm_ns": 170426700,
+              "stock_warm_ns": 80727908,
+              "times_envelope_ns": 6516676,
+              "broad_envelope_ns": 7332579,
+              "scope_fantasy_envelope_ns": 19988313,
+              "actual_scope_ns": 12655734,
+              "adjusted_times_ns": 163910024,
+              "adjusted_broad_ns": 163094121,
+              "adjusted_scope_fantasy_ns": 150438387,
+              "broad_percent": 4.302483,
+              "metadata_transport_ns": 28808094,
+              "metadata_flush_ns": 35900749,
+              "wave_pin_ns": 1303773,
+              "wave_join_ns": 18326341,
+              "wave_submit_ns": 2929243,
+              "recurrence_pre_ns": 1983369,
+              "recurrence_post_ns": 3229534,
+              "guard_transport_ns": 5271722,
+              "actual_data_call_ns": 43350058,
+              "mount_ns": 321266452,
+              "stock_mount_ns": 32631290,
+              "warm_read_sectors": 0,
+              "scope_pages": 5265,
+              "scope_hot": 5265,
+              "scope_fallback": 0,
+              "metadata_pages": 132,
+              "checked_flushes": 66,
+              "stock_flushes": 65,
+              "times_sb_bread_old": 384,
+              "times_sb_bread_candidate": 128,
+              "apply_sb_bread_old": 396,
+              "apply_sb_bread_candidate": 140,
+              "times_compare_bytes": 2097152
+            },
+            {
+              "case": "sparse",
+              "trial": 2,
+              "mode": "ordinary-scatter-compiled-wave-typed-owned",
+              "order": [
+                "ordinary-scatter-compiled-wave-typed",
+                "ordinary-scatter-compiled-wave-typed-owned",
+                "ntfs3",
+                "ordinary-scatter-compiled-wave"
+              ],
+              "warm_ns": 155068060,
+              "stock_warm_ns": 88311598,
+              "times_envelope_ns": 5858321,
+              "broad_envelope_ns": 6468114,
+              "scope_fantasy_envelope_ns": 19349629,
+              "actual_scope_ns": 12881515,
+              "adjusted_times_ns": 149209739,
+              "adjusted_broad_ns": 148599946,
+              "adjusted_scope_fantasy_ns": 135718431,
+              "broad_percent": 4.171145,
+              "metadata_transport_ns": 30639888,
+              "metadata_flush_ns": 29265803,
+              "wave_pin_ns": 1189435,
+              "wave_join_ns": 21023509,
+              "wave_submit_ns": 2147272,
+              "recurrence_pre_ns": 1820693,
+              "recurrence_post_ns": 2848193,
+              "guard_transport_ns": 4738647,
+              "actual_data_call_ns": 33134756,
+              "mount_ns": 249225171,
+              "stock_mount_ns": 33781969,
+              "warm_read_sectors": 0,
+              "scope_pages": 5265,
+              "scope_hot": 5265,
+              "scope_fallback": 0,
+              "metadata_pages": 132,
+              "checked_flushes": 66,
+              "stock_flushes": 65,
+              "times_sb_bread_old": 384,
+              "times_sb_bread_candidate": 128,
+              "apply_sb_bread_old": 396,
+              "apply_sb_bread_candidate": 140,
+              "times_compare_bytes": 2097152
+            },
+            {
+              "case": "sparse",
+              "trial": 3,
+              "mode": "ordinary-scatter-compiled-wave-typed-owned",
+              "order": [
+                "ordinary-scatter-compiled-wave-typed-owned",
+                "ntfs3",
+                "ordinary-scatter-compiled-wave",
+                "ordinary-scatter-compiled-wave-typed"
+              ],
+              "warm_ns": 132970316,
+              "stock_warm_ns": 82583938,
+              "times_envelope_ns": 4777012,
+              "broad_envelope_ns": 5508031,
+              "scope_fantasy_envelope_ns": 17430865,
+              "actual_scope_ns": 11922834,
+              "adjusted_times_ns": 128193304,
+              "adjusted_broad_ns": 127462285,
+              "adjusted_scope_fantasy_ns": 115539451,
+              "broad_percent": 4.142301,
+              "metadata_transport_ns": 26263032,
+              "metadata_flush_ns": 26351222,
+              "wave_pin_ns": 1183887,
+              "wave_join_ns": 17650469,
+              "wave_submit_ns": 1979670,
+              "recurrence_pre_ns": 1399821,
+              "recurrence_post_ns": 2193304,
+              "guard_transport_ns": 4909379,
+              "actual_data_call_ns": 26756854,
+              "mount_ns": 162497999,
+              "stock_mount_ns": 41902362,
+              "warm_read_sectors": 0,
+              "scope_pages": 5265,
+              "scope_hot": 5265,
+              "scope_fallback": 0,
+              "metadata_pages": 132,
+              "checked_flushes": 66,
+              "stock_flushes": 65,
+              "times_sb_bread_old": 384,
+              "times_sb_bread_candidate": 128,
+              "apply_sb_bread_old": 396,
+              "apply_sb_bread_candidate": 140,
+              "times_compare_bytes": 2097152
+            },
+            {
+              "case": "sparse",
+              "trial": 4,
+              "mode": "ordinary-scatter-compiled-wave-typed-owned",
+              "order": [
+                "ntfs3",
+                "ordinary-scatter-compiled-wave",
+                "ordinary-scatter-compiled-wave-typed",
+                "ordinary-scatter-compiled-wave-typed-owned"
+              ],
+              "warm_ns": 130346861,
+              "stock_warm_ns": 176986247,
+              "times_envelope_ns": 4856971,
+              "broad_envelope_ns": 5424539,
+              "scope_fantasy_envelope_ns": 22210945,
+              "actual_scope_ns": 16786406,
+              "adjusted_times_ns": 125489890,
+              "adjusted_broad_ns": 124922322,
+              "adjusted_scope_fantasy_ns": 108135916,
+              "broad_percent": 4.161618,
+              "metadata_transport_ns": 23649670,
+              "metadata_flush_ns": 21516421,
+              "wave_pin_ns": 1003408,
+              "wave_join_ns": 14712892,
+              "wave_submit_ns": 1729760,
+              "recurrence_pre_ns": 1464739,
+              "recurrence_post_ns": 2388824,
+              "guard_transport_ns": 5445978,
+              "actual_data_call_ns": 27818100,
+              "mount_ns": 211914906,
+              "stock_mount_ns": 45624062,
+              "warm_read_sectors": 0,
+              "scope_pages": 5265,
+              "scope_hot": 5265,
+              "scope_fallback": 0,
+              "metadata_pages": 132,
+              "checked_flushes": 66,
+              "stock_flushes": 65,
+              "times_sb_bread_old": 384,
+              "times_sb_bread_candidate": 128,
+              "apply_sb_bread_old": 396,
+              "apply_sb_bread_candidate": 140,
+              "times_compare_bytes": 2097152
+            }
+          ]
+        }
+      }
+    },
+    "g1-dense": {
+      "stock_warm_ms": {
+        "median": 94.92754,
+        "min": 80.05007,
+        "max": 157.39965
+      },
+      "best_observed_median_mode": "ordinary-scatter-compiled-wave-typed-owned",
+      "best_counterfactual_broad_median_mode": "ordinary-scatter-compiled-wave-typed-owned",
+      "arms": {
+        "ordinary-scatter-compiled-wave": {
+          "warm_ms": {
+            "median": 162.39112,
+            "min": 145.198,
+            "max": 214.8288
+          },
+          "stock_warm_ms": {
+            "median": 94.92754,
+            "min": 80.05007,
+            "max": 157.39965
+          },
+          "times_envelope_ms": {
+            "median": 5.25551,
+            "min": 4.87355,
+            "max": 5.6633
+          },
+          "broad_envelope_ms": {
+            "median": 5.76109,
+            "min": 5.33268,
+            "max": 6.17026
+          },
+          "scope_fantasy_envelope_ms": {
+            "median": 19.46371,
+            "min": 18.11489,
+            "max": 20.92852
+          },
+          "actual_scope_ms": {
+            "median": 13.92631,
+            "min": 12.33483,
+            "max": 14.75826
+          },
+          "adjusted_times_ms": {
+            "median": 157.26882,
+            "min": 140.05803,
+            "max": 209.1655
+          },
+          "adjusted_broad_ms": {
+            "median": 156.74578,
+            "min": 139.63381,
+            "max": 208.65855
+          },
+          "adjusted_scope_fantasy_ms": {
+            "median": 143.8525,
+            "min": 125.23294,
+            "max": 193.90028
+          },
+          "metadata_transport_ms": {
+            "median": 32.94501,
+            "min": 27.70909,
+            "max": 40.49235
+          },
+          "metadata_flush_ms": {
+            "median": 33.17865,
+            "min": 27.32821,
+            "max": 38.3644
+          },
+          "wave_pin_ms": {
+            "median": 1.4863,
+            "min": 1.24273,
+            "max": 1.59011
+          },
+          "wave_join_ms": {
+            "median": 22.82535,
+            "min": 18.92842,
+            "max": 29.56555
+          },
+          "wave_submit_ms": {
+            "median": 2.72304,
+            "min": 2.37999,
+            "max": 2.95793
+          },
+          "recurrence_pre_ms": {
+            "median": 1.82986,
+            "min": 1.65627,
+            "max": 2.00046
+          },
+          "recurrence_post_ms": {
+            "median": 1.8456,
+            "min": 1.56762,
+            "max": 2.66717
+          },
+          "guard_transport_ms": {
+            "median": 5.01072,
+            "min": 3.87016,
+            "max": 6.17087
+          },
+          "actual_data_call_ms": {
+            "median": 36.70966,
+            "min": 30.80176,
+            "max": 62.5059
+          },
+          "mount_ms": {
+            "median": 353.71249,
+            "min": 338.8122,
+            "max": 448.87264
+          },
+          "stock_mount_ms": {
+            "median": 41.61102,
+            "min": 35.86446,
+            "max": 45.08761
+          },
+          "broad_percent_median": 3.437,
+          "warm_ns_faster_than_stock": 0,
+          "adjusted_times_ns_faster_than_stock": 0,
+          "adjusted_broad_ns_faster_than_stock": 0,
+          "adjusted_scope_fantasy_ns_faster_than_stock": 0,
+          "pairs": [
+            {
+              "case": "dense",
+              "trial": 1,
+              "mode": "ordinary-scatter-compiled-wave",
+              "order": [
+                "ordinary-scatter-compiled-wave-typed",
+                "ordinary-scatter-compiled-wave-typed-owned",
+                "ntfs3",
+                "ordinary-scatter-compiled-wave"
+              ],
+              "warm_ns": 145197998,
+              "stock_warm_ns": 98747317,
+              "times_envelope_ns": 4873553,
+              "broad_envelope_ns": 5332677,
+              "scope_fantasy_envelope_ns": 19965057,
+              "actual_scope_ns": 14632380,
+              "adjusted_times_ns": 140324445,
+              "adjusted_broad_ns": 139865321,
+              "adjusted_scope_fantasy_ns": 125232941,
+              "broad_percent": 3.672693,
+              "metadata_transport_ns": 28955914,
+              "metadata_flush_ns": 28558096,
+              "wave_pin_ns": 1399613,
+              "wave_join_ns": 20028794,
+              "wave_submit_ns": 2957930,
+              "recurrence_pre_ns": 1906323,
+              "recurrence_post_ns": 1567617,
+              "guard_transport_ns": 3910719,
+              "actual_data_call_ns": 30801761,
+              "mount_ns": 348555134,
+              "stock_mount_ns": 41408905,
+              "warm_read_sectors": 0,
+              "scope_pages": 5330,
+              "scope_hot": 5330,
+              "scope_fallback": 0,
+              "metadata_pages": 132,
+              "checked_flushes": 66,
+              "stock_flushes": 65,
+              "times_sb_bread_old": 384,
+              "times_sb_bread_candidate": 128,
+              "apply_sb_bread_old": 396,
+              "apply_sb_bread_candidate": 140,
+              "times_compare_bytes": 2097152
+            },
+            {
+              "case": "dense",
+              "trial": 2,
+              "mode": "ordinary-scatter-compiled-wave",
+              "order": [
+                "ordinary-scatter-compiled-wave-typed-owned",
+                "ntfs3",
+                "ordinary-scatter-compiled-wave",
+                "ordinary-scatter-compiled-wave-typed"
+              ],
+              "warm_ns": 179368363,
+              "stock_warm_ns": 157399655,
+              "times_envelope_ns": 5155173,
+              "broad_envelope_ns": 5742119,
+              "scope_fantasy_envelope_ns": 18962353,
+              "actual_scope_ns": 13220234,
+              "adjusted_times_ns": 174213190,
+              "adjusted_broad_ns": 173626244,
+              "adjusted_scope_fantasy_ns": 160406010,
+              "broad_percent": 3.2013,
+              "metadata_transport_ns": 36934096,
+              "metadata_flush_ns": 37799205,
+              "wave_pin_ns": 1572986,
+              "wave_join_ns": 25621904,
+              "wave_submit_ns": 2379987,
+              "recurrence_pre_ns": 2000459,
+              "recurrence_post_ns": 1581728,
+              "guard_transport_ns": 6110723,
+              "actual_data_call_ns": 40803318,
+              "mount_ns": 358869845,
+              "stock_mount_ns": 45087614,
+              "warm_read_sectors": 0,
+              "scope_pages": 5330,
+              "scope_hot": 5330,
+              "scope_fallback": 0,
+              "metadata_pages": 132,
+              "checked_flushes": 66,
+              "stock_flushes": 65,
+              "times_sb_bread_old": 384,
+              "times_sb_bread_candidate": 128,
+              "apply_sb_bread_old": 396,
+              "apply_sb_bread_candidate": 140,
+              "times_compare_bytes": 2097152
+            },
+            {
+              "case": "dense",
+              "trial": 3,
+              "mode": "ordinary-scatter-compiled-wave",
+              "order": [
+                "ntfs3",
+                "ordinary-scatter-compiled-wave",
+                "ordinary-scatter-compiled-wave-typed",
+                "ordinary-scatter-compiled-wave-typed-owned"
+              ],
+              "warm_ns": 145413879,
+              "stock_warm_ns": 91107773,
+              "times_envelope_ns": 5355848,
+              "broad_envelope_ns": 5780064,
+              "scope_fantasy_envelope_ns": 18114894,
+              "actual_scope_ns": 12334830,
+              "adjusted_times_ns": 140058031,
+              "adjusted_broad_ns": 139633815,
+              "adjusted_scope_fantasy_ns": 127298985,
+              "broad_percent": 3.974905,
+              "metadata_transport_ns": 27709092,
+              "metadata_flush_ns": 27328208,
+              "wave_pin_ns": 1590106,
+              "wave_join_ns": 18928422,
+              "wave_submit_ns": 2716137,
+              "recurrence_pre_ns": 1656265,
+              "recurrence_post_ns": 2109477,
+              "guard_transport_ns": 3870164,
+              "actual_data_call_ns": 32615996,
+              "mount_ns": 448872642,
+              "stock_mount_ns": 41813143,
+              "warm_read_sectors": 0,
+              "scope_pages": 5330,
+              "scope_hot": 5330,
+              "scope_fallback": 0,
+              "metadata_pages": 132,
+              "checked_flushes": 66,
+              "stock_flushes": 65,
+              "times_sb_bread_old": 384,
+              "times_sb_bread_candidate": 128,
+              "apply_sb_bread_old": 396,
+              "apply_sb_bread_candidate": 140,
+              "times_compare_bytes": 2097152
+            },
+            {
+              "case": "dense",
+              "trial": 4,
+              "mode": "ordinary-scatter-compiled-wave",
+              "order": [
+                "ordinary-scatter-compiled-wave",
+                "ordinary-scatter-compiled-wave-typed",
+                "ordinary-scatter-compiled-wave-typed-owned",
+                "ntfs3"
+              ],
+              "warm_ns": 214828805,
+              "stock_warm_ns": 80050070,
+              "times_envelope_ns": 5663300,
+              "broad_envelope_ns": 6170258,
+              "scope_fantasy_envelope_ns": 20928522,
+              "actual_scope_ns": 14758264,
+              "adjusted_times_ns": 209165505,
+              "adjusted_broad_ns": 208658547,
+              "adjusted_scope_fantasy_ns": 193900283,
+              "broad_percent": 2.872174,
+              "metadata_transport_ns": 40492350,
+              "metadata_flush_ns": 38364404,
+              "wave_pin_ns": 1242735,
+              "wave_join_ns": 29565553,
+              "wave_submit_ns": 2729944,
+              "recurrence_pre_ns": 1753391,
+              "recurrence_post_ns": 2667174,
+              "guard_transport_ns": 6170875,
+              "actual_data_call_ns": 62505899,
+              "mount_ns": 338812198,
+              "stock_mount_ns": 35864460,
+              "warm_read_sectors": 0,
+              "scope_pages": 5330,
+              "scope_hot": 5330,
+              "scope_fallback": 0,
+              "metadata_pages": 132,
+              "checked_flushes": 66,
+              "stock_flushes": 65,
+              "times_sb_bread_old": 384,
+              "times_sb_bread_candidate": 128,
+              "apply_sb_bread_old": 396,
+              "apply_sb_bread_candidate": 140,
+              "times_compare_bytes": 2097152
+            }
+          ]
+        },
+        "ordinary-scatter-compiled-wave-typed": {
+          "warm_ms": {
+            "median": 154.97025,
+            "min": 125.76596,
+            "max": 172.71575
+          },
+          "stock_warm_ms": {
+            "median": 94.92754,
+            "min": 80.05007,
+            "max": 157.39965
+          },
+          "times_envelope_ms": {
+            "median": 6.06881,
+            "min": 5.31784,
+            "max": 6.43575
+          },
+          "broad_envelope_ms": {
+            "median": 6.82524,
+            "min": 5.94096,
+            "max": 7.2048
+          },
+          "scope_fantasy_envelope_ms": {
+            "median": 19.16523,
+            "min": 16.87286,
+            "max": 21.45691
+          },
+          "actual_scope_ms": {
+            "median": 12.26457,
+            "min": 10.9319,
+            "max": 14.40294
+          },
+          "adjusted_times_ms": {
+            "median": 148.90144,
+            "min": 120.44812,
+            "max": 166.28
+          },
+          "adjusted_broad_ms": {
+            "median": 148.145,
+            "min": 119.825,
+            "max": 165.51095
+          },
+          "adjusted_scope_fantasy_ms": {
+            "median": 135.30079,
+            "min": 108.8931,
+            "max": 152.26731
+          },
+          "metadata_transport_ms": {
+            "median": 34.01887,
+            "min": 26.60902,
+            "max": 35.07323
+          },
+          "metadata_flush_ms": {
+            "median": 30.67996,
+            "min": 24.01381,
+            "max": 33.32616
+          },
+          "wave_pin_ms": {
+            "median": 1.37464,
+            "min": 1.00206,
+            "max": 1.48561
+          },
+          "wave_join_ms": {
+            "median": 20.27522,
+            "min": 15.11726,
+            "max": 24.01797
+          },
+          "wave_submit_ms": {
+            "median": 2.52382,
+            "min": 1.70086,
+            "max": 3.10109
+          },
+          "recurrence_pre_ms": {
+            "median": 2.03796,
+            "min": 1.78039,
+            "max": 2.16121
+          },
+          "recurrence_post_ms": {
+            "median": 2.67911,
+            "min": 2.32564,
+            "max": 2.95288
+          },
+          "guard_transport_ms": {
+            "median": 7.93809,
+            "min": 6.30991,
+            "max": 9.83095
+          },
+          "actual_data_call_ms": {
+            "median": 32.87143,
+            "min": 25.73358,
+            "max": 36.50349
+          },
+          "mount_ms": {
+            "median": 317.98865,
+            "min": 307.72738,
+            "max": 364.47317
+          },
+          "stock_mount_ms": {
+            "median": 41.61102,
+            "min": 35.86446,
+            "max": 45.08761
+          },
+          "broad_percent_median": 4.4034,
+          "warm_ns_faster_than_stock": 0,
+          "adjusted_times_ns_faster_than_stock": 1,
+          "adjusted_broad_ns_faster_than_stock": 1,
+          "adjusted_scope_fantasy_ns_faster_than_stock": 1,
+          "pairs": [
+            {
+              "case": "dense",
+              "trial": 1,
+              "mode": "ordinary-scatter-compiled-wave-typed",
+              "order": [
+                "ordinary-scatter-compiled-wave-typed",
+                "ordinary-scatter-compiled-wave-typed-owned",
+                "ntfs3",
+                "ordinary-scatter-compiled-wave"
+              ],
+              "warm_ns": 150796927,
+              "stock_warm_ns": 98747317,
+              "times_envelope_ns": 5736284,
+              "broad_envelope_ns": 6596521,
+              "scope_fantasy_envelope_ns": 17882012,
+              "actual_scope_ns": 11285491,
+              "adjusted_times_ns": 145060643,
+              "adjusted_broad_ns": 144200406,
+              "adjusted_scope_fantasy_ns": 132914915,
+              "broad_percent": 4.37444,
+              "metadata_transport_ns": 33261214,
+              "metadata_flush_ns": 29292285,
+              "wave_pin_ns": 1485609,
+              "wave_join_ns": 20209745,
+              "wave_submit_ns": 3101091,
+              "recurrence_pre_ns": 1780388,
+              "recurrence_post_ns": 2470287,
+              "guard_transport_ns": 7699446,
+              "actual_data_call_ns": 31772442,
+              "mount_ns": 311566151,
+              "stock_mount_ns": 41408905,
+              "warm_read_sectors": 0,
+              "scope_pages": 5330,
+              "scope_hot": 5330,
+              "scope_fallback": 0,
+              "metadata_pages": 132,
+              "checked_flushes": 66,
+              "stock_flushes": 65,
+              "times_sb_bread_old": 384,
+              "times_sb_bread_candidate": 128,
+              "apply_sb_bread_old": 396,
+              "apply_sb_bread_candidate": 140,
+              "times_compare_bytes": 2097152
+            },
+            {
+              "case": "dense",
+              "trial": 2,
+              "mode": "ordinary-scatter-compiled-wave-typed",
+              "order": [
+                "ordinary-scatter-compiled-wave-typed-owned",
+                "ntfs3",
+                "ordinary-scatter-compiled-wave",
+                "ordinary-scatter-compiled-wave-typed"
+              ],
+              "warm_ns": 159143572,
+              "stock_warm_ns": 157399655,
+              "times_envelope_ns": 6401341,
+              "broad_envelope_ns": 7053968,
+              "scope_fantasy_envelope_ns": 21456912,
+              "actual_scope_ns": 14402944,
+              "adjusted_times_ns": 152742231,
+              "adjusted_broad_ns": 152089604,
+              "adjusted_scope_fantasy_ns": 137686660,
+              "broad_percent": 4.432455,
+              "metadata_transport_ns": 34776519,
+              "metadata_flush_ns": 32067626,
+              "wave_pin_ns": 1287246,
+              "wave_join_ns": 24017966,
+              "wave_submit_ns": 2456837,
+              "recurrence_pre_ns": 2161213,
+              "recurrence_post_ns": 2952882,
+              "guard_transport_ns": 6309911,
+              "actual_data_call_ns": 33970415,
+              "mount_ns": 364473174,
+              "stock_mount_ns": 45087614,
+              "warm_read_sectors": 0,
+              "scope_pages": 5330,
+              "scope_hot": 5330,
+              "scope_fallback": 0,
+              "metadata_pages": 132,
+              "checked_flushes": 66,
+              "stock_flushes": 65,
+              "times_sb_bread_old": 384,
+              "times_sb_bread_candidate": 128,
+              "apply_sb_bread_old": 396,
+              "apply_sb_bread_candidate": 140,
+              "times_compare_bytes": 2097152
+            },
+            {
+              "case": "dense",
+              "trial": 3,
+              "mode": "ordinary-scatter-compiled-wave-typed",
+              "order": [
+                "ntfs3",
+                "ordinary-scatter-compiled-wave",
+                "ordinary-scatter-compiled-wave-typed",
+                "ordinary-scatter-compiled-wave-typed-owned"
+              ],
+              "warm_ns": 172715751,
+              "stock_warm_ns": 91107773,
+              "times_envelope_ns": 6435749,
+              "broad_envelope_ns": 7204796,
+              "scope_fantasy_envelope_ns": 20448444,
+              "actual_scope_ns": 13243648,
+              "adjusted_times_ns": 166280002,
+              "adjusted_broad_ns": 165510955,
+              "adjusted_scope_fantasy_ns": 152267307,
+              "broad_percent": 4.171476,
+              "metadata_transport_ns": 35073230,
+              "metadata_flush_ns": 33326161,
+              "wave_pin_ns": 1462030,
+              "wave_join_ns": 20340697,
+              "wave_submit_ns": 2590796,
+              "recurrence_pre_ns": 2085784,
+              "recurrence_post_ns": 2887935,
+              "guard_transport_ns": 9830951,
+              "actual_data_call_ns": 36503493,
+              "mount_ns": 324411149,
+              "stock_mount_ns": 41813143,
+              "warm_read_sectors": 0,
+              "scope_pages": 5330,
+              "scope_hot": 5330,
+              "scope_fallback": 0,
+              "metadata_pages": 132,
+              "checked_flushes": 66,
+              "stock_flushes": 65,
+              "times_sb_bread_old": 384,
+              "times_sb_bread_candidate": 128,
+              "apply_sb_bread_old": 396,
+              "apply_sb_bread_candidate": 140,
+              "times_compare_bytes": 2097152
+            },
+            {
+              "case": "dense",
+              "trial": 4,
+              "mode": "ordinary-scatter-compiled-wave-typed",
+              "order": [
+                "ordinary-scatter-compiled-wave",
+                "ordinary-scatter-compiled-wave-typed",
+                "ordinary-scatter-compiled-wave-typed-owned",
+                "ntfs3"
+              ],
+              "warm_ns": 125765960,
+              "stock_warm_ns": 80050070,
+              "times_envelope_ns": 5317843,
+              "broad_envelope_ns": 5940961,
+              "scope_fantasy_envelope_ns": 16872860,
+              "actual_scope_ns": 10931899,
+              "adjusted_times_ns": 120448117,
+              "adjusted_broad_ns": 119824999,
+              "adjusted_scope_fantasy_ns": 108893100,
+              "broad_percent": 4.723823,
+              "metadata_transport_ns": 26609018,
+              "metadata_flush_ns": 24013810,
+              "wave_pin_ns": 1002065,
+              "wave_join_ns": 15117262,
+              "wave_submit_ns": 1700861,
+              "recurrence_pre_ns": 1990134,
+              "recurrence_post_ns": 2325644,
+              "guard_transport_ns": 8176729,
+              "actual_data_call_ns": 25733581,
+              "mount_ns": 307727379,
+              "stock_mount_ns": 35864460,
+              "warm_read_sectors": 0,
+              "scope_pages": 5330,
+              "scope_hot": 5330,
+              "scope_fallback": 0,
+              "metadata_pages": 132,
+              "checked_flushes": 66,
+              "stock_flushes": 65,
+              "times_sb_bread_old": 384,
+              "times_sb_bread_candidate": 128,
+              "apply_sb_bread_old": 396,
+              "apply_sb_bread_candidate": 140,
+              "times_compare_bytes": 2097152
+            }
+          ]
+        },
+        "ordinary-scatter-compiled-wave-typed-owned": {
+          "warm_ms": {
+            "median": 136.25299,
+            "min": 125.32249,
+            "max": 171.08515
+          },
+          "stock_warm_ms": {
+            "median": 94.92754,
+            "min": 80.05007,
+            "max": 157.39965
+          },
+          "times_envelope_ms": {
+            "median": 4.73222,
+            "min": 4.64133,
+            "max": 5.80864
+          },
+          "broad_envelope_ms": {
+            "median": 5.35747,
+            "min": 5.28396,
+            "max": 6.53289
+          },
+          "scope_fantasy_envelope_ms": {
+            "median": 17.07717,
+            "min": 16.22972,
+            "max": 20.11994
+          },
+          "actual_scope_ms": {
+            "median": 11.7197,
+            "min": 10.94577,
+            "max": 13.58705
+          },
+          "adjusted_times_ms": {
+            "median": 131.56662,
+            "min": 120.58946,
+            "max": 165.27651
+          },
+          "adjusted_broad_ms": {
+            "median": 130.89552,
+            "min": 120.03853,
+            "max": 164.55226
+          },
+          "adjusted_scope_fantasy_ms": {
+            "median": 119.40015,
+            "min": 108.6441,
+            "max": 150.96521
+          },
+          "metadata_transport_ms": {
+            "median": 29.82949,
+            "min": 23.03558,
+            "max": 34.65824
+          },
+          "metadata_flush_ms": {
+            "median": 24.23162,
+            "min": 23.45517,
+            "max": 34.26966
+          },
+          "wave_pin_ms": {
+            "median": 1.17214,
+            "min": 0.95644,
+            "max": 1.34706
+          },
+          "wave_join_ms": {
+            "median": 19.49353,
+            "min": 14.48965,
+            "max": 24.6359
+          },
+          "wave_submit_ms": {
+            "median": 2.16792,
+            "min": 1.6697,
+            "max": 2.46039
+          },
+          "recurrence_pre_ms": {
+            "median": 1.5571,
+            "min": 1.33931,
+            "max": 1.98926
+          },
+          "recurrence_post_ms": {
+            "median": 2.14329,
+            "min": 1.95497,
+            "max": 2.5823
+          },
+          "guard_transport_ms": {
+            "median": 5.27165,
+            "min": 4.43783,
+            "max": 8.01658
+          },
+          "actual_data_call_ms": {
+            "median": 30.02422,
+            "min": 25.19371,
+            "max": 38.78845
+          },
+          "mount_ms": {
+            "median": 334.55589,
+            "min": 301.12077,
+            "max": 609.64494
+          },
+          "stock_mount_ms": {
+            "median": 41.61102,
+            "min": 35.86446,
+            "max": 45.08761
+          },
+          "broad_percent_median": 4.0174,
+          "warm_ns_faster_than_stock": 1,
+          "adjusted_times_ns_faster_than_stock": 1,
+          "adjusted_broad_ns_faster_than_stock": 1,
+          "adjusted_scope_fantasy_ns_faster_than_stock": 1,
+          "pairs": [
+            {
+              "case": "dense",
+              "trial": 1,
+              "mode": "ordinary-scatter-compiled-wave-typed-owned",
+              "order": [
+                "ordinary-scatter-compiled-wave-typed",
+                "ordinary-scatter-compiled-wave-typed-owned",
+                "ntfs3",
+                "ordinary-scatter-compiled-wave"
+              ],
+              "warm_ns": 125736593,
+              "stock_warm_ns": 98747317,
+              "times_envelope_ns": 4641329,
+              "broad_envelope_ns": 5416431,
+              "scope_fantasy_envelope_ns": 17092494,
+              "actual_scope_ns": 11676063,
+              "adjusted_times_ns": 121095264,
+              "adjusted_broad_ns": 120320162,
+              "adjusted_scope_fantasy_ns": 108644099,
+              "broad_percent": 4.30776,
+              "metadata_transport_ns": 23035582,
+              "metadata_flush_ns": 23871744,
+              "wave_pin_ns": 1347056,
+              "wave_join_ns": 14489653,
+              "wave_submit_ns": 1669698,
+              "recurrence_pre_ns": 1339308,
+              "recurrence_post_ns": 1954965,
+              "guard_transport_ns": 4752897,
+              "actual_data_call_ns": 25193707,
+              "mount_ns": 301120766,
+              "stock_mount_ns": 41408905,
+              "warm_read_sectors": 0,
+              "scope_pages": 5330,
+              "scope_hot": 5330,
+              "scope_fallback": 0,
+              "metadata_pages": 132,
+              "checked_flushes": 66,
+              "stock_flushes": 65,
+              "times_sb_bread_old": 384,
+              "times_sb_bread_candidate": 128,
+              "apply_sb_bread_old": 396,
+              "apply_sb_bread_candidate": 140,
+              "times_compare_bytes": 2097152
+            },
+            {
+              "case": "dense",
+              "trial": 2,
+              "mode": "ordinary-scatter-compiled-wave-typed-owned",
+              "order": [
+                "ordinary-scatter-compiled-wave-typed-owned",
+                "ntfs3",
+                "ordinary-scatter-compiled-wave",
+                "ordinary-scatter-compiled-wave-typed"
+              ],
+              "warm_ns": 125322489,
+              "stock_warm_ns": 157399655,
+              "times_envelope_ns": 4733034,
+              "broad_envelope_ns": 5283956,
+              "scope_fantasy_envelope_ns": 16229724,
+              "actual_scope_ns": 10945768,
+              "adjusted_times_ns": 120589455,
+              "adjusted_broad_ns": 120038533,
+              "adjusted_scope_fantasy_ns": 109092765,
+              "broad_percent": 4.216287,
+              "metadata_transport_ns": 26509996,
+              "metadata_flush_ns": 23455172,
+              "wave_pin_ns": 956445,
+              "wave_join_ns": 18588727,
+              "wave_submit_ns": 1916463,
+              "recurrence_pre_ns": 1560788,
+              "recurrence_post_ns": 2215801,
+              "guard_transport_ns": 4437833,
+              "actual_data_call_ns": 26890598,
+              "mount_ns": 312973693,
+              "stock_mount_ns": 45087614,
+              "warm_read_sectors": 0,
+              "scope_pages": 5330,
+              "scope_hot": 5330,
+              "scope_fallback": 0,
+              "metadata_pages": 132,
+              "checked_flushes": 66,
+              "stock_flushes": 65,
+              "times_sb_bread_old": 384,
+              "times_sb_bread_candidate": 128,
+              "apply_sb_bread_old": 396,
+              "apply_sb_bread_candidate": 140,
+              "times_compare_bytes": 2097152
+            },
+            {
+              "case": "dense",
+              "trial": 3,
+              "mode": "ordinary-scatter-compiled-wave-typed-owned",
+              "order": [
+                "ntfs3",
+                "ordinary-scatter-compiled-wave",
+                "ordinary-scatter-compiled-wave-typed",
+                "ordinary-scatter-compiled-wave-typed-owned"
+              ],
+              "warm_ns": 171085148,
+              "stock_warm_ns": 91107773,
+              "times_envelope_ns": 5808637,
+              "broad_envelope_ns": 6532885,
+              "scope_fantasy_envelope_ns": 20119939,
+              "actual_scope_ns": 13587054,
+              "adjusted_times_ns": 165276511,
+              "adjusted_broad_ns": 164552263,
+              "adjusted_scope_fantasy_ns": 150965209,
+              "broad_percent": 3.818499,
+              "metadata_transport_ns": 33148989,
+              "metadata_flush_ns": 34269657,
+              "wave_pin_ns": 1237082,
+              "wave_join_ns": 20398330,
+              "wave_submit_ns": 2460386,
+              "recurrence_pre_ns": 1989259,
+              "recurrence_post_ns": 2582296,
+              "guard_transport_ns": 8016578,
+              "actual_data_call_ns": 38788452,
+              "mount_ns": 609644936,
+              "stock_mount_ns": 41813143,
+              "warm_read_sectors": 0,
+              "scope_pages": 5330,
+              "scope_hot": 5330,
+              "scope_fallback": 0,
+              "metadata_pages": 132,
+              "checked_flushes": 66,
+              "stock_flushes": 65,
+              "times_sb_bread_old": 384,
+              "times_sb_bread_candidate": 128,
+              "apply_sb_bread_old": 396,
+              "apply_sb_bread_candidate": 140,
+              "times_compare_bytes": 2097152
+            },
+            {
+              "case": "dense",
+              "trial": 4,
+              "mode": "ordinary-scatter-compiled-wave-typed-owned",
+              "order": [
+                "ordinary-scatter-compiled-wave",
+                "ordinary-scatter-compiled-wave-typed",
+                "ordinary-scatter-compiled-wave-typed-owned",
+                "ntfs3"
+              ],
+              "warm_ns": 146769381,
+              "stock_warm_ns": 80050070,
+              "times_envelope_ns": 4731399,
+              "broad_envelope_ns": 5298504,
+              "scope_fantasy_envelope_ns": 17061843,
+              "actual_scope_ns": 11763339,
+              "adjusted_times_ns": 142037982,
+              "adjusted_broad_ns": 141470877,
+              "adjusted_scope_fantasy_ns": 129707538,
+              "broad_percent": 3.610088,
+              "metadata_transport_ns": 34658240,
+              "metadata_flush_ns": 24591493,
+              "wave_pin_ns": 1107197,
+              "wave_join_ns": 24635898,
+              "wave_submit_ns": 2419387,
+              "recurrence_pre_ns": 1553416,
+              "recurrence_post_ns": 2070786,
+              "guard_transport_ns": 5790401,
+              "actual_data_call_ns": 33157849,
+              "mount_ns": 356138091,
+              "stock_mount_ns": 35864460,
+              "warm_read_sectors": 0,
+              "scope_pages": 5330,
+              "scope_hot": 5330,
+              "scope_fallback": 0,
+              "metadata_pages": 132,
+              "checked_flushes": 66,
+              "stock_flushes": 65,
+              "times_sb_bread_old": 384,
+              "times_sb_bread_candidate": 128,
+              "apply_sb_bread_old": 396,
+              "apply_sb_bread_candidate": 140,
+              "times_compare_bytes": 2097152
+            }
+          ]
+        }
+      }
+    },
+    "g4-sparse": {
+      "stock_warm_ms": {
+        "median": 54.37089,
+        "min": 47.08355,
+        "max": 60.54793
+      },
+      "best_observed_median_mode": "ordinary-scatter-compiled-wave",
+      "best_counterfactual_broad_median_mode": "ordinary-scatter-compiled-wave",
+      "arms": {
+        "ordinary-scatter-compiled-wave": {
+          "warm_ms": {
+            "median": 65.49346,
+            "min": 60.37126,
+            "max": 85.31261
+          },
+          "stock_warm_ms": {
+            "median": 54.37089,
+            "min": 47.08355,
+            "max": 60.54793
+          },
+          "times_envelope_ms": {
+            "median": 1.50714,
+            "min": 1.31721,
+            "max": 2.05296
+          },
+          "broad_envelope_ms": {
+            "median": 1.90619,
+            "min": 1.6885,
+            "max": 2.68024
+          },
+          "scope_fantasy_envelope_ms": {
+            "median": 5.62674,
+            "min": 4.74239,
+            "max": 6.88665
+          },
+          "actual_scope_ms": {
+            "median": 3.72056,
+            "min": 3.05389,
+            "max": 4.20641
+          },
+          "adjusted_times_ms": {
+            "median": 63.98632,
+            "min": 59.05405,
+            "max": 83.25965
+          },
+          "adjusted_broad_ms": {
+            "median": 63.58727,
+            "min": 58.68276,
+            "max": 82.63237
+          },
+          "adjusted_scope_fantasy_ms": {
+            "median": 59.86672,
+            "min": 55.62887,
+            "max": 78.42596
+          },
+          "metadata_transport_ms": {
+            "median": 10.18415,
+            "min": 9.21592,
+            "max": 16.63529
+          },
+          "metadata_flush_ms": {
+            "median": 8.84381,
+            "min": 8.1158,
+            "max": 11.48331
+          },
+          "wave_pin_ms": {
+            "median": 0.55891,
+            "min": 0.53557,
+            "max": 0.6312
+          },
+          "wave_join_ms": {
+            "median": 4.41857,
+            "min": 3.66458,
+            "max": 8.71622
+          },
+          "wave_submit_ms": {
+            "median": 0.5257,
+            "min": 0.42122,
+            "max": 0.98689
+          },
+          "recurrence_pre_ms": {
+            "median": 0.53811,
+            "min": 0.37244,
+            "max": 0.59616
+          },
+          "recurrence_post_ms": {
+            "median": 0.4194,
+            "min": 0.39062,
+            "max": 0.8256
+          },
+          "guard_transport_ms": {
+            "median": 4.34468,
+            "min": 4.18724,
+            "max": 5.76788
+          },
+          "actual_data_call_ms": {
+            "median": 12.55878,
+            "min": 11.13165,
+            "max": 15.23358
+          },
+          "mount_ms": {
+            "median": 207.96448,
+            "min": 172.18776,
+            "max": 284.35926
+          },
+          "stock_mount_ms": {
+            "median": 40.82007,
+            "min": 35.03292,
+            "max": 51.27361
+          },
+          "broad_percent_median": 2.9082,
+          "warm_ns_faster_than_stock": 0,
+          "adjusted_times_ns_faster_than_stock": 0,
+          "adjusted_broad_ns_faster_than_stock": 0,
+          "adjusted_scope_fantasy_ns_faster_than_stock": 1,
+          "pairs": [
+            {
+              "case": "sparse",
+              "trial": 1,
+              "mode": "ordinary-scatter-compiled-wave",
+              "order": [
+                "ordinary-scatter-compiled-wave",
+                "ordinary-scatter-compiled-wave-typed",
+                "ordinary-scatter-compiled-wave-typed-owned",
+                "ntfs3"
+              ],
+              "warm_ns": 60371257,
+              "stock_warm_ns": 50588232,
+              "times_envelope_ns": 1317211,
+              "broad_envelope_ns": 1688495,
+              "scope_fantasy_envelope_ns": 4742389,
+              "actual_scope_ns": 3053894,
+              "adjusted_times_ns": 59054046,
+              "adjusted_broad_ns": 58682762,
+              "adjusted_scope_fantasy_ns": 55628868,
+              "broad_percent": 2.796852,
+              "metadata_transport_ns": 9215917,
+              "metadata_flush_ns": 8115796,
+              "wave_pin_ns": 545892,
+              "wave_join_ns": 3664582,
+              "wave_submit_ns": 421217,
+              "recurrence_pre_ns": 372436,
+              "recurrence_post_ns": 398883,
+              "guard_transport_ns": 4187242,
+              "actual_data_call_ns": 11752135,
+              "mount_ns": 243352035,
+              "stock_mount_ns": 36515343,
+              "warm_read_sectors": 0,
+              "scope_pages": 1377,
+              "scope_hot": 1377,
+              "scope_fallback": 0,
+              "metadata_pages": 36,
+              "checked_flushes": 18,
+              "stock_flushes": 17,
+              "times_sb_bread_old": 96,
+              "times_sb_bread_candidate": 32,
+              "apply_sb_bread_old": 108,
+              "apply_sb_bread_candidate": 44,
+              "times_compare_bytes": 524288
+            },
+            {
+              "case": "sparse",
+              "trial": 2,
+              "mode": "ordinary-scatter-compiled-wave",
+              "order": [
+                "ordinary-scatter-compiled-wave-typed",
+                "ordinary-scatter-compiled-wave-typed-owned",
+                "ntfs3",
+                "ordinary-scatter-compiled-wave"
+              ],
+              "warm_ns": 62734815,
+              "stock_warm_ns": 60547930,
+              "times_envelope_ns": 1415690,
+              "broad_envelope_ns": 1790208,
+              "scope_fantasy_envelope_ns": 5348000,
+              "actual_scope_ns": 3557792,
+              "adjusted_times_ns": 61319125,
+              "adjusted_broad_ns": 60944607,
+              "adjusted_scope_fantasy_ns": 57386815,
+              "broad_percent": 2.853612,
+              "metadata_transport_ns": 9849453,
+              "metadata_flush_ns": 9307954,
+              "wave_pin_ns": 535571,
+              "wave_join_ns": 4109378,
+              "wave_submit_ns": 536638,
+              "recurrence_pre_ns": 489499,
+              "recurrence_post_ns": 390620,
+              "guard_transport_ns": 4326510,
+              "actual_data_call_ns": 11131648,
+              "mount_ns": 172576930,
+              "stock_mount_ns": 51273611,
+              "warm_read_sectors": 0,
+              "scope_pages": 1377,
+              "scope_hot": 1377,
+              "scope_fallback": 0,
+              "metadata_pages": 36,
+              "checked_flushes": 18,
+              "stock_flushes": 17,
+              "times_sb_bread_old": 96,
+              "times_sb_bread_candidate": 32,
+              "apply_sb_bread_old": 108,
+              "apply_sb_bread_candidate": 44,
+              "times_compare_bytes": 524288
+            },
+            {
+              "case": "sparse",
+              "trial": 3,
+              "mode": "ordinary-scatter-compiled-wave",
+              "order": [
+                "ordinary-scatter-compiled-wave-typed-owned",
+                "ntfs3",
+                "ordinary-scatter-compiled-wave",
+                "ordinary-scatter-compiled-wave-typed"
+              ],
+              "warm_ns": 68252100,
+              "stock_warm_ns": 58153557,
+              "times_envelope_ns": 1598583,
+              "broad_envelope_ns": 2022164,
+              "scope_fantasy_envelope_ns": 5905483,
+              "actual_scope_ns": 3883319,
+              "adjusted_times_ns": 66653517,
+              "adjusted_broad_ns": 66229936,
+              "adjusted_scope_fantasy_ns": 62346617,
+              "broad_percent": 2.962786,
+              "metadata_transport_ns": 10518853,
+              "metadata_flush_ns": 8379663,
+              "wave_pin_ns": 571933,
+              "wave_join_ns": 4727768,
+              "wave_submit_ns": 514759,
+              "recurrence_pre_ns": 586724,
+              "recurrence_post_ns": 439926,
+              "guard_transport_ns": 4362843,
+              "actual_data_call_ns": 13365419,
+              "mount_ns": 284359258,
+              "stock_mount_ns": 45124795,
+              "warm_read_sectors": 0,
+              "scope_pages": 1377,
+              "scope_hot": 1377,
+              "scope_fallback": 0,
+              "metadata_pages": 36,
+              "checked_flushes": 18,
+              "stock_flushes": 17,
+              "times_sb_bread_old": 96,
+              "times_sb_bread_candidate": 32,
+              "apply_sb_bread_old": 108,
+              "apply_sb_bread_candidate": 44,
+              "times_compare_bytes": 524288
+            },
+            {
+              "case": "sparse",
+              "trial": 4,
+              "mode": "ordinary-scatter-compiled-wave",
+              "order": [
+                "ntfs3",
+                "ordinary-scatter-compiled-wave",
+                "ordinary-scatter-compiled-wave-typed",
+                "ordinary-scatter-compiled-wave-typed-owned"
+              ],
+              "warm_ns": 85312611,
+              "stock_warm_ns": 47083553,
+              "times_envelope_ns": 2052960,
+              "broad_envelope_ns": 2680241,
+              "scope_fantasy_envelope_ns": 6886653,
+              "actual_scope_ns": 4206412,
+              "adjusted_times_ns": 83259651,
+              "adjusted_broad_ns": 82632370,
+              "adjusted_scope_fantasy_ns": 78425958,
+              "broad_percent": 3.14167,
+              "metadata_transport_ns": 16635293,
+              "metadata_flush_ns": 11483313,
+              "wave_pin_ns": 631203,
+              "wave_join_ns": 8716225,
+              "wave_submit_ns": 986889,
+              "recurrence_pre_ns": 596161,
+              "recurrence_post_ns": 825596,
+              "guard_transport_ns": 5767879,
+              "actual_data_call_ns": 15233575,
+              "mount_ns": 172187760,
+              "stock_mount_ns": 35032921,
+              "warm_read_sectors": 0,
+              "scope_pages": 1377,
+              "scope_hot": 1377,
+              "scope_fallback": 0,
+              "metadata_pages": 36,
+              "checked_flushes": 18,
+              "stock_flushes": 17,
+              "times_sb_bread_old": 96,
+              "times_sb_bread_candidate": 32,
+              "apply_sb_bread_old": 108,
+              "apply_sb_bread_candidate": 44,
+              "times_compare_bytes": 524288
+            }
+          ]
+        },
+        "ordinary-scatter-compiled-wave-typed": {
+          "warm_ms": {
+            "median": 69.48862,
+            "min": 66.29448,
+            "max": 96.96797
+          },
+          "stock_warm_ms": {
+            "median": 54.37089,
+            "min": 47.08355,
+            "max": 60.54793
+          },
+          "times_envelope_ms": {
+            "median": 1.92228,
+            "min": 1.80584,
+            "max": 2.62326
+          },
+          "broad_envelope_ms": {
+            "median": 2.85785,
+            "min": 2.57295,
+            "max": 3.23012
+          },
+          "scope_fantasy_envelope_ms": {
+            "median": 6.75324,
+            "min": 6.21288,
+            "max": 8.13649
+          },
+          "actual_scope_ms": {
+            "median": 3.89539,
+            "min": 3.63993,
+            "max": 4.90637
+          },
+          "adjusted_times_ms": {
+            "median": 67.65094,
+            "min": 64.31944,
+            "max": 94.34471
+          },
+          "adjusted_broad_ms": {
+            "median": 66.66749,
+            "min": 63.64808,
+            "max": 93.73785
+          },
+          "adjusted_scope_fantasy_ms": {
+            "median": 62.84957,
+            "min": 59.8532,
+            "max": 88.83148
+          },
+          "metadata_transport_ms": {
+            "median": 10.9442,
+            "min": 9.68675,
+            "max": 12.31437
+          },
+          "metadata_flush_ms": {
+            "median": 10.4497,
+            "min": 9.82514,
+            "max": 12.88956
+          },
+          "wave_pin_ms": {
+            "median": 0.63853,
+            "min": 0.52532,
+            "max": 0.65501
+          },
+          "wave_join_ms": {
+            "median": 4.45543,
+            "min": 3.82796,
+            "max": 5.02385
+          },
+          "wave_submit_ms": {
+            "median": 0.52043,
+            "min": 0.49499,
+            "max": 0.76892
+          },
+          "recurrence_pre_ms": {
+            "median": 0.63673,
+            "min": 0.53183,
+            "max": 0.84791
+          },
+          "recurrence_post_ms": {
+            "median": 0.70652,
+            "min": 0.62967,
+            "max": 1.12035
+          },
+          "guard_transport_ms": {
+            "median": 4.68624,
+            "min": 4.33624,
+            "max": 5.783
+          },
+          "actual_data_call_ms": {
+            "median": 13.1282,
+            "min": 12.08373,
+            "max": 26.68308
+          },
+          "mount_ms": {
+            "median": 160.82566,
+            "min": 147.39557,
+            "max": 282.32005
+          },
+          "stock_mount_ms": {
+            "median": 40.82007,
+            "min": 35.03292,
+            "max": 51.27361
+          },
+          "broad_percent_median": 3.9158,
+          "warm_ns_faster_than_stock": 0,
+          "adjusted_times_ns_faster_than_stock": 0,
+          "adjusted_broad_ns_faster_than_stock": 0,
+          "adjusted_scope_fantasy_ns_faster_than_stock": 1,
+          "pairs": [
+            {
+              "case": "sparse",
+              "trial": 1,
+              "mode": "ordinary-scatter-compiled-wave-typed",
+              "order": [
+                "ordinary-scatter-compiled-wave",
+                "ordinary-scatter-compiled-wave-typed",
+                "ordinary-scatter-compiled-wave-typed-owned",
+                "ntfs3"
+              ],
+              "warm_ns": 67009247,
+              "stock_warm_ns": 50588232,
+              "times_envelope_ns": 1869521,
+              "broad_envelope_ns": 2572948,
+              "scope_fantasy_envelope_ns": 6212883,
+              "actual_scope_ns": 3639935,
+              "adjusted_times_ns": 65139726,
+              "adjusted_broad_ns": 64436299,
+              "adjusted_scope_fantasy_ns": 60796364,
+              "broad_percent": 3.839691,
+              "metadata_transport_ns": 10042171,
+              "metadata_flush_ns": 9825136,
+              "wave_pin_ns": 650310,
+              "wave_join_ns": 4124088,
+              "wave_submit_ns": 494989,
+              "recurrence_pre_ns": 531835,
+              "recurrence_post_ns": 687376,
+              "guard_transport_ns": 4408562,
+              "actual_data_call_ns": 13476577,
+              "mount_ns": 147395574,
+              "stock_mount_ns": 36515343,
+              "warm_read_sectors": 0,
+              "scope_pages": 1377,
+              "scope_hot": 1377,
+              "scope_fallback": 0,
+              "metadata_pages": 36,
+              "checked_flushes": 18,
+              "stock_flushes": 17,
+              "times_sb_bread_old": 96,
+              "times_sb_bread_candidate": 32,
+              "apply_sb_bread_old": 108,
+              "apply_sb_bread_candidate": 44,
+              "times_compare_bytes": 524288
+            },
+            {
+              "case": "sparse",
+              "trial": 2,
+              "mode": "ordinary-scatter-compiled-wave-typed",
+              "order": [
+                "ordinary-scatter-compiled-wave-typed",
+                "ordinary-scatter-compiled-wave-typed-owned",
+                "ntfs3",
+                "ordinary-scatter-compiled-wave"
+              ],
+              "warm_ns": 66294476,
+              "stock_warm_ns": 60547930,
+              "times_envelope_ns": 1975032,
+              "broad_envelope_ns": 2646392,
+              "scope_fantasy_envelope_ns": 6441278,
+              "actual_scope_ns": 3794886,
+              "adjusted_times_ns": 64319444,
+              "adjusted_broad_ns": 63648084,
+              "adjusted_scope_fantasy_ns": 59853198,
+              "broad_percent": 3.991874,
+              "metadata_transport_ns": 9686755,
+              "metadata_flush_ns": 10313955,
+              "wave_pin_ns": 525322,
+              "wave_join_ns": 3827964,
+              "wave_submit_ns": 515548,
+              "recurrence_pre_ns": 724037,
+              "recurrence_post_ns": 725673,
+              "guard_transport_ns": 4336243,
+              "actual_data_call_ns": 12083729,
+              "mount_ns": 159978899,
+              "stock_mount_ns": 51273611,
+              "warm_read_sectors": 0,
+              "scope_pages": 1377,
+              "scope_hot": 1377,
+              "scope_fallback": 0,
+              "metadata_pages": 36,
+              "checked_flushes": 18,
+              "stock_flushes": 17,
+              "times_sb_bread_old": 96,
+              "times_sb_bread_candidate": 32,
+              "apply_sb_bread_old": 108,
+              "apply_sb_bread_candidate": 44,
+              "times_compare_bytes": 524288
+            },
+            {
+              "case": "sparse",
+              "trial": 3,
+              "mode": "ordinary-scatter-compiled-wave-typed",
+              "order": [
+                "ordinary-scatter-compiled-wave-typed-owned",
+                "ntfs3",
+                "ordinary-scatter-compiled-wave",
+                "ordinary-scatter-compiled-wave-typed"
+              ],
+              "warm_ns": 96967971,
+              "stock_warm_ns": 58153557,
+              "times_envelope_ns": 2623261,
+              "broad_envelope_ns": 3230117,
+              "scope_fantasy_envelope_ns": 8136487,
+              "actual_scope_ns": 4906370,
+              "adjusted_times_ns": 94344710,
+              "adjusted_broad_ns": 93737854,
+              "adjusted_scope_fantasy_ns": 88831484,
+              "broad_percent": 3.331117,
+              "metadata_transport_ns": 11846238,
+              "metadata_flush_ns": 12889561,
+              "wave_pin_ns": 655007,
+              "wave_join_ns": 5023850,
+              "wave_submit_ns": 768916,
+              "recurrence_pre_ns": 847905,
+              "recurrence_post_ns": 1120349,
+              "guard_transport_ns": 4963921,
+              "actual_data_call_ns": 26683077,
+              "mount_ns": 161672418,
+              "stock_mount_ns": 45124795,
+              "warm_read_sectors": 0,
+              "scope_pages": 1377,
+              "scope_hot": 1377,
+              "scope_fallback": 0,
+              "metadata_pages": 36,
+              "checked_flushes": 18,
+              "stock_flushes": 17,
+              "times_sb_bread_old": 96,
+              "times_sb_bread_candidate": 32,
+              "apply_sb_bread_old": 108,
+              "apply_sb_bread_candidate": 44,
+              "times_compare_bytes": 524288
+            },
+            {
+              "case": "sparse",
+              "trial": 4,
+              "mode": "ordinary-scatter-compiled-wave-typed",
+              "order": [
+                "ntfs3",
+                "ordinary-scatter-compiled-wave",
+                "ordinary-scatter-compiled-wave-typed",
+                "ordinary-scatter-compiled-wave-typed-owned"
+              ],
+              "warm_ns": 71967991,
+              "stock_warm_ns": 47083553,
+              "times_envelope_ns": 1805838,
+              "broad_envelope_ns": 3069316,
+              "scope_fantasy_envelope_ns": 7065207,
+              "actual_scope_ns": 3995891,
+              "adjusted_times_ns": 70162153,
+              "adjusted_broad_ns": 68898675,
+              "adjusted_scope_fantasy_ns": 64902784,
+              "broad_percent": 4.264835,
+              "metadata_transport_ns": 12314371,
+              "metadata_flush_ns": 10585446,
+              "wave_pin_ns": 626740,
+              "wave_join_ns": 4786776,
+              "wave_submit_ns": 525306,
+              "recurrence_pre_ns": 549423,
+              "recurrence_post_ns": 629675,
+              "guard_transport_ns": 5782997,
+              "actual_data_call_ns": 12779824,
+              "mount_ns": 282320053,
+              "stock_mount_ns": 35032921,
+              "warm_read_sectors": 0,
+              "scope_pages": 1377,
+              "scope_hot": 1377,
+              "scope_fallback": 0,
+              "metadata_pages": 36,
+              "checked_flushes": 18,
+              "stock_flushes": 17,
+              "times_sb_bread_old": 96,
+              "times_sb_bread_candidate": 32,
+              "apply_sb_bread_old": 108,
+              "apply_sb_bread_candidate": 44,
+              "times_compare_bytes": 524288
+            }
+          ]
+        },
+        "ordinary-scatter-compiled-wave-typed-owned": {
+          "warm_ms": {
+            "median": 74.50557,
+            "min": 52.4866,
+            "max": 100.558
+          },
+          "stock_warm_ms": {
+            "median": 54.37089,
+            "min": 47.08355,
+            "max": 60.54793
+          },
+          "times_envelope_ms": {
+            "median": 2.36972,
+            "min": 1.49606,
+            "max": 3.55473
+          },
+          "broad_envelope_ms": {
+            "median": 3.12062,
+            "min": 2.03104,
+            "max": 4.23584
+          },
+          "scope_fantasy_envelope_ms": {
+            "median": 7.00305,
+            "min": 5.14215,
+            "max": 11.42858
+          },
+          "actual_scope_ms": {
+            "median": 3.88243,
+            "min": 3.11111,
+            "max": 7.19274
+          },
+          "adjusted_times_ms": {
+            "median": 72.13586,
+            "min": 50.99054,
+            "max": 97.00326
+          },
+          "adjusted_broad_ms": {
+            "median": 71.38496,
+            "min": 50.45556,
+            "max": 96.32216
+          },
+          "adjusted_scope_fantasy_ms": {
+            "median": 67.50253,
+            "min": 47.34445,
+            "max": 89.12942
+          },
+          "metadata_transport_ms": {
+            "median": 12.14076,
+            "min": 7.61736,
+            "max": 15.64139
+          },
+          "metadata_flush_ms": {
+            "median": 9.01716,
+            "min": 6.55914,
+            "max": 13.34261
+          },
+          "wave_pin_ms": {
+            "median": 0.59533,
+            "min": 0.56142,
+            "max": 2.3567
+          },
+          "wave_join_ms": {
+            "median": 5.02852,
+            "min": 2.81216,
+            "max": 6.15532
+          },
+          "wave_submit_ms": {
+            "median": 0.67781,
+            "min": 0.38559,
+            "max": 0.96467
+          },
+          "recurrence_pre_ms": {
+            "median": 0.54047,
+            "min": 0.42051,
+            "max": 1.68963
+          },
+          "recurrence_post_ms": {
+            "median": 0.64403,
+            "min": 0.50351,
+            "max": 0.69881
+          },
+          "guard_transport_ms": {
+            "median": 5.38315,
+            "min": 3.47948,
+            "max": 5.46711
+          },
+          "actual_data_call_ms": {
+            "median": 14.41853,
+            "min": 8.92453,
+            "max": 23.11362
+          },
+          "mount_ms": {
+            "median": 218.41993,
+            "min": 164.76489,
+            "max": 277.96237
+          },
+          "stock_mount_ms": {
+            "median": 40.82007,
+            "min": 35.03292,
+            "max": 51.27361
+          },
+          "broad_percent_median": 4.041,
+          "warm_ns_faster_than_stock": 1,
+          "adjusted_times_ns_faster_than_stock": 1,
+          "adjusted_broad_ns_faster_than_stock": 1,
+          "adjusted_scope_fantasy_ns_faster_than_stock": 1,
+          "pairs": [
+            {
+              "case": "sparse",
+              "trial": 1,
+              "mode": "ordinary-scatter-compiled-wave-typed-owned",
+              "order": [
+                "ordinary-scatter-compiled-wave",
+                "ordinary-scatter-compiled-wave-typed",
+                "ordinary-scatter-compiled-wave-typed-owned",
+                "ntfs3"
+              ],
+              "warm_ns": 66222602,
+              "stock_warm_ns": 50588232,
+              "times_envelope_ns": 1732379,
+              "broad_envelope_ns": 2348950,
+              "scope_fantasy_envelope_ns": 5913072,
+              "actual_scope_ns": 3564122,
+              "adjusted_times_ns": 64490223,
+              "adjusted_broad_ns": 63873652,
+              "adjusted_scope_fantasy_ns": 60309530,
+              "broad_percent": 3.547052,
+              "metadata_transport_ns": 11452847,
+              "metadata_flush_ns": 8478858,
+              "wave_pin_ns": 561420,
+              "wave_join_ns": 4589784,
+              "wave_submit_ns": 540439,
+              "recurrence_pre_ns": 509149,
+              "recurrence_post_ns": 661810,
+              "guard_transport_ns": 5353715,
+              "actual_data_call_ns": 12385198,
+              "mount_ns": 174730293,
+              "stock_mount_ns": 36515343,
+              "warm_read_sectors": 0,
+              "scope_pages": 1377,
+              "scope_hot": 1377,
+              "scope_fallback": 0,
+              "metadata_pages": 36,
+              "checked_flushes": 18,
+              "stock_flushes": 17,
+              "times_sb_bread_old": 96,
+              "times_sb_bread_candidate": 32,
+              "apply_sb_bread_old": 108,
+              "apply_sb_bread_candidate": 44,
+              "times_compare_bytes": 524288
+            },
+            {
+              "case": "sparse",
+              "trial": 2,
+              "mode": "ordinary-scatter-compiled-wave-typed-owned",
+              "order": [
+                "ordinary-scatter-compiled-wave-typed",
+                "ordinary-scatter-compiled-wave-typed-owned",
+                "ntfs3",
+                "ordinary-scatter-compiled-wave"
+              ],
+              "warm_ns": 52486604,
+              "stock_warm_ns": 60547930,
+              "times_envelope_ns": 1496061,
+              "broad_envelope_ns": 2031039,
+              "scope_fantasy_envelope_ns": 5142154,
+              "actual_scope_ns": 3111115,
+              "adjusted_times_ns": 50990543,
+              "adjusted_broad_ns": 50455565,
+              "adjusted_scope_fantasy_ns": 47344450,
+              "broad_percent": 3.869633,
+              "metadata_transport_ns": 7617360,
+              "metadata_flush_ns": 6559143,
+              "wave_pin_ns": 572042,
+              "wave_join_ns": 2812160,
+              "wave_submit_ns": 385586,
+              "recurrence_pre_ns": 420508,
+              "recurrence_post_ns": 503511,
+              "guard_transport_ns": 3479484,
+              "actual_data_call_ns": 8924527,
+              "mount_ns": 262109574,
+              "stock_mount_ns": 51273611,
+              "warm_read_sectors": 0,
+              "scope_pages": 1377,
+              "scope_hot": 1377,
+              "scope_fallback": 0,
+              "metadata_pages": 36,
+              "checked_flushes": 18,
+              "stock_flushes": 17,
+              "times_sb_bread_old": 96,
+              "times_sb_bread_candidate": 32,
+              "apply_sb_bread_old": 108,
+              "apply_sb_bread_candidate": 44,
+              "times_compare_bytes": 524288
+            },
+            {
+              "case": "sparse",
+              "trial": 3,
+              "mode": "ordinary-scatter-compiled-wave-typed-owned",
+              "order": [
+                "ordinary-scatter-compiled-wave-typed-owned",
+                "ntfs3",
+                "ordinary-scatter-compiled-wave",
+                "ordinary-scatter-compiled-wave-typed"
+              ],
+              "warm_ns": 82788548,
+              "stock_warm_ns": 58153557,
+              "times_envelope_ns": 3007055,
+              "broad_envelope_ns": 3892285,
+              "scope_fantasy_envelope_ns": 8093027,
+              "actual_scope_ns": 4200742,
+              "adjusted_times_ns": 79781493,
+              "adjusted_broad_ns": 78896263,
+              "adjusted_scope_fantasy_ns": 74695521,
+              "broad_percent": 4.701478,
+              "metadata_transport_ns": 12828677,
+              "metadata_flush_ns": 13342612,
+              "wave_pin_ns": 618614,
+              "wave_join_ns": 5467261,
+              "wave_submit_ns": 815172,
+              "recurrence_pre_ns": 1689627,
+              "recurrence_post_ns": 698814,
+              "guard_transport_ns": 5467108,
+              "actual_data_call_ns": 16451854,
+              "mount_ns": 164764895,
+              "stock_mount_ns": 45124795,
+              "warm_read_sectors": 0,
+              "scope_pages": 1377,
+              "scope_hot": 1377,
+              "scope_fallback": 0,
+              "metadata_pages": 36,
+              "checked_flushes": 18,
+              "stock_flushes": 17,
+              "times_sb_bread_old": 96,
+              "times_sb_bread_candidate": 32,
+              "apply_sb_bread_old": 108,
+              "apply_sb_bread_candidate": 44,
+              "times_compare_bytes": 524288
+            },
+            {
+              "case": "sparse",
+              "trial": 4,
+              "mode": "ordinary-scatter-compiled-wave-typed-owned",
+              "order": [
+                "ntfs3",
+                "ordinary-scatter-compiled-wave",
+                "ordinary-scatter-compiled-wave-typed",
+                "ordinary-scatter-compiled-wave-typed-owned"
+              ],
+              "warm_ns": 100557998,
+              "stock_warm_ns": 47083553,
+              "times_envelope_ns": 3554733,
+              "broad_envelope_ns": 4235839,
+              "scope_fantasy_envelope_ns": 11428580,
+              "actual_scope_ns": 7192741,
+              "adjusted_times_ns": 97003265,
+              "adjusted_broad_ns": 96322159,
+              "adjusted_scope_fantasy_ns": 89129418,
+              "broad_percent": 4.212334,
+              "metadata_transport_ns": 15641388,
+              "metadata_flush_ns": 9555458,
+              "wave_pin_ns": 2356698,
+              "wave_join_ns": 6155322,
+              "wave_submit_ns": 964672,
+              "recurrence_pre_ns": 571792,
+              "recurrence_post_ns": 626243,
+              "guard_transport_ns": 5412576,
+              "actual_data_call_ns": 23113616,
+              "mount_ns": 277962366,
+              "stock_mount_ns": 35032921,
+              "warm_read_sectors": 0,
+              "scope_pages": 1377,
+              "scope_hot": 1377,
+              "scope_fallback": 0,
+              "metadata_pages": 36,
+              "checked_flushes": 18,
+              "stock_flushes": 17,
+              "times_sb_bread_old": 96,
+              "times_sb_bread_candidate": 32,
+              "apply_sb_bread_old": 108,
+              "apply_sb_bread_candidate": 44,
+              "times_compare_bytes": 524288
+            }
+          ]
+        }
+      }
+    },
+    "g4-dense": {
+      "stock_warm_ms": {
+        "median": 50.24515,
+        "min": 44.1908,
+        "max": 75.96736
+      },
+      "best_observed_median_mode": "ordinary-scatter-compiled-wave-typed-owned",
+      "best_counterfactual_broad_median_mode": "ordinary-scatter-compiled-wave-typed-owned",
+      "arms": {
+        "ordinary-scatter-compiled-wave": {
+          "warm_ms": {
+            "median": 72.90473,
+            "min": 61.61208,
+            "max": 98.20312
+          },
+          "stock_warm_ms": {
+            "median": 50.24515,
+            "min": 44.1908,
+            "max": 75.96736
+          },
+          "times_envelope_ms": {
+            "median": 1.57897,
+            "min": 1.25947,
+            "max": 2.00175
+          },
+          "broad_envelope_ms": {
+            "median": 1.97168,
+            "min": 1.77882,
+            "max": 2.41595
+          },
+          "scope_fantasy_envelope_ms": {
+            "median": 5.59672,
+            "min": 4.94601,
+            "max": 6.55998
+          },
+          "actual_scope_ms": {
+            "median": 3.62504,
+            "min": 3.16719,
+            "max": 4.14403
+          },
+          "adjusted_times_ms": {
+            "median": 71.46277,
+            "min": 60.07861,
+            "max": 96.20137
+          },
+          "adjusted_broad_ms": {
+            "median": 70.99992,
+            "min": 59.69954,
+            "max": 95.78716
+          },
+          "adjusted_scope_fantasy_ms": {
+            "median": 67.71012,
+            "min": 55.86186,
+            "max": 91.64313
+          },
+          "metadata_transport_ms": {
+            "median": 13.41312,
+            "min": 9.88862,
+            "max": 14.197
+          },
+          "metadata_flush_ms": {
+            "median": 9.57418,
+            "min": 8.27304,
+            "max": 13.87495
+          },
+          "wave_pin_ms": {
+            "median": 0.62357,
+            "min": 0.49556,
+            "max": 0.79091
+          },
+          "wave_join_ms": {
+            "median": 4.49081,
+            "min": 4.1027,
+            "max": 7.34456
+          },
+          "wave_submit_ms": {
+            "median": 0.62975,
+            "min": 0.53674,
+            "max": 0.82498
+          },
+          "recurrence_pre_ms": {
+            "median": 0.54817,
+            "min": 0.40902,
+            "max": 0.65857
+          },
+          "recurrence_post_ms": {
+            "median": 0.40723,
+            "min": 0.35488,
+            "max": 0.55227
+          },
+          "guard_transport_ms": {
+            "median": 5.97924,
+            "min": 4.03472,
+            "max": 7.82174
+          },
+          "actual_data_call_ms": {
+            "median": 12.68318,
+            "min": 11.20651,
+            "max": 15.78783
+          },
+          "mount_ms": {
+            "median": 411.35477,
+            "min": 300.2048,
+            "max": 485.68858
+          },
+          "stock_mount_ms": {
+            "median": 60.48567,
+            "min": 40.58533,
+            "max": 100.20987
+          },
+          "broad_percent_median": 2.6109,
+          "warm_ns_faster_than_stock": 1,
+          "adjusted_times_ns_faster_than_stock": 1,
+          "adjusted_broad_ns_faster_than_stock": 1,
+          "adjusted_scope_fantasy_ns_faster_than_stock": 1,
+          "pairs": [
+            {
+              "case": "dense",
+              "trial": 1,
+              "mode": "ordinary-scatter-compiled-wave",
+              "order": [
+                "ordinary-scatter-compiled-wave-typed",
+                "ordinary-scatter-compiled-wave-typed-owned",
+                "ntfs3",
+                "ordinary-scatter-compiled-wave"
+              ],
+              "warm_ns": 73907109,
+              "stock_warm_ns": 49981883,
+              "times_envelope_ns": 1624467,
+              "broad_envelope_ns": 2030813,
+              "scope_fantasy_envelope_ns": 5443218,
+              "actual_scope_ns": 3412405,
+              "adjusted_times_ns": 72282642,
+              "adjusted_broad_ns": 71876296,
+              "adjusted_scope_fantasy_ns": 68463891,
+              "broad_percent": 2.747791,
+              "metadata_transport_ns": 14197000,
+              "metadata_flush_ns": 13874952,
+              "wave_pin_ns": 596058,
+              "wave_join_ns": 7344564,
+              "wave_submit_ns": 536740,
+              "recurrence_pre_ns": 583457,
+              "recurrence_post_ns": 444952,
+              "guard_transport_ns": 5344793,
+              "actual_data_call_ns": 11534206,
+              "mount_ns": 300204798,
+              "stock_mount_ns": 51038312,
+              "warm_read_sectors": 0,
+              "scope_pages": 1394,
+              "scope_hot": 1394,
+              "scope_fallback": 0,
+              "metadata_pages": 36,
+              "checked_flushes": 18,
+              "stock_flushes": 17,
+              "times_sb_bread_old": 96,
+              "times_sb_bread_candidate": 32,
+              "apply_sb_bread_old": 108,
+              "apply_sb_bread_candidate": 44,
+              "times_compare_bytes": 524288
+            },
+            {
+              "case": "dense",
+              "trial": 2,
+              "mode": "ordinary-scatter-compiled-wave",
+              "order": [
+                "ordinary-scatter-compiled-wave-typed-owned",
+                "ntfs3",
+                "ordinary-scatter-compiled-wave",
+                "ordinary-scatter-compiled-wave-typed"
+              ],
+              "warm_ns": 98203116,
+              "stock_warm_ns": 44190802,
+              "times_envelope_ns": 2001748,
+              "broad_envelope_ns": 2415955,
+              "scope_fantasy_envelope_ns": 6559982,
+              "actual_scope_ns": 4144027,
+              "adjusted_times_ns": 96201368,
+              "adjusted_broad_ns": 95787161,
+              "adjusted_scope_fantasy_ns": 91643134,
+              "broad_percent": 2.460161,
+              "metadata_transport_ns": 14157186,
+              "metadata_flush_ns": 9823939,
+              "wave_pin_ns": 790908,
+              "wave_join_ns": 4603604,
+              "wave_submit_ns": 538873,
+              "recurrence_pre_ns": 658569,
+              "recurrence_post_ns": 552271,
+              "guard_transport_ns": 7821744,
+              "actual_data_call_ns": 15787834,
+              "mount_ns": 431869128,
+              "stock_mount_ns": 40585333,
+              "warm_read_sectors": 0,
+              "scope_pages": 1394,
+              "scope_hot": 1394,
+              "scope_fallback": 0,
+              "metadata_pages": 36,
+              "checked_flushes": 18,
+              "stock_flushes": 17,
+              "times_sb_bread_old": 96,
+              "times_sb_bread_candidate": 32,
+              "apply_sb_bread_old": 108,
+              "apply_sb_bread_candidate": 44,
+              "times_compare_bytes": 524288
+            },
+            {
+              "case": "dense",
+              "trial": 3,
+              "mode": "ordinary-scatter-compiled-wave",
+              "order": [
+                "ntfs3",
+                "ordinary-scatter-compiled-wave",
+                "ordinary-scatter-compiled-wave-typed",
+                "ordinary-scatter-compiled-wave-typed-owned"
+              ],
+              "warm_ns": 61612083,
+              "stock_warm_ns": 50508409,
+              "times_envelope_ns": 1533476,
+              "broad_envelope_ns": 1912541,
+              "scope_fantasy_envelope_ns": 5750220,
+              "actual_scope_ns": 3837679,
+              "adjusted_times_ns": 60078607,
+              "adjusted_broad_ns": 59699542,
+              "adjusted_scope_fantasy_ns": 55861863,
+              "broad_percent": 3.104165,
+              "metadata_transport_ns": 9888620,
+              "metadata_flush_ns": 8273041,
+              "wave_pin_ns": 651079,
+              "wave_join_ns": 4102701,
+              "wave_submit_ns": 720632,
+              "recurrence_pre_ns": 512886,
+              "recurrence_post_ns": 369511,
+              "guard_transport_ns": 4034721,
+              "actual_data_call_ns": 11206513,
+              "mount_ns": 485688584,
+              "stock_mount_ns": 69933029,
+              "warm_read_sectors": 0,
+              "scope_pages": 1394,
+              "scope_hot": 1394,
+              "scope_fallback": 0,
+              "metadata_pages": 36,
+              "checked_flushes": 18,
+              "stock_flushes": 17,
+              "times_sb_bread_old": 96,
+              "times_sb_bread_candidate": 32,
+              "apply_sb_bread_old": 108,
+              "apply_sb_bread_candidate": 44,
+              "times_compare_bytes": 524288
+            },
+            {
+              "case": "dense",
+              "trial": 4,
+              "mode": "ordinary-scatter-compiled-wave",
+              "order": [
+                "ordinary-scatter-compiled-wave",
+                "ordinary-scatter-compiled-wave-typed",
+                "ordinary-scatter-compiled-wave-typed-owned",
+                "ntfs3"
+              ],
+              "warm_ns": 71902360,
+              "stock_warm_ns": 75967361,
+              "times_envelope_ns": 1259468,
+              "broad_envelope_ns": 1778816,
+              "scope_fantasy_envelope_ns": 4946007,
+              "actual_scope_ns": 3167191,
+              "adjusted_times_ns": 70642892,
+              "adjusted_broad_ns": 70123544,
+              "adjusted_scope_fantasy_ns": 66956353,
+              "broad_percent": 2.473933,
+              "metadata_transport_ns": 12669059,
+              "metadata_flush_ns": 9324428,
+              "wave_pin_ns": 495563,
+              "wave_join_ns": 4378017,
+              "wave_submit_ns": 824984,
+              "recurrence_pre_ns": 409023,
+              "recurrence_post_ns": 354882,
+              "guard_transport_ns": 6613680,
+              "actual_data_call_ns": 13832149,
+              "mount_ns": 390840418,
+              "stock_mount_ns": 100209874,
+              "warm_read_sectors": 0,
+              "scope_pages": 1394,
+              "scope_hot": 1394,
+              "scope_fallback": 0,
+              "metadata_pages": 36,
+              "checked_flushes": 18,
+              "stock_flushes": 17,
+              "times_sb_bread_old": 96,
+              "times_sb_bread_candidate": 32,
+              "apply_sb_bread_old": 108,
+              "apply_sb_bread_candidate": 44,
+              "times_compare_bytes": 524288
+            }
+          ]
+        },
+        "ordinary-scatter-compiled-wave-typed": {
+          "warm_ms": {
+            "median": 77.51295,
+            "min": 67.55615,
+            "max": 89.99368
+          },
+          "stock_warm_ms": {
+            "median": 50.24515,
+            "min": 44.1908,
+            "max": 75.96736
+          },
+          "times_envelope_ms": {
+            "median": 1.91389,
+            "min": 1.74004,
+            "max": 2.02866
+          },
+          "broad_envelope_ms": {
+            "median": 2.67699,
+            "min": 2.43868,
+            "max": 2.97404
+          },
+          "scope_fantasy_envelope_ms": {
+            "median": 7.23576,
+            "min": 6.06549,
+            "max": 16.17414
+          },
+          "actual_scope_ms": {
+            "median": 4.32161,
+            "min": 3.56579,
+            "max": 13.73546
+          },
+          "adjusted_times_ms": {
+            "median": 75.48564,
+            "min": 65.75432,
+            "max": 88.25364
+          },
+          "adjusted_broad_ms": {
+            "median": 74.5988,
+            "min": 65.05644,
+            "max": 87.555
+          },
+          "adjusted_scope_fantasy_ms": {
+            "median": 70.27719,
+            "min": 61.49065,
+            "max": 73.81954
+          },
+          "metadata_transport_ms": {
+            "median": 12.01874,
+            "min": 10.16012,
+            "max": 13.3816
+          },
+          "metadata_flush_ms": {
+            "median": 10.71236,
+            "min": 9.57091,
+            "max": 13.33601
+          },
+          "wave_pin_ms": {
+            "median": 0.51956,
+            "min": 0.4891,
+            "max": 0.6163
+          },
+          "wave_join_ms": {
+            "median": 5.28184,
+            "min": 4.22173,
+            "max": 6.60715
+          },
+          "wave_submit_ms": {
+            "median": 0.54589,
+            "min": 0.46918,
+            "max": 0.92807
+          },
+          "recurrence_pre_ms": {
+            "median": 0.68221,
+            "min": 0.47508,
+            "max": 0.81993
+          },
+          "recurrence_post_ms": {
+            "median": 0.69228,
+            "min": 0.64865,
+            "max": 0.75932
+          },
+          "guard_transport_ms": {
+            "median": 4.91389,
+            "min": 4.43282,
+            "max": 5.63562
+          },
+          "actual_data_call_ms": {
+            "median": 16.8072,
+            "min": 13.03719,
+            "max": 18.14143
+          },
+          "mount_ms": {
+            "median": 415.74004,
+            "min": 306.26447,
+            "max": 487.31053
+          },
+          "stock_mount_ms": {
+            "median": 60.48567,
+            "min": 40.58533,
+            "max": 100.20987
+          },
+          "broad_percent_median": 3.7206,
+          "warm_ns_faster_than_stock": 0,
+          "adjusted_times_ns_faster_than_stock": 0,
+          "adjusted_broad_ns_faster_than_stock": 0,
+          "adjusted_scope_fantasy_ns_faster_than_stock": 1,
+          "pairs": [
+            {
+              "case": "dense",
+              "trial": 1,
+              "mode": "ordinary-scatter-compiled-wave-typed",
+              "order": [
+                "ordinary-scatter-compiled-wave-typed",
+                "ordinary-scatter-compiled-wave-typed-owned",
+                "ntfs3",
+                "ordinary-scatter-compiled-wave"
+              ],
+              "warm_ns": 67556146,
+              "stock_warm_ns": 49981883,
+              "times_envelope_ns": 1801828,
+              "broad_envelope_ns": 2499707,
+              "scope_fantasy_envelope_ns": 6065494,
+              "actual_scope_ns": 3565787,
+              "adjusted_times_ns": 65754318,
+              "adjusted_broad_ns": 65056439,
+              "adjusted_scope_fantasy_ns": 61490652,
+              "broad_percent": 3.700192,
+              "metadata_transport_ns": 10160123,
+              "metadata_flush_ns": 9570915,
+              "wave_pin_ns": 489102,
+              "wave_join_ns": 4398624,
+              "wave_submit_ns": 487407,
+              "recurrence_pre_ns": 629310,
+              "recurrence_post_ns": 683416,
+              "guard_transport_ns": 4432816,
+              "actual_data_call_ns": 13037192,
+              "mount_ns": 461229210,
+              "stock_mount_ns": 51038312,
+              "warm_read_sectors": 0,
+              "scope_pages": 1394,
+              "scope_hot": 1394,
+              "scope_fallback": 0,
+              "metadata_pages": 36,
+              "checked_flushes": 18,
+              "stock_flushes": 17,
+              "times_sb_bread_old": 96,
+              "times_sb_bread_candidate": 32,
+              "apply_sb_bread_old": 108,
+              "apply_sb_bread_candidate": 44,
+              "times_compare_bytes": 524288
+            },
+            {
+              "case": "dense",
+              "trial": 2,
+              "mode": "ordinary-scatter-compiled-wave-typed",
+              "order": [
+                "ordinary-scatter-compiled-wave-typed-owned",
+                "ntfs3",
+                "ordinary-scatter-compiled-wave",
+                "ordinary-scatter-compiled-wave-typed"
+              ],
+              "warm_ns": 89993683,
+              "stock_warm_ns": 44190802,
+              "times_envelope_ns": 1740040,
+              "broad_envelope_ns": 2438685,
+              "scope_fantasy_envelope_ns": 16174142,
+              "actual_scope_ns": 13735457,
+              "adjusted_times_ns": 88253643,
+              "adjusted_broad_ns": 87554998,
+              "adjusted_scope_fantasy_ns": 73819541,
+              "broad_percent": 2.70984,
+              "metadata_transport_ns": 13317425,
+              "metadata_flush_ns": 13336015,
+              "wave_pin_ns": 616304,
+              "wave_join_ns": 6165057,
+              "wave_submit_ns": 469182,
+              "recurrence_pre_ns": 475084,
+              "recurrence_post_ns": 648652,
+              "guard_transport_ns": 5635619,
+              "actual_data_call_ns": 18141432,
+              "mount_ns": 487310529,
+              "stock_mount_ns": 40585333,
+              "warm_read_sectors": 0,
+              "scope_pages": 1394,
+              "scope_hot": 1394,
+              "scope_fallback": 0,
+              "metadata_pages": 36,
+              "checked_flushes": 18,
+              "stock_flushes": 17,
+              "times_sb_bread_old": 96,
+              "times_sb_bread_candidate": 32,
+              "apply_sb_bread_old": 108,
+              "apply_sb_bread_candidate": 44,
+              "times_compare_bytes": 524288
+            },
+            {
+              "case": "dense",
+              "trial": 3,
+              "mode": "ordinary-scatter-compiled-wave-typed",
+              "order": [
+                "ntfs3",
+                "ordinary-scatter-compiled-wave",
+                "ordinary-scatter-compiled-wave-typed",
+                "ordinary-scatter-compiled-wave-typed-owned"
+              ],
+              "warm_ns": 75525982,
+              "stock_warm_ns": 50508409,
+              "times_envelope_ns": 2025961,
+              "broad_envelope_ns": 2854266,
+              "scope_fantasy_envelope_ns": 7060486,
+              "actual_scope_ns": 4206220,
+              "adjusted_times_ns": 73500021,
+              "adjusted_broad_ns": 72671716,
+              "adjusted_scope_fantasy_ns": 68465496,
+              "broad_percent": 3.779184,
+              "metadata_transport_ns": 10720063,
+              "metadata_flush_ns": 10851447,
+              "wave_pin_ns": 531533,
+              "wave_join_ns": 4221731,
+              "wave_submit_ns": 928069,
+              "recurrence_pre_ns": 735105,
+              "recurrence_post_ns": 759323,
+              "guard_transport_ns": 4620467,
+              "actual_data_call_ns": 15738754,
+              "mount_ns": 306264469,
+              "stock_mount_ns": 69933029,
+              "warm_read_sectors": 0,
+              "scope_pages": 1394,
+              "scope_hot": 1394,
+              "scope_fallback": 0,
+              "metadata_pages": 36,
+              "checked_flushes": 18,
+              "stock_flushes": 17,
+              "times_sb_bread_old": 96,
+              "times_sb_bread_candidate": 32,
+              "apply_sb_bread_old": 108,
+              "apply_sb_bread_candidate": 44,
+              "times_compare_bytes": 524288
+            },
+            {
+              "case": "dense",
+              "trial": 4,
+              "mode": "ordinary-scatter-compiled-wave-typed",
+              "order": [
+                "ordinary-scatter-compiled-wave",
+                "ordinary-scatter-compiled-wave-typed",
+                "ordinary-scatter-compiled-wave-typed-owned",
+                "ntfs3"
+              ],
+              "warm_ns": 79499918,
+              "stock_warm_ns": 75967361,
+              "times_envelope_ns": 2028656,
+              "broad_envelope_ns": 2974041,
+              "scope_fantasy_envelope_ns": 7411032,
+              "actual_scope_ns": 4436991,
+              "adjusted_times_ns": 77471262,
+              "adjusted_broad_ns": 76525877,
+              "adjusted_scope_fantasy_ns": 72088886,
+              "broad_percent": 3.740936,
+              "metadata_transport_ns": 13381599,
+              "metadata_flush_ns": 10573281,
+              "wave_pin_ns": 507587,
+              "wave_join_ns": 6607146,
+              "wave_submit_ns": 604366,
+              "recurrence_pre_ns": 819928,
+              "recurrence_post_ns": 701141,
+              "guard_transport_ns": 5207305,
+              "actual_data_call_ns": 17875636,
+              "mount_ns": 370250872,
+              "stock_mount_ns": 100209874,
+              "warm_read_sectors": 0,
+              "scope_pages": 1394,
+              "scope_hot": 1394,
+              "scope_fallback": 0,
+              "metadata_pages": 36,
+              "checked_flushes": 18,
+              "stock_flushes": 17,
+              "times_sb_bread_old": 96,
+              "times_sb_bread_candidate": 32,
+              "apply_sb_bread_old": 108,
+              "apply_sb_bread_candidate": 44,
+              "times_compare_bytes": 524288
+            }
+          ]
+        },
+        "ordinary-scatter-compiled-wave-typed-owned": {
+          "warm_ms": {
+            "median": 67.66101,
+            "min": 63.22667,
+            "max": 97.04595
+          },
+          "stock_warm_ms": {
+            "median": 50.24515,
+            "min": 44.1908,
+            "max": 75.96736
+          },
+          "times_envelope_ms": {
+            "median": 1.70901,
+            "min": 1.50395,
+            "max": 1.87959
+          },
+          "broad_envelope_ms": {
+            "median": 2.48999,
+            "min": 2.09678,
+            "max": 3.21283
+          },
+          "scope_fantasy_envelope_ms": {
+            "median": 6.25035,
+            "min": 5.43791,
+            "max": 6.50512
+          },
+          "actual_scope_ms": {
+            "median": 3.52063,
+            "min": 3.10826,
+            "max": 4.00463
+          },
+          "adjusted_times_ms": {
+            "median": 65.952,
+            "min": 61.72272,
+            "max": 95.16636
+          },
+          "adjusted_broad_ms": {
+            "median": 64.81485,
+            "min": 61.1299,
+            "max": 94.54546
+          },
+          "adjusted_scope_fantasy_ms": {
+            "median": 61.41066,
+            "min": 57.78877,
+            "max": 90.54083
+          },
+          "metadata_transport_ms": {
+            "median": 10.96706,
+            "min": 8.61383,
+            "max": 14.69865
+          },
+          "metadata_flush_ms": {
+            "median": 9.25383,
+            "min": 7.70359,
+            "max": 13.887
+          },
+          "wave_pin_ms": {
+            "median": 0.55355,
+            "min": 0.52829,
+            "max": 0.68229
+          },
+          "wave_join_ms": {
+            "median": 5.01268,
+            "min": 3.35853,
+            "max": 6.22958
+          },
+          "wave_submit_ms": {
+            "median": 0.60088,
+            "min": 0.469,
+            "max": 1.14262
+          },
+          "recurrence_pre_ms": {
+            "median": 0.49814,
+            "min": 0.37844,
+            "max": 0.56781
+          },
+          "recurrence_post_ms": {
+            "median": 0.59826,
+            "min": 0.55339,
+            "max": 0.79144
+          },
+          "guard_transport_ms": {
+            "median": 4.44467,
+            "min": 3.83492,
+            "max": 6.09813
+          },
+          "actual_data_call_ms": {
+            "median": 12.73392,
+            "min": 12.24649,
+            "max": 25.22441
+          },
+          "mount_ms": {
+            "median": 404.60454,
+            "min": 293.67227,
+            "max": 558.23132
+          },
+          "stock_mount_ms": {
+            "median": 60.48567,
+            "min": 40.58533,
+            "max": 100.20987
+          },
+          "broad_percent_median": 3.4893,
+          "warm_ns_faster_than_stock": 0,
+          "adjusted_times_ns_faster_than_stock": 0,
+          "adjusted_broad_ns_faster_than_stock": 0,
+          "adjusted_scope_fantasy_ns_faster_than_stock": 0,
+          "pairs": [
+            {
+              "case": "dense",
+              "trial": 1,
+              "mode": "ordinary-scatter-compiled-wave-typed-owned",
+              "order": [
+                "ordinary-scatter-compiled-wave-typed",
+                "ordinary-scatter-compiled-wave-typed-owned",
+                "ntfs3",
+                "ordinary-scatter-compiled-wave"
+              ],
+              "warm_ns": 67620196,
+              "stock_warm_ns": 49981883,
+              "times_envelope_ns": 1579005,
+              "broad_envelope_ns": 3212829,
+              "scope_fantasy_envelope_ns": 6321084,
+              "actual_scope_ns": 3108255,
+              "adjusted_times_ns": 66041191,
+              "adjusted_broad_ns": 64407367,
+              "adjusted_scope_fantasy_ns": 61299112,
+              "broad_percent": 4.751286,
+              "metadata_transport_ns": 11167201,
+              "metadata_flush_ns": 8822295,
+              "wave_pin_ns": 528292,
+              "wave_join_ns": 5853658,
+              "wave_submit_ns": 554069,
+              "recurrence_pre_ns": 497323,
+              "recurrence_post_ns": 553390,
+              "guard_transport_ns": 3854840,
+              "actual_data_call_ns": 12497145,
+              "mount_ns": 293672266,
+              "stock_mount_ns": 51038312,
+              "warm_read_sectors": 0,
+              "scope_pages": 1394,
+              "scope_hot": 1394,
+              "scope_fallback": 0,
+              "metadata_pages": 36,
+              "checked_flushes": 18,
+              "stock_flushes": 17,
+              "times_sb_bread_old": 96,
+              "times_sb_bread_candidate": 32,
+              "apply_sb_bread_old": 108,
+              "apply_sb_bread_candidate": 44,
+              "times_compare_bytes": 524288
+            },
+            {
+              "case": "dense",
+              "trial": 2,
+              "mode": "ordinary-scatter-compiled-wave-typed-owned",
+              "order": [
+                "ordinary-scatter-compiled-wave-typed-owned",
+                "ntfs3",
+                "ordinary-scatter-compiled-wave",
+                "ordinary-scatter-compiled-wave-typed"
+              ],
+              "warm_ns": 63226673,
+              "stock_warm_ns": 44190802,
+              "times_envelope_ns": 1503951,
+              "broad_envelope_ns": 2096777,
+              "scope_fantasy_envelope_ns": 5437906,
+              "actual_scope_ns": 3341129,
+              "adjusted_times_ns": 61722722,
+              "adjusted_broad_ns": 61129896,
+              "adjusted_scope_fantasy_ns": 57788767,
+              "broad_percent": 3.316286,
+              "metadata_transport_ns": 8613835,
+              "metadata_flush_ns": 7703586,
+              "wave_pin_ns": 558477,
+              "wave_join_ns": 3358527,
+              "wave_submit_ns": 469002,
+              "recurrence_pre_ns": 378437,
+              "recurrence_post_ns": 567037,
+              "guard_transport_ns": 3834920,
+              "actual_data_call_ns": 12246487,
+              "mount_ns": 297639548,
+              "stock_mount_ns": 40585333,
+              "warm_read_sectors": 0,
+              "scope_pages": 1394,
+              "scope_hot": 1394,
+              "scope_fallback": 0,
+              "metadata_pages": 36,
+              "checked_flushes": 18,
+              "stock_flushes": 17,
+              "times_sb_bread_old": 96,
+              "times_sb_bread_candidate": 32,
+              "apply_sb_bread_old": 108,
+              "apply_sb_bread_candidate": 44,
+              "times_compare_bytes": 524288
+            },
+            {
+              "case": "dense",
+              "trial": 3,
+              "mode": "ordinary-scatter-compiled-wave-typed-owned",
+              "order": [
+                "ntfs3",
+                "ordinary-scatter-compiled-wave",
+                "ordinary-scatter-compiled-wave-typed",
+                "ordinary-scatter-compiled-wave-typed-owned"
+              ],
+              "warm_ns": 67701832,
+              "stock_warm_ns": 50508409,
+              "times_envelope_ns": 1839022,
+              "broad_envelope_ns": 2479490,
+              "scope_fantasy_envelope_ns": 6179616,
+              "actual_scope_ns": 3700126,
+              "adjusted_times_ns": 65862810,
+              "adjusted_broad_ns": 65222342,
+              "adjusted_scope_fantasy_ns": 61522216,
+              "broad_percent": 3.662368,
+              "metadata_transport_ns": 10766913,
+              "metadata_flush_ns": 9685355,
+              "wave_pin_ns": 548622,
+              "wave_join_ns": 4171694,
+              "wave_submit_ns": 647690,
+              "recurrence_pre_ns": 498956,
+              "recurrence_post_ns": 791444,
+              "guard_transport_ns": 5034494,
+              "actual_data_call_ns": 12970691,
+              "mount_ns": 511569528,
+              "stock_mount_ns": 69933029,
+              "warm_read_sectors": 0,
+              "scope_pages": 1394,
+              "scope_hot": 1394,
+              "scope_fallback": 0,
+              "metadata_pages": 36,
+              "checked_flushes": 18,
+              "stock_flushes": 17,
+              "times_sb_bread_old": 96,
+              "times_sb_bread_candidate": 32,
+              "apply_sb_bread_old": 108,
+              "apply_sb_bread_candidate": 44,
+              "times_compare_bytes": 524288
+            },
+            {
+              "case": "dense",
+              "trial": 4,
+              "mode": "ordinary-scatter-compiled-wave-typed-owned",
+              "order": [
+                "ordinary-scatter-compiled-wave",
+                "ordinary-scatter-compiled-wave-typed",
+                "ordinary-scatter-compiled-wave-typed-owned",
+                "ntfs3"
+              ],
+              "warm_ns": 97045948,
+              "stock_warm_ns": 75967361,
+              "times_envelope_ns": 1879591,
+              "broad_envelope_ns": 2500487,
+              "scope_fantasy_envelope_ns": 6505116,
+              "actual_scope_ns": 4004629,
+              "adjusted_times_ns": 95166357,
+              "adjusted_broad_ns": 94545461,
+              "adjusted_scope_fantasy_ns": 90540832,
+              "broad_percent": 2.576601,
+              "metadata_transport_ns": 14698647,
+              "metadata_flush_ns": 13886997,
+              "wave_pin_ns": 682289,
+              "wave_join_ns": 6229582,
+              "wave_submit_ns": 1142620,
+              "recurrence_pre_ns": 567813,
+              "recurrence_post_ns": 629489,
+              "guard_transport_ns": 6098130,
+              "actual_data_call_ns": 25224405,
+              "mount_ns": 558231323,
+              "stock_mount_ns": 100209874,
+              "warm_read_sectors": 0,
+              "scope_pages": 1394,
+              "scope_hot": 1394,
+              "scope_fallback": 0,
+              "metadata_pages": 36,
+              "checked_flushes": 18,
+              "stock_flushes": 17,
+              "times_sb_bread_old": 96,
+              "times_sb_bread_candidate": 32,
+              "apply_sb_bread_old": 108,
+              "apply_sb_bread_candidate": 44,
+              "times_compare_bytes": 524288
+            }
+          ]
+        }
+      }
+    }
+  }
+}
