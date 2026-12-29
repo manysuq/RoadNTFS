@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Pure host proof trace; generated fixture bytes only. No mount/storage IO.
 use std::{io::{self,Read,Write},process::{Child,Command,Stdio}};
-use standard_direct_native::{self as d,authority::{self as a,Layout,Snapshot,Span,Summary,TrustedSha256},parent::{self as p,Block,Binding,Candidate},Times,Error,GROUP};
+use standard_direct_native::{self as d,authority::{self as a,Layout,Snapshot,Span,Summary,TrustedSha256},parent::{self as p,Block,Binding,CandidateSlots},Times,Error,GROUP};
 
 fn take<'a>(src:&mut &'a[u8],n:usize)->&'a[u8]{let(a,b)=src.split_at(n);*src=b;a}
 fn q(src:&mut &[u8])->u64{u64::from_le_bytes(take(src,8).try_into().unwrap())}
@@ -29,9 +29,9 @@ impl TrustedSha256 for Sha{
 fn parent_snapshot(s:Snapshot<'_>,b:Binding)->p::Snapshot<'_>{
     p::Snapshot{target:group(s.mft,b.file),parent:group(s.mft,b.parent),pages:s.index,upcase:s.upcase}
 }
-fn pages<'a>(base:&[Block<'a>],c:&'a Candidate)->Vec<Block<'a>>{
-    base.iter().enumerate().map(|(i,b)| match &c.index{
-        Some(d)if d.vcn==i=>{assert_eq!(d.lcn,b.lcn);Block{lcn:b.lcn,bytes:&d.bytes}},
+fn pages<'a>(base:&[Block<'a>],c:&'a CandidateSlots)->Vec<Block<'a>>{
+    base.iter().enumerate().map(|(i,b)| match c.selected{
+        Some((vcn,lcn))if vcn==i=>{assert_eq!(lcn,b.lcn);Block{lcn:b.lcn,bytes:&c.index}},
         _=>*b,
     }).collect()
 }
@@ -79,15 +79,21 @@ fn main(){
     let seed_p=parent_snapshot(seed,b);
     let t1=Times{mtime:135000000000000001,ctime:135000000000000002};
     let t2=Times{mtime:135000000000000003,ctime:135000000000000004};
-    let c1=p::next(seed_p,seed_p,b,t1).unwrap();
-    let g1=d::next_guard(group(mft,3),group(mft,3),seed.mirror,false).unwrap();
+    let mut pw=Box::new(p::Workspace::EMPTY);
+    let mut gw=Box::new(d::GuardWorkspace::EMPTY);
+    let mut c1=Box::new(CandidateSlots::EMPTY);
+    p::next_in(seed_p,seed_p,b,t1,&mut pw,&mut c1).unwrap();
+    let mut g1=Box::new([0;GROUP]);
+    d::next_guard_in(group(mft,3),group(mft,3),seed.mirror,false,&mut gw,&mut g1).unwrap();
     let mut m1=mft.to_vec();replace(&mut m1,b.file,&c1.target);replace(&mut m1,b.parent,&c1.parent);replace(&mut m1,3,&g1);
     let i1=pages(&blocks,&c1);
     let s1=Snapshot{mft:&m1,mirror:&g1,index:&i1,..seed};
     let x1=a::audit(&pin,s1,true,&mut spans,&mut scratch,&mut workspace).unwrap();
     assert_eq!(x1.parent.times,t1);assert!(!x1.parent.initial_exact);summary("dirty",x1,&spans);
-    let c2=p::next(seed_p,parent_snapshot(s1,b),b,t2).unwrap();
-    let g2=d::next_guard(group(mft,3),group(&m1,3),s1.mirror,true).unwrap();
+    let mut c2=Box::new(CandidateSlots::EMPTY);
+    p::next_in(seed_p,parent_snapshot(s1,b),b,t2,&mut pw,&mut c2).unwrap();
+    let mut g2=Box::new([0;GROUP]);
+    d::next_guard_in(group(mft,3),group(&m1,3),s1.mirror,true,&mut gw,&mut g2).unwrap();
     let mut m2=m1.clone();replace(&mut m2,b.file,&c2.target);replace(&mut m2,b.parent,&c2.parent);replace(&mut m2,3,&g2);
     let i2=pages(&i1,&c2);
     let s2=Snapshot{mft:&m2,mirror:&g2,index:&i2,..seed};
@@ -95,5 +101,9 @@ fn main(){
     assert_eq!(x2.parent.times,t2);assert!(!x2.parent.initial_exact);summary("clean",x2,&spans);
     let mut irrelevant=seed.upcase.to_vec();irrelevant[17]^=1;
     assert!(a::audit(&pin,Snapshot{upcase:&irrelevant,..seed},false,&mut spans,&mut scratch,&mut workspace).is_err());
+    eprintln!("WORKSPACE sizes {} {} {} {} {}",
+        core::mem::size_of::<a::Workspace>(),core::mem::size_of::<Span>()*a::MAX_SPANS,
+        core::mem::size_of::<p::Workspace>(),core::mem::size_of::<d::GuardWorkspace>(),
+        core::mem::size_of::<CandidateSlots>());
     let mut out=io::stdout().lock();write(&mut out,s1);write(&mut out,s2);
 }

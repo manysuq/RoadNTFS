@@ -147,7 +147,7 @@ impl File{
         }
         Ok(())
     }
-    fn reseal(mut self)->Result<[u8;RECORD]>{
+    fn seal_in_place(&mut self)->Result<()>{
         let tag=if self.tag==u16::MAX-1{1}else{self.tag+1};
         w16(&mut self.decoded,self.usa,tag);
         for (i,t) in [510usize,1022].into_iter().enumerate(){
@@ -155,6 +155,16 @@ impl File{
             w16(&mut self.decoded,self.usa+2+2*i,old);
             w16(&mut self.decoded,t,tag);
         }
+        Ok(())
+    }
+    fn reseal_to(&mut self,out:&mut[u8],verify:&mut Self)->Result<()>{
+        require(out.len()==RECORD,Error::Shape)?;
+        self.seal_in_place()?;
+        Self::parse_kind_into(&self.decoded,u16le(&self.decoded,22)?,verify)?;
+        out.copy_from_slice(&self.decoded);Ok(())
+    }
+    fn reseal(mut self)->Result<[u8;RECORD]>{
+        self.seal_in_place()?;
         // Fail closed on accidental malformed output.
         let _=Self::parse_kind(&self.decoded,u16le(&self.decoded,22)?)?;
         Ok(self.decoded)
@@ -209,15 +219,6 @@ pub fn next_si(seed:&[u8;GROUP],current:&[u8;GROUP],id:u32,seq:u16,t:Times)->Res
     Ok(out)
 }
 
-fn guard_pair(seed:&[u8;GROUP],primary:&[u8;GROUP],mirror:&[u8;GROUP],dirty:bool)->Result<(File,usize)>{
-    require(primary==mirror,Error::Changed)?;
-    let(b,c)=checked_group(seed,primary,3)?;
-    let at=b.volume()?;
-    require(u16le(&b.decoded,at)?==0&&c.volume()?==at,Error::State)?;
-    require(u16le(&c.decoded,at)?==u16::from(dirty),Error::State)?;
-    c.compare_except(&b,at,2)?;
-    Ok((c,at))
-}
 /// Caller-owned scratch for exact guard admission without several File
 /// value copies on the kernel stack. Convenience functions remain research.
 pub struct GuardWorkspace {base:File,current:File}
@@ -239,12 +240,18 @@ pub fn check_guard(seed:&[u8;GROUP],primary:&[u8;GROUP],mirror:&[u8;GROUP],dirty
 /// Proposed next in-memory image for each mirrored native guard. The caller
 /// must independently establish the quiescent runtime conditions for
 /// clearing a dirty flag: this function does not authorize either write.
+pub fn next_guard_in(seed:&[u8;GROUP],primary:&[u8;GROUP],mirror:&[u8;GROUP],
+    from_dirty:bool,w:&mut GuardWorkspace,out:&mut[u8;GROUP])->Result<()>{
+    check_guard_in(seed,primary,mirror,from_dirty,w)?;
+    let at=w.current.volume()?;
+    w16(&mut w.current.decoded,at,u16::from(!from_dirty));
+    out.copy_from_slice(primary);
+    w.current.reseal_to(&mut out[3*RECORD..],&mut w.base)?;
+    check_guard_in(seed,out,out,!from_dirty,w)
+}
 pub fn next_guard(seed:&[u8;GROUP],primary:&[u8;GROUP],mirror:&[u8;GROUP],from_dirty:bool)->Result<[u8;GROUP]>{
-    let(mut c,at)=guard_pair(seed,primary,mirror,from_dirty)?;
-    w16(&mut c.decoded,at,u16::from(!from_dirty));
-    let mut out=*primary;
-    out[3*RECORD..].copy_from_slice(&c.reseal()?);
-    check_guard(seed,&out,&out,!from_dirty)?;
+    let mut w=GuardWorkspace::EMPTY;let mut out=[0;GROUP];
+    next_guard_in(seed,primary,mirror,from_dirty,&mut w,&mut out)?;
     Ok(out)
 }
 

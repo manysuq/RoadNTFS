@@ -108,12 +108,15 @@ def observe(fixture,trace,expected_v,expected_r,density):
     serial+=q(9)+q(len(lcns))+b''.join(q(l)+field(10,p)for l,p in zip(lcns,pages))
     pin=hashlib.sha256(serial).digest()
     run=subprocess.run([str(trace)],input=pin+serial,stdout=subprocess.PIPE,stderr=subprocess.PIPE,check=True)
-    observed={};spans={}
+    observed={};spans={};workspace=None
     for line in run.stderr.decode().splitlines():
         p0,stage,*numbers=line.split()
         if p0=='STATE':observed[stage]=tuple(map(int,numbers));spans[stage]=[]
+        elif p0=='WORKSPACE':
+            assert stage=='sizes';workspace=tuple(map(int,numbers));assert len(workspace)==5
         else:
             assert p0=='SPAN';spans[stage].append(tuple(map(int,numbers)))
+    assert workspace is not None
     out=[];expected_mft=mft;g0=mirror;stats=[]
     for stage,ticks,dirty in [('dirty',TIMES[0],True),('clean',TIMES[1],False)]:
         state,info=pr.one(*state,file,table,ticks)
@@ -137,7 +140,8 @@ def observe(fixture,trace,expected_v,expected_r,density):
       other_named_bystanders=named,index_blocks=len(lcns),i30_keys=stats[0]['keys'],
       all_protected_spans=[list(x)for x in protected],states=['initial','dirty_candidate','clean_candidate'],
       exact_candidate_bytes=len(run.stdout),native_data_readback=True,whole_seed_unchanged=True,
-      hash_pin_checked=True,all_owner_census_python_comparison=True)
+      hash_pin_checked=True,all_owner_census_python_comparison=True,
+      workspace_bytes=dict(zip(["admission","protected_spans","candidate_parent","candidate_guard","candidate_output"],workspace)))
 def main():
     arg=argparse.ArgumentParser(description=__doc__);arg.add_argument('--trace',type=Path,required=True)
     args=arg.parse_args();trace=args.trace.resolve();assert trace.is_file() and not trace.is_symlink() and os.geteuid()!=0

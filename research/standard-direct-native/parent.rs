@@ -55,6 +55,17 @@ pub struct Candidate{
     pub parent:[u8;GROUP],
     pub index:Option<IndexDelta>,
 }
+/// Caller-owned output buffers, intended for bounded off-stack allocation.
+/// No value of this type authorizes I/O; discard it after any returned error.
+pub struct CandidateSlots{
+    pub target:[u8;GROUP],
+    pub parent:[u8;GROUP],
+    pub index:[u8;GROUP],
+    pub selected:Option<(usize,u64)>,
+}
+impl CandidateSlots{
+    pub const EMPTY:Self=Self{target:[0;GROUP],parent:[0;GROUP],index:[0;GROUP],selected:None};
+}
 #[derive(Clone,Copy,Eq,PartialEq)]
 struct Name {len:usize,units:[u16;255],namespace:u8,home:u64}
 impl Name{
@@ -419,10 +430,10 @@ pub fn admit<'a>(seed:Snapshot<'a>,current:Snapshot<'a>,b:Binding)->Result<Admis
     admit_in(seed,current,b,&mut w)
 }
 
-fn patch_indx(raw:&[u8;GROUP],node:usize,dup:usize,new:&[u8;56])->Result<[u8;GROUP]>{
+fn patch_indx_into(raw:&[u8;GROUP],node:usize,dup:usize,new:&[u8;56],out:&mut[u8;GROUP])->Result<()>{
     let view=View::indx(raw,node)?;let usa=view.usa.ok_or(Error::Shape)?;
     require(dup>=usa+18&&dup<=GROUP-56,Error::Shape)?;
-    let mut out=*raw;
+    out.copy_from_slice(raw);
     // Materialize the exact logical representation. This preserves even
     // the selected duplicate bytes at a restored sector-trailer position.
     for i in (510..GROUP).step_by(512){
@@ -431,44 +442,53 @@ fn patch_indx(raw:&[u8;GROUP],node:usize,dup:usize,new:&[u8;56])->Result<[u8;GRO
     out[dup..dup+56].copy_from_slice(new);
     let tag=u16le(raw,usa)?;
     let next=if tag==65534{1}else{tag+1};
-    w16(&mut out,usa,next);
+    w16(out,usa,next);
     for(j,i)in(510..GROUP).step_by(512).enumerate(){
-        let word=u16le(&out,i)?;
-        w16(&mut out,usa+2+2*j,word);w16(&mut out,i,next);
+        let word=u16le(out,i)?;
+        w16(out,usa+2+2*j,word);w16(out,i,next);
     }
-    let again=View::indx(&out,node)?;
+    let again=View::indx(out,node)?;
     require(again.array::<56>(dup)?==*new,Error::Changed)?;
-    Ok(out)
+    Ok(())
 }
 
 /// Pure candidate. No write permission: all live current comparisons,
 /// owner/bitmap checks, quiescence, dirty gating and checked transport
 /// completion remain external. The output comprises *only* the affected
 /// target group, parent group, and optional single logical INDX block.
-pub fn next<'a>(seed:Snapshot<'a>,current:Snapshot<'a>,b:Binding,t:Times)->Result<Candidate>{
+pub fn next_in<'a>(seed:Snapshot<'a>,current:Snapshot<'a>,b:Binding,t:Times,
+    w:&mut Workspace,out:&mut CandidateSlots)->Result<()>{
+    out.selected=None;
     check_time(t)?;
-    let mut w=Workspace::EMPTY;
-    let Checked{target,root_off,walk,..}=checked(seed,current,b,&mut w)?;
+    let Checked{target,root_off,walk,..}=checked(seed,current,b,w)?;
     let mut dup=target.canonical;
     w64(&mut dup,8,t.mtime);w64(&mut dup,16,t.ctime);
     w64(&mut w.target_cur.decoded,target.si,t.mtime);
     w64(&mut w.target_cur.decoded,target.si+8,t.ctime);
     w.target_cur.decoded[target.fn_dup..target.fn_dup+56].copy_from_slice(&dup);
-    let mut out=Candidate{target:*current.target,parent:*current.parent,index:None};
+    out.target.copy_from_slice(current.target);out.parent.copy_from_slice(current.parent);
+    out.index.fill(0);
     let slot=(b.file as usize%4)*RECORD;
     // Parent DIR uses separately validated flags; target uses the original
     // FILE-only scope and never modifies attribute shape or allocation.
-    out.target[slot..slot+RECORD].copy_from_slice(&w.target_cur.reseal()?);
+    w.target_cur.reseal_to(&mut out.target[slot..slot+RECORD],&mut w.target_seed)?;
     let f=walk.found;
     if f.node==ROOT{
         let at=root_off+f.dup;
         require(at>=w.parent_cur.first&&at<=w.parent_cur.used&&56<=w.parent_cur.used-at,Error::Shape)?;
         w.parent_cur.decoded[at..at+56].copy_from_slice(&dup);
         let slot=(b.parent as usize%4)*RECORD;
-        out.parent[slot..slot+RECORD].copy_from_slice(&w.parent_cur.reseal()?);
+        w.parent_cur.reseal_to(&mut out.parent[slot..slot+RECORD],&mut w.parent_seed)?;
     }else{
         let block=current.pages.get(f.node).ok_or(Error::Shape)?;
-        out.index=Some(IndexDelta{vcn:f.node,lcn:block.lcn,bytes:patch_indx(block.bytes,f.node,f.dup,&dup)?});
+        patch_indx_into(block.bytes,f.node,f.dup,&dup,&mut out.index)?;
+        out.selected=Some((f.node,block.lcn));
     }
-    Ok(out)
+    Ok(())
+}
+pub fn next<'a>(seed:Snapshot<'a>,current:Snapshot<'a>,b:Binding,t:Times)->Result<Candidate>{
+    let mut w=Workspace::EMPTY;let mut out=CandidateSlots::EMPTY;
+    next_in(seed,current,b,t,&mut w,&mut out)?;
+    let index=out.selected.map(|(vcn,lcn)|IndexDelta{vcn,lcn,bytes:out.index});
+    Ok(Candidate{target:out.target,parent:out.parent,index})
 }
