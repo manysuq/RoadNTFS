@@ -58,7 +58,7 @@ python3 research/witness-virtual/compare.py --strict "$LAB/base/rust_ntfs.ko" \
     --transport --shadow --trials 1
 python3 research/witness-virtual/compare.py --strict "$LAB/base/rust_ntfs.ko" \
     --witness "$LAB/witness/rust_ntfs.ko" --fast-module "$LAB/wave/rust_ntfs.ko" \
-    --transport --trials 2
+    --transport --trials 3
 ```
 
 Arms: the #66 original witness, the #67 sequential fast path with the
@@ -69,3 +69,5 @@ calls to the unchanged fence helper. Require 256 exact old reads, 256
 sequential or 64 wave groups, 64 decisions, expected warm fence count,
 full final image oracle and independent native readback. Shadow is a
 separate positive functional control, not a timing arm.
+
+The full resumed run, its independent checks and per-trial scorecard are in [RESULTS.md](RESULTS.md). The sanitized per-pair files and final matrix marker were persisted to the Raspberry Pi source checkout and pushed as each pair completed.

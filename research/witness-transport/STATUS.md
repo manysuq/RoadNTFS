@@ -31,3 +31,7 @@ only in a stable isolated cloud environment, run both shadow controls
 through independent native readbacks and clean reopens, then run the
 paired matrix with the same instrumented sequential/wave module. Do not
 substitute shadow times for ordinary app timings.
+
+## Resumed using persistent source development and disposable cloud tests
+
+After the earlier reset the public branch was cloned onto a separate Raspberry Pi checkout. The Pi held source, ordinary Git commits, and cleaned result checkpoints only. A fresh cloud clone built and ran the two shadow controls and all 24 paired ordinary runs. Both terminal PASS markers and all 26 independent native checks were collected. The measured result is now [RESULTS.md](RESULTS.md), backed by the matrix marker and individual paired checkpoints. This does not qualify atomic durability.
