@@ -4,8 +4,9 @@
 import argparse, json, statistics as st
 
 from pathlib import Path
-def summarize(rows, scatter=False):
-    candidate='ordinary-scatter-compiled-wave' if scatter else 'ordinary-scatter-cold'
+def summarize(rows, scatter=False, window=False):
+    assert not (scatter and window)
+    candidate='ordinary-scatter-compiled-wave' if scatter else 'ordinary-scatter-window' if window else 'ordinary-scatter-cold'
     modes=('ordinary-scatter',candidate,'ntfs3')
     syncs=16 if scatter else 4
     assert len(rows)==18, 'incomplete 2-density × 3-arm × 3-trial matrix'
@@ -36,6 +37,12 @@ def summarize(rows, scatter=False):
                     assert (x['reopen_cold']['cold_policy'],x['reopen_cold']['cold_match'])==(enable,0)
                 vals['initial_capture_ms']=ms(lambda x:x['cold_gate']['capture_ns'])
                 vals['changed_reopen_capture_ms']=ms(lambda x:x['reopen_cold']['capture_ns'])
+                if window:
+                    on=(m==candidate)
+                    assert all(bool(x['read_window']['windows'])==on and x['read_window']==x['reopen_window'] for x in a)
+                    vals['guest_mount_cpu_ms']=ms(lambda x:x['cpu']['mount_ns'])
+                    vals['native_windows']=[x['read_window']['windows'] for x in a]
+                    vals['window_pages']=[x['read_window']['pages'] for x in a]
                 if scatter:
                     expected=int(m==candidate)
                     assert all(x['compiled']['enabled']==expected and x['wave']['enabled']==expected
@@ -49,5 +56,5 @@ def summarize(rows, scatter=False):
                    'warm_write_sync_over_stock':round(n['warm_write_sync_ms']/stock['warm_write_sync_ms'],3)}
     return out
 if __name__=='__main__':
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument('matrix',type=Path);p.add_argument('--scatter',action='store_true');args=p.parse_args()
-    print(json.dumps(summarize(json.loads(args.matrix.read_text()),args.scatter),indent=2))
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument('matrix',type=Path);g=p.add_mutually_exclusive_group();g.add_argument('--scatter',action='store_true');g.add_argument('--window',action='store_true');args=p.parse_args()
+    print(json.dumps(summarize(json.loads(args.matrix.read_text()),args.scatter,args.window),indent=2))

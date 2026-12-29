@@ -101,3 +101,70 @@ python3 -B "$w" --module "$OUT/rust_ntfs.ko" --density dense --modes ordinary-sc
 python3 -B "$w" --module "$OUT/rust_ntfs.ko" --density sparse dense --modes ordinary-scatter ordinary-scatter-compiled-wave ntfs3 --calls 64 --fsync-every 4 --scatter-workload --trials 3 --output scatter-matrix.json
 python3 -B research/standard-cold-census/report.py scatter-matrix.json --scatter
 ```
+
+## Separate experiment: bounded live capture reads
+
+`stage_window.py` leaves both semantic audits enabled by default and changes
+only *when* reads of already admitted contiguous extents are submitted. With
+`ordinary_capture_window=1`, 4–32 full 4 KiB buffers of one existing native
+stream-read call can be submitted together. No new sectors are predicted and
+no device write path is involved. Keep refs until completion, check every
+sector error, then use the same folio-lock / buffer-lock copy, native identity
+and clean-state checks for every page. Short or partial tails keep the scalar
+reader. A failed submitted window does not retry through the scalar path.
+This is **not** persistent caching: the next mount still reads every live
+byte and checks the independent ownership census. The exact-reuse policy is
+off, so all timed comparisons keep both full semantic audits.
+
+Run `stage_window.py` in a fresh OUT and build as above. The harness independently
+decodes physical runs from each stock-created image, computes the exact number
+of eligible windows/pages without consulting kernel counters, checks that
+initial and reopened counts match, and requires control counts to be zero.
+
+```sh
+python3 -B "$w" --module "$OUT/rust_ntfs.ko" --density dense --modes ordinary-scatter-window-shadow --calls 1 --second-session --output window-shadow.json
+python3 -B "$w" --module "$OUT/rust_ntfs.ko" --density sparse dense --modes ordinary-scatter ordinary-scatter-window ntfs3 --calls 64 --fsync-every 16 --scatter-workload --trials 3 --output window-matrix.json
+python3 -B research/standard-cold-census/report.py window-matrix.json --window
+python3 -B research/standard-cold-census/read_error.py --module "$OUT/rust_ntfs.ko" --output read-error.json
+```
+
+### Read-window result
+
+The initial clean mount on the same module / same 64-write workload, median
+ms (three rotating runs, each arm with both semantic audits):
+
+| Fixture | Scalar control | Bounded read windows | Stock ntfs3 | Sectors read, control / window / stock |
+|---|---:|---:|---:|---:|
+| Sparse | 229.8 | 184.8 | 33.3 | 4856 / 4856 / 448 |
+| Dense | 312.7 | 292.2 | 34.4 | 7312 / 7312 / 456 |
+
+Median time decreased 19.6% / 6.6% in this batch, but the per-arm ranges
+overlap. The third windowed trial was slower than the control for **both**
+fixtures: sparse 295.2 vs 153.3 ms, dense 426.3 vs 312.7 ms. Keep the
+window opt-in, not a proven general improvement. Sector counts are deliberately
+unchanged and the existing full census still puts this far behind stock on
+cold opens. The materially different long-term target would be reducing the
+required **read set** with an independently legitimate certificate and
+invalidation protocol, not silently dropping checks or claiming the volume is
+safe merely because it was mounted before.
+
+For the read-error control, two fresh copies of the *same* generated regular
+image and module were used. With valid reads, an empty ordinary mount/unmount
+completed. With QEMU's read failure on one sector in the native 32-page
+`$UpCase` stream, mount returned EIO and the complete 128 MiB image remained
+byte-identical in both cases. This is a system-level refusal test, not proof
+of which preflight encountered that fault first; the separate window counter
+proof checks that the helper runs on successful admissible images.
+
+For the warm composition error matrix use the original `stage.py` build and:
+
+```sh
+python3 -B research/standard-scatter-epochs/fault.py --module "$OUT/rust_ntfs.ko" --compiled-wave --density sparse dense --faults file indx flush --output scatter-errors.json
+```
+
+All six metadata error cases passed on the combined scatter+compiled+wave
+arm without falling back to the control writer. The first fsync, repeated fsync
+and subsequent write reported EIO; ordinary dirty remount refused (EUCLEAN).
+The complete image matched the modelled allowed outcome and both guard copies
+remained dirty. This establishes bounded failure/refusal, not redo recovery.
+No mainline or durability default is changed.

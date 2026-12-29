@@ -9,11 +9,13 @@ spec=importlib.util.spec_from_file_location('pair_fault',P)
 base=importlib.util.module_from_spec(spec);spec.loader.exec_module(base)
 writer,sm,pr,nt,B,R,a,rg=base.writer,base.sm,base.pr,base.nt,base.B,base.R,base.a,base.rg
 WRITES=[(181,0x71),(32,0x83),(800,0x95),(413,0xa7)]
-def guest(out,cold_policy=0):
+def guest(out,cold_policy=0,compiled_wave=False):
     s=(P.parent/'fault_guest.c').read_text()
     s=s.replace('"DIRECT_WAVE_SUMMARY ",','"DIRECT_SCATTER_SUMMARY ","registered extent DATA completion returned ","DIRECT_WAVE_SUMMARY ",')
     i=s.index(' module("/rust_ntfs.ko",');j=s.index('\n',i)
     s=s[:i]+' module("/rust_ntfs.ko",OPT " ordinary_bound_prepare=1 ordinary_raw_stamp=1 ordinary_scatter_epochs=1");'+s[j:]
+    if compiled_wave:
+        s=s.replace('ordinary_scatter_epochs=1"', 'ordinary_scatter_epochs=1 ordinary_compiled_stamp=1 ordinary_meta_wave=1"')
     if cold_policy:
         assert cold_policy in (1,2)
         s=s.replace('ordinary_scatter_epochs=1"',f'ordinary_scatter_epochs=1 ordinary_cold_policy={cold_policy}"')
@@ -25,6 +27,7 @@ def guest(out,cold_policy=0):
     subprocess.run(['cc','-static','-O2','-Wall','-Wextra','-Werror',p,'-o',exe],check=True)
     return exe.read_bytes()
 def main(args):
+    assert not args.compiled_wave or (not args.cold_policy and set(args.faults)<={'file','indx','flush'}), 'isolated metadata error fixtures only'
     assert os.geteuid()!=0 and args.module.is_file()and not args.module.is_symlink()
     k=Path(os.environ['RK_SWAP_MODULES']);ko=args.module.read_bytes()
     vs,rs=rg.payload();v=vs[0];r=rs[:2048*B]
@@ -32,7 +35,7 @@ def main(args):
     for pos,val in WRITES:truth[pos*B:(pos+4)*B]=bytes([val])*(4*B)
     truth=bytes(truth);rows=[]
     with tempfile.TemporaryDirectory(prefix='rntfs-scatter-eio-')as tmp:
-        z=Path(tmp);exe=guest(z,args.cold_policy)
+        z=Path(tmp);exe=guest(z,args.cold_policy,args.compiled_wave)
         for density in args.density:
             d=z/density;d.mkdir()
             f=sm.gate.prep(d,True,[v]*3,r,0,bystanders=1024 if density=='dense'else 0)
@@ -70,7 +73,16 @@ def main(args):
                 data_failed=mode.startswith('data-')
                 bs=writer.bound_oracle(log,1,True,False);raw_stamp=writer.raw_oracle(log,1,True,False)
                 ps=base.kv(log,'DIRECT_PAIR_SUMMARY')
-                if data_failed:
+                wave=None;compiled=None
+                if args.compiled_wave:
+                    writer.pair_oracle(log,0,True)
+                    compiled=writer.compiled_oracle(log,1,True,False)
+                    wave=base.kv(log,'DIRECT_WAVE_SUMMARY')
+                    assert wave['enabled']==wave['attempts']==1 and wave['fallbacks']==0
+                    assert wave['submits']==wave['waits']==2 and 'I/O error' in log
+                    if mode=='flush':assert wave['completed']==1 and wave['errors']==0 and ds['metadata_pages']==4
+                    else:assert wave['completed']==0 and wave['errors']==1 and ds['metadata_pages']==2
+                elif data_failed:
                     writer.pair_oracle(log,0,True)
                     assert ds['metadata_pages']==2 and 'registered extent DATA completion returned -5' in log
                 else:
@@ -98,7 +110,7 @@ def main(args):
                     expect[at:at+4*B]=obs;outcomes[str(pos)]='old'if obs==seed[at:at+4*B]else'new'
                 assert raw==bytes(expect),'unexpected raw bytes outside exact guarded scatter epoch'
                 row=dict(case=density,fault=mode,locations=loc,data_positions=data,dirty_primary=g,dirty_mirror=mirror,result=result,
-                    writer=ds,pair=ps,bound=bs,raw_stamp=raw_stamp,standard=ss,outcomes=outcomes,exact_raw=True,cold_admission=admission,
+                    writer=ds,pair=ps,bound=bs,raw_stamp=raw_stamp,standard=ss,outcomes=outcomes,exact_raw=True,cold_admission=admission,compiled_wave=wave,compiled=compiled,
                     module_sha256=writer.sha(ko),postimage_sha256=writer.sha(raw),guest_sha256=writer.sha(exe),cfg=(w/'fault.conf').read_text())
                 rows.append(row);print('SCATTER_EIO_ROW '+json.dumps(row),flush=True)
                 if args.output:args.output.write_text(json.dumps(rows,indent=2)+'\n')
@@ -106,5 +118,6 @@ if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__);p.add_argument('--module',type=Path,required=True)
     p.add_argument('--density',nargs='+',choices=['sparse','dense'],default=['sparse','dense'])
     p.add_argument('--faults',nargs='+',choices=['data-first','data-last','file','indx','flush'],default=['data-first','data-last','file','indx','flush'])
+    p.add_argument('--compiled-wave',action='store_true')
     p.add_argument('--cold-policy',type=int,choices=[0,1,2],default=0)
     p.add_argument('--output',type=Path);main(p.parse_args())
