@@ -216,8 +216,7 @@ def ordinary_oracle(seed,ids,wire,log,calls,shadow):
     scope=dict(spans=len(rows),bytes=sum(r[2]for r in rows),pages=sum((r[2]+B-1)//B for r in rows),path=len(path))
     scope_sha=sha(b''.join(struct.pack('<QQQ',*row)for row in rows))
     bind=kv(log,'DIRECT_ORDINARY_SCOPE');st=kv(log,'DIRECT_ORDINARY_SUMMARY')
-    got=re.findall(r'DIRECT_ORDINARY_SCOPE [^
-]*sha=([0-9a-f]{64})',log)
+    got=re.findall(r'DIRECT_ORDINARY_SCOPE .*sha=([0-9a-f]{64})',log)
     assert got==[scope_sha] and all(bind[k]==v for k,v in scope.items()),(bind,scope,scope_sha,got)
     assert st['calls']==calls and st['bytes']==calls*scope['bytes'] and st['pages']==calls*scope['pages']
     assert st['hot']+st['fallback']==st['pages'] and st['shadow']==int(shadow)

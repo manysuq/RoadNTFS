@@ -55,6 +55,7 @@ module_param(ordinary_scope_shadow,bool,0400);''')
     sub(c,'return standard_native_direct&&direct_rw_grant&&mnt&&mnt->profile&&mnt->experimental_overwrite&&',
         'return standard_native_direct&&standard_native_ordinary&&direct_rw_grant&&ordinary_grant&&mnt&&mnt->profile&&mnt->experimental_overwrite&&')
     sub(s,'||!standard_native_direct||ownership_cut', '||!standard_native_direct||!standard_native_ordinary||!ordinary_grant||ownership_cut')
+    sub(s,'    if((standard_validation_shadow&&', '    if(ordinary_scope_shadow!=direct_projection_shadow||ordinary_scope_shadow!=direct_locator_shadow)return -EOPNOTSUPP;\n    if((standard_validation_shadow&&')
     sub(w,'    bool dirty,prepared;', '''    bool dirty,prepared;
     struct direct_read_span *ordinary_scope;size_t ordinary_count,ordinary_path;
     u64 ordinary_ns,ordinary_calls,ordinary_bytes,ordinary_pages,ordinary_hot,ordinary_fallback,ordinary_batches;
