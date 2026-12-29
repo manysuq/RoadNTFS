@@ -211,7 +211,7 @@ def run(args):
                     assert e['filename'][4:]==[16777216,16777216,32,0]
                     counters=None;meta=None;reopen=None;locator=None;reopen_locator=None;projection=None;reopen_projection=None
                     if mode!='ntfs3':
-                        if local:locator=locator_oracle(seed,f['ids'],log,args.calls,mode=='shadow')
+                        if local or (mode=='baseline' and 'DIRECT_LOCATOR ' in log):locator=locator_oracle(seed,f['ids'],log,args.calls,mode=='shadow')
                         if project:projection=projection_oracle(seed,f['ids'],wire,log,args.calls+1,mode=='project-shadow')
                         counters=kv(log,'DIRECT_WRITER_SUMMARY');old=kv(log,'STANDARD_SUMMARY')
                         assert old['batches']==args.calls and old['pages']==args.calls*4 and old['rc']==old['errors']==0,(old,counters)
@@ -270,7 +270,7 @@ def run(args):
                         exact_image=mode!='ntfs3',native_readonly=True,direct_reopen=mode!='ntfs3',
                         seed_sha256=sha(seed),postimage_sha256=sha(raw),module_sha256=sha(roadko if mode!='ntfs3'else stock[-1][2]),
                         guest_sha256=sha(exe),source_bytes=args.calls*4*B,pwrite_ns=[x[1]for x in measured],fsync_ns=fs,
-                        effect=e,counters=counters,meta=meta,reopen=reopen,locator=locator,reopen_locator=reopen_locator,projection=projection,reopen_projection=reopen_projection,second_session=second,cpu=cpu,block_ms=block,**io)
+                        effect=e,counters=counters,validation=kv(log,'STANDARD_VALIDATION')if mode!='ntfs3'else None,meta=meta,reopen=reopen,locator=locator,reopen_locator=reopen_locator,projection=projection,reopen_projection=reopen_projection,second_session=second,cpu=cpu,block_ms=block,**io)
                     rows.append(row);print('DIRECT_NATIVE_ROW '+json.dumps(row),flush=True)
                     if args.output:args.output.write_text(json.dumps(rows,indent=2)+'\n')
         print(json.dumps(rows,indent=2))
