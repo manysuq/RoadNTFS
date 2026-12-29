@@ -1,0 +1,484 @@
+[
+  {
+    "case": "sparse",
+    "trial": 1,
+    "mode": "shadow",
+    "order": [
+      "shadow"
+    ],
+    "calls": 1,
+    "exact_image": true,
+    "native_readonly": true,
+    "direct_reopen": true,
+    "seed_sha256": "c501d3820d713c16f882d0880faec761e00ae19a61447b1c42a585b13d16a106",
+    "postimage_sha256": "aae4c09c866211e76483bbfc5da85c9c9ae2d98cbe92734969c523fc87ccc92a",
+    "module_sha256": "4b83cdf1cd79adbda66dec49dfc86926bb1d9a73aeb7f2aafe45be9d0dc9b406",
+    "guest_sha256": "b3c704f759f3f5c4523a045f7074292ab5c9b48bff8fe72003ecd1c64683cb51",
+    "source_bytes": 16384,
+    "pwrite_ns": [
+      2098974
+    ],
+    "fsync_ns": [
+      28399955
+    ],
+    "effect": {
+      "si": [
+        134429919026428620,
+        136444736002140000,
+        136444736002140000,
+        134429919026428620
+      ],
+      "filename": [
+        134429919026428620,
+        136444736002140000,
+        136444736002140000,
+        134429919026428620,
+        16777216,
+        16777216,
+        32,
+        0
+      ],
+      "i30": [
+        134429919026428620,
+        136444736002140000,
+        136444736002140000,
+        134429919026428620,
+        16777216,
+        16777216,
+        32,
+        0
+      ],
+      "keys": 25,
+      "depth": 2
+    },
+    "counters": {
+      "rc": 0,
+      "dirty": 0,
+      "calls": 2,
+      "compare_ns": 4706133,
+      "bytes": 4951072,
+      "pages": 1214,
+      "hot": 1214,
+      "fallback": 0,
+      "batches": 54,
+      "prepare_ns": 10530613,
+      "metadata_ns": 9803166,
+      "metadata_pages": 6,
+      "checked_flushes": 3,
+      "guard_transitions": 2
+    },
+    "meta": {
+      "index_blocks": 1,
+      "selected_node": 0,
+      "guard_usa_before": 2,
+      "guard_usa_after": 4
+    },
+    "reopen": {
+      "rc": 0,
+      "dirty": 0,
+      "calls": 0,
+      "compare_ns": 0,
+      "bytes": 0,
+      "pages": 0,
+      "hot": 0,
+      "fallback": 0,
+      "batches": 0,
+      "prepare_ns": 0,
+      "metadata_ns": 0,
+      "metadata_pages": 0,
+      "checked_flushes": 0,
+      "guard_transitions": 0
+    },
+    "locator": {
+      "locator": {
+        "node": 0,
+        "lcn": 4101,
+        "dup": 2544,
+        "si": 88,
+        "fn_dup": 160,
+        "keys": 25,
+        "index": 1,
+        "depth": 2,
+        "bytes": 88,
+        "ns": 1786213
+      },
+      "summary": {
+        "locator_ns": 1786213,
+        "local_calls": 1,
+        "local_ns": 3954190,
+        "shadow_calls": 1,
+        "shadow_ns": 4936520,
+        "shadow": 1
+      },
+      "independent": true
+    },
+    "reopen_locator": {
+      "locator": {
+        "node": 0,
+        "lcn": 4101,
+        "dup": 2544,
+        "si": 88,
+        "fn_dup": 160,
+        "keys": 25,
+        "index": 1,
+        "depth": 2,
+        "bytes": 88,
+        "ns": 2825776
+      },
+      "summary": {
+        "locator_ns": 2825776,
+        "local_calls": 0,
+        "local_ns": 0,
+        "shadow_calls": 0,
+        "shadow_ns": 0,
+        "shadow": 1
+      },
+      "independent": true
+    },
+    "second_session": {
+      "counters": {
+        "rc": 0,
+        "dirty": 0,
+        "calls": 2,
+        "compare_ns": 4034422,
+        "bytes": 4951072,
+        "pages": 1214,
+        "hot": 1214,
+        "fallback": 0,
+        "batches": 54,
+        "prepare_ns": 9921719,
+        "metadata_ns": 8011771,
+        "metadata_pages": 6,
+        "checked_flushes": 3,
+        "guard_transitions": 2
+      },
+      "meta": {
+        "index_blocks": 1,
+        "selected_node": 0,
+        "guard_usa_before": 4,
+        "guard_usa_after": 6
+      },
+      "effect": {
+        "si": [
+          134429919026428620,
+          136444736002050000,
+          136444736002050000,
+          134429919026428620
+        ],
+        "filename": [
+          134429919026428620,
+          136444736002050000,
+          136444736002050000,
+          134429919026428620,
+          16777216,
+          16777216,
+          32,
+          0
+        ],
+        "i30": [
+          134429919026428620,
+          136444736002050000,
+          136444736002050000,
+          134429919026428620,
+          16777216,
+          16777216,
+          32,
+          0
+        ],
+        "keys": 25,
+        "depth": 2
+      },
+      "postimage_sha256": "c55e5ce4076714e4cd20bee6a1274acd14e96fa06a848768e3c8073f2843a811",
+      "exact_image": true,
+      "native_readonly": true,
+      "locator": {
+        "locator": {
+          "node": 0,
+          "lcn": 4101,
+          "dup": 2544,
+          "si": 88,
+          "fn_dup": 160,
+          "keys": 25,
+          "index": 1,
+          "depth": 2,
+          "bytes": 88,
+          "ns": 1815498
+        },
+        "summary": {
+          "locator_ns": 1815498,
+          "local_calls": 1,
+          "local_ns": 3956485,
+          "shadow_calls": 1,
+          "shadow_ns": 4255115,
+          "shadow": 1
+        },
+        "independent": true
+      }
+    },
+    "cpu": {
+      "mount_ns": 184617528,
+      "warm_ns": 38438702,
+      "drain_ns": 12732076
+    },
+    "block_ms": {
+      "mount_read_ms": 66,
+      "mount_write_ms": 0,
+      "mount_flush_ms": 0,
+      "warm_read_ms": 0,
+      "warm_write_ms": 6,
+      "warm_flush_ms": 3
+    },
+    "mount_ns": 203577101,
+    "warm_ns": 46700374,
+    "cold_ns": 250277475,
+    "drain_ns": 16076527,
+    "mount_read_sectors": 4856,
+    "warm_read_sectors": 0,
+    "cold_read_sectors": 4856,
+    "warm_write_sectors": 80,
+    "cold_write_sectors": 80,
+    "warm_flush": 3,
+    "cold_flush": 3
+  },
+  {
+    "case": "dense",
+    "trial": 1,
+    "mode": "shadow",
+    "order": [
+      "shadow"
+    ],
+    "calls": 1,
+    "exact_image": true,
+    "native_readonly": true,
+    "direct_reopen": true,
+    "seed_sha256": "7887086cb149834eca69f90310384c054c6b909b76f1be856f757fdcce21c6cc",
+    "postimage_sha256": "a943145c75e3bf73a9587a9d27b713edf41430268d482d7dfa8932eba0602ea6",
+    "module_sha256": "4b83cdf1cd79adbda66dec49dfc86926bb1d9a73aeb7f2aafe45be9d0dc9b406",
+    "guest_sha256": "b3c704f759f3f5c4523a045f7074292ab5c9b48bff8fe72003ecd1c64683cb51",
+    "source_bytes": 16384,
+    "pwrite_ns": [
+      2032835
+    ],
+    "fsync_ns": [
+      69959649
+    ],
+    "effect": {
+      "si": [
+        134429919299573000,
+        136444736003670000,
+        136444736003670000,
+        134429919299573000
+      ],
+      "filename": [
+        134429919299573000,
+        136444736003670000,
+        136444736003670000,
+        134429919299573000,
+        16777216,
+        16777216,
+        32,
+        0
+      ],
+      "i30": [
+        134429919299573000,
+        136444736003670000,
+        136444736003670000,
+        134429919299573000,
+        16777216,
+        16777216,
+        32,
+        0
+      ],
+      "keys": 1049,
+      "depth": 3
+    },
+    "counters": {
+      "rc": 0,
+      "dirty": 0,
+      "calls": 2,
+      "compare_ns": 6887003,
+      "bytes": 7466272,
+      "pages": 1828,
+      "hot": 1828,
+      "fallback": 0,
+      "batches": 172,
+      "prepare_ns": 50695615,
+      "metadata_ns": 8333314,
+      "metadata_pages": 6,
+      "checked_flushes": 3,
+      "guard_transitions": 2
+    },
+    "meta": {
+      "index_blocks": 52,
+      "selected_node": 51,
+      "guard_usa_before": 2,
+      "guard_usa_after": 4
+    },
+    "reopen": {
+      "rc": 0,
+      "dirty": 0,
+      "calls": 0,
+      "compare_ns": 0,
+      "bytes": 0,
+      "pages": 0,
+      "hot": 0,
+      "fallback": 0,
+      "batches": 0,
+      "prepare_ns": 0,
+      "metadata_ns": 0,
+      "metadata_pages": 0,
+      "checked_flushes": 0,
+      "guard_transitions": 0
+    },
+    "locator": {
+      "locator": {
+        "node": 51,
+        "lcn": 22577,
+        "dup": 2024,
+        "si": 88,
+        "fn_dup": 160,
+        "keys": 1049,
+        "index": 52,
+        "depth": 3,
+        "bytes": 88,
+        "ns": 18482406
+      },
+      "summary": {
+        "locator_ns": 18482406,
+        "local_calls": 1,
+        "local_ns": 5119058,
+        "shadow_calls": 1,
+        "shadow_ns": 43735311,
+        "shadow": 1
+      },
+      "independent": true
+    },
+    "reopen_locator": {
+      "locator": {
+        "node": 51,
+        "lcn": 22577,
+        "dup": 2024,
+        "si": 88,
+        "fn_dup": 160,
+        "keys": 1049,
+        "index": 52,
+        "depth": 3,
+        "bytes": 88,
+        "ns": 21247145
+      },
+      "summary": {
+        "locator_ns": 21247145,
+        "local_calls": 0,
+        "local_ns": 0,
+        "shadow_calls": 0,
+        "shadow_ns": 0,
+        "shadow": 1
+      },
+      "independent": true
+    },
+    "second_session": {
+      "counters": {
+        "rc": 0,
+        "dirty": 0,
+        "calls": 2,
+        "compare_ns": 6561904,
+        "bytes": 7466272,
+        "pages": 1828,
+        "hot": 1828,
+        "fallback": 0,
+        "batches": 172,
+        "prepare_ns": 40856902,
+        "metadata_ns": 8811080,
+        "metadata_pages": 6,
+        "checked_flushes": 3,
+        "guard_transitions": 2
+      },
+      "meta": {
+        "index_blocks": 52,
+        "selected_node": 51,
+        "guard_usa_before": 4,
+        "guard_usa_after": 6
+      },
+      "effect": {
+        "si": [
+          134429919299573000,
+          136444736005360000,
+          136444736005360000,
+          134429919299573000
+        ],
+        "filename": [
+          134429919299573000,
+          136444736005360000,
+          136444736005360000,
+          134429919299573000,
+          16777216,
+          16777216,
+          32,
+          0
+        ],
+        "i30": [
+          134429919299573000,
+          136444736005360000,
+          136444736005360000,
+          134429919299573000,
+          16777216,
+          16777216,
+          32,
+          0
+        ],
+        "keys": 1049,
+        "depth": 3
+      },
+      "postimage_sha256": "48b3592a1ac59f5fbf0d40256f602b3aa547523ce20ccaf6a96b86a17fa3667d",
+      "exact_image": true,
+      "native_readonly": true,
+      "locator": {
+        "locator": {
+          "node": 51,
+          "lcn": 22577,
+          "dup": 2024,
+          "si": 88,
+          "fn_dup": 160,
+          "keys": 1049,
+          "index": 52,
+          "depth": 3,
+          "bytes": 88,
+          "ns": 22128032
+        },
+        "summary": {
+          "locator_ns": 22128032,
+          "local_calls": 1,
+          "local_ns": 2843948,
+          "shadow_calls": 1,
+          "shadow_ns": 36316125,
+          "shadow": 1
+        },
+        "independent": true
+      }
+    },
+    "cpu": {
+      "mount_ns": 299343996,
+      "warm_ns": 80301739,
+      "drain_ns": 14555508
+    },
+    "block_ms": {
+      "mount_read_ms": 98,
+      "mount_write_ms": 0,
+      "mount_flush_ms": 0,
+      "warm_read_ms": 0,
+      "warm_write_ms": 6,
+      "warm_flush_ms": 2
+    },
+    "mount_ns": 356754258,
+    "warm_ns": 89552609,
+    "cold_ns": 446306867,
+    "drain_ns": 17352823,
+    "mount_read_sectors": 7312,
+    "warm_read_sectors": 0,
+    "cold_read_sectors": 7312,
+    "warm_write_sectors": 80,
+    "cold_write_sectors": 80,
+    "warm_flush": 3,
+    "cold_flush": 3
+  }
+]

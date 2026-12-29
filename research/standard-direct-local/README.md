@@ -107,3 +107,36 @@ nested call frames). The per-write recursive call chain no longer
 includes the old full tree walk. This is measured configuration only,
 not blanket kernel stack maximum proof.
 
+
+## Continued native writes with re-bound locator after clean reopen
+
+Both sparse and dense on the same actual module with full shadow
+enabled: one ordinary 16 KiB pwrite+fsync/clean unmount, independent
+complete native image and native stock readback; reopen the already
+modified clean image with the same original independent pins, perform
+another ordinary 16 KiB write at a different location, normal checked
+fsync/close. Locator is re-derived by full current tree proof on
+the actual updated image each mount, never recovered from stale
+disk locator state. Exactly four more local/full candidate pair
+comparisons, all exact, guard native USA 2→4→6, exact subsequent
+FILE/INDX generations against independent full raw model, current
+live bytes all compared. Stock native readback and Direct clean reopen
+again pass and do not modify any bytes. See second-session-results.json.
+
+Final ordinary qualification: 128 full-shadow transactions in sparse
+and dense 64-write runs plus four in two-session check; 256 further
+fast local transactions and 256 #85 baseline transactions in matched
+pairs, 256 matched stock transactions. All native effects exact for
+the restricted registered allocated file. No crash qualification,
+no arbitrary volume/namespace/metadata support and no claim of stock
+speed parity. Existing modes, production default and main unchanged.
+
+Reproduction: stage.py --out a fresh module source folder; build
+using the matching kernel SDK as specified in #83/#85. The prior
+writer test.py accepts --module new module, --baseline original #85
+module, --modes baseline local ntfs3 --density sparse dense --calls 64
+--trials 2. Run --modes shadow --calls 64 for full independent candidate
+shadow, and --modes shadow --calls 1 --second-session for actual
+continued writes. All harness inputs are generated regular synthetic
+files and all writes occur only within isolated ordinary QEMU tests.
+
