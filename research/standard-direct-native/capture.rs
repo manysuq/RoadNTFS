@@ -288,3 +288,25 @@ mod tests{
     }
 }
 
+
+// Extra pure plan invariants (no I/O).
+#[cfg(test)]
+mod plan_tests{
+    use super::*;
+    #[test]
+    fn exact_nonoverlapping_wire_and_physical_spans(){
+        let mut p=[ReadSpan::EMPTY;3];let mut n=0;
+        add_plan(&mut p,&mut n,20000,0,Region{start:100,len:512}).unwrap();
+        add_plan(&mut p,&mut n,20000,4096,Region{start:800,len:4096}).unwrap();
+        assert_eq!(n,2);
+        // Reject overlap in either coordinate system, and out-of-bundle.
+        assert!(add_plan(&mut p,&mut n,20000,4096,Region{start:6000,len:5}).is_err());
+        assert!(add_plan(&mut p,&mut n,20000,8192,Region{start:900,len:5}).is_err());
+        assert!(add_plan(&mut p,&mut n,20000,8192,Region{start:19999,len:2}).is_err());
+        assert_eq!(n,2);
+        add_plan(&mut p,&mut n,20000,8192,Region{start:6000,len:1024}).unwrap();
+        assert_eq!(n,3);
+        assert!(add_plan(&mut p,&mut n,20000,12288,Region{start:8000,len:5}).is_err());
+    }
+}
+
