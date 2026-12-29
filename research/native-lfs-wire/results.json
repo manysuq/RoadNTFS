@@ -1,0 +1,20 @@
+{
+  "scope": "pinned synthetic wire reference only, no mutation/replay",
+  "rust_page_roundtrips": 47,
+  "all_ff_pages": 465,
+  "checkpoint_payload_roundtrips": 2,
+  "typed_table_roundtrips": 3,
+  "names_entries_bounded": 6,
+  "normal_si_suffix_roundtrips": 10,
+  "linked_forget_roundtrips": 10,
+  "other_short_si_roundtrips": 9,
+  "independent_rows_equal": 29,
+  "digest_unchanged": true,
+  "archive_sha256": "b39098444d6114610f414d6a5318c850bb30b98d56de2673f427377352cd1ac7",
+  "log_sha256": "127220793c680337d17a8538387f486f9dfefb570562ac9d4dbebfe3c3c7a543",
+  "rustc": "1.85.1 (4eb161250 2025-03-15), Debian matched toolchain",
+  "test_count": 8,
+  "test_passed": 8,
+  "warnings_denied": true,
+  "tested_code_commit": "75855b6"
+}
