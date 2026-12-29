@@ -145,3 +145,16 @@ writer should be enabled just from our static sample or another project's
 implementation. Bootstrap, native terminal semantics, durability, and
 reclamation/close remain unresolved. No active writer, mount, replay or
 fault/cut testing is part of this work.
+
+## Cloud-only results
+
+At source commit 656dc8a, host Debian rustc 1.85.1, standalone no_std
+wire/placement/budget libraries and test binary built with edition 2021 and
+-D warnings. All six tests passed (0.02s unit execution). The independent
+capacity oracle covered 1,705 retained intervals; direct cases verified:
+three otherwise sufficient pages refuse due to escrow; four pages fit
+exactly with zero spare; successful wrap preserves both root histories;
+an extra older unresolved record denies capacity; oversized/zero/missing
+phase declarations refuse. None of these tests interprets an LFS record as
+durable or exercises any storage backend. No timing comparison to the driver
+is meaningful for this geometry-only module.
