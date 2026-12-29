@@ -1,0 +1,1032 @@
+{
+  "sparse": {
+    "arms": {
+      "ordinary-scatter-compiled-wave": {
+        "warm_ms": {
+          "samples": [
+            87.364,
+            57.0372,
+            60.1845
+          ],
+          "median": 60.1845,
+          "min": 57.0372,
+          "max": 87.364
+        },
+        "mount_ms": {
+          "samples": [
+            211.8054,
+            153.0167,
+            157.265
+          ],
+          "median": 157.265,
+          "min": 153.0167,
+          "max": 211.8054
+        },
+        "drain_ms": {
+          "samples": [
+            16.2084,
+            12.2558,
+            12.0572
+          ],
+          "median": 12.2558,
+          "min": 12.0572,
+          "max": 16.2084
+        },
+        "first_fsync_ms": {
+          "samples": [
+            24.0615,
+            16.1254,
+            17.8534
+          ],
+          "median": 17.8534,
+          "min": 16.1254,
+          "max": 24.0615
+        },
+        "steady_fsync_median_ms": {
+          "samples": [
+            2.1913,
+            1.3531,
+            1.466
+          ],
+          "median": 1.466,
+          "min": 1.3531,
+          "max": 2.1913
+        },
+        "fsync_sum_ms": {
+          "samples": [
+            61.8156,
+            37.7867,
+            40.6966
+          ],
+          "median": 40.6966,
+          "min": 37.7867,
+          "max": 61.8156
+        },
+        "pwrite_sum_ms": {
+          "samples": [
+            8.743,
+            6.7019,
+            7.127
+          ],
+          "median": 7.127,
+          "min": 6.7019,
+          "max": 8.743
+        },
+        "sectors": {
+          "samples": [
+            2336,
+            2336,
+            2336
+          ],
+          "median": 2336,
+          "min": 2336,
+          "max": 2336
+        },
+        "flushes": {
+          "samples": [
+            18,
+            18,
+            18
+          ],
+          "median": 18,
+          "min": 18,
+          "max": 18
+        },
+        "resident_metadata_bytes": {
+          "samples": [
+            44840,
+            44840,
+            44840
+          ],
+          "median": 44840,
+          "min": 44840,
+          "max": 44840
+        },
+        "legacy_metadata_bytes": {
+          "samples": [
+            44840,
+            44840,
+            44840
+          ],
+          "median": 44840,
+          "min": 44840,
+          "max": 44840
+        },
+        "guard_prepare_ms": {
+          "samples": [
+            1.1701,
+            1.2879,
+            1.2122
+          ],
+          "median": 1.2122,
+          "min": 1.1701,
+          "max": 1.2879
+        },
+        "stamp_prepare_ms": {
+          "samples": [
+            2.8806,
+            1.9621,
+            2.1312
+          ],
+          "median": 2.1312,
+          "min": 1.9621,
+          "max": 2.8806
+        },
+        "all_prepare_ms": {
+          "samples": [
+            4.0506,
+            3.2499,
+            3.3434
+          ],
+          "median": 3.3434,
+          "min": 3.2499,
+          "max": 4.0506
+        },
+        "scope_ms": {
+          "samples": [
+            4.0218,
+            2.9896,
+            3.0925
+          ],
+          "median": 3.0925,
+          "min": 2.9896,
+          "max": 4.0218
+        },
+        "stamp_apply_ms": {
+          "samples": [
+            17.8853,
+            10.5634,
+            11.2506
+          ],
+          "median": 11.2506,
+          "min": 10.5634,
+          "max": 17.8853
+        },
+        "data_unchanged_call_ms": {
+          "samples": [
+            16.8969,
+            10.9069,
+            12.0977
+          ],
+          "median": 12.0977,
+          "min": 10.9069,
+          "max": 16.8969
+        },
+        "guard_apply_ms": {
+          "samples": [
+            12.9562,
+            7.5598,
+            7.7873
+          ],
+          "median": 7.7873,
+          "min": 7.5598,
+          "max": 12.9562
+        },
+        "bound_init_ms": {
+          "samples": [
+            4.1133,
+            3.9312,
+            4.407
+          ],
+          "median": 4.1133,
+          "min": 3.9312,
+          "max": 4.407
+        }
+      },
+      "ordinary-scatter-compiled-wave-typed": {
+        "warm_ms": {
+          "samples": [
+            65.4603,
+            63.2114,
+            66.2751
+          ],
+          "median": 65.4603,
+          "min": 63.2114,
+          "max": 66.2751
+        },
+        "mount_ms": {
+          "samples": [
+            261.4447,
+            255.7774,
+            166.1891
+          ],
+          "median": 255.7774,
+          "min": 166.1891,
+          "max": 261.4447
+        },
+        "drain_ms": {
+          "samples": [
+            12.6365,
+            13.4539,
+            13.1632
+          ],
+          "median": 13.1632,
+          "min": 12.6365,
+          "max": 13.4539
+        },
+        "first_fsync_ms": {
+          "samples": [
+            17.1911,
+            15.5961,
+            19.5034
+          ],
+          "median": 17.1911,
+          "min": 15.5961,
+          "max": 19.5034
+        },
+        "steady_fsync_median_ms": {
+          "samples": [
+            1.7036,
+            1.565,
+            1.6589
+          ],
+          "median": 1.6589,
+          "min": 1.565,
+          "max": 1.7036
+        },
+        "fsync_sum_ms": {
+          "samples": [
+            43.597,
+            40.991,
+            44.253
+          ],
+          "median": 43.597,
+          "min": 40.991,
+          "max": 44.253
+        },
+        "pwrite_sum_ms": {
+          "samples": [
+            8.8671,
+            8.4158,
+            8.5672
+          ],
+          "median": 8.5672,
+          "min": 8.4158,
+          "max": 8.8671
+        },
+        "sectors": {
+          "samples": [
+            2336,
+            2336,
+            2336
+          ],
+          "median": 2336,
+          "min": 2336,
+          "max": 2336
+        },
+        "flushes": {
+          "samples": [
+            18,
+            18,
+            18
+          ],
+          "median": 18,
+          "min": 18,
+          "max": 18
+        },
+        "resident_metadata_bytes": {
+          "samples": [
+            17688,
+            17688,
+            17688
+          ],
+          "median": 17688,
+          "min": 17688,
+          "max": 17688
+        },
+        "legacy_metadata_bytes": {
+          "samples": [
+            44840,
+            44840,
+            44840
+          ],
+          "median": 44840,
+          "min": 44840,
+          "max": 44840
+        },
+        "guard_prepare_ms": {
+          "samples": [
+            0.5906,
+            0.6496,
+            0.7252
+          ],
+          "median": 0.6496,
+          "min": 0.5906,
+          "max": 0.7252
+        },
+        "stamp_prepare_ms": {
+          "samples": [
+            3.0187,
+            2.9507,
+            2.0073
+          ],
+          "median": 2.9507,
+          "min": 2.0073,
+          "max": 3.0187
+        },
+        "all_prepare_ms": {
+          "samples": [
+            3.6093,
+            3.6003,
+            2.7325
+          ],
+          "median": 3.6003,
+          "min": 2.7325,
+          "max": 3.6093
+        },
+        "scope_ms": {
+          "samples": [
+            3.6961,
+            3.2586,
+            3.312
+          ],
+          "median": 3.312,
+          "min": 3.2586,
+          "max": 3.6961
+        },
+        "stamp_apply_ms": {
+          "samples": [
+            12.381,
+            12.7326,
+            12.3794
+          ],
+          "median": 12.381,
+          "min": 12.3794,
+          "max": 12.7326
+        },
+        "data_unchanged_call_ms": {
+          "samples": [
+            11.8243,
+            10.8337,
+            11.5863
+          ],
+          "median": 11.5863,
+          "min": 10.8337,
+          "max": 11.8243
+        },
+        "guard_apply_ms": {
+          "samples": [
+            9.1551,
+            7.3148,
+            7.8146
+          ],
+          "median": 7.8146,
+          "min": 7.3148,
+          "max": 9.1551
+        },
+        "bound_init_ms": {
+          "samples": [
+            3.7407,
+            3.7096,
+            3.6518
+          ],
+          "median": 3.7096,
+          "min": 3.6518,
+          "max": 3.7407
+        }
+      },
+      "ntfs3": {
+        "warm_ms": {
+          "samples": [
+            52.9066,
+            60.1309,
+            42.4522
+          ],
+          "median": 52.9066,
+          "min": 42.4522,
+          "max": 60.1309
+        },
+        "mount_ms": {
+          "samples": [
+            42.5448,
+            51.6405,
+            36.6032
+          ],
+          "median": 42.5448,
+          "min": 36.6032,
+          "max": 51.6405
+        },
+        "drain_ms": {
+          "samples": [
+            6.8515,
+            9.8672,
+            7.0606
+          ],
+          "median": 7.0606,
+          "min": 6.8515,
+          "max": 9.8672
+        },
+        "first_fsync_ms": {
+          "samples": [
+            10.475,
+            12.9218,
+            9.8995
+          ],
+          "median": 10.475,
+          "min": 9.8995,
+          "max": 12.9218
+        },
+        "steady_fsync_median_ms": {
+          "samples": [
+            1.5411,
+            1.6641,
+            1.1318
+          ],
+          "median": 1.5411,
+          "min": 1.1318,
+          "max": 1.6641
+        },
+        "fsync_sum_ms": {
+          "samples": [
+            35.6354,
+            39.6508,
+            28.1722
+          ],
+          "median": 35.6354,
+          "min": 28.1722,
+          "max": 39.6508
+        },
+        "pwrite_sum_ms": {
+          "samples": [
+            9.9212,
+            9.8332,
+            6.9458
+          ],
+          "median": 9.8332,
+          "min": 6.9458,
+          "max": 9.9212
+        },
+        "sectors": {
+          "samples": [
+            2304,
+            2304,
+            2304
+          ],
+          "median": 2304,
+          "min": 2304,
+          "max": 2304
+        },
+        "flushes": {
+          "samples": [
+            17,
+            17,
+            17
+          ],
+          "median": 17,
+          "min": 17,
+          "max": 17
+        }
+      }
+    },
+    "paired": [
+      {
+        "trial": 1,
+        "order": [
+          "ordinary-scatter-compiled-wave",
+          "ordinary-scatter-compiled-wave-typed",
+          "ntfs3"
+        ],
+        "typed_over_old": 0.7493,
+        "typed_over_stock": 1.2373,
+        "typed_mount_over_old": 1.2344
+      },
+      {
+        "trial": 2,
+        "order": [
+          "ordinary-scatter-compiled-wave-typed",
+          "ntfs3",
+          "ordinary-scatter-compiled-wave"
+        ],
+        "typed_over_old": 1.1082,
+        "typed_over_stock": 1.0512,
+        "typed_mount_over_old": 1.6716
+      },
+      {
+        "trial": 3,
+        "order": [
+          "ntfs3",
+          "ordinary-scatter-compiled-wave",
+          "ordinary-scatter-compiled-wave-typed"
+        ],
+        "typed_over_old": 1.1012,
+        "typed_over_stock": 1.5612,
+        "typed_mount_over_old": 1.0567
+      }
+    ]
+  },
+  "dense": {
+    "arms": {
+      "ordinary-scatter-compiled-wave": {
+        "warm_ms": {
+          "samples": [
+            64.6372,
+            69.4865,
+            78.657
+          ],
+          "median": 69.4865,
+          "min": 64.6372,
+          "max": 78.657
+        },
+        "mount_ms": {
+          "samples": [
+            309.3093,
+            346.7544,
+            416.6486
+          ],
+          "median": 346.7544,
+          "min": 309.3093,
+          "max": 416.6486
+        },
+        "drain_ms": {
+          "samples": [
+            14.8304,
+            16.9485,
+            18.8185
+          ],
+          "median": 16.9485,
+          "min": 14.8304,
+          "max": 18.8185
+        },
+        "first_fsync_ms": {
+          "samples": [
+            16.1865,
+            17.275,
+            19.6039
+          ],
+          "median": 17.275,
+          "min": 16.1865,
+          "max": 19.6039
+        },
+        "steady_fsync_median_ms": {
+          "samples": [
+            1.5362,
+            1.5458,
+            1.9392
+          ],
+          "median": 1.5458,
+          "min": 1.5362,
+          "max": 1.9392
+        },
+        "fsync_sum_ms": {
+          "samples": [
+            41.3316,
+            43.5563,
+            50.6262
+          ],
+          "median": 43.5563,
+          "min": 41.3316,
+          "max": 50.6262
+        },
+        "pwrite_sum_ms": {
+          "samples": [
+            8.1189,
+            8.6106,
+            8.9076
+          ],
+          "median": 8.6106,
+          "min": 8.1189,
+          "max": 8.9076
+        },
+        "sectors": {
+          "samples": [
+            2336,
+            2336,
+            2336
+          ],
+          "median": 2336,
+          "min": 2336,
+          "max": 2336
+        },
+        "flushes": {
+          "samples": [
+            18,
+            18,
+            18
+          ],
+          "median": 18,
+          "min": 18,
+          "max": 18
+        },
+        "resident_metadata_bytes": {
+          "samples": [
+            44840,
+            44840,
+            44840
+          ],
+          "median": 44840,
+          "min": 44840,
+          "max": 44840
+        },
+        "legacy_metadata_bytes": {
+          "samples": [
+            44840,
+            44840,
+            44840
+          ],
+          "median": 44840,
+          "min": 44840,
+          "max": 44840
+        },
+        "guard_prepare_ms": {
+          "samples": [
+            1.2239,
+            1.4472,
+            1.3724
+          ],
+          "median": 1.3724,
+          "min": 1.2239,
+          "max": 1.4472
+        },
+        "stamp_prepare_ms": {
+          "samples": [
+            2.2616,
+            2.1076,
+            2.4346
+          ],
+          "median": 2.2616,
+          "min": 2.1076,
+          "max": 2.4346
+        },
+        "all_prepare_ms": {
+          "samples": [
+            3.4855,
+            3.5548,
+            3.807
+          ],
+          "median": 3.5548,
+          "min": 3.4855,
+          "max": 3.807
+        },
+        "scope_ms": {
+          "samples": [
+            3.6201,
+            3.3521,
+            5.2069
+          ],
+          "median": 3.6201,
+          "min": 3.3521,
+          "max": 5.2069
+        },
+        "stamp_apply_ms": {
+          "samples": [
+            12.3263,
+            13.4163,
+            13.2848
+          ],
+          "median": 13.2848,
+          "min": 12.3263,
+          "max": 13.4163
+        },
+        "data_unchanged_call_ms": {
+          "samples": [
+            11.6268,
+            11.9982,
+            14.3759
+          ],
+          "median": 11.9982,
+          "min": 11.6268,
+          "max": 14.3759
+        },
+        "guard_apply_ms": {
+          "samples": [
+            8.0118,
+            9.332,
+            12.9778
+          ],
+          "median": 9.332,
+          "min": 8.0118,
+          "max": 12.9778
+        },
+        "bound_init_ms": {
+          "samples": [
+            3.8021,
+            3.9886,
+            5.9433
+          ],
+          "median": 3.9886,
+          "min": 3.8021,
+          "max": 5.9433
+        }
+      },
+      "ordinary-scatter-compiled-wave-typed": {
+        "warm_ms": {
+          "samples": [
+            66.8529,
+            78.8118,
+            77.7809
+          ],
+          "median": 77.7809,
+          "min": 66.8529,
+          "max": 78.8118
+        },
+        "mount_ms": {
+          "samples": [
+            298.0703,
+            471.0324,
+            533.5313
+          ],
+          "median": 471.0324,
+          "min": 298.0703,
+          "max": 533.5313
+        },
+        "drain_ms": {
+          "samples": [
+            13.9943,
+            19.981,
+            14.1711
+          ],
+          "median": 14.1711,
+          "min": 13.9943,
+          "max": 19.981
+        },
+        "first_fsync_ms": {
+          "samples": [
+            18.3122,
+            18.9387,
+            29.0885
+          ],
+          "median": 18.9387,
+          "min": 18.3122,
+          "max": 29.0885
+        },
+        "steady_fsync_median_ms": {
+          "samples": [
+            1.5218,
+            1.6427,
+            1.7273
+          ],
+          "median": 1.6427,
+          "min": 1.5218,
+          "max": 1.7273
+        },
+        "fsync_sum_ms": {
+          "samples": [
+            42.859,
+            48.0206,
+            55.9486
+          ],
+          "median": 48.0206,
+          "min": 42.859,
+          "max": 55.9486
+        },
+        "pwrite_sum_ms": {
+          "samples": [
+            9.6032,
+            10.455,
+            7.3367
+          ],
+          "median": 9.6032,
+          "min": 7.3367,
+          "max": 10.455
+        },
+        "sectors": {
+          "samples": [
+            2336,
+            2336,
+            2336
+          ],
+          "median": 2336,
+          "min": 2336,
+          "max": 2336
+        },
+        "flushes": {
+          "samples": [
+            18,
+            18,
+            18
+          ],
+          "median": 18,
+          "min": 18,
+          "max": 18
+        },
+        "resident_metadata_bytes": {
+          "samples": [
+            17688,
+            17688,
+            17688
+          ],
+          "median": 17688,
+          "min": 17688,
+          "max": 17688
+        },
+        "legacy_metadata_bytes": {
+          "samples": [
+            44840,
+            44840,
+            44840
+          ],
+          "median": 44840,
+          "min": 44840,
+          "max": 44840
+        },
+        "guard_prepare_ms": {
+          "samples": [
+            0.5536,
+            0.6123,
+            0.5065
+          ],
+          "median": 0.5536,
+          "min": 0.5065,
+          "max": 0.6123
+        },
+        "stamp_prepare_ms": {
+          "samples": [
+            2.3315,
+            2.2703,
+            2.1348
+          ],
+          "median": 2.2703,
+          "min": 2.1348,
+          "max": 2.3315
+        },
+        "all_prepare_ms": {
+          "samples": [
+            2.8851,
+            2.8826,
+            2.6413
+          ],
+          "median": 2.8826,
+          "min": 2.6413,
+          "max": 2.8851
+        },
+        "scope_ms": {
+          "samples": [
+            3.4086,
+            3.4949,
+            3.0173
+          ],
+          "median": 3.4086,
+          "min": 3.0173,
+          "max": 3.4949
+        },
+        "stamp_apply_ms": {
+          "samples": [
+            11.4234,
+            16.7131,
+            12.7257
+          ],
+          "median": 12.7257,
+          "min": 11.4234,
+          "max": 16.7131
+        },
+        "data_unchanged_call_ms": {
+          "samples": [
+            11.26,
+            12.9665,
+            12.9479
+          ],
+          "median": 12.9479,
+          "min": 11.26,
+          "max": 12.9665
+        },
+        "guard_apply_ms": {
+          "samples": [
+            10.442,
+            9.0893,
+            20.9522
+          ],
+          "median": 10.442,
+          "min": 9.0893,
+          "max": 20.9522
+        },
+        "bound_init_ms": {
+          "samples": [
+            3.6617,
+            3.9238,
+            3.87
+          ],
+          "median": 3.87,
+          "min": 3.6617,
+          "max": 3.9238
+        }
+      },
+      "ntfs3": {
+        "warm_ms": {
+          "samples": [
+            50.3932,
+            50.7642,
+            41.6593
+          ],
+          "median": 50.3932,
+          "min": 41.6593,
+          "max": 50.7642
+        },
+        "mount_ms": {
+          "samples": [
+            40.6617,
+            44.2638,
+            35.1442
+          ],
+          "median": 40.6617,
+          "min": 35.1442,
+          "max": 44.2638
+        },
+        "drain_ms": {
+          "samples": [
+            8.9143,
+            7.8805,
+            6.3762
+          ],
+          "median": 7.8805,
+          "min": 6.3762,
+          "max": 8.9143
+        },
+        "first_fsync_ms": {
+          "samples": [
+            9.26,
+            11.065,
+            11.6029
+          ],
+          "median": 11.065,
+          "min": 9.26,
+          "max": 11.6029
+        },
+        "steady_fsync_median_ms": {
+          "samples": [
+            1.4363,
+            1.2964,
+            1.0382
+          ],
+          "median": 1.2964,
+          "min": 1.0382,
+          "max": 1.4363
+        },
+        "fsync_sum_ms": {
+          "samples": [
+            32.1157,
+            33.4336,
+            27.9484
+          ],
+          "median": 32.1157,
+          "min": 27.9484,
+          "max": 33.4336
+        },
+        "pwrite_sum_ms": {
+          "samples": [
+            8.5896,
+            8.917,
+            7.0642
+          ],
+          "median": 8.5896,
+          "min": 7.0642,
+          "max": 8.917
+        },
+        "sectors": {
+          "samples": [
+            2304,
+            2304,
+            2304
+          ],
+          "median": 2304,
+          "min": 2304,
+          "max": 2304
+        },
+        "flushes": {
+          "samples": [
+            17,
+            17,
+            17
+          ],
+          "median": 17,
+          "min": 17,
+          "max": 17
+        }
+      }
+    },
+    "paired": [
+      {
+        "trial": 1,
+        "order": [
+          "ordinary-scatter-compiled-wave-typed",
+          "ntfs3",
+          "ordinary-scatter-compiled-wave"
+        ],
+        "typed_over_old": 1.0343,
+        "typed_over_stock": 1.3266,
+        "typed_mount_over_old": 0.9637
+      },
+      {
+        "trial": 2,
+        "order": [
+          "ntfs3",
+          "ordinary-scatter-compiled-wave",
+          "ordinary-scatter-compiled-wave-typed"
+        ],
+        "typed_over_old": 1.1342,
+        "typed_over_stock": 1.5525,
+        "typed_mount_over_old": 1.3584
+      },
+      {
+        "trial": 3,
+        "order": [
+          "ordinary-scatter-compiled-wave",
+          "ordinary-scatter-compiled-wave-typed",
+          "ntfs3"
+        ],
+        "typed_over_old": 0.9889,
+        "typed_over_stock": 1.8671,
+        "typed_mount_over_old": 1.2805
+      }
+    ]
+  }
+}
