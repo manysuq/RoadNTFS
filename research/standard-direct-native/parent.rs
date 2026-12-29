@@ -492,3 +492,116 @@ pub fn next<'a>(seed:Snapshot<'a>,current:Snapshot<'a>,b:Binding,t:Times)->Resul
     let index=out.selected.map(|(vcn,lcn)|IndexDelta{vcn,lcn,bytes:out.index});
     Ok(Candidate{target:out.target,parent:out.parent,index})
 }
+
+/// Mount-local immutable locator produced ONLY by a complete seed/current
+/// native tree admission. Contains no borrowed refs, raw pointer or
+/// caller-supplied physical authority. Root FILE and every other key,
+/// mapping, name and node shape are fixed. The caller must also compare
+/// every actual current cohort byte to its validated expected image at
+/// each admission, and may advance that image only after checked exact
+/// successor publication. No inference of unchanged media from this proof.
+#[derive(Clone,Copy,Debug,Eq,PartialEq)]
+pub struct SelectedLocator{
+    binding:Binding,si:usize,fn_dup:usize,node:usize,lcn:u64,dup:usize,
+    keys:usize,pages:usize,depth:usize,
+}
+impl SelectedLocator{
+    pub fn location(&self)->(usize,u64,usize){(self.node,self.lcn,self.dup)}
+    pub fn offsets(&self)->(usize,usize){(self.si,self.fn_dup)}
+    pub fn tree_shape(&self)->(usize,usize,usize){(self.keys,self.pages,self.depth)}
+}
+/// Full initial proof; only the externally allocated I30 case is
+/// supported by the actual writer. All names, ordering, unique selected
+/// identity, every INDX and root shape are validated by checked().
+pub fn locate_in<'a>(seed:Snapshot<'a>,current:Snapshot<'a>,b:Binding,w:&mut Workspace)->Result<SelectedLocator>{
+    let c=checked(seed,current,b,w)?;
+    let (node,lcn,dup)=match c.admission.location{
+        Location::External{vcn,lcn,offset_in_indx}=>(vcn,lcn,offset_in_indx),
+        _=>return Err(Error::Unsupported),
+    };
+    Ok(SelectedLocator{binding:b,si:c.target.si,fn_dup:c.target.fn_dup,node,lcn,dup,
+        keys:c.admission.keys,pages:c.admission.pages,depth:c.admission.depth})
+}
+fn locator_target(seed:&[u8;GROUP],cur:&[u8;GROUP],loc:&SelectedLocator,w:&mut Workspace)->Result<Target>{
+    let b=loc.binding;
+    file_group_into(seed,cur,b.file,1,&mut w.target_seed,&mut w.target_cur)?;
+    let old=target(&w.target_seed,b)?;let now=target(&w.target_cur,b)?;
+    require(old.si==loc.si&&old.fn_dup==loc.fn_dup&&now.si==loc.si&&now.fn_dup==loc.fn_dup&&old.name==now.name,Error::Identity)?;
+    file_eq(&w.target_seed,&w.target_cur,&[(loc.si,16),(loc.fn_dup,56)])?;
+    Ok(now)
+}
+/// Check the exact selected entry at its already proven boundary. The
+/// 56-byte duplicate begins at key+8; the entry starts 16 bytes before
+/// the key. It is not a new scan and cannot select another name/record.
+fn locator_entry(block:&Block<'_>,loc:&SelectedLocator,want:&Name)->Result<[u8;56]>{
+    require(block.lcn==loc.lcn,Error::Identity)?;
+    let view=View::indx(block.bytes,loc.node)?;let n=node(view,24)?;
+    let pos=loc.dup.checked_sub(24).ok_or(Error::Shape)?;
+    let e=entry(view,n,pos)?;
+    require(!e.last&&e.ref_id==loc.binding.file_ref(),Error::Identity)?;
+    let name=Name::from_key(view,pos+16,e.key)?;
+    require(name==*want&&name.home==loc.binding.parent_ref(),Error::Identity)?;
+    view.array::<56>(loc.dup)
+}
+fn locator_current<'a>(seed:Snapshot<'a>,current:Snapshot<'a>,b:Binding,loc:&SelectedLocator,w:&mut Workspace)->Result<Target>{
+    b.check()?;
+    require(loc.binding==b&&loc.pages>0&&loc.pages<=MAX_NODES&&loc.node<loc.pages&&
+        loc.keys>0&&loc.depth>1&&loc.depth<=MAX_DEPTH&&seed.pages.len()==loc.pages&&
+        current.pages.len()==loc.pages,Error::Identity)?;
+    // These are exact immutable memory comparisons, in addition to the
+    // caller's complete current-media comparison. They independently
+    // refuse changed/unexpected tree/root/name mappings even if a stale
+    // locator were supplied. No repeated UpCase decoding or tree walk.
+    require(seed.parent==current.parent&&seed.upcase.len()==UPCASE_LEN&&seed.upcase==current.upcase,Error::Changed)?;
+    let now=locator_target(seed.target,current.target,loc,w)?;
+    for(i,(old,cur))in seed.pages.iter().zip(current.pages).enumerate(){
+        require(old.lcn==cur.lcn,Error::Identity)?;
+        if i!=loc.node{require(old.bytes==cur.bytes,Error::Changed)?;}
+    }
+    let old=&seed.pages[loc.node];let cur=&current.pages[loc.node];
+    compare_index(old,cur,loc.node,loc.dup)?;
+    let _=locator_entry(old,loc,&now.name)?;
+    let duplicate=locator_entry(cur,loc,&now.name)?;
+    // Exactly the original seed is allowed to have formatter-stale
+    // duplicates. Every actual revised image must already be canonical.
+    if seed.target!=current.target||old.bytes!=cur.bytes{
+        require(now.dup==now.canonical&&duplicate==now.canonical,Error::Changed)?;
+    }
+    Ok(now)
+}
+fn next_tag(x:u16)->u16{if x==65534{1}else{x+1}}
+/// Local exact transition from a previously fully admitted immutable
+/// tree, with complete actual current comparison still external. All
+/// successor values and freshly encoded USA are verified locally from
+/// the *actual* predecessor; no key/ref/name/shape change is possible.
+/// Full next_in + successor admit_in is the independent shadow oracle.
+pub fn next_local_in<'a>(seed:Snapshot<'a>,current:Snapshot<'a>,b:Binding,loc:&SelectedLocator,t:Times,
+    w:&mut Workspace,out:&mut CandidateSlots)->Result<()>{
+    out.selected=None;check_time(t)?;
+    let target=locator_current(seed,current,b,loc,w)?;
+    let old_file_tag=w.target_cur.tag;
+    let prior=&current.pages[loc.node];let v=View::indx(prior.bytes,loc.node)?;
+    let old_indx_usa=v.usa.ok_or(Error::Shape)?;let old_indx_tag=u16le(prior.bytes,old_indx_usa)?;
+    let mut dup=target.canonical;
+    w64(&mut dup,8,t.mtime);w64(&mut dup,16,t.ctime);
+    w64(&mut w.target_cur.decoded,loc.si,t.mtime);
+    w64(&mut w.target_cur.decoded,loc.si+8,t.ctime);
+    w.target_cur.decoded[loc.fn_dup..loc.fn_dup+56].copy_from_slice(&dup);
+    out.target.copy_from_slice(current.target);out.parent.copy_from_slice(current.parent);
+    let at=(b.file as usize%4)*RECORD;
+    w.target_cur.reseal_to(&mut out.target[at..at+RECORD],&mut w.target_seed)?;
+    patch_indx_into(prior.bytes,loc.node,loc.dup,&dup,&mut out.index)?;
+    // Exact local successor shape/bytes relative to immutable seed, plus
+    // canonical duplicate contents, both freshly advanced actual USA
+    // tags, complete unchanged bystander FILE bytes and selected identity.
+    let after=locator_target(seed.target,&out.target,loc,w)?;
+    require(after.times==t&&after.dup==dup&&after.canonical==dup&&
+        w.target_cur.tag==next_tag(old_file_tag),Error::Changed)?;
+    let selected=Block{lcn:loc.lcn,bytes:&out.index};
+    compare_index(&seed.pages[loc.node],&selected,loc.node,loc.dup)?;
+    let view=View::indx(selected.bytes,loc.node)?;
+    require(view.usa==Some(old_indx_usa)&&u16le(selected.bytes,old_indx_usa)?==next_tag(old_indx_tag)&&
+        locator_entry(&selected,loc,&after.name)?==dup,Error::Changed)?;
+    out.selected=Some((loc.node,loc.lcn));Ok(())
+}
+
