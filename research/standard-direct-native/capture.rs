@@ -424,3 +424,58 @@ pub fn prepare_pair<'a,'b>(seed:&'a[u8],current:&'a[u8],layout:Layout,plan:&[Rea
     Ok(())
 }
 
+
+/// Bind the private locator to the same fully captured, currently
+/// admitted canonical seed/current pair. It performs another complete
+/// parent identity/tree proof exactly once at initial mount/reopen;
+/// no media is fetched by this pure function.
+pub fn bind_locator<'a>(seed:&'a[u8],current:&'a[u8],layout:Layout,
+    w:&mut CandidateWorkspace<'a>)->Result<super::parent::SelectedLocator>{
+    require(current.len()==seed.len(),Error::Shape)?;
+    let shape=Shape::parse(seed)?;let shape2=Shape::parse(current)?;
+    require(shape.layout==layout&&shape2.layout==layout&&shape2.fields==shape.fields&&
+        shape2.index_start==shape.index_start&&shape2.index_count==shape.index_count,Error::Identity)?;
+    let base=shape.snapshot(seed,&mut w.seed_blocks)?;
+    let cur=shape.snapshot(current,&mut w.current_blocks)?;
+    let mft=shape.fields[1];
+    let target=group_region(mft,layout.binding.file)?;let root=group_region(mft,layout.binding.parent)?;
+    let b=super::parent::Snapshot{target:full_group(seed,target)?,parent:full_group(seed,root)?,
+        pages:base.index,upcase:base.upcase};
+    let c=super::parent::Snapshot{target:full_group(current,target)?,parent:full_group(current,root)?,
+        pages:cur.index,upcase:cur.upcase};
+    super::parent::locate_in(b,c,layout.binding,&mut w.parent)
+}
+/// Only the actual timestamp transition uses the local locator. Dirty
+/// set/clear continue to use original prepare_pair with full guard
+/// checks. This function can never create a new destination or alter
+/// name/order/allocation; exact physical+wire coordinates from
+/// previously admitted native plan. Caller has just compared all
+/// actual current native payload bytes under the mount serializer.
+pub fn prepare_local_pair<'a>(seed:&'a[u8],current:&'a[u8],layout:Layout,plan:&[ReadSpan],
+    loc:&super::parent::SelectedLocator,t:super::Times,w:&mut CandidateWorkspace<'a>,out:&mut[MetaDelta;2])->Result<()>{
+    require(current.len()==seed.len()&&!plan.is_empty()&&plan.len()<=MAX_PLAN,Error::Shape)?;
+    let shape=Shape::parse(seed)?;let shape2=Shape::parse(current)?;
+    require(shape.layout==layout&&shape2.layout==layout&&shape2.fields==shape.fields&&
+        shape2.index_start==shape.index_start&&shape2.index_count==shape.index_count,Error::Identity)?;
+    let base=shape.snapshot(seed,&mut w.seed_blocks)?;
+    let cur=shape.snapshot(current,&mut w.current_blocks)?;
+    let mft=shape.fields[1];let guard=group_region(mft,3)?;
+    super::check_guard_in(full_group(seed,guard)?,full_group(current,guard)?,cur.mirror,true,&mut w.guard)?;
+    let target=group_region(mft,layout.binding.file)?;let root=group_region(mft,layout.binding.parent)?;
+    let b=super::parent::Snapshot{target:full_group(seed,target)?,parent:full_group(seed,root)?,
+        pages:base.index,upcase:base.upcase};
+    let c=super::parent::Snapshot{target:full_group(current,target)?,parent:full_group(current,root)?,
+        pages:cur.index,upcase:cur.upcase};
+    super::parent::next_local_in(b,c,layout.binding,loc,t,&mut w.parent,&mut w.slots)?;
+    require(&w.slots.parent==c.parent,Error::Unsupported)?;
+    let(i,lcn)=w.slots.selected.ok_or(Error::Unsupported)?;
+    let(l,r)=shape.block(current,i)?;let(l0,r0)=shape.block(seed,i)?;
+    require(l==lcn&&l0==l&&r==r0,Error::Identity)?;
+    fill_delta(&mut out[0],plan,target,&w.slots.target)?;
+    fill_delta(&mut out[1],plan,r,&w.slots.index)?;
+    require(out[1].physical==lcn.checked_mul(GROUP as u64).ok_or(Error::Shape)?&&
+        out[0].physical!=out[1].physical&&out[0].offset!=out[1].offset,Error::Identity)?;
+    for x in out{let r=Region{start:x.offset as usize,len:GROUP};require(r.bytes(current)!=x.after,Error::State)?;}
+    Ok(())
+}
+
