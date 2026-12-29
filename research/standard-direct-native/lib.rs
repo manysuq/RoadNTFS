@@ -32,7 +32,9 @@ struct File{
     number:u32,sequence:u16,
 }
 impl File{
-    fn parse(raw:&[u8])->Result<Self>{
+    fn parse(raw:&[u8])->Result<Self>{Self::parse_kind(raw,1)}
+    fn parse_kind(raw:&[u8],flags:u16)->Result<Self>{
+        require(flags==1||flags==3,Error::Identity)?;
         let mut d:[u8;RECORD]=raw.try_into().map_err(|_|Error::Shape)?;
         require(&d[..4]==b"FILE",Error::Shape)?;
         let usa=usize::from(u16le(&d,4)?);
@@ -43,7 +45,7 @@ impl File{
         require(u16le(&d,6)?==3&&usa>=48&&usa%2==0&&usa+6<=first&&
             first%8==0&&first<=RECORD-4&&used>=first+4&&used<=RECORD&&
             u32le(&d,28)? as usize==RECORD,Error::Shape)?;
-        require(seq!=0&&u16le(&d,22)?==1&&u64le(&d,32)?==0,Error::Identity)?;
+        require(seq!=0&&u16le(&d,22)?==flags&&u64le(&d,32)?==0,Error::Identity)?;
         let tag=u16le(&d,usa)?;
         require(tag!=0&&tag!=u16::MAX,Error::Fixup)?;
         for (i,t) in [510usize,1022].into_iter().enumerate(){
@@ -145,7 +147,7 @@ impl File{
             w16(&mut self.decoded,t,tag);
         }
         // Fail closed on accidental malformed output.
-        let _=Self::parse(&self.decoded)?;
+        let _=Self::parse_kind(&self.decoded,u16le(&self.decoded,22)?)?;
         Ok(self.decoded)
     }
 }
@@ -221,3 +223,5 @@ pub fn next_guard(seed:&[u8;GROUP],primary:&[u8;GROUP],mirror:&[u8;GROUP],from_d
     check_guard(seed,&out,&out,!from_dirty)?;
     Ok(out)
 }
+
+pub mod parent;
