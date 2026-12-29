@@ -153,6 +153,9 @@ def run(args):
                     assert tuple(now[0][1][1:3])==ticks[-1]and now[1]==before[1]and now[0][0]==before[0][0]
                     e=effect(raw,f['ids'])
                     assert tuple(e['si'][1:3])==ticks[-1]
+                    assert tuple(e['si'][i]for i in (0,3))==tuple(before[0][1][i]for i in (0,3))
+                    assert e['filename']==e['i30'] and tuple(e['filename'][1:3])==ticks[-1]
+                    assert e['filename'][4:]==[16777216,16777216,32,0]
                     counters=None;meta=None;reopen=None;locator=None;reopen_locator=None
                     if mode!='ntfs3':
                         if local:locator=locator_oracle(seed,f['ids'],log,args.calls,mode=='shadow')
