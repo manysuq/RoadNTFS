@@ -51,7 +51,10 @@ def interval(r,rr,cp):
             for s in open_slots:
                 entry=r.d.OpenAttributeEntry1(data[s:s+hdr['entry_size']])
                 q=entry.get_lsn_of_open_record()
-                facts['historical_open_links']+=q!=0 and q<rr['oldest']
+                if q:
+                    check(q<=rr['current'],'open record reference after current')
+                    facts['historical_open_links']+=q<rr['oldest']
+                    if q>=rr['oldest']:unresolved.append(q)
         elif i==1:
             names=r.d.AttributeNamesDumpParser(data)
             facts['names']=sum(names.find_name_by_index(s) is not None for s in open_slots)
@@ -195,7 +198,8 @@ def main():
     # These are explicit blocked obligations, not observed native transitions.
     common=1|2
     dirty=256 if any(f['dirty'] for f in roots) else 0
-    for i,b in enumerate((4,8|16,8|16,8|32,8|64,8|32|128)):
+    history=1024 if any(f['historical_open_links'] or f['preceding_links'] for f in roots) else 0
+    for i,b in enumerate((4,8|16,8|16,8|32|512,8|64|512|history,8|32|128|512|history)):
         expected.append(f"blocked {i} {common|dirty|b}")
     check(len(actual)==len(expected),'structural comparison row count')
     for i,(x,y) in enumerate(zip(actual,expected)):

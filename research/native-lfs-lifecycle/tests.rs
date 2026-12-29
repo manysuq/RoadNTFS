@@ -116,6 +116,7 @@ fn no_gate_can_be_turned_into_permission(){
         assert_eq!(b&(ORDER_UNKNOWN|DURABILITY_UNKNOWN),ORDER_UNKNOWN|DURABILITY_UNKNOWN);
     }
     assert_ne!(m.publication_blockers(Transition::CleanClose)&VOLUME_CLOSE_UNKNOWN,0);
+    assert_ne!(m.publication_blockers(Transition::CleanClose)&TRANSACTION_PROTOCOL_UNKNOWN,0);
     assert_ne!(m.publication_blockers(Transition::Reclaim)&RETENTION_ADVANCE_UNKNOWN,0);
     assert_eq!(m.publication_blockers(Transition::CleanClose)&DIRTY_REFERENCES,0);
 }

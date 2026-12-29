@@ -236,7 +236,12 @@ fn check_root(c:Catalogue<'_>,physical:usize,deps:&mut Dependencies,
                     facts.open_entries+=1;
                     // Observation only. We do not decide whether an old
                     // OpenNonresidentAttribute record can be reclaimed.
-                    facts.historical_open_links+=u32::from(a.open_lsn!=0&&a.open_lsn<rr.client_oldest);
+                    if a.open_lsn!=0{
+                        w(c.g.decode(a.open_lsn))?;
+                        require(a.open_lsn<=rr.current,Error::Link)?;
+                        if a.open_lsn<rr.client_oldest{facts.historical_open_links+=1;}
+                        else{deps.add(a.open_lsn)?;}
+                    }
                 }
             }
             slots.index(24)?;
@@ -353,11 +358,15 @@ impl<'a> Manifest<'a>{
         match transition{
             Transition::OpenUninitialized=>b|=BOOTSTRAP_UNKNOWN,
             Transition::WriteTail|Transition::Promote=>b|=BOTH_ROOTS_HELD|TAIL_PROTOCOL_UNKNOWN,
-            Transition::PublishRestart=>b|=BOTH_ROOTS_HELD|RESTART_PROTOCOL_UNKNOWN,
-            Transition::Reclaim=>b|=BOTH_ROOTS_HELD|RETENTION_ADVANCE_UNKNOWN,
-            Transition::CleanClose=>b|=BOTH_ROOTS_HELD|RESTART_PROTOCOL_UNKNOWN|VOLUME_CLOSE_UNKNOWN,
+            Transition::PublishRestart=>b|=BOTH_ROOTS_HELD|RESTART_PROTOCOL_UNKNOWN|TRANSACTION_PROTOCOL_UNKNOWN,
+            Transition::Reclaim=>b|=BOTH_ROOTS_HELD|RETENTION_ADVANCE_UNKNOWN|TRANSACTION_PROTOCOL_UNKNOWN,
+            Transition::CleanClose=>b|=BOTH_ROOTS_HELD|RESTART_PROTOCOL_UNKNOWN|VOLUME_CLOSE_UNKNOWN|TRANSACTION_PROTOCOL_UNKNOWN,
         }
         if self.facts.iter().any(|r|r.dirty_entries>0){b|=DIRTY_REFERENCES;}
+        if matches!(transition,Transition::Reclaim|Transition::CleanClose)&&
+            self.facts.iter().any(|r|r.historical_open_links>0||r.preceding_client_links>0){
+            b|=HISTORICAL_LINK_AUTHORITY_UNKNOWN;
+        }
         b
     }
 }
@@ -375,3 +384,6 @@ pub const RETENTION_ADVANCE_UNKNOWN:u32=64;
 pub const VOLUME_CLOSE_UNKNOWN:u32=128;
 pub const DIRTY_REFERENCES:u32=256;
 
+
+pub const TRANSACTION_PROTOCOL_UNKNOWN:u32=512;
+pub const HISTORICAL_LINK_AUTHORITY_UNKNOWN:u32=1024;
