@@ -137,7 +137,9 @@ def runvm(kernel,img,rd,cut=0,readonly=False):
             log+=x
             if cut and (f'OWNERSHIP_CUT={cut}\r\n'.encode() in log or f'OWNERSHIP_CUT={cut}\n'.encode() in log):
                 seen=True;p.kill();break
-        else:raise RuntimeError('VM timeout')
+        else:
+            print('VM_TIMEOUT_LAST_CONSOLE\n'+log[-20000:].decode(errors='replace'),flush=True)
+            raise RuntimeError('VM timeout')
     finally:
         s.close()
         try:p.wait(timeout=5)
