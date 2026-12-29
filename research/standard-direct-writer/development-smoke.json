@@ -1,0 +1,117 @@
+[
+  {
+    "case": "sparse",
+    "trial": 1,
+    "mode": "road",
+    "order": [
+      "road"
+    ],
+    "calls": 1,
+    "exact_image": true,
+    "native_readonly": true,
+    "direct_reopen": true,
+    "seed_sha256": "0277a7aba3619f30c4c2024e3e186df95bc98ab106b8c7986d0209b464995a7f",
+    "postimage_sha256": "bc04a4d82b69913bd01906d7fb93f58723ac183c7ec65776ab5215d299b0d918",
+    "module_sha256": "814bd7e7b17e21b330f03b7de3eb70fc4b148f324813dbd76f8f2af01637ed26",
+    "guest_sha256": "f47e584e5daf1d675dc3fcd7ffaf3073a9aa1d3a0fc2d2b3afd2dc18bf9dcd50",
+    "source_bytes": 16384,
+    "pwrite_ns": [
+      2154285
+    ],
+    "fsync_ns": [
+      20938351
+    ],
+    "effect": {
+      "si": [
+        134429909031458130,
+        136444736002910000,
+        136444736002910000,
+        134429909031458130
+      ],
+      "filename": [
+        134429909031458130,
+        136444736002910000,
+        136444736002910000,
+        134429909031458130,
+        16777216,
+        16777216,
+        32,
+        0
+      ],
+      "i30": [
+        134429909031458130,
+        136444736002910000,
+        136444736002910000,
+        134429909031458130,
+        16777216,
+        16777216,
+        32,
+        0
+      ],
+      "keys": 25,
+      "depth": 2
+    },
+    "counters": {
+      "rc": 0,
+      "dirty": 0,
+      "calls": 2,
+      "compare_ns": 4532507,
+      "bytes": 4951072,
+      "pages": 1214,
+      "hot": 1214,
+      "fallback": 0,
+      "batches": 54,
+      "prepare_ns": 4875924,
+      "metadata_ns": 8335540,
+      "metadata_pages": 6,
+      "checked_flushes": 3,
+      "guard_transitions": 2
+    },
+    "meta": {
+      "index_blocks": 1,
+      "selected_node": 0,
+      "guard_usa_before": 2,
+      "guard_usa_after": 4
+    },
+    "reopen": {
+      "rc": 0,
+      "dirty": 0,
+      "calls": 0,
+      "compare_ns": 0,
+      "bytes": 0,
+      "pages": 0,
+      "hot": 0,
+      "fallback": 0,
+      "batches": 0,
+      "prepare_ns": 0,
+      "metadata_ns": 0,
+      "metadata_pages": 0,
+      "checked_flushes": 0,
+      "guard_transitions": 0
+    },
+    "cpu": {
+      "mount_ns": 264045073,
+      "warm_ns": 29854076,
+      "drain_ns": 11101116
+    },
+    "block_ms": {
+      "mount_read_ms": 54,
+      "mount_write_ms": 0,
+      "mount_flush_ms": 0,
+      "warm_read_ms": 0,
+      "warm_write_ms": 5,
+      "warm_flush_ms": 2
+    },
+    "mount_ns": 281675135,
+    "warm_ns": 37600633,
+    "cold_ns": 319275768,
+    "drain_ns": 14180714,
+    "mount_read_sectors": 4856,
+    "warm_read_sectors": 0,
+    "cold_read_sectors": 4856,
+    "warm_write_sectors": 80,
+    "cold_write_sectors": 80,
+    "warm_flush": 3,
+    "cold_flush": 3
+  }
+]
