@@ -90,21 +90,71 @@ impl Workspace<'_>{
 /// only after completing the exact requested current bytes.
 pub trait ReadExact{fn read(&mut self,physical:u64,out:&mut[u8])->Result<()>;}
 
-fn stream(reader:&mut impl ReadExact,spans:&[Span],owner:u32,kind:u32,name:a::Name,
-    dst:&mut[u8])->Result<()>{
+// The exact same complete visible native run walk serves capture and plan.
+fn stream_parts(spans:&[Span],owner:u32,kind:u32,name:a::Name,len:usize,
+    mut visit:impl FnMut(u64,usize,usize)->Result<()>)->Result<()>{
     let mut at=0usize;
     for s in spans.iter().filter(|s|s.owner==owner&&s.kind==kind&&s.name==name){
         let v=usize::try_from(s.vcn).map_err(|_|Error::Shape)?.checked_mul(GROUP).ok_or(Error::Shape)?;
-        require(v==at||at==dst.len()&&v>=at,Error::Identity)?;
-        if at==dst.len(){continue}
-        let len=usize::try_from(s.clusters).map_err(|_|Error::Shape)?.checked_mul(GROUP).ok_or(Error::Shape)?;
-        let n=len.min(dst.len()-at);
+        require(v==at||at==len&&v>=at,Error::Identity)?;
+        if at==len{continue}
+        let allocated=usize::try_from(s.clusters).map_err(|_|Error::Shape)?.checked_mul(GROUP).ok_or(Error::Shape)?;
+        let n=allocated.min(len-at);
         let physical=s.lcn.checked_mul(GROUP as u64).ok_or(Error::Shape)?;
         require(n>0&&physical.checked_add(n as u64).is_some_and(|end|end<=VOLUME),Error::Shape)?;
-        reader.read(physical,&mut dst[at..at+n])?;
+        visit(physical,at,n)?;
         at+=n;
     }
-    require(at==dst.len(),Error::Identity)
+    require(at==len,Error::Identity)
+}
+fn stream(reader:&mut impl ReadExact,spans:&[Span],owner:u32,kind:u32,name:a::Name,
+    dst:&mut[u8])->Result<()>{
+    stream_parts(spans,owner,kind,name,dst.len(),|physical,at,n|reader.read(physical,&mut dst[at..at+n]))
+}
+/// ABI deliberately comprises only integer offsets, not references or
+/// caller-supplied pointers. A plan is materialized only after the actual
+/// full live/cohort audit passed. It names each current native payload byte,
+/// excluding only trusted framing, and can never authorize a store.
+#[derive(Clone,Copy,Debug,Eq,PartialEq)]
+#[repr(C)]
+pub struct ReadSpan{pub physical:u64,pub offset:u64,pub bytes:u64}
+impl ReadSpan{pub const EMPTY:Self=Self{physical:0,offset:0,bytes:0};}
+// At most all protected runs plus every independent index block and boot.
+pub const MAX_PLAN:usize=a::MAX_SPANS+MAX_INDEX+1;
+fn add_plan(out:&mut[ReadSpan],count:&mut usize,bundle_len:usize,physical:u64,region:Region)->Result<()>{
+    let bytes=region.len as u64;let offset=region.start as u64;
+    require(*count<out.len()&&bytes>0&&physical%GROUP as u64==0&&
+        physical.checked_add(bytes).is_some_and(|n|n<=VOLUME)&&
+        offset.checked_add(bytes).is_some_and(|n|n<=bundle_len as u64),Error::Shape)?;
+    for x in &out[..*count]{
+        require(physical>=x.physical+x.bytes||x.physical>=physical+bytes,Error::Identity)?;
+        require(offset>=x.offset+x.bytes||x.offset>=offset+bytes,Error::Shape)?;
+    }
+    out[*count]=ReadSpan{physical,offset,bytes};*count+=1;Ok(())
+}
+fn derive_plan(shape:Shape,seed:&[u8],spans:&[Span],out:&mut[ReadSpan])->Result<usize>{
+    require(out.len()>=MAX_PLAN,Error::Unsupported)?;
+    let [boot,mft,mb,vb,mirror,up,log,control]=shape.fields;
+    let mut count=0;let extent=seed.len();
+    add_plan(out,&mut count,extent,0,boot)?;
+    use a::Name::{Unnamed,I30};
+    for (r,owner,kind) in [(mft,0,0x80),(mb,0,0xb0),(vb,6,0x80),
+        (mirror,1,0x80),(up,10,0x80),(log,2,0x80),(control,shape.layout.control,0x80)]{
+        stream_parts(spans,owner,kind,Unnamed,r.len,|physical,at,n|{
+            add_plan(out,&mut count,extent,physical,Region{start:r.start+at,len:n})
+        })?;
+    }
+    for i in 0..shape.index_count{
+        let(l,r)=shape.block(seed,i)?;let v=i as u64;
+        let p=spans.iter().find(|p|p.owner==5&&p.kind==0xa0&&p.name==I30&&v>=p.vcn&&v-p.vcn<p.clusters).ok_or(Error::Identity)?;
+        require(l==p.lcn+v-p.vcn,Error::Identity)?;
+        add_plan(out,&mut count,extent,l.checked_mul(GROUP as u64).ok_or(Error::Shape)?,r)?;
+    }
+    // Wire headers are not media bytes. All payload lengths are included,
+    // exactly once; disjoint bound output cannot conceal missing regions.
+    let payload:usize=shape.fields.iter().map(|r|r.len).sum::<usize>()+shape.index_count*GROUP;
+    require(out[..count].iter().map(|r|r.bytes).sum::<u64>()==payload as u64,Error::Identity)?;
+    Ok(count)
 }
 fn record(mft:&[u8],id:u32)->Result<&[u8]>{
     let off=(id as usize).checked_mul(RECORD).ok_or(Error::Shape)?;
@@ -123,6 +173,19 @@ fn record(mft:&[u8],id:u32)->Result<&[u8]>{
 /// are enabled by the read-only adapter.
 pub fn capture<'a,H:TrustedSha256>(seed:&'a[u8],current:&'a mut[u8],expected:[u8;32],
     layout:Layout,hash:H,reader:&mut impl ReadExact,w:&mut Workspace<'a>,dirty:bool)->Result<Summary>{
+    run_capture(seed,current,expected,layout,hash,reader,w,dirty,None).map(|(summary,_)|summary)
+}
+/// Materialize the exact current read plan after full admission; no
+/// persistent borrowed Rust references, no repeat hash/copy/decode needed
+/// provided the entire plan is observed equal to its validated baseline.
+pub fn capture_plan<'a,H:TrustedSha256>(seed:&'a[u8],current:&'a mut[u8],expected:[u8;32],
+    layout:Layout,hash:H,reader:&mut impl ReadExact,w:&mut Workspace<'a>,dirty:bool,
+    plan:&mut[ReadSpan])->Result<(Summary,usize)>{
+    run_capture(seed,current,expected,layout,hash,reader,w,dirty,Some(plan))
+}
+fn run_capture<'a,H:TrustedSha256>(seed:&'a[u8],current:&'a mut[u8],expected:[u8;32],
+    layout:Layout,hash:H,reader:&mut impl ReadExact,w:&mut Workspace<'a>,dirty:bool,
+    plan:Option<&mut[ReadSpan]>)->Result<(Summary,usize)>{
     require(current.len()==seed.len(),Error::Shape)?;
     let shape=Shape::parse(seed)?;
     require(shape.layout==layout,Error::Identity)?;
@@ -166,7 +229,12 @@ pub fn capture<'a,H:TrustedSha256>(seed:&'a[u8],current:&'a mut[u8],expected:[u8
         reader.read(l.checked_mul(GROUP as u64).ok_or(Error::Shape)?,r.bytes_mut(current))?;
     }
     let c=shape.snapshot(current,&mut w.current_blocks)?;
-    a::audit(&pin,c,dirty,&mut w.spans,&mut w.record,&mut w.audit)
+    let summary=a::audit(&pin,c,dirty,&mut w.spans,&mut w.record,&mut w.audit)?;
+    let count=match plan{
+        Some(p)=>derive_plan(shape,seed,&w.spans[..summary.protected_spans],p)?,
+        None=>0,
+    };
+    Ok((summary,count))
 }
 
 
