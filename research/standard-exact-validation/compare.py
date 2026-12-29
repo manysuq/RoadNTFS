@@ -120,7 +120,7 @@ def run(args):
                         assert vd['calls']==vd['hits']==64 and vd['full']==0
                         mft_at=nt.get(seed,48,'Q')*B;mr=nt.rec_decode(seed[mft_at:mft_at+1024],512)
                         records=nt.get(mr,nt.data(mr)[0]+48,'Q')//1024
-                        assert vd['bytes']==records*1024*64 and vd['spans'] and vd['batches']
+                        assert vd['bytes']==(records*1024+4096+(records+7)//8+(len(seed)//B+7)//8)*64 and vd['spans'] and vd['batches']
                         assert vd['pages']==vd['native_blocks']==vd['hot']+vd['fallback']
                         row['validation']=vd
                     else:assert not m
