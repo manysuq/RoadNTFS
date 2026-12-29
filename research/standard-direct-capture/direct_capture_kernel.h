@@ -106,7 +106,8 @@ static int direct_mount_capture(struct super_block *sb,struct typed_work *w)
     sha256(live_bytes,direct_seed_len,digest);
     // This first gate accepts only initial clean native state. Future dirty
     // / updated snapshots require exact new home checks before admission.
-    if(!report[11]||memcmp(digest,direct_pin,sizeof(digest))){rc=-EUCLEAN;goto out;}
+    if(!report[11]||memcmp(digest,direct_pin,sizeof(digest))||
+       memcmp(live_bytes,direct_seed,direct_seed_len)){rc=-EUCLEAN;goto out;}
     pr_info("DIRECT_COHORT bytes=%zu workspace=%zu initialized=%llu allocated=%llu streams=%llu physical=%llu sparse=%llu protected=%llu clusters=%llu comparisons=%llu keys=%llu index=%llu depth=%llu initial=%llu ns=%llu sha=%*phN\n",
         direct_seed_len,ws,report[0],report[1],report[2],report[3],report[4],report[5],report[6],
         report[7],report[8],report[9],report[10],report[11],ktime_get_ns()-start,32,digest);

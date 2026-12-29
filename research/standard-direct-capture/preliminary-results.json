@@ -1,0 +1,136 @@
+[
+  {
+    "case": "sparse",
+    "seed_sha256": "d016f1d6f92ed809749fdffeba5292f8a29155fe4707d9463fd612964fdef0f4",
+    "bundle_sha256": "e0ea44073735cab797c0ba004c52fcb05984b75f9370efbe7779c703a7566a65",
+    "bundle_bytes": 2475806,
+    "module_sha256": "ebd70db1461e45b4b26e9e15cbb39440d806b46347e209ba4fa6c4559dc03c1d",
+    "guest_sha256": "3bc37dcfd03b97f0114a9b8309359f672cc6f26eb652ed84ceb90a961293055d",
+    "cohort": [
+      {
+        "bytes": "2475806",
+        "workspace": "26816",
+        "initialized": "77",
+        "allocated": "32",
+        "streams": "19",
+        "physical": "21",
+        "sparse": "1",
+        "protected": "13",
+        "clusters": "6753",
+        "comparisons": "273",
+        "keys": "25",
+        "index": "1",
+        "depth": "2",
+        "initial": "1",
+        "ns": "238254443",
+        "sha": "e0ea44073735cab797c0ba004c52fcb05984b75f9370efbe7779c703a7566a65"
+      },
+      {
+        "bytes": "2475806",
+        "workspace": "26816",
+        "initialized": "77",
+        "allocated": "32",
+        "streams": "19",
+        "physical": "21",
+        "sparse": "1",
+        "protected": "13",
+        "clusters": "6753",
+        "comparisons": "273",
+        "keys": "25",
+        "index": "1",
+        "depth": "2",
+        "initial": "1",
+        "ns": "106464632",
+        "sha": "e0ea44073735cab797c0ba004c52fcb05984b75f9370efbe7779c703a7566a65"
+      }
+    ],
+    "cycles": [
+      [
+        0,
+        316277947,
+        37624,
+        0,
+        0
+      ],
+      [
+        1,
+        142137231,
+        37624,
+        0,
+        0
+      ]
+    ],
+    "independent_native_census": true,
+    "complete_canonical_sha_match": true,
+    "zero_disk_writes_and_flushes": true,
+    "whole_image_unchanged": true,
+    "stock_native_readonly": true
+  },
+  {
+    "case": "dense",
+    "seed_sha256": "b3d83db0022bd4be50ea08083cd17a0692f4d54b2eb78388980cbd60eb579147",
+    "bundle_sha256": "b982618cb2ce3e21cfecea0fa671f65f3070eb75432cecb2a9be168976e47314",
+    "bundle_bytes": 3734630,
+    "module_sha256": "ebd70db1461e45b4b26e9e15cbb39440d806b46347e209ba4fa6c4559dc03c1d",
+    "guest_sha256": "3bc37dcfd03b97f0114a9b8309359f672cc6f26eb652ed84ceb90a961293055d",
+    "cohort": [
+      {
+        "bytes": "3734630",
+        "workspace": "26816",
+        "initialized": "1101",
+        "allocated": "1056",
+        "streams": "19",
+        "physical": "22",
+        "sparse": "1",
+        "protected": "14",
+        "clusters": "7060",
+        "comparisons": "308",
+        "keys": "1049",
+        "index": "52",
+        "depth": "3",
+        "initial": "1",
+        "ns": "202749221",
+        "sha": "b982618cb2ce3e21cfecea0fa671f65f3070eb75432cecb2a9be168976e47314"
+      },
+      {
+        "bytes": "3734630",
+        "workspace": "26816",
+        "initialized": "1101",
+        "allocated": "1056",
+        "streams": "19",
+        "physical": "22",
+        "sparse": "1",
+        "protected": "14",
+        "clusters": "7060",
+        "comparisons": "308",
+        "keys": "1049",
+        "index": "52",
+        "depth": "3",
+        "initial": "1",
+        "ns": "183907510",
+        "sha": "b982618cb2ce3e21cfecea0fa671f65f3070eb75432cecb2a9be168976e47314"
+      }
+    ],
+    "cycles": [
+      [
+        0,
+        314193737,
+        40080,
+        0,
+        0
+      ],
+      [
+        1,
+        261231582,
+        40080,
+        0,
+        0
+      ]
+    ],
+    "independent_native_census": true,
+    "complete_canonical_sha_match": true,
+    "zero_disk_writes_and_flushes": true,
+    "whole_image_unchanged": true,
+    "stock_native_readonly": true
+  }
+]
