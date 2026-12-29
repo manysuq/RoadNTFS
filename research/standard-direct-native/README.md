@@ -178,3 +178,24 @@ No new performance claim; actual kernel integration and matched QEMU are
 deferred for the above authority and equivalent-effects gap.
 
 See the cloud-only result below after compilation.
+
+## Cloud-only results
+
+Source 8685648; standalone Rust 1.85.1, edition 2021, -D warnings, -O.
+All **6/6** tests passed in 0.19s, including all 65,534 permitted current
+USA tags; each generated next image advanced the tag and preserved
+collateral bytes. In-memory SI tests preserve the original FILE LSN and
+all other native bytes (including runlist and birth/access time). Clean
+re-admission shape accepts a later valid tag and rejects unexpected
+nonselected bytes, mismatched mirror and unsupported flags. The alternate
+dirty/clean candidate sequence advanced the USA tag in each transition.
+
+The pinned public reference's actual first MFT extent (LCN 4778, length
+32 clusters) covers the four FILE records; its mirror extent (LCN 16,
+length 8 clusters) supplies an identical 4096-byte group. Independent
+decode finds $Volume flag at record offset 442, tag 2. Candidate dirty and
+clean in-memory images have tags 3 and 4 and match the independent raw-byte
+oracle **8192/8192**. The input archive is hash-verified and byte-unchanged.
+See [reference-results.json](reference-results.json). The reference has
+active native history and is *not* an admitted mount. No QEMU run or
+throughput measurement; no driver module was enabled.

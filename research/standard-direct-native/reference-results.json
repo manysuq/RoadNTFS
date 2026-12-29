@@ -1,0 +1,13 @@
+{
+  "reference": "Joakim Schicht tiny synthetic NTFS sample (512-byte clusters; wire check only)",
+  "archive_sha256": "b39098444d6114610f414d6a5318c850bb30b98d56de2673f427377352cd1ac7",
+  "partition_sha256": "cf7a3993f2a0c20536c00c7635fefd0c0698f460f375f4ed5265cca31f565eb2",
+  "mft_first_extent": [4778, 32],
+  "mirror_first_extent": [16, 8],
+  "native_pair_equal": true,
+  "volume_flags_record_offset": 442,
+  "usa_tags": [2, 3, 4],
+  "exact_compared_candidate_bytes": 8192,
+  "storage_mutations": 0,
+  "archive_unchanged": true
+}
