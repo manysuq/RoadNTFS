@@ -153,6 +153,7 @@ def projection_oracle(seed,ids,wire,log,calls,shadow):
     assert st['shadow_calls']==(calls if shadow else 0)
     assert st['observed']==observed*calls and st['pieces']==pieces*calls and st['substituted']==subbed*calls
     assert st['bytes']==(observed+subbed+4096)*calls
+    if 'proof' in st:assert st['proof']==1 and st['preserved']==(calls+1 if calls else 0)
     assert (st['ns']>0)==(calls>0) and (st['shadow_ns']>0)==(shadow and calls>0)
     old=kv(log,'STANDARD_VALIDATION')
     assert old['calls']==old['hits']==(calls if shadow else 0) and old['full']==0

@@ -2,6 +2,9 @@
 // Included in the original guest_swap_rust module only by this isolated stage.
 // Exact projection of the #74 canonical witness from a just observed #84 cohort.
 // Not a replacement block device and not a metadata read API.
+// The observer binds immutable projected pieces at full initial admission;
+// every exact expected-wire update thereafter must preserve those pieces.
+// All actual live bytes are still compared before each projection.
 extern "C" {
     fn rntfs_direct_observed_equal(ctx:*mut c_void, off:u64, expected:*const u8, len:usize)->i32;
 }
