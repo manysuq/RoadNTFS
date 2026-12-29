@@ -54,11 +54,14 @@ def guest(z,calls):
     source=source[:i]+''' else module("/rust_ntfs.ko","standard_native_direct=1 joint_s_layout=2 extent_submit=1 borrow_folios=1 census_mode=2 s_window_pages=2048 standard_grouped=1 standard_log_batch=1");
 '''+source[j:]
     sub('calls=small?64:128','calls=small?'+str(calls)+':128')
+    opts="standard_native_direct=1 joint_s_layout=2 extent_submit=1 borrow_folios=1 census_mode=2 s_window_pages=2048 standard_grouped=1 standard_log_batch=1"
+    sub('else module("/rust_ntfs.ko","'+opts+'");',
+        'else module("/rust_ntfs.ko",access("/shadow",F_OK)==0?"'+opts+' direct_locator_shadow=1":"'+opts+'");')
     sub('stock?"iocharset=utf8":"experimental_overwrite"','stock?"iocharset=utf8":"standard_native_direct"')
     sub('stock?"ntfs3":"rustntfs"','stock?"ntfs3":"rntfsdirectstd"')
     sub('int main(void){','''static void direct_log(void){
  int n=klogctl(3,msgs,sizeof(msgs)-1);ck(n>0,"log");msgs[n]=0;
- const char *tags[]={"DIRECT_WRITER_MOUNT ","DIRECT_WRITER_SUMMARY ","STANDARD_SUMMARY ","STANDARD_VALIDATION ","DIRECT_UNCLEAN_SHUTDOWN="};
+ const char *tags[]={"DIRECT_WRITER_MOUNT ","DIRECT_WRITER_SUMMARY ","STANDARD_SUMMARY ","STANDARD_VALIDATION ","DIRECT_UNCLEAN_SHUTDOWN=","DIRECT_LOCATOR ","DIRECT_LOCATOR_SUMMARY "};
  for(unsigned k=0;k<sizeof(tags)/sizeof(tags[0]);k++){
   char *p=msgs;while((p=strstr(p,tags[k]))!=NULL){char *end=strchr(p,'\\n');ck(end!=NULL,"trace");printf("%.*s\\n",(int)(end-p),p);p=end+1;}
  }
@@ -87,10 +90,29 @@ int main(void){''')
 def kv(log,tag):
     found=re.findall(tag+r' ([^\r\n]+)',log);assert len(found)==1,(tag,found)
     return {k:int(v)for k,v in re.findall(r'(\w+)=(\d+)(?:\s|$)',found[0])}
+def locator_oracle(raw,ids,log,calls,shadow):
+    # Independent existing native tree walker, never candidate locator.
+    _,state,table,lcns,_=pr.wrapped_inputs(raw,ids)
+    _,info=pr.one(*state,ids[0],table,pr.TIMES[0])
+    t=pr.decode(state[0][(ids[0]%4)*R:(ids[0]%4+1)*R])
+    si,_=pr.resident(t,0x10);fn,_=pr.resident(t,0x30)
+    node=info['node'];assert node>=0
+    expected=dict(node=node,lcn=lcns[node],dup=info['dup_offset'],si=si+8,fn_dup=fn+8,
+        keys=info['keys'],index=len(lcns),depth=info['depth'])
+    found=kv(log,'DIRECT_LOCATOR');stats=kv(log,'DIRECT_LOCATOR_SUMMARY')
+    assert all(found[k]==v for k,v in expected.items()),(found,expected)
+    assert stats['local_calls']==calls and stats['shadow']==int(shadow)
+    assert stats['shadow_calls']==(calls if shadow else 0)
+    assert stats['locator_ns']==found['ns'] and found['bytes']>0
+    assert (stats['local_ns']>0)==(calls>0)
+    assert (stats['shadow_ns']>0)==(calls>0 and shadow)
+    return dict(locator=found,summary=stats,independent=True)
 def run(args):
     assert os.geteuid()!=0 and args.module.is_file()and not args.module.is_symlink() and 1<=args.calls<=64 and args.trials>0
-    assert not args.second_session or (args.calls==1 and args.modes==['road']), 'bounded two clean sessions'
-    k=Path(os.environ['RK_SWAP_MODULES']);ko=args.module.read_bytes()
+    assert not args.second_session or (args.calls==1 and len(args.modes)==1 and args.modes[0] in ('road','local','shadow')), 'bounded two clean sessions'
+    if 'baseline' in args.modes:
+        assert args.baseline and args.baseline.is_file()and not args.baseline.is_symlink()
+    k=Path(os.environ['RK_SWAP_MODULES']);ko=args.module.read_bytes();baseline=args.baseline.read_bytes()if args.baseline else None
     stock=[(Path(rel).name[:-4],0o100400,subprocess.check_output(['zstd','-dc',k/'kernel'/rel]),0,0)for rel in ('fs/nls/nls_utf8.ko.zst','fs/ntfs3/ntfs3.ko.zst')]
     with tempfile.TemporaryDirectory(prefix='rntfs-direct-native-clean-')as tmp:
         z=Path(tmp);exe=guest(z,args.calls);native=sm.stock_init(z)
@@ -106,8 +128,8 @@ def run(args):
             bitmap=nt.cli('ntfscat',str(image),'/$Bitmap');log0=nt.cli('ntfscat',str(image),'/$LogFile')
             before=sm.native_records(seed,f['ids']);assert set(log0)=={255}
             for trial in range(args.trials):
-                order=list(args.modes)
-                if (trial+(density=='dense'))%2:order.reverse()
+                order=list(args.modes);rot=(trial+(density=='dense'))%len(order)
+                order=order[rot:]+order[:rot]
                 for mode in order:
                     w=d/f'{mode}-{trial}';w.mkdir();im=w/'disk.img'
                     with im.open('wb')as fp:fp.write(seed);fp.flush();os.fsync(fp.fileno())
@@ -115,7 +137,9 @@ def run(args):
                     entries=[('dev',0o40755,b'',0,0),('dev/console',0o20600,b'',5,1),('mnt',0o40755,b'',0,0),
                         ('proc',0o40755,b'',0,0),('init',0o100755,exe,0,0)]
                     for flag in ('small','revisit','entropy'):entries.append((flag,0o100400,b'1',0,0))
-                    entries+=stock if mode=='ntfs3'else [('rust_ntfs.ko',0o100400,ko,0,0),
+                    local=mode in ('local','shadow');roadko=baseline if mode=='baseline'else ko
+                    if mode=='shadow':entries.append(('shadow',0o100400,b'1',0,0))
+                    entries+=stock if mode=='ntfs3'else [('rust_ntfs.ko',0o100400,roadko,0,0),
                         ('roadntfs-test-pin',0o100400,f['regpin'],0,0),('roadntfs-direct-pin',0o100400,digest,0,0),
                         ('roadntfs-direct-seed',0o100400,wire,0,0),('roadntfs-direct-rw-lab',0o100400,b'DIRECT-NTFS-LAB1',0,0)]
                     rd=w/'writer.gz';rd.write_bytes(rg.typed.newc(entries))
@@ -129,8 +153,9 @@ def run(args):
                     assert tuple(now[0][1][1:3])==ticks[-1]and now[1]==before[1]and now[0][0]==before[0][0]
                     e=effect(raw,f['ids'])
                     assert tuple(e['si'][1:3])==ticks[-1]
-                    counters=None;meta=None;reopen=None
-                    if mode=='road':
+                    counters=None;meta=None;reopen=None;locator=None;reopen_locator=None
+                    if mode!='ntfs3':
+                        if local:locator=locator_oracle(seed,f['ids'],log,args.calls,mode=='shadow')
                         counters=kv(log,'DIRECT_WRITER_SUMMARY');old=kv(log,'STANDARD_SUMMARY')
                         assert old['batches']==args.calls and old['pages']==args.calls*4 and old['rc']==old['errors']==0,(old,counters)
                         assert counters['rc']==counters['dirty']==0 and counters['guard_transitions']==2
@@ -151,7 +176,7 @@ def run(args):
                     native_rd=rg.typed.native_init(w,k,native,[truth,r]);rg.base.runvm(k,im,native_rd,readonly=True)
                     assert im.read_bytes()==raw
                     second=None;verify_truth=truth;verify_raw=raw
-                    if mode=='road' and args.second_session:
+                    if mode!='ntfs3' and args.second_session:
                         # Reopen the already modified clean image using the
                         # same original external pins, then another ordinary
                         # write at a DIFFERENT location. No fault/cut or
@@ -174,24 +199,26 @@ def run(args):
                         n2=rg.typed.native_init(w,k,native,[verify_truth,r]);rg.base.runvm(k,im,n2,readonly=True)
                         assert im.read_bytes()==verify_raw
                         second=dict(counters=cs,meta=mm,effect=e2,postimage_sha256=sha(verify_raw),exact_image=True,native_readonly=True)
-                    if mode=='road':
+                        if local:second['locator']=locator_oracle(raw,f['ids'],second_log,1,mode=='shadow')
+                    if mode!='ntfs3':
                         verify=w/'verify.gz';verify.write_bytes(rg.typed.newc(entries+[('verify',0o100400,b'1',0,0),('expected',0o100400,verify_truth,0,0)]))
                         log2=rg.base.runvm(k,im,verify);assert 'DIRECT_REOPEN=PASS' in log2 and im.read_bytes()==verify_raw
                         reopen=kv(log2,'DIRECT_WRITER_SUMMARY');mount=kv(log2,'DIRECT_WRITER_MOUNT')
                         assert mount['initial']==0 and reopen['rc']==reopen['dirty']==reopen['metadata_pages']==reopen['guard_transitions']==0
+                        if local:reopen_locator=locator_oracle(verify_raw,f['ids'],log2,0,mode=='shadow')
                     cpu,block=collect(log)
                     row=dict(case=density,trial=trial+1,mode=mode,order=order,calls=args.calls,
-                        exact_image=mode=='road',native_readonly=True,direct_reopen=mode=='road',
-                        seed_sha256=sha(seed),postimage_sha256=sha(raw),module_sha256=sha(ko if mode=='road'else stock[-1][2]),
+                        exact_image=mode!='ntfs3',native_readonly=True,direct_reopen=mode!='ntfs3',
+                        seed_sha256=sha(seed),postimage_sha256=sha(raw),module_sha256=sha(roadko if mode!='ntfs3'else stock[-1][2]),
                         guest_sha256=sha(exe),source_bytes=args.calls*4*B,pwrite_ns=[x[1]for x in measured],fsync_ns=fs,
-                        effect=e,counters=counters,meta=meta,reopen=reopen,second_session=second,cpu=cpu,block_ms=block,**io)
+                        effect=e,counters=counters,meta=meta,reopen=reopen,locator=locator,reopen_locator=reopen_locator,second_session=second,cpu=cpu,block_ms=block,**io)
                     rows.append(row);print('DIRECT_NATIVE_ROW '+json.dumps(row),flush=True)
                     if args.output:args.output.write_text(json.dumps(rows,indent=2)+'\n')
         print(json.dumps(rows,indent=2))
 if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__);p.add_argument('--module',type=Path,required=True)
     p.add_argument('--density',nargs='+',choices=['sparse','dense'],default=['sparse','dense'])
-    p.add_argument('--modes',nargs='+',choices=['road','ntfs3'],default=['road','ntfs3'])
+    p.add_argument('--baseline',type=Path);p.add_argument('--modes',nargs='+',choices=['road','ntfs3','baseline','local','shadow'],default=['road','ntfs3'])
     p.add_argument('--calls',type=int,default=64);p.add_argument('--trials',type=int,default=1)
     p.add_argument('--second-session',action='store_true');p.add_argument('--output',type=Path);run(p.parse_args())
 

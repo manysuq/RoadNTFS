@@ -92,3 +92,10 @@ fn independently_incompatible_reference_and_collateral_declarations(){
     up[2*97]=97;up[2*97+1]=0;
     assert!(p::admit(snap(&t,&par,&up),snap(&t,&par,&up),BIND).is_err());
 }
+
+#[test]
+fn external_locator_refuses_resident_tree(){
+    let t=target(8);let par=parent(9);let up=table();let seed=snap(&t,&par,&up);
+    assert!(p::admit(seed,seed,BIND).is_ok());
+    assert!(matches!(p::locate_in(seed,seed,BIND,&mut Box::new(p::Workspace::EMPTY)),Err(standard_direct_native::Error::Unsupported)));
+}
