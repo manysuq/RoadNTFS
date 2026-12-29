@@ -1,0 +1,8 @@
+# Exact native validation throughput experiment
+
+Prerequisite engineering for a future native Standard writer; no native timestamp writer is added. The #73 native transaction design/blockers remain unchanged. This branch optimizes two measured read-only validation costs of #72 without skipping a single currently required live byte or changing any metadata effect:
+
+1. Cold empty-log check: resolve the native $LogFile record and initialized plain runlist once, verify the entire declared allocation and all bytes as before. Read bounded groups of actual coherent block-cache buffers (every submitted read completed; every full page inspected), rather than independently reparsing and synchronously reading one page at a time. No direct-device/cache bypass, no fabricated atomic capability, no log reset/initialization.
+2. Dense live ownership census: reuse the #69 complete grouped current-MFT comparison, retaining independent group mapping, exact all-byte comparison under current cache-reference locks, scalar fallback when unsuitable, full bitmap comparison and immutable snapshot hit requirement. No generation-counter or cached lease shortcut. The baseline's precise initial native home/control checks and target allocation reconciliation remain.
+
+This remains the **same frozen-SI fixed allocated DATA-only contract** as #72. Compare baseline and optimized variants on identical regular-file synthetic workloads and independent exact whole-image oracle; any stock NTFS3 arm is context only because it changes native SI. Test optional grouped-vs-scalar shadow on clean runs and collect counters. Do not label this performance as general Standard, native journaling, or crash proof. No real devices, faults/cuts, main or production defaults.
