@@ -124,7 +124,8 @@ int rntfs_standard_empty_log_span(void *ctx,u64 off,size_t pages)
     for(i=0;i<pages;i++){
         struct buffer_head *bh=bhs[i];
         lock_buffer(bh);
-        if(!buffer_uptodate(bh)||buffer_dirty(bh)||buffer_write_io_error(bh))rc=-EIO;
+        if(bh->b_bdev!=sb->s_bdev||bh->b_blocknr!=(off>>12)+i||bh->b_size!=4096||
+           !buffer_mapped(bh)||!buffer_uptodate(bh)||buffer_dirty(bh)||buffer_write_io_error(bh))rc=-EIO;
         else if(memchr_inv(bh->b_data,0xff,4096))rc=-EOPNOTSUPP;
         unlock_buffer(bh);
         if(rc)goto out;
