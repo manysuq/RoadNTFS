@@ -323,16 +323,19 @@ pub enum Phase{SetDirty,Times(super::Times),ClearDirty}
 pub struct CandidateWorkspace<'a>{
     seed_blocks:[MaybeUninit<Block<'a>>;MAX_INDEX],
     current_blocks:[MaybeUninit<Block<'a>>;MAX_INDEX],
-    future_blocks:[MaybeUninit<Block<'a>>;MAX_INDEX],
     parent:super::parent::Workspace,guard:super::GuardWorkspace,
     slots:super::parent::CandidateSlots,guard_next:[u8;GROUP],
 }
 impl CandidateWorkspace<'_>{
     pub const EMPTY:Self=Self{seed_blocks:[MaybeUninit::uninit();MAX_INDEX],
-        current_blocks:[MaybeUninit::uninit();MAX_INDEX],future_blocks:[MaybeUninit::uninit();MAX_INDEX],
+        current_blocks:[MaybeUninit::uninit();MAX_INDEX],
         parent:super::parent::Workspace::EMPTY,guard:super::GuardWorkspace::EMPTY,
         slots:super::parent::CandidateSlots::EMPTY,guard_next:[0;GROUP]};
 }
+/// Separate off-stack descriptor storage so candidate descriptors can
+/// never self-reference the workspace containing candidate PAGE bytes.
+pub struct FutureBlocks<'a>{slots:[MaybeUninit<Block<'a>>;MAX_INDEX]}
+impl FutureBlocks<'_>{pub const EMPTY:Self=Self{slots:[MaybeUninit::uninit();MAX_INDEX]};}
 fn group_region(mft:Region,id:u32)->Result<Region>{
     let rel=id as usize/4*GROUP;
     require(rel.checked_add(GROUP).is_some_and(|x|x<=mft.len),Error::Shape)?;
@@ -367,8 +370,8 @@ fn fill_delta(out:&mut MetaDelta,plan:&[ReadSpan],r:Region,bytes:&[u8;GROUP])->R
 /// a full #82 current admission first, complete exact live comparison on
 /// each later admission, and actual successor readback before advancing
 /// the private expected cohort are mandatory. No parent-resident I30 path.
-pub fn prepare_pair<'a>(seed:&'a[u8],current:&'a[u8],layout:Layout,plan:&[ReadSpan],
-    phase:Phase,w:&mut CandidateWorkspace<'a>,out:&mut[MetaDelta;2])->Result<()>{
+pub fn prepare_pair<'a,'b>(seed:&'a[u8],current:&'a[u8],layout:Layout,plan:&[ReadSpan],
+    phase:Phase,w:&'b mut CandidateWorkspace<'a>,future:&'b mut FutureBlocks<'b>,out:&mut[MetaDelta;2])->Result<()>where 'a:'b{
     require(current.len()==seed.len()&&!plan.is_empty()&&plan.len()<=MAX_PLAN,Error::Shape)?;
     let shape=Shape::parse(seed)?;require(shape.layout==layout,Error::Identity)?;
     let shape2=Shape::parse(current)?;
@@ -401,12 +404,12 @@ pub fn prepare_pair<'a>(seed:&'a[u8],current:&'a[u8],layout:Layout,plan:&[ReadSp
             let(l,r)=shape.block(current,i)?;
             let(l0,r0)=shape.block(seed,i)?;
             require(l==lcn&&l0==l&&r==r0,Error::Identity)?;
-            for(j,x)in w.future_blocks[..cur.index.len()].iter_mut().enumerate(){
+            for(j,x)in future.slots[..cur.index.len()].iter_mut().enumerate(){
                 x.write(if j==i{Block{lcn,bytes:&w.slots.index}}else{cur.index[j]});
             }
             // All descriptors in this exact prefix were initialized above;
             // successor references are scoped to this synchronous function.
-            let pages=unsafe{slice::from_raw_parts(w.future_blocks.as_ptr().cast::<Block<'_>>(),cur.index.len())};
+            let pages=unsafe{slice::from_raw_parts(future.slots.as_ptr().cast::<Block<'_>>(),cur.index.len())};
             let next=super::parent::Snapshot{target:&w.slots.target,parent:&w.slots.parent,pages,upcase:cur.upcase};
             let checked=super::parent::admit_in(b,next,layout.binding,&mut w.parent)?;
             require(checked.times==t&&matches!(checked.location,
