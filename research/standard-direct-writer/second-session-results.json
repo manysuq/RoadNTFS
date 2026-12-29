@@ -1,0 +1,346 @@
+[
+  {
+    "case": "sparse",
+    "trial": 1,
+    "mode": "road",
+    "order": [
+      "road"
+    ],
+    "calls": 1,
+    "exact_image": true,
+    "native_readonly": true,
+    "direct_reopen": true,
+    "seed_sha256": "b0c0bc63ac90396bbb917c3fba56cf2466c1d8f0744bda7d6b8b8d0de50cf298",
+    "postimage_sha256": "9c0fcdf8d107852244bd4b195ad0499e12c040e040bc1b26489f57982a907827",
+    "module_sha256": "814bd7e7b17e21b330f03b7de3eb70fc4b148f324813dbd76f8f2af01637ed26",
+    "guest_sha256": "f47e584e5daf1d675dc3fcd7ffaf3073a9aa1d3a0fc2d2b3afd2dc18bf9dcd50",
+    "source_bytes": 16384,
+    "pwrite_ns": [
+      2014693
+    ],
+    "fsync_ns": [
+      21561089
+    ],
+    "effect": {
+      "si": [
+        134429911189565860,
+        136444736002930000,
+        136444736002930000,
+        134429911189565860
+      ],
+      "filename": [
+        134429911189565860,
+        136444736002930000,
+        136444736002930000,
+        134429911189565860,
+        16777216,
+        16777216,
+        32,
+        0
+      ],
+      "i30": [
+        134429911189565860,
+        136444736002930000,
+        136444736002930000,
+        134429911189565860,
+        16777216,
+        16777216,
+        32,
+        0
+      ],
+      "keys": 25,
+      "depth": 2
+    },
+    "counters": {
+      "rc": 0,
+      "dirty": 0,
+      "calls": 2,
+      "compare_ns": 5085294,
+      "bytes": 4951072,
+      "pages": 1214,
+      "hot": 1214,
+      "fallback": 0,
+      "batches": 54,
+      "prepare_ns": 4881314,
+      "metadata_ns": 8390125,
+      "metadata_pages": 6,
+      "checked_flushes": 3,
+      "guard_transitions": 2
+    },
+    "meta": {
+      "index_blocks": 1,
+      "selected_node": 0,
+      "guard_usa_before": 2,
+      "guard_usa_after": 4
+    },
+    "reopen": {
+      "rc": 0,
+      "dirty": 0,
+      "calls": 0,
+      "compare_ns": 0,
+      "bytes": 0,
+      "pages": 0,
+      "hot": 0,
+      "fallback": 0,
+      "batches": 0,
+      "prepare_ns": 0,
+      "metadata_ns": 0,
+      "metadata_pages": 0,
+      "checked_flushes": 0,
+      "guard_transitions": 0
+    },
+    "second_session": {
+      "counters": {
+        "rc": 0,
+        "dirty": 0,
+        "calls": 2,
+        "compare_ns": 4461901,
+        "bytes": 4951072,
+        "pages": 1214,
+        "hot": 1214,
+        "fallback": 0,
+        "batches": 54,
+        "prepare_ns": 6094502,
+        "metadata_ns": 8100313,
+        "metadata_pages": 6,
+        "checked_flushes": 3,
+        "guard_transitions": 2
+      },
+      "meta": {
+        "index_blocks": 1,
+        "selected_node": 0,
+        "guard_usa_before": 4,
+        "guard_usa_after": 6
+      },
+      "effect": {
+        "si": [
+          134429911189565860,
+          136444736002010000,
+          136444736002010000,
+          134429911189565860
+        ],
+        "filename": [
+          134429911189565860,
+          136444736002010000,
+          136444736002010000,
+          134429911189565860,
+          16777216,
+          16777216,
+          32,
+          0
+        ],
+        "i30": [
+          134429911189565860,
+          136444736002010000,
+          136444736002010000,
+          134429911189565860,
+          16777216,
+          16777216,
+          32,
+          0
+        ],
+        "keys": 25,
+        "depth": 2
+      },
+      "postimage_sha256": "3adc5e7bdbdfb67df3f693a18f4dc1551be2866c37e595e25eb45e9c3b491cb3",
+      "exact_image": true,
+      "native_readonly": true
+    },
+    "cpu": {
+      "mount_ns": 268010435,
+      "warm_ns": 31484960,
+      "drain_ns": 11819092
+    },
+    "block_ms": {
+      "mount_read_ms": 54,
+      "mount_write_ms": 0,
+      "mount_flush_ms": 0,
+      "warm_read_ms": 0,
+      "warm_write_ms": 5,
+      "warm_flush_ms": 2
+    },
+    "mount_ns": 283400300,
+    "warm_ns": 38143280,
+    "cold_ns": 321543580,
+    "drain_ns": 14442800,
+    "mount_read_sectors": 4856,
+    "warm_read_sectors": 0,
+    "cold_read_sectors": 4856,
+    "warm_write_sectors": 80,
+    "cold_write_sectors": 80,
+    "warm_flush": 3,
+    "cold_flush": 3
+  },
+  {
+    "case": "dense",
+    "trial": 1,
+    "mode": "road",
+    "order": [
+      "road"
+    ],
+    "calls": 1,
+    "exact_image": true,
+    "native_readonly": true,
+    "direct_reopen": true,
+    "seed_sha256": "ae576f775374c8a5cfc1fcb7681cbaa17a17c325669bab05fd55dd4d08906df5",
+    "postimage_sha256": "b6e82ddc3500e099570dbcca6ac802f5daa1394c74729d95d55689c516980baa",
+    "module_sha256": "814bd7e7b17e21b330f03b7de3eb70fc4b148f324813dbd76f8f2af01637ed26",
+    "guest_sha256": "f47e584e5daf1d675dc3fcd7ffaf3073a9aa1d3a0fc2d2b3afd2dc18bf9dcd50",
+    "source_bytes": 16384,
+    "pwrite_ns": [
+      2290274
+    ],
+    "fsync_ns": [
+      57954532
+    ],
+    "effect": {
+      "si": [
+        134429911466964370,
+        136444736005560000,
+        136444736005560000,
+        134429911466964370
+      ],
+      "filename": [
+        134429911466964370,
+        136444736005560000,
+        136444736005560000,
+        134429911466964370,
+        16777216,
+        16777216,
+        32,
+        0
+      ],
+      "i30": [
+        134429911466964370,
+        136444736005560000,
+        136444736005560000,
+        134429911466964370,
+        16777216,
+        16777216,
+        32,
+        0
+      ],
+      "keys": 1049,
+      "depth": 3
+    },
+    "counters": {
+      "rc": 0,
+      "dirty": 0,
+      "calls": 2,
+      "compare_ns": 6571219,
+      "bytes": 7466272,
+      "pages": 1828,
+      "hot": 1828,
+      "fallback": 0,
+      "batches": 172,
+      "prepare_ns": 39460097,
+      "metadata_ns": 8276617,
+      "metadata_pages": 6,
+      "checked_flushes": 3,
+      "guard_transitions": 2
+    },
+    "meta": {
+      "index_blocks": 52,
+      "selected_node": 51,
+      "guard_usa_before": 2,
+      "guard_usa_after": 4
+    },
+    "reopen": {
+      "rc": 0,
+      "dirty": 0,
+      "calls": 0,
+      "compare_ns": 0,
+      "bytes": 0,
+      "pages": 0,
+      "hot": 0,
+      "fallback": 0,
+      "batches": 0,
+      "prepare_ns": 0,
+      "metadata_ns": 0,
+      "metadata_pages": 0,
+      "checked_flushes": 0,
+      "guard_transitions": 0
+    },
+    "second_session": {
+      "counters": {
+        "rc": 0,
+        "dirty": 0,
+        "calls": 2,
+        "compare_ns": 7031221,
+        "bytes": 7466272,
+        "pages": 1828,
+        "hot": 1828,
+        "fallback": 0,
+        "batches": 172,
+        "prepare_ns": 43230860,
+        "metadata_ns": 9106716,
+        "metadata_pages": 6,
+        "checked_flushes": 3,
+        "guard_transitions": 2
+      },
+      "meta": {
+        "index_blocks": 52,
+        "selected_node": 51,
+        "guard_usa_before": 4,
+        "guard_usa_after": 6
+      },
+      "effect": {
+        "si": [
+          134429911466964370,
+          136444736004710000,
+          136444736004710000,
+          134429911466964370
+        ],
+        "filename": [
+          134429911466964370,
+          136444736004710000,
+          136444736004710000,
+          134429911466964370,
+          16777216,
+          16777216,
+          32,
+          0
+        ],
+        "i30": [
+          134429911466964370,
+          136444736004710000,
+          136444736004710000,
+          134429911466964370,
+          16777216,
+          16777216,
+          32,
+          0
+        ],
+        "keys": 1049,
+        "depth": 3
+      },
+      "postimage_sha256": "f8af7662e65774cd715c79bbd94b0e6cc70ec776c02f99d9e146410790a43f65",
+      "exact_image": true,
+      "native_readonly": true
+    },
+    "cpu": {
+      "mount_ns": 491867477,
+      "warm_ns": 69715247,
+      "drain_ns": 14232411
+    },
+    "block_ms": {
+      "mount_read_ms": 79,
+      "mount_write_ms": 0,
+      "mount_flush_ms": 0,
+      "warm_read_ms": 0,
+      "warm_write_ms": 5,
+      "warm_flush_ms": 2
+    },
+    "mount_ns": 543251960,
+    "warm_ns": 77493077,
+    "cold_ns": 620745037,
+    "drain_ns": 17118165,
+    "mount_read_sectors": 7312,
+    "warm_read_sectors": 0,
+    "cold_read_sectors": 7312,
+    "warm_write_sectors": 80,
+    "cold_write_sectors": 80,
+    "warm_flush": 3,
+    "cold_flush": 3
+  }
+]
