@@ -112,7 +112,7 @@ def main():
         raw_exact[l]=nxt
         rows[l]=row
         multi+=len(frags)>1
-        header_only+=frags[0][4]==0 and len(frags)>1
+        header_only+=frags[0][5]==0 and len(frags)>1
     check(len(raw)==791 and len(raw_exact)==790 and truncated==[1072576],
           'native raw coverage')
     sorted_raw=sorted(raw_exact)

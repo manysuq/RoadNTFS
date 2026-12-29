@@ -92,6 +92,10 @@ fn preserve_both_checkpoint_roots_and_unresolved_frontier(){
     assert!(Retention::from_both_active_roots(g,[r0,invalid],&[]).is_err());
     invalid=r1;invalid.restart.free=0;invalid.restart.in_use=u16::MAX;
     assert!(Retention::from_both_active_roots(g,[r0,invalid],&[]).is_err());
+    invalid=r1;invalid.restart.last_client_len=104;
+    assert!(Retention::from_both_active_roots(g,[r0,invalid],&[]).is_err());
+    invalid=r1;invalid.restart.current=lsn(g,2,39,232);
+    assert!(Retention::from_both_active_roots(g,[r0,invalid],&[]).is_err());
 }
 #[test]
 fn last_free_page_and_atomic_batch_refusal(){

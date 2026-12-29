@@ -178,7 +178,8 @@ impl TailObservation{
             // Validate the typed field shape, not native publication history.
             let mut scratch=[0u8;PAGE];
             p.encode(&mut scratch,g).map_err(|_|Error::InvalidTail)?;
-            require(p.last_end_lsn!=0,Error::InvalidTail)?;
+            require(p.last_end_lsn!=0 && p.flags==1 && p.count==1 && p.position==1,
+                    Error::InvalidTail)?;
         }
         Ok(Self{destinations:[first.logical(),second.logical()],
             last_end_lsns:[first.last_end_lsn,second.last_end_lsn],
@@ -197,9 +198,14 @@ impl Root {
     /// independently resolved the referenced records, not invented roots.
     fn validate(self,g:Geometry)->Result<()>{
         require(self.restart.free==u16::MAX&&self.restart.in_use==0&&
+                self.restart.chkdsk_lsn==0&&self.restart.flags==0&&
                 self.restart.client_restart==self.checkpoint_lsn&&
                 self.restart.client_oldest==self.checkpoint.oldest&&
-                self.restart.current!=0&&self.checkpoint_lsn<=self.restart.current,
+                // The verified profile has a client restart record as the
+                // current record. Reject trailing/current action records until
+                // their independent publication context is modeled.
+                self.restart.current!=0&&self.checkpoint_lsn==self.restart.current&&
+                self.restart.last_client_len==112,
                 Error::InvalidRoot)?;
         let mut scratch=[0u8;PAGE];
         self.restart.encode(&mut scratch,g).map_err(|_|Error::InvalidRoot)?;
