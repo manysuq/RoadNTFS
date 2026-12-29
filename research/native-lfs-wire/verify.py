@@ -9,6 +9,7 @@ import json
 from pathlib import Path
 import subprocess
 import sys
+import types
 import zipfile
 
 sys.dont_write_bytecode = True
@@ -43,6 +44,12 @@ def main():
                           text=False, check=True)
     lines = rust.stdout.decode('ascii').splitlines()
     check(lines[-1] == 'exact-wire-roundtrips-ok','Rust roundtrip completion')
+    # Independently count named OAT entries through the external parser's
+    # name lookup, rather than accepting Rust's own reported count.
+    dbytes = reference.pinned(a.dfir, reference.DFIR, 200000)
+    d = types.ModuleType('pinned_dfir_external')
+    exec(compile(dbytes, 'pinned public dfir_ntfs/LogFile.py', 'exec'), d.__dict__)
+    independent = reference.Reference(log, d)
     r = result['lfs']
     pages = r['pages']
     expected = [
@@ -61,13 +68,14 @@ def main():
             if t is None:
                 continue
             if j == 1:
-                # The independent Python audit already checked the MFT DATA
-                # slot has no name. Rust additionally bounds each name entry.
-                prefix = f"names {i} {t['lsn']} {t['bytes']} "
-                matches = [line for line in lines if line.startswith(prefix)]
-                check(len(matches)==1 and int(matches[0].split()[-1])>0,'name dump rows')
-                expected.append(matches[0])
-                n_names += int(matches[0].split()[-1])
+                _, _, names, _ = independent.op(t['lsn'])
+                lookup = d.AttributeNamesDumpParser(names)
+                _, _, oats, _ = independent.op(cp['open_attributes']['lsn'])
+                _, allocated = independent.table(oats)
+                count = sum(lookup.find_name_by_index(slot) is not None for slot in allocated)
+                check(count>0 and lookup.find_name_by_index(24) is None,'reference names')
+                expected.append(f"names {i} {t['lsn']} {t['bytes']} {count}")
+                n_names += count
             else:
                 expected.append(f"table {i} {j} {t['lsn']} {t['bytes']} {t['entry_size']} "
                                 f"{t['capacity']} {t['allocated']}")
@@ -80,7 +88,8 @@ def main():
     expected.append('exact-wire-roundtrips-ok')
     check(lines==expected,'Rust and independent Python structural disagreement')
     check(result['native_log_bytes_equal'] and result['reference_unchanged'] and
-          reference.digest(log)==reference.LOG,'public reference unchanged')
+          reference.digest(log)==reference.LOG and not independent.parser.writable and
+          independent.stream.getvalue()==log,'public reference unchanged')
     summary = dict(scope='pinned synthetic wire reference only, no mutation/replay',
                    rust_page_roundtrips=pages['RSTR']+pages['RCRD'],
                    all_ff_pages=pages['FF'],checkpoint_payload_roundtrips=2,
