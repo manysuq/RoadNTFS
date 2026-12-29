@@ -158,3 +158,19 @@ an extra older unresolved record denies capacity; oversized/zero/missing
 phase declarations refuse. None of these tests interprets an LFS record as
 durable or exercises any storage backend. No timing comparison to the driver
 is meaningful for this geometry-only module.
+
+## Native reference acquisition preflight
+
+The official [Windows Server 2025 Evaluation Center](https://www.microsoft.com/en-us/evalcenter/evaluate-windows-server-2025)
+offers a time-limited 180-day evaluation. Its normal download action
+redirected to Microsoft's trial registration form, which requires completing
+the form before acquisition. The former [Windows developer VM download page](https://developer.microsoft.com/en-us/windows/downloads/virtual-machines/)
+now redirects to general developer documentation, not a VM image.
+No licensed installation media was obtained; no registration was submitted.
+The lab currently has no hardware-accelerated guest virtualization exposed,
+no installed QEMU binary, about 9 GiB available memory and 19 GiB free
+physical workspace storage. Microsoft's [hardware requirements](https://learn.microsoft.com/en-us/windows-server/get-started/hardware-requirements?pivots=windows-server-2025)
+specify at least 32 GB guest system-disk capacity. Thin provisioning might
+suffice for an evaluation but was not measured. The run stopped before VM
+creation because lawful media acquisition needs a registration step.
+No actual native snapshots, trace, or further writer evidence were produced.
