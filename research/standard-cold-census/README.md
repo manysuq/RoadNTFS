@@ -73,3 +73,31 @@ mount and matched the allowed whole-image outcome. Dirty refusal is **not**
 replay or full recovery. No real device was used. Eleven existing host Rust
 tests passed. The encoded protocol only supports the explicitly enrolled
 synthetic fixed-file shape; results don't imply speed on user NTFS volumes.
+
+## Scattered writes: independent metadata-composition experiment
+
+Keep the same scatter DATA writer, the same completion/error contract and the
+same mount path (cold-reuse disabled). Combine the compiled timestamp patches
+and paired concurrent metadata writeback already independently tested on
+contiguous I/O. For this test use fsync every **four** writes (16 syncs for one
+MiB), unlike the every-16-write cold experiment above. Each completed research
+arm recorded 16 paired metadata epochs, zero fallbacks, and 18 total checked
+flushes including the mount-session guards. Data and metadata are checked by
+the same full-image oracle and native reads. Dense shadow also checked the
+compiled and independent reference timestamp patches.
+
+| 64 scattered writes + 16 fsyncs, median ms (3 trials) | Scatter control | Compiled + paired metadata | ntfs3 |
+|---|---:|---:|---:|
+| Sparse | 60.17 | 55.78 | 51.36 |
+| Dense | 69.02 | 58.99 | 50.83 |
+
+That is 7.3%/14.5% less elapsed time than the matched research control, still
+8.6%/16.1% **more time** than stock. This is a bounded workload, not parity.
+Repeat on other hosts before recommending a default. See
+`results/scatter-matrix.json` and `results/scatter-summary.json`.
+
+```sh
+python3 -B "$w" --module "$OUT/rust_ntfs.ko" --density dense --modes ordinary-scatter-compiled-wave-shadow --calls 16 --fsync-every 4 --scatter-workload --output composition-shadow.json
+python3 -B "$w" --module "$OUT/rust_ntfs.ko" --density sparse dense --modes ordinary-scatter ordinary-scatter-compiled-wave ntfs3 --calls 64 --fsync-every 4 --scatter-workload --trials 3 --output scatter-matrix.json
+python3 -B research/standard-cold-census/report.py scatter-matrix.json --scatter
+```
