@@ -437,7 +437,7 @@ def run(args):
     assert not args.cache_stress or (args.calls<=8 and args.modes in (['ordinary-wave-shadow'],['ordinary-compiled-wave-shadow'])), 'cache stress proof, not matched timing'
     assert not args.second_session or (args.calls==1 and len(args.modes)==1 and args.modes[0] in ('road','local','shadow','project','project-shadow','ordinary','ordinary-shadow','ordinary-pair','ordinary-pair-shadow','ordinary-bound','ordinary-bound-shadow','ordinary-bound-pair','ordinary-bound-pair-shadow','ordinary-raw','ordinary-raw-shadow','ordinary-raw-pair','ordinary-raw-pair-shadow','ordinary-wave','ordinary-wave-shadow','ordinary-compiled-wave','ordinary-compiled-wave-shadow','ordinary-compiled-pair','ordinary-compiled-pair-shadow','ordinary-scatter','ordinary-scatter-shadow','ordinary-scatter-cold','ordinary-scatter-cold-shadow','ordinary-scatter-compiled-wave','ordinary-scatter-compiled-wave-shadow','ordinary-scatter-window','ordinary-scatter-window-shadow')), 'bounded two clean sessions'
     assert not args.trace_budget or (args.calls<=8 and args.scatter_workload and args.fsync_every in (1,4) and args.modes==['ordinary-scatter-compiled-wave','ntfs3'] and not (args.cache_stress or args.trace_wave or args.second_session)), 'matched phase-only trace proof'
-    if 'baseline' in args.modes:
+    if 'baseline' in args.modes or 'ordinary-scatter-compiled-wave-reference' in args.modes:
         assert args.baseline and args.baseline.is_file()and not args.baseline.is_symlink()
     k=Path(os.environ['RK_SWAP_MODULES']);ko=args.module.read_bytes();baseline=args.baseline.read_bytes()if args.baseline else None
     stock=[(Path(rel).name[:-4],0o100400,subprocess.check_output(['zstd','-dc',k/'kernel'/rel]),0,0)for rel in ('fs/nls/nls_utf8.ko.zst','fs/ntfs3/ntfs3.ko.zst')]
@@ -475,7 +475,7 @@ def run(args):
                     raw_stamp=ordinary and (scatter or '-raw' in mode or '-compiled' in mode or '-wave' in mode)
                     wave=ordinary and '-wave' in mode
                     compiled=ordinary and '-compiled' in mode
-                    roadko=baseline if mode=='baseline'else ko
+                    roadko=baseline if mode in ('baseline','ordinary-scatter-compiled-wave-reference') else ko
                     if mode=='shadow':entries.append(('shadow',0o100400,b'1',0,0))
                     if mode=='project-shadow':entries.append(('projection-shadow',0o100400,b'1',0,0))
                     if ordinary:entries.extend([('ordinary',0o100400,b'1',0,0),
@@ -657,7 +657,7 @@ def run(args):
 if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__);p.add_argument('--module',type=Path,required=True)
     p.add_argument('--density',nargs='+',choices=['sparse','dense'],default=['sparse','dense'])
-    p.add_argument('--baseline',type=Path);p.add_argument('--modes',nargs='+',choices=['road','ntfs3','baseline','local','shadow','project','project-shadow','ordinary','ordinary-shadow','ordinary-pair','ordinary-pair-shadow','ordinary-bound','ordinary-bound-shadow','ordinary-bound-pair','ordinary-bound-pair-shadow','ordinary-raw','ordinary-raw-shadow','ordinary-raw-pair','ordinary-raw-pair-shadow','ordinary-wave','ordinary-wave-shadow','ordinary-compiled-wave','ordinary-compiled-wave-shadow','ordinary-compiled-pair','ordinary-compiled-pair-shadow','ordinary-scatter','ordinary-scatter-shadow','ordinary-scatter-cold','ordinary-scatter-cold-shadow','ordinary-scatter-compiled-wave','ordinary-scatter-compiled-wave-shadow','ordinary-scatter-window','ordinary-scatter-window-shadow'],default=['road','ntfs3'])
+    p.add_argument('--baseline',type=Path);p.add_argument('--modes',nargs='+',choices=['road','ntfs3','baseline','local','shadow','project','project-shadow','ordinary','ordinary-shadow','ordinary-pair','ordinary-pair-shadow','ordinary-bound','ordinary-bound-shadow','ordinary-bound-pair','ordinary-bound-pair-shadow','ordinary-raw','ordinary-raw-shadow','ordinary-raw-pair','ordinary-raw-pair-shadow','ordinary-wave','ordinary-wave-shadow','ordinary-compiled-wave','ordinary-compiled-wave-shadow','ordinary-compiled-pair','ordinary-compiled-pair-shadow','ordinary-scatter','ordinary-scatter-shadow','ordinary-scatter-cold','ordinary-scatter-cold-shadow','ordinary-scatter-compiled-wave','ordinary-scatter-compiled-wave-shadow','ordinary-scatter-window','ordinary-scatter-window-shadow','ordinary-scatter-compiled-wave-reference'],default=['road','ntfs3'])
     p.add_argument('--scatter-workload',action='store_true');p.add_argument('--fsync-every',type=int,default=1);p.add_argument('--window-pages',type=int,default=2048);p.add_argument('--calls',type=int,default=64);p.add_argument('--trials',type=int,default=1)
     p.add_argument('--trace-wave',action='store_true',help='trace real block request issue/complete ordering for small proof workload')
     p.add_argument('--trace-budget',action='store_true',help='matched ordinary/stock request trace, separate proof only, <=8 writes')

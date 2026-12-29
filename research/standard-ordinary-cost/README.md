@@ -2,8 +2,7 @@
 
 Diagnostic stacked on #90. This stage intentionally changes **no write path**,
 block mapping, lock discipline, ordering, guard transition, flush, successor
-comparison or error acknowledgment. The abandoned direct DATA experiment is
-not resumed. The generated module adds elapsed counters around the existing
+comparison or error acknowledgment. No new DATA transport is introduced. The generated module adds elapsed counters around the existing
 checked ordinary path only; the same user `pwrite` / `fsync` / close and exact
 physical image oracle are used. Stock uses the same prepared workload, checks
 final logical bytes/metadata and native read-only re-open, not the research
@@ -111,3 +110,109 @@ reason to blindly add another wave. Small traced intervals are reported for
 context only, not superior throughput or stock fault behavior.
 
 [Full paired trace with classification](results/trace-g4-sparse.json) · [Intervals](results/trace-g4-sparse-summary.json)
+
+## Verified group-of-four matrix
+
+All sixteen isolated group-of-four arms passed, again no wave fallback; 16
+fsync calls per MiB instead of 64. Same rotated trial design. The steady
+median is again computed excluding first fsync. Times in ms (warm incl drain):
+
+| Fixture | Road warm | ntfs3 warm | Road first fsync | ntfs3 first fsync | Road steady fsync | ntfs3 steady fsync |
+|---|---:|---:|---:|---:|---:|---:|
+| Sparse | 65.22 | 43.59 | 17.66 | 9.85 | 1.569 | 1.133 |
+| Dense | 67.03 | 44.43 | 18.55 | 9.36 | 1.690 | 1.167 |
+
+| Named Road phase across 16 fsyncs, median ms | Sparse | Dense |
+|---|---:|---:|
+| Ordinary scope verification | 3.24 | 3.46 |
+| Map/ownership and rank | 0.20 | 0.28 |
+| Native stamp generation | 2.67 | 2.69 |
+| Existing checked DATA call | 12.17 | 12.11 |
+| TIMES metadata predecessor + successor check (nested) | 0.88† | 0.99† |
+| TIMES transport (nested) | 5.32 | 5.59 |
+| TIMES checked flush (nested) | 5.28 | 5.75 |
+| One open and one close guard transaction incl prepare/apply | 9.87 | 10.71 |
+| Combined recurring named verification/preparation budget | 6.99 | 7.53 |
+
+Road/stock paired warm ratios: sparse 1.524, 1.341, 1.598, 1.474; dense
+1.443, 1.492, 1.612, 1.525. Every paired run favors stock here. Median
+paired warm excess 20.38/22.60 ms; unrealistically subtracting the entire
+recurring named check/producer cost still leaves an excess of 10.41–20.78 ms
+in **8 of 8** pairs. Combining the two workload widths, 15/16 pairs remain
+slower under that optimistic arithmetic assumption. This does not place
+an upper bound on a redesigned system or account for interactions/caches.
+It does establish that simply rewriting existing checks into faster Rust,
+without a structural change, cannot be relied on to close the observed gap.
+
+The grouped workloads did not reduce their application's durability demand:
+16 exact acknowledged epochs, 2336 written sectors, 18 checked flushes for
+Road including both guard transitions. Stock wrote 2304 sectors and issued
+17 flushes here. Per-pair warm medians changed across earlier host runs,
+including the better #90 sample; do not present one selected run as a
+stable performance gain or equate plain source code with all media.
+
+[Raw matrix](results/matrix-g4.json) · [Paired phase calculations](results/matrix-g4-summary.json)
+
+### Next structural work, not a speculative optimization
+
+The dominant differences are at the durability boundary, not the pwrite
+loop: in the one-sync matrices pwrite sums were only ~9–10 ms for both,
+and at group-four ~7–8 ms. Additional guard cycle and verified metadata
+processing are real obligations. Per-epoch DATA call is timed unchanged,
+not replaced. On this host the existing concurrent metadata submissions
+are already effective at putting both writes in flight. Moving guard work
+from the first fsync into mount/pwrite would shift timing, not improve
+end-to-end cost. Dropping exact checks, bypassing ordinary error checks or
+reducing the acknowledged flush obligations is not an allowed optimization.
+
+Recommended next large step is the typed native-metadata ownership layer in
+[source-comparison.md](source-comparison.md), with an independent full current
+comparison in shadow, then proving that every supported transition maintains
+the actual live ownership and exact successor of the affected cache objects.
+For now retain the old write path and the instrumented build as a diagnostic,
+not a promoted default. No hardware- or implementation-independent lower
+bound on latency follows from these limited synthetic measurements, just a
+measured cost/contract boundary and an architectural direction.
+
+## Trace replication and fault qualification
+
+The extra matched trace batches exercised eight writes with each fsync in
+both namespaces and grouped writes in the dense namespace. All 8 trace
+arms across both widths/native scopes verified; every trace buffer's
+reported written-entry count exactly matched its recorded count.
+
+| Workload + namespace | Road trace entries | Stock entries | Road/stock written sectors | Road/stock flushes | Road/stock metadata overlaps |
+|---|---:|---:|---:|---:|---:|
+| 8 separate fsync, sparse | 103 | 92 | 416 / 384 | 10 / 9 | 8/8 / 0/8 |
+| 8 separate fsync, dense | 103 | 92 | 416 / 384 | 10 / 9 | 8/8 / 0/8 |
+| 2 grouped fsync, sparse | 49 | 38 | 320 / 288 | 4 / 3 | 2/2 / 0/2 |
+| 2 grouped fsync, dense | 49 | 38 | 320 / 288 | 4 / 3 | 2/2 / 0/2 |
+
+Road exact physical write sets, independent of any internal driver counter:
+all DATA completed before timestamp FILE/INDX issue; both timestamp writes
+issued before first timestamp completion in 20/20 epochs; both completed
+before the last flush and its completion preceded user ACK. Stock FILE/INDX
+issued serially in these 20 traced epochs. For Road two complete 4-KiB
+native guard pages+fence occurred before first DATA and two+fence at drain;
+stock issued no writes to the corresponding guard pages anywhere in these
+small traces. These are complete trace-derived request orderings, not a
+physical device latency claim. `trace-g1*.json` and `trace-g4-*.json`
+contain the full filtered trace for independent reprocessing.
+
+The same instrumented module passed **6/6 real QEMU error-injection**
+scenarios: write error of FILE, write error of INDX, final shared flush
+error, each sparse and dense. In all cases first fsync, repeated fsync, and
+subsequent write returned EIO (5); zero write epochs acknowledged; ordinary
+dirty reopen returned EUCLEAN (117). Both native guard groups remained
+exactly dirty and the full raw image matched the independently constructed
+allowed outcome. No fallback to old metadata transport. A normal shutdown
+may make previously completed writes readable after a failed device flush,
+which does not create an acknowledgment. `close()` returning zero does not
+undo the preceding fsync error. The test shows **dirty refusal, not replay,
+recovery, or atomic all-or-nothing persistent update**. See
+[error evidence](results/metadata-errors.json).
+
+The 11 existing pure Rust semantic tests also passed for the generated
+instrumented source (`rustc --edition=2021 -O -Clinker-features=-lld --test
+.../direct_native/lib.rs`, using the cloud's available BFD linker for this
+userspace test only). [Test log](results/host-tests.txt).
