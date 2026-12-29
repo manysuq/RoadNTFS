@@ -1,0 +1,492 @@
+{
+  "scope": "pinned static 512B-cluster sample and reader source; no mount/replay or new producer",
+  "digests": {
+    "archive": "b39098444d6114610f414d6a5318c850bb30b98d56de2673f427377352cd1ac7",
+    "log": "127220793c680337d17a8538387f486f9dfefb570562ac9d4dbebfe3c3c7a543",
+    "partition": "cf7a3993f2a0c20536c00c7635fefd0c0698f460f375f4ed5265cca31f565eb2",
+    "dfir": "e3bb9d488c5fed46c28fc44c486a45df100808b0d09cce9d3ab78b9bdf347b5e",
+    "linux_fslog": "45676171f914fe06f4c1deabb2f190beddbcb88e188c9118310736afc2baee0b",
+    "3g_recover": "fb334fd173dc8050ce65916aebc875aa0e71e58c299fc8afc68bcc0f10abaaa7"
+  },
+  "raw_records": 791,
+  "raw_actions": 779,
+  "raw_redo_hist": {
+    "0": 31,
+    "2": 269,
+    "3": 3,
+    "5": 27,
+    "6": 17,
+    "7": 61,
+    "8": 30,
+    "9": 9,
+    "11": 45,
+    "12": 27,
+    "14": 17,
+    "15": 4,
+    "19": 7,
+    "20": 40,
+    "21": 35,
+    "22": 10,
+    "27": 104,
+    "28": 7,
+    "29": 13,
+    "30": 13,
+    "31": 10
+  },
+  "terminal_exact_roundtrips": 111,
+  "terminal_record_bytes_excluding_framing": 10608,
+  "terminal_shapes": [
+    {
+      "fields": [
+        19,
+        19,
+        160,
+        56,
+        56,
+        24,
+        2
+      ],
+      "count": 7
+    },
+    {
+      "fields": [
+        27,
+        1,
+        40,
+        0,
+        0,
+        24,
+        0
+      ],
+      "count": 104
+    }
+  ],
+  "forget_wire_fields": [
+    {
+      "fields": [
+        27,
+        1,
+        40,
+        0,
+        40,
+        0,
+        24,
+        0,
+        0,
+        0,
+        0,
+        2,
+        0
+      ],
+      "count": 103
+    },
+    {
+      "fields": [
+        27,
+        1,
+        40,
+        0,
+        40,
+        0,
+        24,
+        0,
+        127,
+        31,
+        0,
+        2,
+        0
+      ],
+      "count": 1
+    }
+  ],
+  "forget_opaque_tail_distinct_patterns": 26,
+  "forget_zero_opaque_tail_cases": 20,
+  "forget_slot_hist": {
+    "24": 104
+  },
+  "forget_closed_backward_chains": 104,
+  "forget_chain_predecessor_actions": 639,
+  "forget_chain_lengths": {
+    "1": 61,
+    "2": 14,
+    "4": 14,
+    "5": 2,
+    "6": 1,
+    "7": 2,
+    "8": 1,
+    "9": 5,
+    "12": 1,
+    "13": 1,
+    "18": 1,
+    "368": 1
+  },
+  "forget_immediate_previous_redo_hist": {
+    "2": 13,
+    "5": 2,
+    "7": 28,
+    "9": 2,
+    "11": 9,
+    "12": 3,
+    "14": 3,
+    "19": 5,
+    "20": 36,
+    "22": 3
+  },
+  "si_pairs": [
+    {
+      "update_lsn": 1061251,
+      "forget_lsn": 1061279,
+      "slot": 24,
+      "file_record": 32,
+      "target_vcn": 64,
+      "target_lcns": [
+        391,
+        392
+      ],
+      "update_prev": 0,
+      "update_undo_next": 0,
+      "forget_undo_next": 0,
+      "current_file_lsn": 1071315,
+      "home_matches_redo": false,
+      "home_matches_undo": false
+    },
+    {
+      "update_lsn": 1062161,
+      "forget_lsn": 1062189,
+      "slot": 24,
+      "file_record": 33,
+      "target_vcn": 66,
+      "target_lcns": [
+        393,
+        394
+      ],
+      "update_prev": 0,
+      "update_undo_next": 0,
+      "forget_undo_next": 0,
+      "current_file_lsn": 1068071,
+      "home_matches_redo": false,
+      "home_matches_undo": false
+    },
+    {
+      "update_lsn": 1068071,
+      "forget_lsn": 1068099,
+      "slot": 24,
+      "file_record": 33,
+      "target_vcn": 66,
+      "target_lcns": [
+        393,
+        394
+      ],
+      "update_prev": 0,
+      "update_undo_next": 0,
+      "forget_undo_next": 0,
+      "current_file_lsn": 1068071,
+      "home_matches_redo": true,
+      "home_matches_undo": false
+    },
+    {
+      "update_lsn": 1068435,
+      "forget_lsn": 1068463,
+      "slot": 24,
+      "file_record": 37,
+      "target_vcn": 74,
+      "target_lcns": [
+        401,
+        402
+      ],
+      "update_prev": 0,
+      "update_undo_next": 0,
+      "forget_undo_next": 0,
+      "current_file_lsn": 1068435,
+      "home_matches_redo": true,
+      "home_matches_undo": false
+    },
+    {
+      "update_lsn": 1068801,
+      "forget_lsn": 1068829,
+      "slot": 24,
+      "file_record": 38,
+      "target_vcn": 76,
+      "target_lcns": [
+        403,
+        404
+      ],
+      "update_prev": 0,
+      "update_undo_next": 0,
+      "forget_undo_next": 0,
+      "current_file_lsn": 1068801,
+      "home_matches_redo": true,
+      "home_matches_undo": false
+    },
+    {
+      "update_lsn": 1069189,
+      "forget_lsn": 1069217,
+      "slot": 24,
+      "file_record": 39,
+      "target_vcn": 78,
+      "target_lcns": [
+        405,
+        406
+      ],
+      "update_prev": 0,
+      "update_undo_next": 0,
+      "forget_undo_next": 0,
+      "current_file_lsn": 1069189,
+      "home_matches_redo": true,
+      "home_matches_undo": false
+    },
+    {
+      "update_lsn": 1071315,
+      "forget_lsn": 1071343,
+      "slot": 24,
+      "file_record": 32,
+      "target_vcn": 64,
+      "target_lcns": [
+        391,
+        392
+      ],
+      "update_prev": 0,
+      "update_undo_next": 0,
+      "forget_undo_next": 0,
+      "current_file_lsn": 1071315,
+      "home_matches_redo": true,
+      "home_matches_undo": false
+    },
+    {
+      "update_lsn": 1071678,
+      "forget_lsn": 1071706,
+      "slot": 24,
+      "file_record": 40,
+      "target_vcn": 80,
+      "target_lcns": [
+        407,
+        408
+      ],
+      "update_prev": 0,
+      "update_undo_next": 0,
+      "forget_undo_next": 0,
+      "current_file_lsn": 1071678,
+      "home_matches_redo": true,
+      "home_matches_undo": false
+    },
+    {
+      "update_lsn": 1072052,
+      "forget_lsn": 1072080,
+      "slot": 24,
+      "file_record": 41,
+      "target_vcn": 82,
+      "target_lcns": [
+        409,
+        410
+      ],
+      "update_prev": 0,
+      "update_undo_next": 0,
+      "forget_undo_next": 0,
+      "current_file_lsn": 1072052,
+      "home_matches_redo": true,
+      "home_matches_undo": false
+    },
+    {
+      "update_lsn": 1072423,
+      "forget_lsn": 1072451,
+      "slot": 24,
+      "file_record": 42,
+      "target_vcn": 84,
+      "target_lcns": [
+        411,
+        412
+      ],
+      "update_prev": 0,
+      "update_undo_next": 0,
+      "forget_undo_next": 0,
+      "current_file_lsn": 1072423,
+      "home_matches_redo": true,
+      "home_matches_undo": false
+    }
+  ],
+  "roots": [
+    {
+      "rstr": 0,
+      "current": 1073073,
+      "oldest": 1072982,
+      "checkpoint_start": 1072982,
+      "record_incidences": 4,
+      "action_hist": {
+        "29": 1,
+        "30": 1
+      },
+      "analysis_after_checkpoint_action_hist": {
+        "29": 1,
+        "30": 1
+      },
+      "transaction_table": null,
+      "dirty_dependencies": [],
+      "dirty_entries": [],
+      "fragment_coverage": {
+        "fragments": 4,
+        "circular": 0,
+        "tail2": 4,
+        "tail3": 1,
+        "unique2": 3,
+        "unique3": 0
+      },
+      "si_retained": [],
+      "si_before_checkpoint": [],
+      "si_after_checkpoint": [],
+      "si_matching_checkpoint_dpt": []
+    },
+    {
+      "rstr": 1,
+      "current": 1072982,
+      "oldest": 1069905,
+      "checkpoint_start": 1072494,
+      "record_incidences": 80,
+      "action_hist": {
+        "0": 4,
+        "2": 4,
+        "3": 1,
+        "7": 11,
+        "14": 4,
+        "20": 13,
+        "21": 4,
+        "22": 1,
+        "27": 26,
+        "29": 3,
+        "30": 3,
+        "31": 3
+      },
+      "analysis_after_checkpoint_action_hist": {
+        "29": 1,
+        "30": 1,
+        "31": 1
+      },
+      "transaction_table": null,
+      "dirty_dependencies": [
+        1069905,
+        1069920,
+        1069950,
+        1071416
+      ],
+      "dirty_entries": [
+        {
+          "target": 24,
+          "transfer": 4096,
+          "lcns": [
+            407,
+            408,
+            409,
+            410,
+            411,
+            412,
+            413,
+            414
+          ],
+          "base_vcn": 80,
+          "oldest": 1071416
+        },
+        {
+          "target": 24,
+          "transfer": 4096,
+          "lcns": [
+            391,
+            392,
+            393,
+            394,
+            395,
+            396,
+            397,
+            398
+          ],
+          "base_vcn": 64,
+          "oldest": 1069905
+        },
+        {
+          "target": 24,
+          "transfer": 4096,
+          "lcns": [
+            4786,
+            4787,
+            4788,
+            4789,
+            4790,
+            4791,
+            4792,
+            4793
+          ],
+          "base_vcn": 8,
+          "oldest": 1069950
+        },
+        {
+          "target": 144,
+          "transfer": 4096,
+          "lcns": [
+            4777,
+            4762,
+            4763,
+            4764,
+            4765,
+            4766,
+            4767,
+            4768
+          ],
+          "base_vcn": 0,
+          "oldest": 1069920
+        }
+      ],
+      "fragment_coverage": {
+        "fragments": 84,
+        "circular": 82,
+        "tail2": 2,
+        "tail3": 2,
+        "unique2": 0,
+        "unique3": 0
+      },
+      "si_retained": [
+        1071315,
+        1071678,
+        1072052,
+        1072423
+      ],
+      "si_before_checkpoint": [
+        1071315,
+        1071678,
+        1072052,
+        1072423
+      ],
+      "si_after_checkpoint": [],
+      "si_matching_checkpoint_dpt": [
+        1071315,
+        1071678,
+        1072052,
+        1072423
+      ]
+    }
+  ],
+  "reader_source_anchors": {
+    "linux_analysis_next_after_checkpoint": 4570,
+    "linux_new_slot_active": 4619,
+    "linux_clr_undo_next": 4630,
+    "linux_prepared": 4838,
+    "linux_committed": 4843,
+    "linux_forget_frees_slot": 4846,
+    "linux_redo_dirty_floor": 5104,
+    "linux_redo_calls_action_with_lsn": 5193,
+    "linux_only_active_undo": 5214,
+    "linux_undo_without_redo_lsn": 5299,
+    "linux_home_current_lsn_check": 2895,
+    "linux_home_sets_update_lsn": 3824,
+    "linux_native_transaction_slot_check": 704,
+    "linux_root_range": 1177,
+    "linux_client_identity_selection": 2579,
+    "linux_scan_tail_current": 2081,
+    "linux_reader_tail_promotion": 2243,
+    "3g_forget_scan": 2331,
+    "3g_initial_cutoff": 2939,
+    "3g_tail_cutoff": 4212
+  },
+  "exact_input_unchanged": true,
+  "native_replay_executed": false,
+  "native_commit_records_observed": 0,
+  "qualified_producer_decision": false,
+  "reason": "missing target-profile ordered native producer states and durable reachability/recovery proof"
+}
