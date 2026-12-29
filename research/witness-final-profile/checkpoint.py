@@ -4,9 +4,9 @@
 import argparse,collections,json,sys
 from pathlib import Path
 here=Path(__file__).resolve().parent
+from stage import METRICS
 sys.path.insert(0,str(here.parent/'witness-census'))
 from checkpoint import clean
-from stage import METRICS
 
 def getrow(r):
     mode=r['mode'];assert mode in ('census','census_profile','ntfs3')
