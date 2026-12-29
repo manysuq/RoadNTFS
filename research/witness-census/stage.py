@@ -11,7 +11,7 @@ def stage(out):
     v='vfs.c';g='guest_swap_kernel.h';r='guest_swap_rust.rs'
     sub(v,'#include <linux/pagemap.h>','#include <linux/pagemap.h>\n#include <linux/folio_batch.h>')
     sub(v,'u64 wave_reads,wave_groups,wave_decisions,wave_fences;','''u64 wave_reads,wave_groups,wave_decisions,wave_fences;
-    u64 census_ns,census_calls,census_hits,census_full,census_bytes;
+    u64 census_ns,census_calls,census_hits,census_full,census_bytes,census_native_blocks;
     u64 census_spans,census_pages,census_hot,census_fallback,census_batches;''')
     sub(v,'/*\n * Synchronous exact old-DATA capture','''/* New isolated exact census path. No folio or BH reference persists
  * beyond one bounded comparison call. The original reader remains the
@@ -163,12 +163,12 @@ fn compare_mft(v:&Volume,ctx:*mut c_void,plan:&[u64],homes:&[u8],primary:u64,gua
     sub(g,'unsigned int mode=census_mode;u64 t0=census_trace?ktime_get_ns():0;int rc;',
       'unsigned int mode=census_mode;u64 t0=ktime_get_ns();int rc;')
     sub(g,'if(census_trace)pr_info("CENSUS_AUDIT','''if(mnt->typed_ready){mnt->census_ns+=ktime_get_ns()-t0;mnt->census_calls++;
-        mnt->census_hits+=stats[4];mnt->census_full+=stats[5];mnt->census_bytes+=stats[3];}
+        mnt->census_hits+=stats[4];mnt->census_full+=stats[5];mnt->census_bytes+=stats[3];mnt->census_native_blocks+=stats[6];}
     if(census_trace)pr_info("CENSUS_AUDIT''')
     sub(g,'if((ws_shadow&&!ws_fast)||(ws_wave&&!ws_fast)||!witness_clean||joint_s_layout!=2',
         'if((ws_census&&!ws_wave)||(ws_census_shadow&&!ws_census)||(ws_shadow&&!ws_fast)||(ws_wave&&!ws_fast)||!witness_clean||joint_s_layout!=2')
-    sub(g,'    pr_info("WS_WAVE_COUNTS mode=', '''    pr_info("WS_CENSUS_COUNTS mode=%u shadow=%u ns=%llu calls=%llu hits=%llu full=%llu bytes=%llu spans=%llu pages=%llu hot=%llu fallback=%llu batches=%llu\\n",
-       ws_census,ws_census_shadow,mnt->census_ns,mnt->census_calls,mnt->census_hits,mnt->census_full,mnt->census_bytes,mnt->census_spans,
+    sub(g,'    pr_info("WS_WAVE_COUNTS mode=', '''    pr_info("WS_CENSUS_COUNTS mode=%u shadow=%u ns=%llu calls=%llu hits=%llu full=%llu bytes=%llu native_blocks=%llu spans=%llu pages=%llu hot=%llu fallback=%llu batches=%llu\\n",
+       ws_census,ws_census_shadow,mnt->census_ns,mnt->census_calls,mnt->census_hits,mnt->census_full,mnt->census_bytes,mnt->census_native_blocks,mnt->census_spans,
        mnt->census_pages,mnt->census_hot,mnt->census_fallback,mnt->census_batches);
     pr_info("WS_WAVE_COUNTS mode=''')
 if __name__=='__main__':

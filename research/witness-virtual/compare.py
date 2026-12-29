@@ -162,7 +162,7 @@ def run(args):
                             assert cd['mode']==grouped and cd['shadow']==(mode=='census_shadow')
                             assert cd['calls']==cd['hits']==64 and cd['full']==0 and cd['bytes']>0
                             assert cd['hot']+cd['fallback']==cd['pages']
-                            if grouped:assert cd['spans'] and cd['pages'] and cd['batches']
+                            if grouped:assert cd['spans'] and cd['pages']==cd['native_blocks'] and cd['batches']
                             else:assert not(cd['spans'] or cd['pages'] or cd['batches'])
                             row['census']=cd
                         else:assert not ct
