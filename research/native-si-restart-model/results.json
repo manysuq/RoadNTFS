@@ -1,0 +1,32 @@
+{
+  "native_layout_bytes_compared": 12288,
+  "changed_home_bytes": 12,
+  "by_stander_bytes_exact": 3072,
+  "update_lsn": 1073160,
+  "previous_lsn": 1072648,
+  "sha256": {
+    "old": "ab6f1680c363f2591b67e580ebde143188bc4e3e81e833f9604cd28318bdf6e3",
+    "new": "4e5e5a073d1f8e1e15fda87cdcd000addda8525630639d7879f77d5e2e5593bc",
+    "intent": "bc898494aec96de52ae9d6463e79c8db98e65c894797d6754817ce39137167af"
+  },
+  "rows": 78872,
+  "outcomes": {
+    "C:L:R": 4096,
+    "C:N:N": 1,
+    "C:N:R": 4095,
+    "C:O:N": 1,
+    "C:O:R": 4095,
+    "F:checked": 3,
+    "F:failed": 21,
+    "H:A": 64,
+    "H:N": 192,
+    "I:A": 36864,
+    "I:N": 28672,
+    "L:O": 256,
+    "U:O": 64,
+    "U:R": 192,
+    "V:N": 1,
+    "V:R": 255
+  },
+  "limitations": "host-only semantic model; 512B sector and trusted complete before/reachable decision assumptions; no native producer/replay or actual I/O"
+}
