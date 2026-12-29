@@ -89,6 +89,7 @@ def kv(log,tag):
     return {k:int(v)for k,v in re.findall(r'(\w+)=(\d+)(?:\s|$)',found[0])}
 def run(args):
     assert os.geteuid()!=0 and args.module.is_file()and not args.module.is_symlink() and 1<=args.calls<=64 and args.trials>0
+    assert not args.second_session or (args.calls==1 and args.modes==['road']), 'bounded two clean sessions'
     k=Path(os.environ['RK_SWAP_MODULES']);ko=args.module.read_bytes()
     stock=[(Path(rel).name[:-4],0o100400,subprocess.check_output(['zstd','-dc',k/'kernel'/rel]),0,0)for rel in ('fs/nls/nls_utf8.ko.zst','fs/ntfs3/ntfs3.ko.zst')]
     with tempfile.TemporaryDirectory(prefix='rntfs-direct-native-clean-')as tmp:
@@ -149,9 +150,33 @@ def run(args):
                         assert nt.cli('ntfscat',str(im),'/'+name)==val
                     native_rd=rg.typed.native_init(w,k,native,[truth,r]);rg.base.runvm(k,im,native_rd,readonly=True)
                     assert im.read_bytes()==raw
+                    second=None;verify_truth=truth;verify_raw=raw
+                    if mode=='road' and args.second_session:
+                        # Reopen the already modified clean image using the
+                        # same original external pins, then another ordinary
+                        # write at a DIFFERENT location. No fault/cut or
+                        # synthetic dirty input. Independent oracle advances
+                        # actual current tags instead of resetting to seed.
+                        rd2=w/'second.gz';rd2.write_bytes(rg.typed.newc(entries+[('pressure',0o100400,b'1',0,0)]))
+                        with open(os.environ['POOL_TIMING_LOCK'],'a')as lk:
+                            fcntl.flock(lk,fcntl.LOCK_EX);second_log=rg.base.runvm(k,im,rd2)
+                        marks=[tuple(map(int,m))for m in re.findall(r'MATCH_PW (\d+) (\d+) (\d+) (\d+)',second_log)]
+                        assert len(marks)==1 and marks[0][0]==0
+                        cs=kv(second_log,'DIRECT_WRITER_SUMMARY');ms=kv(second_log,'DIRECT_WRITER_MOUNT')
+                        assert ms['initial']==0 and cs['rc']==cs['dirty']==0 and cs['guard_transitions']==2
+                        assert cs['metadata_pages']==6 and cs['checked_flushes']==3
+                        verify_truth=bytearray(truth);verify_truth[32*B:36*B]=sm.oracle.payload(1,4*B,True);verify_truth=bytes(verify_truth)
+                        verify_raw=im.read_bytes()
+                        want,mm=model(raw,f['ids'],verify_truth,[tuple(marks[0][2:4])])
+                        assert verify_raw==want and mm['guard_usa_before']==meta['guard_usa_after']
+                        e2=effect(verify_raw,f['ids']);assert tuple(e2['si'][1:3])==tuple(marks[0][2:4]) and e2['filename']==e2['i30']
+                        assert nt.cli('ntfscat',str(im),'/$LogFile')==log0
+                        n2=rg.typed.native_init(w,k,native,[verify_truth,r]);rg.base.runvm(k,im,n2,readonly=True)
+                        assert im.read_bytes()==verify_raw
+                        second=dict(counters=cs,meta=mm,effect=e2,postimage_sha256=sha(verify_raw),exact_image=True,native_readonly=True)
                     if mode=='road':
-                        verify=w/'verify.gz';verify.write_bytes(rg.typed.newc(entries+[('verify',0o100400,b'1',0,0),('expected',0o100400,truth,0,0)]))
-                        log2=rg.base.runvm(k,im,verify);assert 'DIRECT_REOPEN=PASS' in log2 and im.read_bytes()==raw
+                        verify=w/'verify.gz';verify.write_bytes(rg.typed.newc(entries+[('verify',0o100400,b'1',0,0),('expected',0o100400,verify_truth,0,0)]))
+                        log2=rg.base.runvm(k,im,verify);assert 'DIRECT_REOPEN=PASS' in log2 and im.read_bytes()==verify_raw
                         reopen=kv(log2,'DIRECT_WRITER_SUMMARY');mount=kv(log2,'DIRECT_WRITER_MOUNT')
                         assert mount['initial']==0 and reopen['rc']==reopen['dirty']==reopen['metadata_pages']==reopen['guard_transitions']==0
                     cpu,block=collect(log)
@@ -159,7 +184,7 @@ def run(args):
                         exact_image=mode=='road',native_readonly=True,direct_reopen=mode=='road',
                         seed_sha256=sha(seed),postimage_sha256=sha(raw),module_sha256=sha(ko if mode=='road'else stock[-1][2]),
                         guest_sha256=sha(exe),source_bytes=args.calls*4*B,pwrite_ns=[x[1]for x in measured],fsync_ns=fs,
-                        effect=e,counters=counters,meta=meta,reopen=reopen,cpu=cpu,block_ms=block,**io)
+                        effect=e,counters=counters,meta=meta,reopen=reopen,second_session=second,cpu=cpu,block_ms=block,**io)
                     rows.append(row);print('DIRECT_NATIVE_ROW '+json.dumps(row),flush=True)
                     if args.output:args.output.write_text(json.dumps(rows,indent=2)+'\n')
         print(json.dumps(rows,indent=2))
@@ -168,5 +193,5 @@ if __name__=='__main__':
     p.add_argument('--density',nargs='+',choices=['sparse','dense'],default=['sparse','dense'])
     p.add_argument('--modes',nargs='+',choices=['road','ntfs3'],default=['road','ntfs3'])
     p.add_argument('--calls',type=int,default=64);p.add_argument('--trials',type=int,default=1)
-    p.add_argument('--output',type=Path);run(p.parse_args())
+    p.add_argument('--second-session',action='store_true');p.add_argument('--output',type=Path);run(p.parse_args())
 
