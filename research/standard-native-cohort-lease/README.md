@@ -180,3 +180,74 @@ remount attempts (no kernel warnings in the harness).
 
 [Owned ordinary errors](results/errors-owned.json) · [copy control](results/errors-copy.json) ·
 [owned + separate shadow errors](results/errors-owned-shadow.json) · [guard errors](results/guard-errors.json).
+
+## Counterbalanced speed qualification and decision
+
+All **64/64 timing arms** passed the exact verification and complete matrix
+validator. Four rotated repetitions for each namespace/group; every mode
+occupies each of the four positions exactly once. Every arm makes the same
+64 disjoint/scattered 16-KiB pwrite calls (1 MiB) with the same fixture
+seed, followed by fsync per one or per four calls. No shadow or tracing
+overhead in the timing runs. All 48 Road arms use the same new module
+binary and every Road mode has exact raw postimage, native read-only and
+clean original-pin ordinary reopen. Stock ntfs3 provides a matching
+logical workload control; its different metadata/guard obligations are
+not an assertion of equal durability.
+
+Median elapsed time (ms, lower better; warm measurement includes
+the complete fixture's sync/drain path as before):
+
+| Workload / namespace | Old compiled wave | #92 typed copy | #93 typed owner | Stock ntfs3 |
+|---|---:|---:|---:|---:|
+| g1 sparse | 125.27 | 139.41 | 144.02 | 85.45 |
+| g1 dense | 162.39 | 154.97 | 136.25 | 94.93 |
+| g4 sparse | 65.49 | 69.49 | 74.51 | 54.37 |
+| g4 dense | 72.90 | 77.51 | 67.66 | 50.25 |
+
+Owner / old compiled warm time paired ratios across all 16 matched sets:
+0.6438–1.3497 (median 1.0979; 6/16 faster). Owner / #92 copy:
+0.7026–1.3973 (median 0.9644; 10/16 faster). Owner / stock
+0.7365–2.1357 (median 1.3883; 3/16 faster). Namespace medians
+suggest improvement versus old in dense cases and regression in sparse
+cases, not a consistent gain across repetitions. Do not select only the
+best samples. The unchanged actual DATA call timing, unchanged capture
+timing, and metadata I/O timing also vary substantially between arms;
+there is no basis to assign each timing difference to ownership alone.
+
+All three Road paths use exactly 3,104 written sectors / 66 flushes
+(g1) and 2,336 sectors / 18 flushes (g4), in every timing arm. Stock
+uses 2,976–3,072 sectors / 65 flushes (g1), 2,304 / 17 (g4).
+The two Road opening/closing guard transitions and every ordinary
+checked durability boundary are still counted. The owner's retained
+metadata engine is deterministically 9,504 B versus 17,688 B in #92
+and 44,840 B old (46.27% and 78.80% reductions, respectively); the
+complete common expected cohort remains allocated. These are storage
+and actual-copy-removal results, **not** a throughput or total RAM claim.
+
+Observed component medians (ms across all epochs including guard where
+indicated), old / copy / owner:
+
+| Workload | All producer preparation | Recurring stamp preparation | Stamp actual apply | Unchanged DATA calls |
+|---|---:|---:|---:|---:|
+| g1 sparse | 5.57 / 5.59 / 9.03 | 4.29 / 4.94 / 8.23 | 43.07 / 53.72 / 51.68 | 28.13 / 26.75 / 30.48 |
+| g1 dense | 6.69 / 6.41 / 5.49 | 5.33 / 5.83 / 4.81 | 61.32 / 57.20 / 49.88 | 36.71 / 32.87 / 30.02 |
+| g4 sparse | 3.86 / 3.52 / 3.38 | 2.60 / 2.87 / 2.66 | 12.48 / 14.25 / 14.71 | 12.56 / 13.13 / 14.42 |
+| g4 dense | 4.03 / 3.01 / 3.41 | 2.25 / 2.44 / 2.75 | 13.38 / 15.39 / 13.25 | 12.68 / 16.81 / 12.73 |
+
+Warm latency includes far more than private producer preparation.
+Eliminating the predecessor copy is an architectural simplification with
+measured storage benefit; remaining actual metadata apply, checks,
+and flushes are still much larger than copy preparation for g1.
+The owner is **not promoted** to default or adopted as the speed
+baseline. Keep old compiled wave as the speed comparator and preserve
+the owned design as independently verified opt-in research. The next
+substantial candidate is a transaction-scoped checked pin/lifetime
+for the selected native metadata objects, avoiding duplicate cache
+access/representation while retaining the real predecessor and successor
+comparisons and checked completion/fences. Do not replace physical checks
+with expected-cohort equality, or reinterpret dirty refusal as recovery.
+No real device, arbitrary native writable operation, forced-crash
+recovery, or generic filesystem speed is established here.
+
+[Raw g1](results/matrix-g1.json) · [g1 matched summary](results/matrix-g1-summary.json) ·
+[Raw g4](results/matrix-g4.json) · [g4 matched summary](results/matrix-g4-summary.json).
