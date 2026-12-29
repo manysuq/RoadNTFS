@@ -1,0 +1,99 @@
+{
+  "base": "3dd7fbd437cd6e11b1cbf9af3c7e48c470b2d637",
+  "toolchain": "Arch 7.3.8-arch1-1 guest, Rust 1.100.1, QEMU 10.0.13 TCG; GCC/pahole host version warnings",
+  "experiments": {
+    "standard-pair-writeback": {
+      "module_sha256": "f375c9b2a0adc25b59525c63ef4d74630bbdd68fd8373d8ef2cae29a1d3e5bcb",
+      "source_sha256": {
+        "fault.py": "2283c0874bc9ac9f1e75fe20485a8e1cc5f2c0092d93141d6d6a9d206e7a1eb6",
+        "fault_guest.c": "234c0278465063463c49517996f1f4cccd739c8bf745dcc701eb3f9d19fe9798",
+        "pair_writeback.h": "31af9ffa9f369cfd02da93251d1eff98e3d29e51b79245fab83c29c686ed3451",
+        "stage.py": "93a9fb83a8d22623966fa6d668f3d587869ffbe485f3fb1b5d45424d440eb1ea"
+      },
+      "result_sha256": {
+        "faults.json": "c021f2074b5e5c725440d461f23009e3fe04e17c5d9ddbaf37fe74b28cdd222d",
+        "full-shadow.json": "d7235d0d2306917f5917f1803019596283ad6ac504e2a4821aff0a532164430d",
+        "matrix.json": "76fec9b0b006bb5256bf0a5fdb0e222513cda659d818f8907a7b64c838c32c75",
+        "two-shadow.json": "e999aa527450d25b7557b58fe5da68b4dd31a43fde643438b5efc506a319a154"
+      }
+    },
+    "standard-bound-selected": {
+      "module_sha256": "fdf80e14a80da8407d5df64dacd4dcc856adc9151de2634210d6fc2fde1ddc70",
+      "source_sha256": {
+        "bound_capture.rs": "559ae74fab58692e67aa5169329bfca66d32c5b68937a5dc0cd28471d4db4ace",
+        "bound_ffi.rs": "33af837d84358de63632b2179872c6b84fe94272c1cb4f752a5671e6f5662628",
+        "selected_parent.rs": "f053fa28ddce63c775fff3fa317f112c535b7e4ae1f363c2de22adca290ea6b7",
+        "stage.py": "0ccbd09a8bab683c45d9210c99309b64489dac6e06fcb8996bdd8e9d0f4e975c"
+      },
+      "result_sha256": {
+        "factorial.json": "8e2e80bc637e02357fc41731bcd2f3346e3ff7b889dae6fbd8bb3ea964b5236b",
+        "faults.json": "71f26a5efb7ab2c6748bf2af65802a76f01ec8daf3b8afde81369df1bf558854",
+        "full-shadow.json": "f2e774fed4fd43d56e3399edef32d3f3b2776ef0e1d7374e088e37a422938ffa",
+        "two-shadow.json": "80e3e74a466ba053f40043f0ea844a84fc8a698872525df702fd4410da81013b"
+      }
+    },
+    "standard-raw-stamp": {
+      "module_sha256": "2544cbb5b4d21f055392de7ed065e22d8b19f270a22956832a45e9f1c1a48c19",
+      "source_sha256": {
+        "raw_capture.rs": "5fab0495897207671fc09efba5834c8fe61ff4101acdee5174f11cbbdc18044a",
+        "raw_ffi.rs": "0b976582a6ffc6fc480d31fbf94a67cf76a01a4990097f27f8b1522ebe841ed7",
+        "raw_file.rs": "5cef6b33111b0b53efd35bb78aaca7634350eb50c1dbfaec9facf246ed05aa3c",
+        "stage.py": "56ecdf9b70235be6a0dd7c9dacce0a5591fa5641bd9df3616f045c188908823a"
+      },
+      "result_sha256": {
+        "faults.json": "93f434b597f951cba0dadad79c1633c49fd0d72aedf99eb97b735dbb96df374f",
+        "full-shadow.json": "822c5ddb2b57dfa4114120e93ccbcdb2277059ab4d438caf959c08602ae8fedb",
+        "matrix.json": "1a511800f102136887c139c88643b9a4b774d1f7cb37a082c818417f2d3d3b75",
+        "two-shadow.json": "78cfcf99ba22a4567abd2092b8db40887494f11617a85ed4be9e04820d164c03"
+      }
+    },
+    "standard-coherent-wave": {
+      "module_sha256": "e1f34bddbec13cf263c9815cdb6b9a059990e9243c45562352445c1e1a81b571",
+      "source_sha256": {
+        "stage.py": "834c5dad1d77f2a12eb35dfe3a92c45c960aa889b989dcb36dba541032b3fd63",
+        "wave.h": "7a9f0caa6c19b14854e4d3ea8c989b6db125ff340b8cd824d38626af39a3ad2f"
+      },
+      "result_sha256": {
+        "faults.json": "9987644d193e120b1b7116ef27ccf57f5e66d02fe064f74da2080024f20ed60d",
+        "full-shadow.json": "77536e2dc0b70c53c6589c6abd348c8711008ffcf4f3508b1e866f669e3fefc5",
+        "matrix.json": "723d52bba63c8faf66313a259a390553d3f67552c720854f54bcc794fab573a0",
+        "trace-pressure-v2.json": "d5f2f3388d27dae6923d4828ca22568c901db812a077a87793872c0cf3303efe",
+        "two-shadow.json": "fd298129705e850296b885a3c5b86ad736eb87b8cfbd487f6819f1ad8a76bba2"
+      }
+    },
+    "standard-compiled-stamp": {
+      "module_sha256": "83be7dd8015e335244b2130e98a712e7616ca3847deabac9862cd3bd0c4bb55d",
+      "source_sha256": {
+        "capture.rs": "5cb14e1046a8e4558ea38556adb6c84a9477773435abbf716672416b24fd44e8",
+        "ffi.rs": "588916b19abb954fcdfe60fb0dae8b648909d105a43f396bf04b5bb090076251",
+        "guard.rs": "6dcd5e3a1bd249e87f365aa29c7a7362e28063fed380582e86941304789865e0",
+        "index.rs": "bd70460ff7468a9aef740b1dbb5e8178a80fe5460200f2e70c6a32c4a4bc2b46",
+        "stage.py": "2323675b92db34ceecd564ce4461ffcef1cd690970e739e15ab179028ebf65d3"
+      },
+      "result_sha256": {
+        "faults.json": "da6021ba0d16346c9c0b963507b7bc447a96017dd64897b811f633d8957628f2",
+        "full-shadow.json": "c94ea06551fd7a57326af648a472d46f0edded9f4903be7a3c75341aea2ed56b",
+        "matrix.json": "433edaeb1a7134a2c3c067adb7ac683aa8eb3d00f9270a5a2c14ec750ab127f4",
+        "two-shadow.json": "d0d6134b475a256a3332f0b8f96ca518ed52d2114dec2abf53134228ac14b3f0"
+      }
+    },
+    "standard-scatter-epochs": {
+      "module_sha256": "9d0866705e1a8f490bee1afc61938f513722ec6526c5eafd81f4d49cce6e72c5",
+      "source_sha256": {
+        "fault.py": "6231be055bddaf155e2435cd7bdee9a8f563258273e6eb7f8111cbcaa0281d38",
+        "stage.py": "b6e633f23e2516477bb5883fda20533ac105301e2425cab3f59d6a973d7ab0e1"
+      },
+      "result_sha256": {
+        "faults.json": "e31567c4149a887727de1e30d602449d96bba7708a8c568d78bdf3d49b0e5e91",
+        "full-shadow.json": "c24fc842485abb50cf1596107bd725bb4b92cdafc1ca962134bf2ff3be4019b3",
+        "matrix-g16.json": "916a3775075d80b0b57b262e7b8d0505b4cb8f02961b11d8d5db44383656e9f2",
+        "matrix-g4.json": "a0b710726c38b7dc598e3d52743ece32995dd0df090cd77e5b67640c8ca9e571",
+        "member-cap.json": "01dc6eaa3b1f5d99e31c7f873ffc9fbd2a082172881a901db4cf55b36bcf1fe6",
+        "page-cap.json": "4c5b8565ca56a1496523cc6e5e5cf088ee1e24d40f7362c4f7b20c41a500f9a8",
+        "smoke-shadow.json": "6fca59e7a04d455e057a4b9b40f304fee9b66bd40cc053534e76ef9b1c3da74b"
+      }
+    }
+  },
+  "runner_sha256": "072c5db94eb85b01cad32c76607b15a03127e10d5db64a042d2187cd1e327524",
+  "guest_timeout_diagnostics_sha256": "954d943406948178d8e485f34ae76a8b0d01191f7c31063a26962d1d58b4e6f6"
+}

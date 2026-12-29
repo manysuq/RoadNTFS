@@ -1,0 +1,982 @@
+[
+  {
+    "case": "sparse",
+    "fault": "data-first",
+    "locations": {
+      "file": 81920,
+      "indx": 16797696,
+      "data-first": 69337088,
+      "data-last": 72482816
+    },
+    "data_positions": {
+      "32": 69337088,
+      "181": 69947392,
+      "413": 70897664,
+      "800": 72482816
+    },
+    "dirty_primary": 16384,
+    "dirty_mirror": 67104768,
+    "result": {
+      "first_errno": 5,
+      "second_errno": 5,
+      "next_write_errno": 5,
+      "close_rc": 0,
+      "close_errno": 0,
+      "reopen_errno": 117,
+      "mtime": 136444736002250000,
+      "ctime": 136444736002250000
+    },
+    "writer": {
+      "rc": -5,
+      "dirty": 1,
+      "calls": 0,
+      "compare_ns": 0,
+      "bytes": 0,
+      "pages": 0,
+      "hot": 0,
+      "fallback": 0,
+      "batches": 0,
+      "prepare_ns": 2900423,
+      "metadata_ns": 41598995,
+      "metadata_pages": 2,
+      "checked_flushes": 1,
+      "guard_transitions": 1
+    },
+    "pair": {
+      "enabled": 1,
+      "epochs": 0,
+      "completed": 0,
+      "errors": 0,
+      "submits": 0,
+      "waits": 0,
+      "pending_at_second": 0,
+      "pin_ns": 0,
+      "dirty_ns": 0,
+      "submit_ns": 0,
+      "join_ns": 0,
+      "flush_ns": 0
+    },
+    "bound": {
+      "enabled": 1,
+      "bytes": 424,
+      "work": 6336,
+      "init_ns": 1399796,
+      "calls": 1,
+      "ns": 1819712,
+      "local_shadow_calls": 0,
+      "local_shadow_ns": 0
+    },
+    "raw_stamp": {
+      "enabled": 1,
+      "bytes": 712,
+      "init_ns": 853632,
+      "calls": 1,
+      "ns": 1808846,
+      "bound_shadow_calls": 0,
+      "bound_shadow_ns": 0
+    },
+    "standard": {
+      "rc": -5,
+      "batches": 0,
+      "pages": 0,
+      "members": 0,
+      "errors": 2,
+      "fill_reads": 0
+    },
+    "outcomes": {
+      "file": "old",
+      "indx": "old",
+      "32": "old",
+      "181": "new",
+      "413": "new",
+      "800": "new"
+    },
+    "exact_raw": true,
+    "module_sha256": "9d0866705e1a8f490bee1afc61938f513722ec6526c5eafd81f4d49cce6e72c5",
+    "postimage_sha256": "59b5f563ae06a94b32afbb71958fcb7d482c5f895876d44fa221bf6c3b4ad17b",
+    "guest_sha256": "34cbcbced5244ef2ab251e0c54c3af5fa1311879cbe97f267d2152bae7eda0a9",
+    "cfg": "[inject-error]\nevent = \"write_aio\"\niotype = \"write\"\nerrno = \"5\"\nonce = \"on\"\nimmediately = \"on\"\nsector = \"135424\"\n"
+  },
+  {
+    "case": "sparse",
+    "fault": "data-last",
+    "locations": {
+      "file": 81920,
+      "indx": 16797696,
+      "data-first": 69337088,
+      "data-last": 72482816
+    },
+    "data_positions": {
+      "32": 69337088,
+      "181": 69947392,
+      "413": 70897664,
+      "800": 72482816
+    },
+    "dirty_primary": 16384,
+    "dirty_mirror": 67104768,
+    "result": {
+      "first_errno": 5,
+      "second_errno": 5,
+      "next_write_errno": 5,
+      "close_rc": 0,
+      "close_errno": 0,
+      "reopen_errno": 117,
+      "mtime": 136444736002641567,
+      "ctime": 136444736002641567
+    },
+    "writer": {
+      "rc": -5,
+      "dirty": 1,
+      "calls": 0,
+      "compare_ns": 0,
+      "bytes": 0,
+      "pages": 0,
+      "hot": 0,
+      "fallback": 0,
+      "batches": 0,
+      "prepare_ns": 3211356,
+      "metadata_ns": 37124502,
+      "metadata_pages": 2,
+      "checked_flushes": 1,
+      "guard_transitions": 1
+    },
+    "pair": {
+      "enabled": 1,
+      "epochs": 0,
+      "completed": 0,
+      "errors": 0,
+      "submits": 0,
+      "waits": 0,
+      "pending_at_second": 0,
+      "pin_ns": 0,
+      "dirty_ns": 0,
+      "submit_ns": 0,
+      "join_ns": 0,
+      "flush_ns": 0
+    },
+    "bound": {
+      "enabled": 1,
+      "bytes": 424,
+      "work": 6336,
+      "init_ns": 1338423,
+      "calls": 1,
+      "ns": 2133483,
+      "local_shadow_calls": 0,
+      "local_shadow_ns": 0
+    },
+    "raw_stamp": {
+      "enabled": 1,
+      "bytes": 712,
+      "init_ns": 952896,
+      "calls": 1,
+      "ns": 2122016,
+      "bound_shadow_calls": 0,
+      "bound_shadow_ns": 0
+    },
+    "standard": {
+      "rc": -5,
+      "batches": 0,
+      "pages": 0,
+      "members": 0,
+      "errors": 2,
+      "fill_reads": 0
+    },
+    "outcomes": {
+      "file": "old",
+      "indx": "old",
+      "32": "new",
+      "181": "new",
+      "413": "new",
+      "800": "old"
+    },
+    "exact_raw": true,
+    "module_sha256": "9d0866705e1a8f490bee1afc61938f513722ec6526c5eafd81f4d49cce6e72c5",
+    "postimage_sha256": "4d808ccf52ed2482a6e99de3651d8f0d37c604417c509be63e985929aa46b0eb",
+    "guest_sha256": "34cbcbced5244ef2ab251e0c54c3af5fa1311879cbe97f267d2152bae7eda0a9",
+    "cfg": "[inject-error]\nevent = \"write_aio\"\niotype = \"write\"\nerrno = \"5\"\nonce = \"on\"\nimmediately = \"on\"\nsector = \"141568\"\n"
+  },
+  {
+    "case": "sparse",
+    "fault": "file",
+    "locations": {
+      "file": 81920,
+      "indx": 16797696,
+      "data-first": 69337088,
+      "data-last": 72482816
+    },
+    "data_positions": {
+      "32": 69337088,
+      "181": 69947392,
+      "413": 70897664,
+      "800": 72482816
+    },
+    "dirty_primary": 16384,
+    "dirty_mirror": 67104768,
+    "result": {
+      "first_errno": 5,
+      "second_errno": 5,
+      "next_write_errno": 5,
+      "close_rc": 0,
+      "close_errno": 0,
+      "reopen_errno": 117,
+      "mtime": 136444736001557278,
+      "ctime": 136444736001557278
+    },
+    "writer": {
+      "rc": -5,
+      "dirty": 1,
+      "calls": 0,
+      "compare_ns": 0,
+      "bytes": 0,
+      "pages": 0,
+      "hot": 0,
+      "fallback": 0,
+      "batches": 0,
+      "prepare_ns": 3945965,
+      "metadata_ns": 41130666,
+      "metadata_pages": 2,
+      "checked_flushes": 1,
+      "guard_transitions": 1
+    },
+    "pair": {
+      "enabled": 1,
+      "epochs": 1,
+      "completed": 0,
+      "errors": 1,
+      "submits": 2,
+      "waits": 2,
+      "pending_at_second": 1,
+      "pin_ns": 221141,
+      "dirty_ns": 181923,
+      "submit_ns": 783813,
+      "join_ns": 578520,
+      "flush_ns": 0
+    },
+    "bound": {
+      "enabled": 1,
+      "bytes": 424,
+      "work": 6336,
+      "init_ns": 1139305,
+      "calls": 1,
+      "ns": 2640873,
+      "local_shadow_calls": 0,
+      "local_shadow_ns": 0
+    },
+    "raw_stamp": {
+      "enabled": 1,
+      "bytes": 712,
+      "init_ns": 850573,
+      "calls": 1,
+      "ns": 2629716,
+      "bound_shadow_calls": 0,
+      "bound_shadow_ns": 0
+    },
+    "standard": {
+      "rc": -5,
+      "batches": 0,
+      "pages": 0,
+      "members": 0,
+      "errors": 2,
+      "fill_reads": 0
+    },
+    "outcomes": {
+      "file": "old",
+      "indx": "new",
+      "32": "new",
+      "181": "new",
+      "413": "new",
+      "800": "new"
+    },
+    "exact_raw": true,
+    "module_sha256": "9d0866705e1a8f490bee1afc61938f513722ec6526c5eafd81f4d49cce6e72c5",
+    "postimage_sha256": "5cb684da38ef8c6abcd909cf3f5f70ec50a6a98cca2de164ea17c5e44d73c898",
+    "guest_sha256": "34cbcbced5244ef2ab251e0c54c3af5fa1311879cbe97f267d2152bae7eda0a9",
+    "cfg": "[inject-error]\nevent = \"write_aio\"\niotype = \"write\"\nerrno = \"5\"\nonce = \"on\"\nimmediately = \"on\"\nsector = \"160\"\n"
+  },
+  {
+    "case": "sparse",
+    "fault": "indx",
+    "locations": {
+      "file": 81920,
+      "indx": 16797696,
+      "data-first": 69337088,
+      "data-last": 72482816
+    },
+    "data_positions": {
+      "32": 69337088,
+      "181": 69947392,
+      "413": 70897664,
+      "800": 72482816
+    },
+    "dirty_primary": 16384,
+    "dirty_mirror": 67104768,
+    "result": {
+      "first_errno": 5,
+      "second_errno": 5,
+      "next_write_errno": 5,
+      "close_rc": 0,
+      "close_errno": 0,
+      "reopen_errno": 117,
+      "mtime": 136444736001537395,
+      "ctime": 136444736001537395
+    },
+    "writer": {
+      "rc": -5,
+      "dirty": 1,
+      "calls": 0,
+      "compare_ns": 0,
+      "bytes": 0,
+      "pages": 0,
+      "hot": 0,
+      "fallback": 0,
+      "batches": 0,
+      "prepare_ns": 3401891,
+      "metadata_ns": 35834328,
+      "metadata_pages": 2,
+      "checked_flushes": 1,
+      "guard_transitions": 1
+    },
+    "pair": {
+      "enabled": 1,
+      "epochs": 1,
+      "completed": 0,
+      "errors": 1,
+      "submits": 2,
+      "waits": 2,
+      "pending_at_second": 1,
+      "pin_ns": 302260,
+      "dirty_ns": 183063,
+      "submit_ns": 417102,
+      "join_ns": 573355,
+      "flush_ns": 0
+    },
+    "bound": {
+      "enabled": 1,
+      "bytes": 424,
+      "work": 6336,
+      "init_ns": 1169103,
+      "calls": 1,
+      "ns": 2309252,
+      "local_shadow_calls": 0,
+      "local_shadow_ns": 0
+    },
+    "raw_stamp": {
+      "enabled": 1,
+      "bytes": 712,
+      "init_ns": 963937,
+      "calls": 1,
+      "ns": 2295120,
+      "bound_shadow_calls": 0,
+      "bound_shadow_ns": 0
+    },
+    "standard": {
+      "rc": -5,
+      "batches": 0,
+      "pages": 0,
+      "members": 0,
+      "errors": 2,
+      "fill_reads": 0
+    },
+    "outcomes": {
+      "file": "new",
+      "indx": "old",
+      "32": "new",
+      "181": "new",
+      "413": "new",
+      "800": "new"
+    },
+    "exact_raw": true,
+    "module_sha256": "9d0866705e1a8f490bee1afc61938f513722ec6526c5eafd81f4d49cce6e72c5",
+    "postimage_sha256": "1e7ef60ca7b4895ae2e04fb12cda538f6ee0164ef7da8ffc3afd663445a6135b",
+    "guest_sha256": "34cbcbced5244ef2ab251e0c54c3af5fa1311879cbe97f267d2152bae7eda0a9",
+    "cfg": "[inject-error]\nevent = \"write_aio\"\niotype = \"write\"\nerrno = \"5\"\nonce = \"on\"\nimmediately = \"on\"\nsector = \"32808\"\n"
+  },
+  {
+    "case": "sparse",
+    "fault": "flush",
+    "locations": {
+      "file": 81920,
+      "indx": 16797696,
+      "data-first": 69337088,
+      "data-last": 72482816
+    },
+    "data_positions": {
+      "32": 69337088,
+      "181": 69947392,
+      "413": 70897664,
+      "800": 72482816
+    },
+    "dirty_primary": 16384,
+    "dirty_mirror": 67104768,
+    "result": {
+      "first_errno": 5,
+      "second_errno": 5,
+      "next_write_errno": 5,
+      "close_rc": 0,
+      "close_errno": 0,
+      "reopen_errno": 117,
+      "mtime": 136444736001697483,
+      "ctime": 136444736001697483
+    },
+    "writer": {
+      "rc": -5,
+      "dirty": 1,
+      "calls": 0,
+      "compare_ns": 0,
+      "bytes": 0,
+      "pages": 0,
+      "hot": 0,
+      "fallback": 0,
+      "batches": 0,
+      "prepare_ns": 2989415,
+      "metadata_ns": 42202559,
+      "metadata_pages": 4,
+      "checked_flushes": 1,
+      "guard_transitions": 1
+    },
+    "pair": {
+      "enabled": 1,
+      "epochs": 1,
+      "completed": 1,
+      "errors": 0,
+      "submits": 2,
+      "waits": 2,
+      "pending_at_second": 1,
+      "pin_ns": 243042,
+      "dirty_ns": 121972,
+      "submit_ns": 221179,
+      "join_ns": 378524,
+      "flush_ns": 1213259
+    },
+    "bound": {
+      "enabled": 1,
+      "bytes": 424,
+      "work": 6336,
+      "init_ns": 1208301,
+      "calls": 1,
+      "ns": 1850698,
+      "local_shadow_calls": 0,
+      "local_shadow_ns": 0
+    },
+    "raw_stamp": {
+      "enabled": 1,
+      "bytes": 712,
+      "init_ns": 891238,
+      "calls": 1,
+      "ns": 1839611,
+      "bound_shadow_calls": 0,
+      "bound_shadow_ns": 0
+    },
+    "standard": {
+      "rc": -5,
+      "batches": 0,
+      "pages": 0,
+      "members": 0,
+      "errors": 2,
+      "fill_reads": 0
+    },
+    "outcomes": {
+      "file": "new",
+      "indx": "new",
+      "32": "new",
+      "181": "new",
+      "413": "new",
+      "800": "new"
+    },
+    "exact_raw": true,
+    "module_sha256": "9d0866705e1a8f490bee1afc61938f513722ec6526c5eafd81f4d49cce6e72c5",
+    "postimage_sha256": "91dc47fb564ed1e5b7ca427c263abfab2f822315397d6943605a42d774125a1f",
+    "guest_sha256": "34cbcbced5244ef2ab251e0c54c3af5fa1311879cbe97f267d2152bae7eda0a9",
+    "cfg": "[set-state]\nevent = \"flush_to_disk\"\nstate = \"1\"\nnew_state = \"2\"\n\n[inject-error]\nevent = \"flush_to_disk\"\nstate = \"2\"\niotype = \"flush\"\nerrno = \"5\"\nonce = \"on\"\nimmediately = \"on\"\n"
+  },
+  {
+    "case": "dense",
+    "fault": "data-first",
+    "locations": {
+      "file": 81920,
+      "indx": 92475392,
+      "data-first": 69337088,
+      "data-last": 72482816
+    },
+    "data_positions": {
+      "32": 69337088,
+      "181": 69947392,
+      "413": 70897664,
+      "800": 72482816
+    },
+    "dirty_primary": 16384,
+    "dirty_mirror": 67104768,
+    "result": {
+      "first_errno": 5,
+      "second_errno": 5,
+      "next_write_errno": 5,
+      "close_rc": 0,
+      "close_errno": 0,
+      "reopen_errno": 117,
+      "mtime": 136444736004781971,
+      "ctime": 136444736004781971
+    },
+    "writer": {
+      "rc": -5,
+      "dirty": 1,
+      "calls": 0,
+      "compare_ns": 0,
+      "bytes": 0,
+      "pages": 0,
+      "hot": 0,
+      "fallback": 0,
+      "batches": 0,
+      "prepare_ns": 3418203,
+      "metadata_ns": 40823295,
+      "metadata_pages": 2,
+      "checked_flushes": 1,
+      "guard_transitions": 1
+    },
+    "pair": {
+      "enabled": 1,
+      "epochs": 0,
+      "completed": 0,
+      "errors": 0,
+      "submits": 0,
+      "waits": 0,
+      "pending_at_second": 0,
+      "pin_ns": 0,
+      "dirty_ns": 0,
+      "submit_ns": 0,
+      "join_ns": 0,
+      "flush_ns": 0
+    },
+    "bound": {
+      "enabled": 1,
+      "bytes": 424,
+      "work": 6336,
+      "init_ns": 1290493,
+      "calls": 1,
+      "ns": 2252336,
+      "local_shadow_calls": 0,
+      "local_shadow_ns": 0
+    },
+    "raw_stamp": {
+      "enabled": 1,
+      "bytes": 712,
+      "init_ns": 1141230,
+      "calls": 1,
+      "ns": 2240819,
+      "bound_shadow_calls": 0,
+      "bound_shadow_ns": 0
+    },
+    "standard": {
+      "rc": -5,
+      "batches": 0,
+      "pages": 0,
+      "members": 0,
+      "errors": 2,
+      "fill_reads": 0
+    },
+    "outcomes": {
+      "file": "old",
+      "indx": "old",
+      "32": "old",
+      "181": "new",
+      "413": "new",
+      "800": "new"
+    },
+    "exact_raw": true,
+    "module_sha256": "9d0866705e1a8f490bee1afc61938f513722ec6526c5eafd81f4d49cce6e72c5",
+    "postimage_sha256": "d82ac4f3987cc75eccb0c3b307ff6b6863a52e9a7bd990a28855ee0e3bbab2c4",
+    "guest_sha256": "34cbcbced5244ef2ab251e0c54c3af5fa1311879cbe97f267d2152bae7eda0a9",
+    "cfg": "[inject-error]\nevent = \"write_aio\"\niotype = \"write\"\nerrno = \"5\"\nonce = \"on\"\nimmediately = \"on\"\nsector = \"135424\"\n"
+  },
+  {
+    "case": "dense",
+    "fault": "data-last",
+    "locations": {
+      "file": 81920,
+      "indx": 92475392,
+      "data-first": 69337088,
+      "data-last": 72482816
+    },
+    "data_positions": {
+      "32": 69337088,
+      "181": 69947392,
+      "413": 70897664,
+      "800": 72482816
+    },
+    "dirty_primary": 16384,
+    "dirty_mirror": 67104768,
+    "result": {
+      "first_errno": 5,
+      "second_errno": 5,
+      "next_write_errno": 5,
+      "close_rc": 0,
+      "close_errno": 0,
+      "reopen_errno": 117,
+      "mtime": 136444736004200000,
+      "ctime": 136444736004200000
+    },
+    "writer": {
+      "rc": -5,
+      "dirty": 1,
+      "calls": 0,
+      "compare_ns": 0,
+      "bytes": 0,
+      "pages": 0,
+      "hot": 0,
+      "fallback": 0,
+      "batches": 0,
+      "prepare_ns": 3350106,
+      "metadata_ns": 34962051,
+      "metadata_pages": 2,
+      "checked_flushes": 1,
+      "guard_transitions": 1
+    },
+    "pair": {
+      "enabled": 1,
+      "epochs": 0,
+      "completed": 0,
+      "errors": 0,
+      "submits": 0,
+      "waits": 0,
+      "pending_at_second": 0,
+      "pin_ns": 0,
+      "dirty_ns": 0,
+      "submit_ns": 0,
+      "join_ns": 0,
+      "flush_ns": 0
+    },
+    "bound": {
+      "enabled": 1,
+      "bytes": 424,
+      "work": 6336,
+      "init_ns": 1213096,
+      "calls": 1,
+      "ns": 2341816,
+      "local_shadow_calls": 0,
+      "local_shadow_ns": 0
+    },
+    "raw_stamp": {
+      "enabled": 1,
+      "bytes": 712,
+      "init_ns": 869131,
+      "calls": 1,
+      "ns": 2330930,
+      "bound_shadow_calls": 0,
+      "bound_shadow_ns": 0
+    },
+    "standard": {
+      "rc": -5,
+      "batches": 0,
+      "pages": 0,
+      "members": 0,
+      "errors": 2,
+      "fill_reads": 0
+    },
+    "outcomes": {
+      "file": "old",
+      "indx": "old",
+      "32": "new",
+      "181": "new",
+      "413": "new",
+      "800": "old"
+    },
+    "exact_raw": true,
+    "module_sha256": "9d0866705e1a8f490bee1afc61938f513722ec6526c5eafd81f4d49cce6e72c5",
+    "postimage_sha256": "9bbfef161e5fd43ff4697936bb5b2222718c4b4476e0ec513300aa218f24e9da",
+    "guest_sha256": "34cbcbced5244ef2ab251e0c54c3af5fa1311879cbe97f267d2152bae7eda0a9",
+    "cfg": "[inject-error]\nevent = \"write_aio\"\niotype = \"write\"\nerrno = \"5\"\nonce = \"on\"\nimmediately = \"on\"\nsector = \"141568\"\n"
+  },
+  {
+    "case": "dense",
+    "fault": "file",
+    "locations": {
+      "file": 81920,
+      "indx": 92475392,
+      "data-first": 69337088,
+      "data-last": 72482816
+    },
+    "data_positions": {
+      "32": 69337088,
+      "181": 69947392,
+      "413": 70897664,
+      "800": 72482816
+    },
+    "dirty_primary": 16384,
+    "dirty_mirror": 67104768,
+    "result": {
+      "first_errno": 5,
+      "second_errno": 5,
+      "next_write_errno": 5,
+      "close_rc": 0,
+      "close_errno": 0,
+      "reopen_errno": 117,
+      "mtime": 136444736003180000,
+      "ctime": 136444736003180000
+    },
+    "writer": {
+      "rc": -5,
+      "dirty": 1,
+      "calls": 0,
+      "compare_ns": 0,
+      "bytes": 0,
+      "pages": 0,
+      "hot": 0,
+      "fallback": 0,
+      "batches": 0,
+      "prepare_ns": 3647039,
+      "metadata_ns": 45007923,
+      "metadata_pages": 2,
+      "checked_flushes": 1,
+      "guard_transitions": 1
+    },
+    "pair": {
+      "enabled": 1,
+      "epochs": 1,
+      "completed": 0,
+      "errors": 1,
+      "submits": 2,
+      "waits": 2,
+      "pending_at_second": 1,
+      "pin_ns": 407420,
+      "dirty_ns": 85258,
+      "submit_ns": 1526104,
+      "join_ns": 1374323,
+      "flush_ns": 0
+    },
+    "bound": {
+      "enabled": 1,
+      "bytes": 424,
+      "work": 6336,
+      "init_ns": 1189600,
+      "calls": 1,
+      "ns": 2451199,
+      "local_shadow_calls": 0,
+      "local_shadow_ns": 0
+    },
+    "raw_stamp": {
+      "enabled": 1,
+      "bytes": 712,
+      "init_ns": 903882,
+      "calls": 1,
+      "ns": 2438891,
+      "bound_shadow_calls": 0,
+      "bound_shadow_ns": 0
+    },
+    "standard": {
+      "rc": -5,
+      "batches": 0,
+      "pages": 0,
+      "members": 0,
+      "errors": 2,
+      "fill_reads": 0
+    },
+    "outcomes": {
+      "file": "old",
+      "indx": "new",
+      "32": "new",
+      "181": "new",
+      "413": "new",
+      "800": "new"
+    },
+    "exact_raw": true,
+    "module_sha256": "9d0866705e1a8f490bee1afc61938f513722ec6526c5eafd81f4d49cce6e72c5",
+    "postimage_sha256": "cadf68ff591e8ee7632902908e4686105796a5a96aa324b3e34158d39756361a",
+    "guest_sha256": "34cbcbced5244ef2ab251e0c54c3af5fa1311879cbe97f267d2152bae7eda0a9",
+    "cfg": "[inject-error]\nevent = \"write_aio\"\niotype = \"write\"\nerrno = \"5\"\nonce = \"on\"\nimmediately = \"on\"\nsector = \"160\"\n"
+  },
+  {
+    "case": "dense",
+    "fault": "indx",
+    "locations": {
+      "file": 81920,
+      "indx": 92475392,
+      "data-first": 69337088,
+      "data-last": 72482816
+    },
+    "data_positions": {
+      "32": 69337088,
+      "181": 69947392,
+      "413": 70897664,
+      "800": 72482816
+    },
+    "dirty_primary": 16384,
+    "dirty_mirror": 67104768,
+    "result": {
+      "first_errno": 5,
+      "second_errno": 5,
+      "next_write_errno": 5,
+      "close_rc": 0,
+      "close_errno": 0,
+      "reopen_errno": 117,
+      "mtime": 136444736002932009,
+      "ctime": 136444736002932009
+    },
+    "writer": {
+      "rc": -5,
+      "dirty": 1,
+      "calls": 0,
+      "compare_ns": 0,
+      "bytes": 0,
+      "pages": 0,
+      "hot": 0,
+      "fallback": 0,
+      "batches": 0,
+      "prepare_ns": 3049235,
+      "metadata_ns": 43443385,
+      "metadata_pages": 2,
+      "checked_flushes": 1,
+      "guard_transitions": 1
+    },
+    "pair": {
+      "enabled": 1,
+      "epochs": 1,
+      "completed": 0,
+      "errors": 1,
+      "submits": 2,
+      "waits": 2,
+      "pending_at_second": 1,
+      "pin_ns": 239348,
+      "dirty_ns": 82794,
+      "submit_ns": 218227,
+      "join_ns": 1017393,
+      "flush_ns": 0
+    },
+    "bound": {
+      "enabled": 1,
+      "bytes": 424,
+      "work": 6336,
+      "init_ns": 1366606,
+      "calls": 1,
+      "ns": 2027785,
+      "local_shadow_calls": 0,
+      "local_shadow_ns": 0
+    },
+    "raw_stamp": {
+      "enabled": 1,
+      "bytes": 712,
+      "init_ns": 955230,
+      "calls": 1,
+      "ns": 2016769,
+      "bound_shadow_calls": 0,
+      "bound_shadow_ns": 0
+    },
+    "standard": {
+      "rc": -5,
+      "batches": 0,
+      "pages": 0,
+      "members": 0,
+      "errors": 2,
+      "fill_reads": 0
+    },
+    "outcomes": {
+      "file": "new",
+      "indx": "old",
+      "32": "new",
+      "181": "new",
+      "413": "new",
+      "800": "new"
+    },
+    "exact_raw": true,
+    "module_sha256": "9d0866705e1a8f490bee1afc61938f513722ec6526c5eafd81f4d49cce6e72c5",
+    "postimage_sha256": "51a3942ae7b51b52eb9a47050860070bec5a6c5d7013bf2a2025c710fd3e9afe",
+    "guest_sha256": "34cbcbced5244ef2ab251e0c54c3af5fa1311879cbe97f267d2152bae7eda0a9",
+    "cfg": "[inject-error]\nevent = \"write_aio\"\niotype = \"write\"\nerrno = \"5\"\nonce = \"on\"\nimmediately = \"on\"\nsector = \"180616\"\n"
+  },
+  {
+    "case": "dense",
+    "fault": "flush",
+    "locations": {
+      "file": 81920,
+      "indx": 92475392,
+      "data-first": 69337088,
+      "data-last": 72482816
+    },
+    "data_positions": {
+      "32": 69337088,
+      "181": 69947392,
+      "413": 70897664,
+      "800": 72482816
+    },
+    "dirty_primary": 16384,
+    "dirty_mirror": 67104768,
+    "result": {
+      "first_errno": 5,
+      "second_errno": 5,
+      "next_write_errno": 5,
+      "close_rc": 0,
+      "close_errno": 0,
+      "reopen_errno": 117,
+      "mtime": 136444736003047966,
+      "ctime": 136444736003047966
+    },
+    "writer": {
+      "rc": -5,
+      "dirty": 1,
+      "calls": 0,
+      "compare_ns": 0,
+      "bytes": 0,
+      "pages": 0,
+      "hot": 0,
+      "fallback": 0,
+      "batches": 0,
+      "prepare_ns": 3151558,
+      "metadata_ns": 40425741,
+      "metadata_pages": 4,
+      "checked_flushes": 1,
+      "guard_transitions": 1
+    },
+    "pair": {
+      "enabled": 1,
+      "epochs": 1,
+      "completed": 1,
+      "errors": 0,
+      "submits": 2,
+      "waits": 2,
+      "pending_at_second": 1,
+      "pin_ns": 248240,
+      "dirty_ns": 70986,
+      "submit_ns": 270743,
+      "join_ns": 434217,
+      "flush_ns": 797679
+    },
+    "bound": {
+      "enabled": 1,
+      "bytes": 424,
+      "work": 6336,
+      "init_ns": 1115563,
+      "calls": 1,
+      "ns": 2084487,
+      "local_shadow_calls": 0,
+      "local_shadow_ns": 0
+    },
+    "raw_stamp": {
+      "enabled": 1,
+      "bytes": 712,
+      "init_ns": 902996,
+      "calls": 1,
+      "ns": 2073560,
+      "bound_shadow_calls": 0,
+      "bound_shadow_ns": 0
+    },
+    "standard": {
+      "rc": -5,
+      "batches": 0,
+      "pages": 0,
+      "members": 0,
+      "errors": 2,
+      "fill_reads": 0
+    },
+    "outcomes": {
+      "file": "new",
+      "indx": "new",
+      "32": "new",
+      "181": "new",
+      "413": "new",
+      "800": "new"
+    },
+    "exact_raw": true,
+    "module_sha256": "9d0866705e1a8f490bee1afc61938f513722ec6526c5eafd81f4d49cce6e72c5",
+    "postimage_sha256": "737ff4171f469ca14bf98c5bf819cc889db328a44d7b27b6d6ffff249bd48c84",
+    "guest_sha256": "34cbcbced5244ef2ab251e0c54c3af5fa1311879cbe97f267d2152bae7eda0a9",
+    "cfg": "[set-state]\nevent = \"flush_to_disk\"\nstate = \"1\"\nnew_state = \"2\"\n\n[inject-error]\nevent = \"flush_to_disk\"\nstate = \"2\"\niotype = \"flush\"\nerrno = \"5\"\nonce = \"on\"\nimmediately = \"on\"\n"
+  }
+]
