@@ -172,3 +172,46 @@ order are not changed by the new typed candidate owner.
 [Single-fsync trace](results/trace-g1.json) · [intervals](results/trace-g1-summary.json)
 
 [Grouped trace](results/trace-g4.json) · [intervals](results/trace-g4-summary.json)
+
+## Matched performance: every write individually fsync'd
+
+Three counterbalanced trials per (namespace, old/typed/stock), same module
+for the two Road modes, same executable and seed, 64 scatter overwrites of
+16 KiB (1 MiB) and 64 fsyncs. All 18/18 arms verified; no timings omitted.
+Medians, ms (warm includes drain):
+
+| Fixture | Old Road warm | Typed warm | ntfs3 warm | Old → typed steady median fsync* |
+|---|---:|---:|---:|---:|
+| Sparse | 143.82 | 155.18 | 116.08 | 1.373 → 1.521 |
+| Dense | 134.62 | 140.99 | 104.29 | 1.281 → 1.311 |
+
+* Median of each run's fsync after the first, then median of runs. Typed/old
+paired warm ratios: sparse **1.210, 1.005, 1.079**, dense **1.047, 1.985,
+0.954**. The dense trial 2 outlier is retained: unchanged DATA-call elapsed
+was 51.05 ms instead of old 25.53, and checked TIMES flush 50.26 instead of
+18.70 ms. Same 3104 written sectors / 66 checked flushes on both Road arms
+in each successful run. No new transport makes those differences a proven
+algorithmic regression; no stable warm speed gain is established either.
+
+| Named Road elapsed phase (median ms, 64 fsyncs) | Sparse old → typed | Dense old → typed |
+|---|---:|---:|
+| Both guard preparations | 1.407 → 0.709 | 1.272 → 0.557 |
+| Recurring TIMES preparation | 4.468 → 5.981 | 4.454 → 7.056 |
+| All preparations | 5.929 → 7.488 | 5.726 → 8.013 |
+| Verified ordinary scope | 11.46 → 12.11 | 11.35 → 12.01 |
+| Existing checked DATA call | 29.89 → 32.33 | 27.13 → 32.67 |
+| TIMES actual application | 49.51 → 53.23 | 48.09 → 46.58 |
+| Proof binding (old sum or single typed call) | 3.94 → 3.92 | 3.95 → 4.06 |
+
+The compiled guard removes the full-snapshot guard producer and did reduce
+this named preparation phase. The new exact predecessor snapshot and typed
+publication introduce explicit bounded copying/state checks: repeated TIMES
+preparation is not cheaper at this stage. Cold mount was slower in these
+paired observations, but the **unchanged full capture before typed binding**
+also took median 67.79→173.01 ms (sparse), 204.80→332.75 ms (dense) despite
+identical actual read sectors (4856/7312) and comparable binding time. Do not
+attribute virtual host variability in this phase to a different admission or
+claim a speed benefit from the smaller retained mount workspace. Retain the
+architecture as opt-in research, not a promoted speed default.
+
+[Raw matrix](results/matrix-g1.json) · [Paired phase/space summary](results/matrix-g1-summary.json)
