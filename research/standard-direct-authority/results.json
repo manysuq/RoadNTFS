@@ -1,0 +1,323 @@
+[
+  {
+    "case": "sparse",
+    "seed_sha256": "185e8cf61323c7a0d6dcc9d779dbd213d78178a95e2fe10310f3021e5cc7ef5f",
+    "external_pin_sha256": "4df73645e88714d75988d376feb18f3ba4a54092b26b6a51eaa4a56668352bf6",
+    "pin_payload_bytes": 2475806,
+    "mft_records": 77,
+    "allocated_records": 32,
+    "nonresident_streams": 19,
+    "physical_runs": 21,
+    "sparse_runs": 1,
+    "protected_spans": 13,
+    "protected_clusters": 6753,
+    "alias_comparisons_per_pass": 273,
+    "other_named_bystanders": [
+      "$Bad",
+      "$SDS"
+    ],
+    "index_blocks": 1,
+    "i30_keys": 25,
+    "all_protected_spans": [
+      [
+        0,
+        1,
+        128,
+        0,
+        0,
+        4,
+        23
+      ],
+      [
+        0,
+        1,
+        176,
+        0,
+        0,
+        2,
+        1
+      ],
+      [
+        1,
+        1,
+        128,
+        0,
+        0,
+        16383,
+        1
+      ],
+      [
+        2,
+        2,
+        128,
+        0,
+        0,
+        16384,
+        512
+      ],
+      [
+        6,
+        6,
+        128,
+        0,
+        0,
+        4103,
+        1
+      ],
+      [
+        10,
+        10,
+        128,
+        0,
+        0,
+        4169,
+        32
+      ],
+      [
+        64,
+        1,
+        128,
+        0,
+        0,
+        16896,
+        819
+      ],
+      [
+        64,
+        1,
+        128,
+        0,
+        819,
+        19421,
+        1638
+      ],
+      [
+        64,
+        1,
+        128,
+        0,
+        2457,
+        4969,
+        1639
+      ],
+      [
+        68,
+        1,
+        128,
+        0,
+        0,
+        17715,
+        682
+      ],
+      [
+        68,
+        1,
+        128,
+        0,
+        682,
+        21059,
+        1366
+      ],
+      [
+        75,
+        1,
+        128,
+        0,
+        0,
+        22425,
+        38
+      ],
+      [
+        5,
+        5,
+        160,
+        1,
+        0,
+        4101,
+        1
+      ]
+    ],
+    "states": [
+      "initial",
+      "dirty_candidate",
+      "clean_candidate"
+    ],
+    "exact_candidate_bytes": 174080,
+    "native_data_readback": true,
+    "whole_seed_unchanged": true,
+    "hash_pin_checked": true,
+    "all_owner_census_python_comparison": true,
+    "workspace_bytes": {
+      "admission": 6336,
+      "protected_spans": 15360,
+      "candidate_parent": 4224,
+      "candidate_guard": 2112,
+      "candidate_output": 12312
+    }
+  },
+  {
+    "case": "dense",
+    "seed_sha256": "fd72ac3d770996bde54f843e0be7a61e46bf39e87720f04d39e100c029e0fbe2",
+    "external_pin_sha256": "c5677906465f837354e45d4454f0847ea89a9ee77e5282c223b67f9aa910ff34",
+    "pin_payload_bytes": 3734630,
+    "mft_records": 1101,
+    "allocated_records": 1056,
+    "nonresident_streams": 19,
+    "physical_runs": 22,
+    "sparse_runs": 1,
+    "protected_spans": 14,
+    "protected_clusters": 7060,
+    "alias_comparisons_per_pass": 308,
+    "other_named_bystanders": [
+      "$Bad",
+      "$SDS"
+    ],
+    "index_blocks": 52,
+    "i30_keys": 1049,
+    "all_protected_spans": [
+      [
+        0,
+        1,
+        128,
+        0,
+        0,
+        4,
+        279
+      ],
+      [
+        0,
+        1,
+        176,
+        0,
+        0,
+        2,
+        1
+      ],
+      [
+        1,
+        1,
+        128,
+        0,
+        0,
+        16383,
+        1
+      ],
+      [
+        2,
+        2,
+        128,
+        0,
+        0,
+        16384,
+        512
+      ],
+      [
+        6,
+        6,
+        128,
+        0,
+        0,
+        4103,
+        1
+      ],
+      [
+        10,
+        10,
+        128,
+        0,
+        0,
+        4169,
+        32
+      ],
+      [
+        64,
+        1,
+        128,
+        0,
+        0,
+        16896,
+        819
+      ],
+      [
+        64,
+        1,
+        128,
+        0,
+        819,
+        19421,
+        1638
+      ],
+      [
+        64,
+        1,
+        128,
+        0,
+        2457,
+        4969,
+        1639
+      ],
+      [
+        68,
+        1,
+        128,
+        0,
+        0,
+        17715,
+        682
+      ],
+      [
+        68,
+        1,
+        128,
+        0,
+        682,
+        21059,
+        1366
+      ],
+      [
+        75,
+        1,
+        128,
+        0,
+        0,
+        22425,
+        38
+      ],
+      [
+        5,
+        5,
+        160,
+        1,
+        0,
+        4101,
+        1
+      ],
+      [
+        5,
+        5,
+        160,
+        1,
+        1,
+        22527,
+        51
+      ]
+    ],
+    "states": [
+      "initial",
+      "dirty_candidate",
+      "clean_candidate"
+    ],
+    "exact_candidate_bytes": 2689024,
+    "native_data_readback": true,
+    "whole_seed_unchanged": true,
+    "hash_pin_checked": true,
+    "all_owner_census_python_comparison": true,
+    "workspace_bytes": {
+      "admission": 6336,
+      "protected_spans": 15360,
+      "candidate_parent": 4224,
+      "candidate_guard": 2112,
+      "candidate_output": 12312
+    }
+  }
+]
