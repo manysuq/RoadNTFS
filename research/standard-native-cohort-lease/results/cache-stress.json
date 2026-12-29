@@ -1,0 +1,1308 @@
+[
+  {
+    "case": "sparse",
+    "trial": 1,
+    "mode": "ordinary-scatter-compiled-wave-typed-owned-shadow",
+    "order": [
+      "ordinary-scatter-compiled-wave-typed-owned-shadow"
+    ],
+    "calls": 8,
+    "status": "verified",
+    "fsync_calls": 8,
+    "scatter_workload": false,
+    "window_pages": 2048,
+    "scatter": {
+      "summary": {
+        "enabled": 1,
+        "max_pages": 4,
+        "max_members": 1
+      },
+      "batches": [
+        [
+          1,
+          4,
+          1
+        ],
+        [
+          2,
+          4,
+          1
+        ],
+        [
+          3,
+          4,
+          1
+        ],
+        [
+          4,
+          4,
+          1
+        ],
+        [
+          5,
+          4,
+          1
+        ],
+        [
+          6,
+          4,
+          1
+        ],
+        [
+          7,
+          4,
+          1
+        ],
+        [
+          8,
+          4,
+          1
+        ]
+      ],
+      "expected": [
+        [
+          4,
+          1,
+          0
+        ],
+        [
+          4,
+          1,
+          1
+        ],
+        [
+          4,
+          1,
+          2
+        ],
+        [
+          4,
+          1,
+          3
+        ],
+        [
+          4,
+          1,
+          4
+        ],
+        [
+          4,
+          1,
+          5
+        ],
+        [
+          4,
+          1,
+          6
+        ],
+        [
+          4,
+          1,
+          7
+        ]
+      ]
+    },
+    "reopen_scatter": {
+      "summary": {
+        "enabled": 1,
+        "max_pages": 0,
+        "max_members": 0
+      },
+      "batches": [],
+      "expected": []
+    },
+    "exact_image": true,
+    "native_readonly": true,
+    "direct_reopen": true,
+    "seed_sha256": "b0dfb7460870a6249019c24c4f214f1ee1057fb6d3a605fe9b1d877177d1593d",
+    "postimage_sha256": "9784c13b2a28a37b46a7cdc40606a589d1a6198ee8f1d7e0937c596b93e8c8af",
+    "module_sha256": "a8d2d76dc2ac480a8d08f25e1947ca06e3c56c2b1115cc014220426e7aac10c2",
+    "guest_sha256": "f23ae7ee3d02902731e2750ae0128874e993be85d5f5e62affa1412e16d22e73",
+    "source_bytes": 131072,
+    "pwrite_ns": [
+      2006766,
+      187902,
+      208011,
+      188182,
+      192459,
+      295843,
+      261252,
+      670985
+    ],
+    "fsync_ns": [
+      164649071,
+      185185711,
+      155738905,
+      159351536,
+      169135780,
+      181734743,
+      150507060,
+      145313451
+    ],
+    "effect": {
+      "si": [
+        134430549823763444,
+        136444736016489999,
+        136444736016489999,
+        134430549823763444
+      ],
+      "filename": [
+        134430549823763444,
+        136444736016489999,
+        136444736016489999,
+        134430549823763444,
+        16777216,
+        16777216,
+        32,
+        0
+      ],
+      "i30": [
+        134430549823763444,
+        136444736016489999,
+        136444736016489999,
+        134430549823763444,
+        16777216,
+        16777216,
+        32,
+        0
+      ],
+      "keys": 25,
+      "depth": 2
+    },
+    "counters": {
+      "rc": 0,
+      "dirty": 0,
+      "calls": 9,
+      "compare_ns": 1032911349,
+      "bytes": 22279824,
+      "pages": 5463,
+      "hot": 1255,
+      "fallback": 4208,
+      "batches": 4323,
+      "prepare_ns": 93255892,
+      "metadata_ns": 116757504,
+      "metadata_pages": 20,
+      "checked_flushes": 10,
+      "guard_transitions": 2
+    },
+    "validation": {
+      "grouped": 1,
+      "log_batch": 1,
+      "shadow": 0,
+      "log_ns": 59418656,
+      "log_pages": 512,
+      "log_batches": 16,
+      "census_ns": 3178702,
+      "calls": 9,
+      "hits": 9,
+      "full": 0,
+      "bytes": 783450,
+      "native_blocks": 153,
+      "spans": 18,
+      "pages": 153,
+      "hot": 153,
+      "fallback": 0,
+      "batches": 18
+    },
+    "meta": {
+      "index_blocks": 1,
+      "selected_node": 0,
+      "guard_usa_before": 2,
+      "guard_usa_after": 4
+    },
+    "reopen": {
+      "rc": 0,
+      "dirty": 0,
+      "calls": 0,
+      "compare_ns": 0,
+      "bytes": 0,
+      "pages": 0,
+      "hot": 0,
+      "fallback": 0,
+      "batches": 0,
+      "prepare_ns": 0,
+      "metadata_ns": 0,
+      "metadata_pages": 0,
+      "checked_flushes": 0,
+      "guard_transitions": 0
+    },
+    "locator": {
+      "locator": {
+        "node": 0,
+        "lcn": 4101,
+        "dup": 2544,
+        "si": 88,
+        "fn_dup": 160,
+        "keys": 25,
+        "index": 1,
+        "depth": 2,
+        "bytes": 160,
+        "ns": 2266825
+      },
+      "summary": {
+        "locator_ns": 2266825,
+        "local_calls": 8,
+        "local_ns": 2306425,
+        "shadow_calls": 8,
+        "shadow_ns": 61805358,
+        "shadow": 1
+      },
+      "independent": true
+    },
+    "reopen_locator": {
+      "locator": {
+        "node": 0,
+        "lcn": 4101,
+        "dup": 2544,
+        "si": 88,
+        "fn_dup": 160,
+        "keys": 25,
+        "index": 1,
+        "depth": 2,
+        "bytes": 160,
+        "ns": 1674607
+      },
+      "summary": {
+        "locator_ns": 1674607,
+        "local_calls": 0,
+        "local_ns": 0,
+        "shadow_calls": 0,
+        "shadow_ns": 0,
+        "shadow": 1
+      },
+      "independent": true
+    },
+    "projection": {
+      "bind": {
+        "records": 77,
+        "groups": 20,
+        "raw": 78848,
+        "substituted": 12288,
+        "mft_spans": 2,
+        "mbit": 10,
+        "vbit": 4096,
+        "key": 4096,
+        "observed": 230922,
+        "pieces": 7,
+        "ns": 1280447
+      },
+      "summary": {
+        "calls": 9,
+        "ns": 1234960,
+        "bytes": 2225754,
+        "observed": 2078298,
+        "pieces": 63,
+        "substituted": 110592,
+        "shadow_calls": 9,
+        "shadow_ns": 6945651,
+        "shadow": 1,
+        "preserved": 10,
+        "proof": 1
+      },
+      "old": {
+        "grouped": 1,
+        "log_batch": 1,
+        "shadow": 0,
+        "log_ns": 59418656,
+        "log_pages": 512,
+        "log_batches": 16,
+        "census_ns": 3178702,
+        "calls": 9,
+        "hits": 9,
+        "full": 0,
+        "bytes": 783450,
+        "native_blocks": 153,
+        "spans": 18,
+        "pages": 153,
+        "hot": 153,
+        "fallback": 0,
+        "batches": 18
+      },
+      "scope": {
+        "records": 77,
+        "groups": 20,
+        "raw": 78848,
+        "substituted": 12288,
+        "mft_spans": 2,
+        "mbit": 10,
+        "vbit": 4096,
+        "key": 4096,
+        "observed": 230922,
+        "pieces": 7
+      },
+      "independent": true
+    },
+    "reopen_projection": {
+      "bind": {
+        "records": 77,
+        "groups": 20,
+        "raw": 78848,
+        "substituted": 12288,
+        "mft_spans": 2,
+        "mbit": 10,
+        "vbit": 4096,
+        "key": 4096,
+        "observed": 230922,
+        "pieces": 7,
+        "ns": 1220379
+      },
+      "summary": {
+        "calls": 0,
+        "ns": 0,
+        "bytes": 0,
+        "observed": 0,
+        "pieces": 0,
+        "substituted": 0,
+        "shadow_calls": 0,
+        "shadow_ns": 0,
+        "shadow": 1,
+        "preserved": 0,
+        "proof": 1
+      },
+      "old": {
+        "grouped": 1,
+        "log_batch": 1,
+        "shadow": 0,
+        "log_ns": 40314916,
+        "log_pages": 512,
+        "log_batches": 16,
+        "census_ns": 0,
+        "calls": 0,
+        "hits": 0,
+        "full": 0,
+        "bytes": 0,
+        "native_blocks": 0,
+        "spans": 0,
+        "pages": 0,
+        "hot": 0,
+        "fallback": 0,
+        "batches": 0
+      },
+      "scope": {
+        "records": 77,
+        "groups": 20,
+        "raw": 78848,
+        "substituted": 12288,
+        "mft_spans": 2,
+        "mbit": 10,
+        "vbit": 4096,
+        "key": 4096,
+        "observed": 230922,
+        "pieces": 7
+      },
+      "independent": true
+    },
+    "ordinary": {
+      "bind": {
+        "spans": 13,
+        "bytes": 324112,
+        "pages": 81,
+        "path": 1
+      },
+      "summary": {
+        "calls": 9,
+        "ns": 163275108,
+        "bytes": 2917008,
+        "pages": 729,
+        "hot": 81,
+        "fallback": 648,
+        "batches": 663,
+        "shadow_calls": 9,
+        "shadow_ns": 1041327102,
+        "shadow": 1
+      },
+      "native_path": [
+        0
+      ],
+      "scope_sha256": "e83e0aff2beb1742ec819b69d9bd70fbcfae23a8e46bbc4127eedcf0d466e7e5",
+      "independent": true
+    },
+    "reopen_ordinary": {
+      "bind": {
+        "spans": 13,
+        "bytes": 324112,
+        "pages": 81,
+        "path": 1
+      },
+      "summary": {
+        "calls": 0,
+        "ns": 0,
+        "bytes": 0,
+        "pages": 0,
+        "hot": 0,
+        "fallback": 0,
+        "batches": 0,
+        "shadow_calls": 0,
+        "shadow_ns": 0,
+        "shadow": 1
+      },
+      "native_path": [
+        0
+      ],
+      "scope_sha256": "e83e0aff2beb1742ec819b69d9bd70fbcfae23a8e46bbc4127eedcf0d466e7e5",
+      "independent": true
+    },
+    "pair": {
+      "enabled": 1,
+      "epochs": 0,
+      "completed": 0,
+      "errors": 0,
+      "submits": 0,
+      "waits": 0,
+      "pending_at_second": 0,
+      "pin_ns": 0,
+      "dirty_ns": 0,
+      "submit_ns": 0,
+      "join_ns": 0,
+      "flush_ns": 0
+    },
+    "reopen_pair": {
+      "enabled": 1,
+      "epochs": 0,
+      "completed": 0,
+      "errors": 0,
+      "submits": 0,
+      "waits": 0,
+      "pending_at_second": 0,
+      "pin_ns": 0,
+      "dirty_ns": 0,
+      "submit_ns": 0,
+      "join_ns": 0,
+      "flush_ns": 0
+    },
+    "bound": null,
+    "reopen_bound": null,
+    "raw_stamp": null,
+    "reopen_raw_stamp": null,
+    "wave": {
+      "enabled": 1,
+      "attempts": 8,
+      "completed": 8,
+      "errors": 0,
+      "fallbacks": 0,
+      "submits": 16,
+      "waits": 16,
+      "pending_at_second": 8,
+      "pin_ns": 594451,
+      "copy_ns": 71527,
+      "submit_ns": 949039,
+      "join_ns": 3413955,
+      "flush_ns": 6613660
+    },
+    "reopen_wave": {
+      "enabled": 1,
+      "attempts": 0,
+      "completed": 0,
+      "errors": 0,
+      "fallbacks": 0,
+      "submits": 0,
+      "waits": 0,
+      "pending_at_second": 0,
+      "pin_ns": 0,
+      "copy_ns": 0,
+      "submit_ns": 0,
+      "join_ns": 0,
+      "flush_ns": 0
+    },
+    "compiled": null,
+    "reopen_compiled": null,
+    "native_meta": {
+      "enabled": 1,
+      "state": 0,
+      "prepares": 10,
+      "commits": 10,
+      "aborts": 0,
+      "shadows": 10,
+      "init_ns": 96735278,
+      "prepare_ns": 3271961,
+      "shadow_ns": 89602699,
+      "resident": 64304,
+      "legacy": 53064,
+      "engine": 9504,
+      "candidate": 1,
+      "future": 1,
+      "locator": 0,
+      "legacy_pair": 0,
+      "old_proofs": 0
+    },
+    "reopen_native": {
+      "enabled": 1,
+      "state": 0,
+      "prepares": 0,
+      "commits": 0,
+      "aborts": 0,
+      "shadows": 0,
+      "init_ns": 13921470,
+      "prepare_ns": 0,
+      "shadow_ns": 0,
+      "resident": 64304,
+      "legacy": 53064,
+      "engine": 9504,
+      "candidate": 1,
+      "future": 1,
+      "locator": 0,
+      "legacy_pair": 0,
+      "old_proofs": 0
+    },
+    "owned_cohort": {
+      "enabled": 1,
+      "state": 0,
+      "token": 0,
+      "mutable_alias": 0,
+      "owner_bytes": 9504,
+      "copy_engine_bytes": 17688,
+      "shadow_engine": 17688,
+      "shadow_cohort": 2475806,
+      "copy_prepares": 10,
+      "copy_commits": 10,
+      "shadow_checks": 50,
+      "shadow_state": 0
+    },
+    "reopen_owned": {
+      "enabled": 1,
+      "state": 0,
+      "token": 0,
+      "mutable_alias": 0,
+      "owner_bytes": 9504,
+      "copy_engine_bytes": 17688,
+      "shadow_engine": 17688,
+      "shadow_cohort": 2475806,
+      "copy_prepares": 0,
+      "copy_commits": 0,
+      "shadow_checks": 0,
+      "shadow_state": 0
+    },
+    "wave_trace": null,
+    "phase_budget": {
+      "epochs": 8,
+      "total_ns": 1306660207,
+      "scope_ns": 1083541423,
+      "map_ns": 333609,
+      "guard_ns": 71475246,
+      "stamp_ns": 64272744,
+      "data_ns": 17888782,
+      "times_ns": 68707080,
+      "metadata": [
+        {
+          "prepare_ns": 26982401,
+          "apply_ns": 44389421,
+          "pre_ns": 12012511,
+          "transport_ns": 4425929,
+          "flush_ns": 3185541,
+          "post_ns": 24644600
+        },
+        {
+          "prepare_ns": 64236249,
+          "apply_ns": 68664857,
+          "pre_ns": 19016695,
+          "transport_ns": 5460360,
+          "flush_ns": 6600220,
+          "post_ns": 37543077
+        },
+        {
+          "prepare_ns": 2037242,
+          "apply_ns": 3703226,
+          "pre_ns": 809542,
+          "transport_ns": 730184,
+          "flush_ns": 400690,
+          "post_ns": 1760086
+        }
+      ]
+    },
+    "budget_trace": null,
+    "cache_stress": true,
+    "cold_gate": {
+      "capture_ns": 159637308,
+      "ns": 283014436,
+      "cold_policy": 0,
+      "cold_match": 0
+    },
+    "reopen_cold": {
+      "capture_ns": 66250161,
+      "ns": 110273147,
+      "cold_policy": 0,
+      "cold_match": 0
+    },
+    "read_window": null,
+    "reopen_window": null,
+    "second_session": null,
+    "cpu": {
+      "mount_ns": 365167336,
+      "warm_ns": 497905901,
+      "drain_ns": 37138070
+    },
+    "block_ms": {
+      "mount_read_ms": 432,
+      "mount_write_ms": 0,
+      "mount_flush_ms": 0,
+      "warm_read_ms": 989,
+      "warm_write_ms": 33,
+      "warm_flush_ms": 8
+    },
+    "mount_ns": 414343544,
+    "warm_ns": 1510233355,
+    "cold_ns": 1924576899,
+    "drain_ns": 142620839,
+    "mount_read_sectors": 4856,
+    "warm_read_sectors": 38848,
+    "cold_read_sectors": 43704,
+    "warm_write_sectors": 416,
+    "cold_write_sectors": 416,
+    "warm_flush": 10,
+    "cold_flush": 10
+  },
+  {
+    "case": "dense",
+    "trial": 1,
+    "mode": "ordinary-scatter-compiled-wave-typed-owned-shadow",
+    "order": [
+      "ordinary-scatter-compiled-wave-typed-owned-shadow"
+    ],
+    "calls": 8,
+    "status": "verified",
+    "fsync_calls": 8,
+    "scatter_workload": false,
+    "window_pages": 2048,
+    "scatter": {
+      "summary": {
+        "enabled": 1,
+        "max_pages": 4,
+        "max_members": 1
+      },
+      "batches": [
+        [
+          1,
+          4,
+          1
+        ],
+        [
+          2,
+          4,
+          1
+        ],
+        [
+          3,
+          4,
+          1
+        ],
+        [
+          4,
+          4,
+          1
+        ],
+        [
+          5,
+          4,
+          1
+        ],
+        [
+          6,
+          4,
+          1
+        ],
+        [
+          7,
+          4,
+          1
+        ],
+        [
+          8,
+          4,
+          1
+        ]
+      ],
+      "expected": [
+        [
+          4,
+          1,
+          0
+        ],
+        [
+          4,
+          1,
+          1
+        ],
+        [
+          4,
+          1,
+          2
+        ],
+        [
+          4,
+          1,
+          3
+        ],
+        [
+          4,
+          1,
+          4
+        ],
+        [
+          4,
+          1,
+          5
+        ],
+        [
+          4,
+          1,
+          6
+        ],
+        [
+          4,
+          1,
+          7
+        ]
+      ]
+    },
+    "reopen_scatter": {
+      "summary": {
+        "enabled": 1,
+        "max_pages": 0,
+        "max_members": 0
+      },
+      "batches": [],
+      "expected": []
+    },
+    "exact_image": true,
+    "native_readonly": true,
+    "direct_reopen": true,
+    "seed_sha256": "2bdcd574098e85b851a447e3184fbfaf75efeb09e4a26492d99fc22dd04236cb",
+    "postimage_sha256": "4c4547971c54ce8036670e1ef460e5fb582a957d13d87f7d231089c2c96a0bfe",
+    "module_sha256": "a8d2d76dc2ac480a8d08f25e1947ca06e3c56c2b1115cc014220426e7aac10c2",
+    "guest_sha256": "f23ae7ee3d02902731e2750ae0128874e993be85d5f5e62affa1412e16d22e73",
+    "source_bytes": 131072,
+    "pwrite_ns": [
+      5010491,
+      200270,
+      274931,
+      328922,
+      287130,
+      634475,
+      307811,
+      1333166
+    ],
+    "fsync_ns": [
+      240779376,
+      249651603,
+      253611215,
+      390563338,
+      298578109,
+      433931105,
+      434416627,
+      362255608
+    ],
+    "effect": {
+      "si": [
+        134430549987110242,
+        136444736028149999,
+        136444736028149999,
+        134430549987110242
+      ],
+      "filename": [
+        134430549987110242,
+        136444736028149999,
+        136444736028149999,
+        134430549987110242,
+        16777216,
+        16777216,
+        32,
+        0
+      ],
+      "i30": [
+        134430549987110242,
+        136444736028149999,
+        136444736028149999,
+        134430549987110242,
+        16777216,
+        16777216,
+        32,
+        0
+      ],
+      "keys": 1049,
+      "depth": 3
+    },
+    "counters": {
+      "rc": 0,
+      "dirty": 0,
+      "calls": 9,
+      "compare_ns": 1832184493,
+      "bytes": 33598224,
+      "pages": 8226,
+      "hot": 1570,
+      "fallback": 6656,
+      "batches": 6838,
+      "prepare_ns": 531820309,
+      "metadata_ns": 445165578,
+      "metadata_pages": 20,
+      "checked_flushes": 10,
+      "guard_transitions": 2
+    },
+    "validation": {
+      "grouped": 1,
+      "log_batch": 1,
+      "shadow": 0,
+      "log_ns": 18587663,
+      "log_pages": 512,
+      "log_batches": 16,
+      "census_ns": 11929979,
+      "calls": 9,
+      "hits": 9,
+      "full": 0,
+      "bytes": 10221786,
+      "native_blocks": 2457,
+      "spans": 54,
+      "pages": 2457,
+      "hot": 2457,
+      "fallback": 0,
+      "batches": 126
+    },
+    "meta": {
+      "index_blocks": 52,
+      "selected_node": 51,
+      "guard_usa_before": 2,
+      "guard_usa_after": 4
+    },
+    "reopen": {
+      "rc": 0,
+      "dirty": 0,
+      "calls": 0,
+      "compare_ns": 0,
+      "bytes": 0,
+      "pages": 0,
+      "hot": 0,
+      "fallback": 0,
+      "batches": 0,
+      "prepare_ns": 0,
+      "metadata_ns": 0,
+      "metadata_pages": 0,
+      "checked_flushes": 0,
+      "guard_transitions": 0
+    },
+    "locator": {
+      "locator": {
+        "node": 51,
+        "lcn": 22577,
+        "dup": 2024,
+        "si": 88,
+        "fn_dup": 160,
+        "keys": 1049,
+        "index": 52,
+        "depth": 3,
+        "bytes": 160,
+        "ns": 14013597
+      },
+      "summary": {
+        "locator_ns": 14013597,
+        "local_calls": 8,
+        "local_ns": 4883471,
+        "shadow_calls": 8,
+        "shadow_ns": 443725986,
+        "shadow": 1
+      },
+      "independent": true
+    },
+    "reopen_locator": {
+      "locator": {
+        "node": 51,
+        "lcn": 22577,
+        "dup": 2024,
+        "si": 88,
+        "fn_dup": 160,
+        "keys": 1049,
+        "index": 52,
+        "depth": 3,
+        "bytes": 160,
+        "ns": 15564569
+      },
+      "summary": {
+        "locator_ns": 15564569,
+        "local_calls": 0,
+        "local_ns": 0,
+        "shadow_calls": 0,
+        "shadow_ns": 0,
+        "shadow": 1
+      },
+      "independent": true
+    },
+    "projection": {
+      "bind": {
+        "records": 1101,
+        "groups": 276,
+        "raw": 1127424,
+        "substituted": 12288,
+        "mft_spans": 2,
+        "mbit": 138,
+        "vbit": 4096,
+        "key": 4096,
+        "observed": 1279626,
+        "pieces": 7,
+        "ns": 5564845
+      },
+      "summary": {
+        "calls": 9,
+        "ns": 1538293,
+        "bytes": 11664090,
+        "observed": 11516634,
+        "pieces": 63,
+        "substituted": 110592,
+        "shadow_calls": 9,
+        "shadow_ns": 15722898,
+        "shadow": 1,
+        "preserved": 10,
+        "proof": 1
+      },
+      "old": {
+        "grouped": 1,
+        "log_batch": 1,
+        "shadow": 0,
+        "log_ns": 18587663,
+        "log_pages": 512,
+        "log_batches": 16,
+        "census_ns": 11929979,
+        "calls": 9,
+        "hits": 9,
+        "full": 0,
+        "bytes": 10221786,
+        "native_blocks": 2457,
+        "spans": 54,
+        "pages": 2457,
+        "hot": 2457,
+        "fallback": 0,
+        "batches": 126
+      },
+      "scope": {
+        "records": 1101,
+        "groups": 276,
+        "raw": 1127424,
+        "substituted": 12288,
+        "mft_spans": 2,
+        "mbit": 138,
+        "vbit": 4096,
+        "key": 4096,
+        "observed": 1279626,
+        "pieces": 7
+      },
+      "independent": true
+    },
+    "reopen_projection": {
+      "bind": {
+        "records": 1101,
+        "groups": 276,
+        "raw": 1127424,
+        "substituted": 12288,
+        "mft_spans": 2,
+        "mbit": 138,
+        "vbit": 4096,
+        "key": 4096,
+        "observed": 1279626,
+        "pieces": 7,
+        "ns": 1869578
+      },
+      "summary": {
+        "calls": 0,
+        "ns": 0,
+        "bytes": 0,
+        "observed": 0,
+        "pieces": 0,
+        "substituted": 0,
+        "shadow_calls": 0,
+        "shadow_ns": 0,
+        "shadow": 1,
+        "preserved": 0,
+        "proof": 1
+      },
+      "old": {
+        "grouped": 1,
+        "log_batch": 1,
+        "shadow": 0,
+        "log_ns": 16663358,
+        "log_pages": 512,
+        "log_batches": 16,
+        "census_ns": 0,
+        "calls": 0,
+        "hits": 0,
+        "full": 0,
+        "bytes": 0,
+        "native_blocks": 0,
+        "spans": 0,
+        "pages": 0,
+        "hot": 0,
+        "fallback": 0,
+        "batches": 0
+      },
+      "scope": {
+        "records": 1101,
+        "groups": 276,
+        "raw": 1127424,
+        "substituted": 12288,
+        "mft_spans": 2,
+        "mbit": 138,
+        "vbit": 4096,
+        "key": 4096,
+        "observed": 1279626,
+        "pieces": 7
+      },
+      "independent": true
+    },
+    "ordinary": {
+      "bind": {
+        "spans": 14,
+        "bytes": 328336,
+        "pages": 82,
+        "path": 2
+      },
+      "summary": {
+        "calls": 9,
+        "ns": 204168996,
+        "bytes": 2955024,
+        "pages": 738,
+        "hot": 82,
+        "fallback": 656,
+        "batches": 672,
+        "shadow_calls": 9,
+        "shadow_ns": 1849760590,
+        "shadow": 1
+      },
+      "native_path": [
+        41,
+        51
+      ],
+      "scope_sha256": "3bc1aba20f635c383380984bfb013210bf677469b9796321b389e45a31485dc1",
+      "independent": true
+    },
+    "reopen_ordinary": {
+      "bind": {
+        "spans": 14,
+        "bytes": 328336,
+        "pages": 82,
+        "path": 2
+      },
+      "summary": {
+        "calls": 0,
+        "ns": 0,
+        "bytes": 0,
+        "pages": 0,
+        "hot": 0,
+        "fallback": 0,
+        "batches": 0,
+        "shadow_calls": 0,
+        "shadow_ns": 0,
+        "shadow": 1
+      },
+      "native_path": [
+        41,
+        51
+      ],
+      "scope_sha256": "3bc1aba20f635c383380984bfb013210bf677469b9796321b389e45a31485dc1",
+      "independent": true
+    },
+    "pair": {
+      "enabled": 1,
+      "epochs": 0,
+      "completed": 0,
+      "errors": 0,
+      "submits": 0,
+      "waits": 0,
+      "pending_at_second": 0,
+      "pin_ns": 0,
+      "dirty_ns": 0,
+      "submit_ns": 0,
+      "join_ns": 0,
+      "flush_ns": 0
+    },
+    "reopen_pair": {
+      "enabled": 1,
+      "epochs": 0,
+      "completed": 0,
+      "errors": 0,
+      "submits": 0,
+      "waits": 0,
+      "pending_at_second": 0,
+      "pin_ns": 0,
+      "dirty_ns": 0,
+      "submit_ns": 0,
+      "join_ns": 0,
+      "flush_ns": 0
+    },
+    "bound": null,
+    "reopen_bound": null,
+    "raw_stamp": null,
+    "reopen_raw_stamp": null,
+    "wave": {
+      "enabled": 1,
+      "attempts": 8,
+      "completed": 8,
+      "errors": 0,
+      "fallbacks": 0,
+      "submits": 16,
+      "waits": 16,
+      "pending_at_second": 8,
+      "pin_ns": 669742,
+      "copy_ns": 68010,
+      "submit_ns": 1412435,
+      "join_ns": 5309002,
+      "flush_ns": 7712555
+    },
+    "reopen_wave": {
+      "enabled": 1,
+      "attempts": 0,
+      "completed": 0,
+      "errors": 0,
+      "fallbacks": 0,
+      "submits": 0,
+      "waits": 0,
+      "pending_at_second": 0,
+      "pin_ns": 0,
+      "copy_ns": 0,
+      "submit_ns": 0,
+      "join_ns": 0,
+      "flush_ns": 0
+    },
+    "compiled": null,
+    "reopen_compiled": null,
+    "native_meta": {
+      "enabled": 1,
+      "state": 0,
+      "prepares": 10,
+      "commits": 10,
+      "aborts": 0,
+      "shadows": 10,
+      "init_ns": 141613166,
+      "prepare_ns": 5375348,
+      "shadow_ns": 526067517,
+      "resident": 64304,
+      "legacy": 53064,
+      "engine": 9504,
+      "candidate": 1,
+      "future": 1,
+      "locator": 0,
+      "legacy_pair": 0,
+      "old_proofs": 0
+    },
+    "reopen_native": {
+      "enabled": 1,
+      "state": 0,
+      "prepares": 0,
+      "commits": 0,
+      "aborts": 0,
+      "shadows": 0,
+      "init_ns": 15520805,
+      "prepare_ns": 0,
+      "shadow_ns": 0,
+      "resident": 64304,
+      "legacy": 53064,
+      "engine": 9504,
+      "candidate": 1,
+      "future": 1,
+      "locator": 0,
+      "legacy_pair": 0,
+      "old_proofs": 0
+    },
+    "owned_cohort": {
+      "enabled": 1,
+      "state": 0,
+      "token": 0,
+      "mutable_alias": 0,
+      "owner_bytes": 9504,
+      "copy_engine_bytes": 17688,
+      "shadow_engine": 17688,
+      "shadow_cohort": 3734630,
+      "copy_prepares": 10,
+      "copy_commits": 10,
+      "shadow_checks": 50,
+      "shadow_state": 0
+    },
+    "reopen_owned": {
+      "enabled": 1,
+      "state": 0,
+      "token": 0,
+      "mutable_alias": 0,
+      "owner_bytes": 9504,
+      "copy_engine_bytes": 17688,
+      "shadow_engine": 17688,
+      "shadow_cohort": 3734630,
+      "copy_prepares": 0,
+      "copy_commits": 0,
+      "shadow_checks": 0,
+      "shadow_state": 0
+    },
+    "wave_trace": null,
+    "phase_budget": {
+      "epochs": 8,
+      "total_ns": 2658755871,
+      "scope_ns": 1774397111,
+      "map_ns": 220198,
+      "guard_ns": 104973305,
+      "stamp_ns": 448753564,
+      "data_ns": 10842882,
+      "times_ns": 318924562,
+      "metadata": [
+        {
+          "prepare_ns": 39888378,
+          "apply_ns": 64888021,
+          "pre_ns": 20444053,
+          "transport_ns": 4093538,
+          "flush_ns": 2752651,
+          "post_ns": 37533914
+        },
+        {
+          "prepare_ns": 448714694,
+          "apply_ns": 318873486,
+          "pre_ns": 102022394,
+          "transport_ns": 7818115,
+          "flush_ns": 7699765,
+          "post_ns": 201286552
+        },
+        {
+          "prepare_ns": 43217237,
+          "apply_ns": 61404071,
+          "pre_ns": 20280353,
+          "transport_ns": 1256240,
+          "flush_ns": 455542,
+          "post_ns": 39409492
+        }
+      ]
+    },
+    "budget_trace": null,
+    "cache_stress": true,
+    "cold_gate": {
+      "capture_ns": 168407699,
+      "ns": 358546602,
+      "cold_policy": 0,
+      "cold_match": 0
+    },
+    "reopen_cold": {
+      "capture_ns": 171171408,
+      "ns": 238054002,
+      "cold_policy": 0,
+      "cold_match": 0
+    },
+    "read_window": null,
+    "reopen_window": null,
+    "second_session": null,
+    "cpu": {
+      "mount_ns": 353594951,
+      "warm_ns": 1404678083,
+      "drain_ns": 156713627
+    },
+    "block_ms": {
+      "mount_read_ms": 233,
+      "mount_write_ms": 0,
+      "mount_flush_ms": 0,
+      "warm_read_ms": 1685,
+      "warm_write_ms": 29,
+      "warm_flush_ms": 9
+    },
+    "mount_ns": 437741724,
+    "warm_ns": 3138060285,
+    "cold_ns": 3575802009,
+    "drain_ns": 404276681,
+    "mount_read_sectors": 7312,
+    "warm_read_sectors": 58496,
+    "cold_read_sectors": 65808,
+    "warm_write_sectors": 416,
+    "cold_write_sectors": 416,
+    "warm_flush": 10,
+    "cold_flush": 10
+  }
+]

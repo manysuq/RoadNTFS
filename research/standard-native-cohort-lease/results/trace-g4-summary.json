@@ -1,0 +1,398 @@
+[
+  {
+    "case": "sparse",
+    "mode": "ordinary-scatter-compiled-wave",
+    "step": 4,
+    "events": 49,
+    "epochs": [
+      {
+        "epoch": 0,
+        "drain": false,
+        "total_write_sectors": 160,
+        "file_writes": 8,
+        "indx_writes": 8,
+        "guard_writes": 16,
+        "flushes": 2,
+        "data_window_us": 715,
+        "metadata_window_us": 367,
+        "guard_window_us": 2392,
+        "data_to_meta_us": 824,
+        "last_meta_to_last_flush_us": 325,
+        "first_to_last_request_us": 11329,
+        "metadata_overlaps": true,
+        "flush_service_us": [
+          415,
+          323
+        ]
+      },
+      {
+        "epoch": 1,
+        "drain": false,
+        "total_write_sectors": 144,
+        "file_writes": 8,
+        "indx_writes": 8,
+        "guard_writes": 0,
+        "flushes": 1,
+        "data_window_us": 450,
+        "metadata_window_us": 259,
+        "guard_window_us": null,
+        "data_to_meta_us": 96,
+        "last_meta_to_last_flush_us": 101,
+        "first_to_last_request_us": 1200,
+        "metadata_overlaps": true,
+        "flush_service_us": [
+          286
+        ]
+      },
+      {
+        "epoch": 2,
+        "drain": true,
+        "total_write_sectors": 16,
+        "file_writes": 0,
+        "indx_writes": 0,
+        "guard_writes": 16,
+        "flushes": 1,
+        "data_window_us": null,
+        "metadata_window_us": null,
+        "guard_window_us": 680,
+        "data_to_meta_us": null,
+        "last_meta_to_last_flush_us": null,
+        "first_to_last_request_us": 1218,
+        "metadata_overlaps": false,
+        "flush_service_us": [
+          397
+        ]
+      }
+    ]
+  },
+  {
+    "case": "sparse",
+    "mode": "ordinary-scatter-compiled-wave-typed",
+    "step": 4,
+    "events": 49,
+    "epochs": [
+      {
+        "epoch": 0,
+        "drain": false,
+        "total_write_sectors": 160,
+        "file_writes": 8,
+        "indx_writes": 8,
+        "guard_writes": 16,
+        "flushes": 2,
+        "data_window_us": 13675,
+        "metadata_window_us": 515,
+        "guard_window_us": 2841,
+        "data_to_meta_us": 1316,
+        "last_meta_to_last_flush_us": 446,
+        "first_to_last_request_us": 25814,
+        "metadata_overlaps": true,
+        "flush_service_us": [
+          664,
+          358
+        ]
+      },
+      {
+        "epoch": 1,
+        "drain": false,
+        "total_write_sectors": 144,
+        "file_writes": 8,
+        "indx_writes": 8,
+        "guard_writes": 0,
+        "flushes": 1,
+        "data_window_us": 534,
+        "metadata_window_us": 297,
+        "guard_window_us": null,
+        "data_to_meta_us": 417,
+        "last_meta_to_last_flush_us": 259,
+        "first_to_last_request_us": 1921,
+        "metadata_overlaps": true,
+        "flush_service_us": [
+          405
+        ]
+      },
+      {
+        "epoch": 2,
+        "drain": true,
+        "total_write_sectors": 16,
+        "file_writes": 0,
+        "indx_writes": 0,
+        "guard_writes": 16,
+        "flushes": 1,
+        "data_window_us": null,
+        "metadata_window_us": null,
+        "guard_window_us": 816,
+        "data_to_meta_us": null,
+        "last_meta_to_last_flush_us": null,
+        "first_to_last_request_us": 1518,
+        "metadata_overlaps": false,
+        "flush_service_us": [
+          338
+        ]
+      }
+    ]
+  },
+  {
+    "case": "sparse",
+    "mode": "ordinary-scatter-compiled-wave-typed-owned",
+    "step": 4,
+    "events": 49,
+    "epochs": [
+      {
+        "epoch": 0,
+        "drain": false,
+        "total_write_sectors": 160,
+        "file_writes": 8,
+        "indx_writes": 8,
+        "guard_writes": 16,
+        "flushes": 2,
+        "data_window_us": 663,
+        "metadata_window_us": 740,
+        "guard_window_us": 2353,
+        "data_to_meta_us": 917,
+        "last_meta_to_last_flush_us": 310,
+        "first_to_last_request_us": 13008,
+        "metadata_overlaps": true,
+        "flush_service_us": [
+          1894,
+          322
+        ]
+      },
+      {
+        "epoch": 1,
+        "drain": false,
+        "total_write_sectors": 144,
+        "file_writes": 8,
+        "indx_writes": 8,
+        "guard_writes": 0,
+        "flushes": 1,
+        "data_window_us": 338,
+        "metadata_window_us": 307,
+        "guard_window_us": null,
+        "data_to_meta_us": 107,
+        "last_meta_to_last_flush_us": 101,
+        "first_to_last_request_us": 1136,
+        "metadata_overlaps": true,
+        "flush_service_us": [
+          275
+        ]
+      },
+      {
+        "epoch": 2,
+        "drain": true,
+        "total_write_sectors": 16,
+        "file_writes": 0,
+        "indx_writes": 0,
+        "guard_writes": 16,
+        "flushes": 1,
+        "data_window_us": null,
+        "metadata_window_us": null,
+        "guard_window_us": 634,
+        "data_to_meta_us": null,
+        "last_meta_to_last_flush_us": null,
+        "first_to_last_request_us": 928,
+        "metadata_overlaps": false,
+        "flush_service_us": [
+          212
+        ]
+      }
+    ]
+  },
+  {
+    "case": "dense",
+    "mode": "ordinary-scatter-compiled-wave-typed",
+    "step": 4,
+    "events": 49,
+    "epochs": [
+      {
+        "epoch": 0,
+        "drain": false,
+        "total_write_sectors": 160,
+        "file_writes": 8,
+        "indx_writes": 8,
+        "guard_writes": 16,
+        "flushes": 2,
+        "data_window_us": 636,
+        "metadata_window_us": 289,
+        "guard_window_us": 2458,
+        "data_to_meta_us": 823,
+        "last_meta_to_last_flush_us": 383,
+        "first_to_last_request_us": 10788,
+        "metadata_overlaps": true,
+        "flush_service_us": [
+          432,
+          285
+        ]
+      },
+      {
+        "epoch": 1,
+        "drain": false,
+        "total_write_sectors": 144,
+        "file_writes": 8,
+        "indx_writes": 8,
+        "guard_writes": 0,
+        "flushes": 1,
+        "data_window_us": 498,
+        "metadata_window_us": 260,
+        "guard_window_us": null,
+        "data_to_meta_us": 71,
+        "last_meta_to_last_flush_us": 82,
+        "first_to_last_request_us": 1101,
+        "metadata_overlaps": true,
+        "flush_service_us": [
+          186
+        ]
+      },
+      {
+        "epoch": 2,
+        "drain": true,
+        "total_write_sectors": 16,
+        "file_writes": 0,
+        "indx_writes": 0,
+        "guard_writes": 16,
+        "flushes": 1,
+        "data_window_us": null,
+        "metadata_window_us": null,
+        "guard_window_us": 593,
+        "data_to_meta_us": null,
+        "last_meta_to_last_flush_us": null,
+        "first_to_last_request_us": 880,
+        "metadata_overlaps": false,
+        "flush_service_us": [
+          226
+        ]
+      }
+    ]
+  },
+  {
+    "case": "dense",
+    "mode": "ordinary-scatter-compiled-wave-typed-owned",
+    "step": 4,
+    "events": 49,
+    "epochs": [
+      {
+        "epoch": 0,
+        "drain": false,
+        "total_write_sectors": 160,
+        "file_writes": 8,
+        "indx_writes": 8,
+        "guard_writes": 16,
+        "flushes": 2,
+        "data_window_us": 695,
+        "metadata_window_us": 397,
+        "guard_window_us": 2486,
+        "data_to_meta_us": 822,
+        "last_meta_to_last_flush_us": 435,
+        "first_to_last_request_us": 11558,
+        "metadata_overlaps": true,
+        "flush_service_us": [
+          417,
+          345
+        ]
+      },
+      {
+        "epoch": 1,
+        "drain": false,
+        "total_write_sectors": 144,
+        "file_writes": 8,
+        "indx_writes": 8,
+        "guard_writes": 0,
+        "flushes": 1,
+        "data_window_us": 502,
+        "metadata_window_us": 316,
+        "guard_window_us": null,
+        "data_to_meta_us": 92,
+        "last_meta_to_last_flush_us": 88,
+        "first_to_last_request_us": 1350,
+        "metadata_overlaps": true,
+        "flush_service_us": [
+          346
+        ]
+      },
+      {
+        "epoch": 2,
+        "drain": true,
+        "total_write_sectors": 16,
+        "file_writes": 0,
+        "indx_writes": 0,
+        "guard_writes": 16,
+        "flushes": 1,
+        "data_window_us": null,
+        "metadata_window_us": null,
+        "guard_window_us": 926,
+        "data_to_meta_us": null,
+        "last_meta_to_last_flush_us": null,
+        "first_to_last_request_us": 1454,
+        "metadata_overlaps": false,
+        "flush_service_us": [
+          417
+        ]
+      }
+    ]
+  },
+  {
+    "case": "dense",
+    "mode": "ordinary-scatter-compiled-wave",
+    "step": 4,
+    "events": 49,
+    "epochs": [
+      {
+        "epoch": 0,
+        "drain": false,
+        "total_write_sectors": 160,
+        "file_writes": 8,
+        "indx_writes": 8,
+        "guard_writes": 16,
+        "flushes": 2,
+        "data_window_us": 588,
+        "metadata_window_us": 397,
+        "guard_window_us": 2143,
+        "data_to_meta_us": 849,
+        "last_meta_to_last_flush_us": 248,
+        "first_to_last_request_us": 10797,
+        "metadata_overlaps": true,
+        "flush_service_us": [
+          665,
+          256
+        ]
+      },
+      {
+        "epoch": 1,
+        "drain": false,
+        "total_write_sectors": 144,
+        "file_writes": 8,
+        "indx_writes": 8,
+        "guard_writes": 0,
+        "flushes": 1,
+        "data_window_us": 479,
+        "metadata_window_us": 246,
+        "guard_window_us": null,
+        "data_to_meta_us": 86,
+        "last_meta_to_last_flush_us": 76,
+        "first_to_last_request_us": 1218,
+        "metadata_overlaps": true,
+        "flush_service_us": [
+          327
+        ]
+      },
+      {
+        "epoch": 2,
+        "drain": true,
+        "total_write_sectors": 16,
+        "file_writes": 0,
+        "indx_writes": 0,
+        "guard_writes": 16,
+        "flushes": 1,
+        "data_window_us": null,
+        "metadata_window_us": null,
+        "guard_window_us": 627,
+        "data_to_meta_us": null,
+        "last_meta_to_last_flush_us": null,
+        "first_to_last_request_us": 946,
+        "metadata_overlaps": false,
+        "flush_service_us": [
+          233
+        ]
+      }
+    ]
+  }
+]

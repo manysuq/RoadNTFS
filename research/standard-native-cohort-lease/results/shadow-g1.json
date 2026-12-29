@@ -1,0 +1,2652 @@
+[
+  {
+    "case": "sparse",
+    "trial": 1,
+    "mode": "ordinary-scatter-compiled-wave-typed-owned-shadow",
+    "order": [
+      "ordinary-scatter-compiled-wave-typed-owned-shadow"
+    ],
+    "calls": 64,
+    "status": "verified",
+    "fsync_calls": 64,
+    "scatter_workload": true,
+    "window_pages": 2048,
+    "scatter": {
+      "summary": {
+        "enabled": 1,
+        "max_pages": 4,
+        "max_members": 1
+      },
+      "batches": [
+        [
+          1,
+          4,
+          1
+        ],
+        [
+          2,
+          4,
+          1
+        ],
+        [
+          3,
+          4,
+          1
+        ],
+        [
+          4,
+          4,
+          1
+        ],
+        [
+          5,
+          4,
+          1
+        ],
+        [
+          6,
+          4,
+          1
+        ],
+        [
+          7,
+          4,
+          1
+        ],
+        [
+          8,
+          4,
+          1
+        ],
+        [
+          9,
+          4,
+          1
+        ],
+        [
+          10,
+          4,
+          1
+        ],
+        [
+          11,
+          4,
+          1
+        ],
+        [
+          12,
+          4,
+          1
+        ],
+        [
+          13,
+          4,
+          1
+        ],
+        [
+          14,
+          4,
+          1
+        ],
+        [
+          15,
+          4,
+          1
+        ],
+        [
+          16,
+          4,
+          1
+        ],
+        [
+          17,
+          4,
+          1
+        ],
+        [
+          18,
+          4,
+          1
+        ],
+        [
+          19,
+          4,
+          1
+        ],
+        [
+          20,
+          4,
+          1
+        ],
+        [
+          21,
+          4,
+          1
+        ],
+        [
+          22,
+          4,
+          1
+        ],
+        [
+          23,
+          4,
+          1
+        ],
+        [
+          24,
+          4,
+          1
+        ],
+        [
+          25,
+          4,
+          1
+        ],
+        [
+          26,
+          4,
+          1
+        ],
+        [
+          27,
+          4,
+          1
+        ],
+        [
+          28,
+          4,
+          1
+        ],
+        [
+          29,
+          4,
+          1
+        ],
+        [
+          30,
+          4,
+          1
+        ],
+        [
+          31,
+          4,
+          1
+        ],
+        [
+          32,
+          4,
+          1
+        ],
+        [
+          33,
+          4,
+          1
+        ],
+        [
+          34,
+          4,
+          1
+        ],
+        [
+          35,
+          4,
+          1
+        ],
+        [
+          36,
+          4,
+          1
+        ],
+        [
+          37,
+          4,
+          1
+        ],
+        [
+          38,
+          4,
+          1
+        ],
+        [
+          39,
+          4,
+          1
+        ],
+        [
+          40,
+          4,
+          1
+        ],
+        [
+          41,
+          4,
+          1
+        ],
+        [
+          42,
+          4,
+          1
+        ],
+        [
+          43,
+          4,
+          1
+        ],
+        [
+          44,
+          4,
+          1
+        ],
+        [
+          45,
+          4,
+          1
+        ],
+        [
+          46,
+          4,
+          1
+        ],
+        [
+          47,
+          4,
+          1
+        ],
+        [
+          48,
+          4,
+          1
+        ],
+        [
+          49,
+          4,
+          1
+        ],
+        [
+          50,
+          4,
+          1
+        ],
+        [
+          51,
+          4,
+          1
+        ],
+        [
+          52,
+          4,
+          1
+        ],
+        [
+          53,
+          4,
+          1
+        ],
+        [
+          54,
+          4,
+          1
+        ],
+        [
+          55,
+          4,
+          1
+        ],
+        [
+          56,
+          4,
+          1
+        ],
+        [
+          57,
+          4,
+          1
+        ],
+        [
+          58,
+          4,
+          1
+        ],
+        [
+          59,
+          4,
+          1
+        ],
+        [
+          60,
+          4,
+          1
+        ],
+        [
+          61,
+          4,
+          1
+        ],
+        [
+          62,
+          4,
+          1
+        ],
+        [
+          63,
+          4,
+          1
+        ],
+        [
+          64,
+          4,
+          1
+        ]
+      ],
+      "expected": [
+        [
+          4,
+          1,
+          0
+        ],
+        [
+          4,
+          1,
+          1
+        ],
+        [
+          4,
+          1,
+          2
+        ],
+        [
+          4,
+          1,
+          3
+        ],
+        [
+          4,
+          1,
+          4
+        ],
+        [
+          4,
+          1,
+          5
+        ],
+        [
+          4,
+          1,
+          6
+        ],
+        [
+          4,
+          1,
+          7
+        ],
+        [
+          4,
+          1,
+          8
+        ],
+        [
+          4,
+          1,
+          9
+        ],
+        [
+          4,
+          1,
+          10
+        ],
+        [
+          4,
+          1,
+          11
+        ],
+        [
+          4,
+          1,
+          12
+        ],
+        [
+          4,
+          1,
+          13
+        ],
+        [
+          4,
+          1,
+          14
+        ],
+        [
+          4,
+          1,
+          15
+        ],
+        [
+          4,
+          1,
+          16
+        ],
+        [
+          4,
+          1,
+          17
+        ],
+        [
+          4,
+          1,
+          18
+        ],
+        [
+          4,
+          1,
+          19
+        ],
+        [
+          4,
+          1,
+          20
+        ],
+        [
+          4,
+          1,
+          21
+        ],
+        [
+          4,
+          1,
+          22
+        ],
+        [
+          4,
+          1,
+          23
+        ],
+        [
+          4,
+          1,
+          24
+        ],
+        [
+          4,
+          1,
+          25
+        ],
+        [
+          4,
+          1,
+          26
+        ],
+        [
+          4,
+          1,
+          27
+        ],
+        [
+          4,
+          1,
+          28
+        ],
+        [
+          4,
+          1,
+          29
+        ],
+        [
+          4,
+          1,
+          30
+        ],
+        [
+          4,
+          1,
+          31
+        ],
+        [
+          4,
+          1,
+          32
+        ],
+        [
+          4,
+          1,
+          33
+        ],
+        [
+          4,
+          1,
+          34
+        ],
+        [
+          4,
+          1,
+          35
+        ],
+        [
+          4,
+          1,
+          36
+        ],
+        [
+          4,
+          1,
+          37
+        ],
+        [
+          4,
+          1,
+          38
+        ],
+        [
+          4,
+          1,
+          39
+        ],
+        [
+          4,
+          1,
+          40
+        ],
+        [
+          4,
+          1,
+          41
+        ],
+        [
+          4,
+          1,
+          42
+        ],
+        [
+          4,
+          1,
+          43
+        ],
+        [
+          4,
+          1,
+          44
+        ],
+        [
+          4,
+          1,
+          45
+        ],
+        [
+          4,
+          1,
+          46
+        ],
+        [
+          4,
+          1,
+          47
+        ],
+        [
+          4,
+          1,
+          48
+        ],
+        [
+          4,
+          1,
+          49
+        ],
+        [
+          4,
+          1,
+          50
+        ],
+        [
+          4,
+          1,
+          51
+        ],
+        [
+          4,
+          1,
+          52
+        ],
+        [
+          4,
+          1,
+          53
+        ],
+        [
+          4,
+          1,
+          54
+        ],
+        [
+          4,
+          1,
+          55
+        ],
+        [
+          4,
+          1,
+          56
+        ],
+        [
+          4,
+          1,
+          57
+        ],
+        [
+          4,
+          1,
+          58
+        ],
+        [
+          4,
+          1,
+          59
+        ],
+        [
+          4,
+          1,
+          60
+        ],
+        [
+          4,
+          1,
+          61
+        ],
+        [
+          4,
+          1,
+          62
+        ],
+        [
+          4,
+          1,
+          63
+        ]
+      ]
+    },
+    "reopen_scatter": {
+      "summary": {
+        "enabled": 1,
+        "max_pages": 0,
+        "max_members": 0
+      },
+      "batches": [],
+      "expected": []
+    },
+    "exact_image": true,
+    "native_readonly": true,
+    "direct_reopen": true,
+    "seed_sha256": "ec480585a202979ad671678a158c1fee25947473fee9013d8781522581f5e851",
+    "postimage_sha256": "8ba62528b2bce0196ff43d96b2b2784dd386e72dcd736a4380c71e052fea8cf8",
+    "module_sha256": "a8d2d76dc2ac480a8d08f25e1947ca06e3c56c2b1115cc014220426e7aac10c2",
+    "guest_sha256": "8a4c6a4e99c3c5d501f0c6be6629a88670942737582d201acda4b31b5a8e3bea",
+    "source_bytes": 1048576,
+    "pwrite_ns": [
+      2068468,
+      204576,
+      349874,
+      210775,
+      204887,
+      213459,
+      198087,
+      585858,
+      1502751,
+      181962,
+      180310,
+      98487,
+      128753,
+      512312,
+      125838,
+      192338,
+      126690,
+      83605,
+      110896,
+      119990,
+      115113,
+      91587,
+      122854,
+      89274,
+      79949,
+      127561,
+      99619,
+      84306,
+      86109,
+      81472,
+      82964,
+      88412,
+      85959,
+      79118,
+      87200,
+      92839,
+      80611,
+      74652,
+      78248,
+      98327,
+      99630,
+      225097,
+      301262,
+      98768,
+      203975,
+      174582,
+      128612,
+      157706,
+      110395,
+      162293,
+      210936,
+      106540,
+      101753,
+      116755,
+      113700,
+      197496,
+      87581,
+      77486,
+      90295,
+      81662,
+      86139,
+      162404,
+      186859,
+      124797
+    ],
+    "fsync_ns": [
+      168192217,
+      71854333,
+      72614417,
+      70294879,
+      67941653,
+      75932753,
+      71281646,
+      99060095,
+      35818143,
+      10202800,
+      8757606,
+      11240324,
+      9734800,
+      10134989,
+      9178637,
+      9035172,
+      8197718,
+      10232174,
+      8521803,
+      9390244,
+      9121081,
+      8672919,
+      8366939,
+      9318967,
+      8838568,
+      9400910,
+      7888414,
+      7908424,
+      8079350,
+      8303903,
+      7909877,
+      7898945,
+      7900422,
+      7841904,
+      8688412,
+      8679248,
+      7636557,
+      8319130,
+      9534019,
+      9008362,
+      8840039,
+      10045695,
+      9231336,
+      8681572,
+      9536102,
+      9696477,
+      9256303,
+      9043334,
+      9372477,
+      8759730,
+      9652967,
+      8873289,
+      9650373,
+      8788923,
+      8399119,
+      8440000,
+      8077287,
+      8592849,
+      8305579,
+      8468553,
+      8381132,
+      8873584,
+      8809844,
+      8796228
+    ],
+    "effect": {
+      "si": [
+        134430550206085218,
+        136444736015129999,
+        136444736015129999,
+        134430550206085218
+      ],
+      "filename": [
+        134430550206085218,
+        136444736015129999,
+        136444736015129999,
+        134430550206085218,
+        16777216,
+        16777216,
+        32,
+        0
+      ],
+      "i30": [
+        134430550206085218,
+        136444736015129999,
+        136444736015129999,
+        134430550206085218,
+        16777216,
+        16777216,
+        32,
+        0
+      ],
+      "keys": 25,
+      "depth": 2
+    },
+    "counters": {
+      "rc": 0,
+      "dirty": 0,
+      "calls": 65,
+      "compare_ns": 70180499,
+      "bytes": 160909840,
+      "pages": 39455,
+      "hot": 39455,
+      "fallback": 0,
+      "batches": 1755,
+      "prepare_ns": 448232180,
+      "metadata_ns": 597149638,
+      "metadata_pages": 132,
+      "checked_flushes": 66,
+      "guard_transitions": 2
+    },
+    "validation": {
+      "grouped": 1,
+      "log_batch": 1,
+      "shadow": 0,
+      "log_ns": 22561710,
+      "log_pages": 512,
+      "log_batches": 16,
+      "census_ns": 7970405,
+      "calls": 65,
+      "hits": 65,
+      "full": 0,
+      "bytes": 5658250,
+      "native_blocks": 1105,
+      "spans": 130,
+      "pages": 1105,
+      "hot": 1105,
+      "fallback": 0,
+      "batches": 130
+    },
+    "meta": {
+      "index_blocks": 1,
+      "selected_node": 0,
+      "guard_usa_before": 2,
+      "guard_usa_after": 4
+    },
+    "reopen": {
+      "rc": 0,
+      "dirty": 0,
+      "calls": 0,
+      "compare_ns": 0,
+      "bytes": 0,
+      "pages": 0,
+      "hot": 0,
+      "fallback": 0,
+      "batches": 0,
+      "prepare_ns": 0,
+      "metadata_ns": 0,
+      "metadata_pages": 0,
+      "checked_flushes": 0,
+      "guard_transitions": 0
+    },
+    "locator": {
+      "locator": {
+        "node": 0,
+        "lcn": 4101,
+        "dup": 2544,
+        "si": 88,
+        "fn_dup": 160,
+        "keys": 25,
+        "index": 1,
+        "depth": 2,
+        "bytes": 160,
+        "ns": 1761328
+      },
+      "summary": {
+        "locator_ns": 1761328,
+        "local_calls": 64,
+        "local_ns": 5656710,
+        "shadow_calls": 64,
+        "shadow_ns": 412208519,
+        "shadow": 1
+      },
+      "independent": true
+    },
+    "reopen_locator": {
+      "locator": {
+        "node": 0,
+        "lcn": 4101,
+        "dup": 2544,
+        "si": 88,
+        "fn_dup": 160,
+        "keys": 25,
+        "index": 1,
+        "depth": 2,
+        "bytes": 160,
+        "ns": 5904972
+      },
+      "summary": {
+        "locator_ns": 5904972,
+        "local_calls": 0,
+        "local_ns": 0,
+        "shadow_calls": 0,
+        "shadow_ns": 0,
+        "shadow": 1
+      },
+      "independent": true
+    },
+    "projection": {
+      "bind": {
+        "records": 77,
+        "groups": 20,
+        "raw": 78848,
+        "substituted": 12288,
+        "mft_spans": 2,
+        "mbit": 10,
+        "vbit": 4096,
+        "key": 4096,
+        "observed": 230922,
+        "pieces": 7,
+        "ns": 1269101
+      },
+      "summary": {
+        "calls": 65,
+        "ns": 5315771,
+        "bytes": 16074890,
+        "observed": 15009930,
+        "pieces": 455,
+        "substituted": 798720,
+        "shadow_calls": 65,
+        "shadow_ns": 30342177,
+        "shadow": 1,
+        "preserved": 66,
+        "proof": 1
+      },
+      "old": {
+        "grouped": 1,
+        "log_batch": 1,
+        "shadow": 0,
+        "log_ns": 22561710,
+        "log_pages": 512,
+        "log_batches": 16,
+        "census_ns": 7970405,
+        "calls": 65,
+        "hits": 65,
+        "full": 0,
+        "bytes": 5658250,
+        "native_blocks": 1105,
+        "spans": 130,
+        "pages": 1105,
+        "hot": 1105,
+        "fallback": 0,
+        "batches": 130
+      },
+      "scope": {
+        "records": 77,
+        "groups": 20,
+        "raw": 78848,
+        "substituted": 12288,
+        "mft_spans": 2,
+        "mbit": 10,
+        "vbit": 4096,
+        "key": 4096,
+        "observed": 230922,
+        "pieces": 7
+      },
+      "independent": true
+    },
+    "reopen_projection": {
+      "bind": {
+        "records": 77,
+        "groups": 20,
+        "raw": 78848,
+        "substituted": 12288,
+        "mft_spans": 2,
+        "mbit": 10,
+        "vbit": 4096,
+        "key": 4096,
+        "observed": 230922,
+        "pieces": 7,
+        "ns": 1433987
+      },
+      "summary": {
+        "calls": 0,
+        "ns": 0,
+        "bytes": 0,
+        "observed": 0,
+        "pieces": 0,
+        "substituted": 0,
+        "shadow_calls": 0,
+        "shadow_ns": 0,
+        "shadow": 1,
+        "preserved": 0,
+        "proof": 1
+      },
+      "old": {
+        "grouped": 1,
+        "log_batch": 1,
+        "shadow": 0,
+        "log_ns": 23440929,
+        "log_pages": 512,
+        "log_batches": 16,
+        "census_ns": 0,
+        "calls": 0,
+        "hits": 0,
+        "full": 0,
+        "bytes": 0,
+        "native_blocks": 0,
+        "spans": 0,
+        "pages": 0,
+        "hot": 0,
+        "fallback": 0,
+        "batches": 0
+      },
+      "scope": {
+        "records": 77,
+        "groups": 20,
+        "raw": 78848,
+        "substituted": 12288,
+        "mft_spans": 2,
+        "mbit": 10,
+        "vbit": 4096,
+        "key": 4096,
+        "observed": 230922,
+        "pieces": 7
+      },
+      "independent": true
+    },
+    "ordinary": {
+      "bind": {
+        "spans": 13,
+        "bytes": 324112,
+        "pages": 81,
+        "path": 1
+      },
+      "summary": {
+        "calls": 65,
+        "ns": 12301732,
+        "bytes": 21067280,
+        "pages": 5265,
+        "hot": 5265,
+        "fallback": 0,
+        "batches": 975,
+        "shadow_calls": 65,
+        "shadow_ns": 106239125,
+        "shadow": 1
+      },
+      "native_path": [
+        0
+      ],
+      "scope_sha256": "e83e0aff2beb1742ec819b69d9bd70fbcfae23a8e46bbc4127eedcf0d466e7e5",
+      "independent": true
+    },
+    "reopen_ordinary": {
+      "bind": {
+        "spans": 13,
+        "bytes": 324112,
+        "pages": 81,
+        "path": 1
+      },
+      "summary": {
+        "calls": 0,
+        "ns": 0,
+        "bytes": 0,
+        "pages": 0,
+        "hot": 0,
+        "fallback": 0,
+        "batches": 0,
+        "shadow_calls": 0,
+        "shadow_ns": 0,
+        "shadow": 1
+      },
+      "native_path": [
+        0
+      ],
+      "scope_sha256": "e83e0aff2beb1742ec819b69d9bd70fbcfae23a8e46bbc4127eedcf0d466e7e5",
+      "independent": true
+    },
+    "pair": {
+      "enabled": 1,
+      "epochs": 0,
+      "completed": 0,
+      "errors": 0,
+      "submits": 0,
+      "waits": 0,
+      "pending_at_second": 0,
+      "pin_ns": 0,
+      "dirty_ns": 0,
+      "submit_ns": 0,
+      "join_ns": 0,
+      "flush_ns": 0
+    },
+    "reopen_pair": {
+      "enabled": 1,
+      "epochs": 0,
+      "completed": 0,
+      "errors": 0,
+      "submits": 0,
+      "waits": 0,
+      "pending_at_second": 0,
+      "pin_ns": 0,
+      "dirty_ns": 0,
+      "submit_ns": 0,
+      "join_ns": 0,
+      "flush_ns": 0
+    },
+    "bound": null,
+    "reopen_bound": null,
+    "raw_stamp": null,
+    "reopen_raw_stamp": null,
+    "wave": {
+      "enabled": 1,
+      "attempts": 64,
+      "completed": 64,
+      "errors": 0,
+      "fallbacks": 0,
+      "submits": 128,
+      "waits": 128,
+      "pending_at_second": 64,
+      "pin_ns": 2151541,
+      "copy_ns": 178141,
+      "submit_ns": 4699998,
+      "join_ns": 27915979,
+      "flush_ns": 42462990
+    },
+    "reopen_wave": {
+      "enabled": 1,
+      "attempts": 0,
+      "completed": 0,
+      "errors": 0,
+      "fallbacks": 0,
+      "submits": 0,
+      "waits": 0,
+      "pending_at_second": 0,
+      "pin_ns": 0,
+      "copy_ns": 0,
+      "submit_ns": 0,
+      "join_ns": 0,
+      "flush_ns": 0
+    },
+    "compiled": null,
+    "reopen_compiled": null,
+    "native_meta": {
+      "enabled": 1,
+      "state": 0,
+      "prepares": 66,
+      "commits": 66,
+      "aborts": 0,
+      "shadows": 66,
+      "init_ns": 114387114,
+      "prepare_ns": 6133291,
+      "shadow_ns": 441172867,
+      "resident": 64304,
+      "legacy": 53064,
+      "engine": 9504,
+      "candidate": 1,
+      "future": 1,
+      "locator": 0,
+      "legacy_pair": 0,
+      "old_proofs": 0
+    },
+    "reopen_native": {
+      "enabled": 1,
+      "state": 0,
+      "prepares": 0,
+      "commits": 0,
+      "aborts": 0,
+      "shadows": 0,
+      "init_ns": 134032905,
+      "prepare_ns": 0,
+      "shadow_ns": 0,
+      "resident": 64304,
+      "legacy": 53064,
+      "engine": 9504,
+      "candidate": 1,
+      "future": 1,
+      "locator": 0,
+      "legacy_pair": 0,
+      "old_proofs": 0
+    },
+    "owned_cohort": {
+      "enabled": 1,
+      "state": 0,
+      "token": 0,
+      "mutable_alias": 0,
+      "owner_bytes": 9504,
+      "copy_engine_bytes": 17688,
+      "shadow_engine": 17688,
+      "shadow_cohort": 2475806,
+      "copy_prepares": 66,
+      "copy_commits": 66,
+      "shadow_checks": 330,
+      "shadow_state": 0
+    },
+    "reopen_owned": {
+      "enabled": 1,
+      "state": 0,
+      "token": 0,
+      "mutable_alias": 0,
+      "owner_bytes": 9504,
+      "copy_engine_bytes": 17688,
+      "shadow_engine": 17688,
+      "shadow_cohort": 2475806,
+      "copy_prepares": 0,
+      "copy_commits": 0,
+      "shadow_checks": 0,
+      "shadow_state": 0
+    },
+    "wave_trace": null,
+    "phase_budget": {
+      "epochs": 64,
+      "total_ns": 1206918893,
+      "scope_ns": 117093064,
+      "map_ns": 521196,
+      "guard_ns": 82744250,
+      "stamp_ns": 418231232,
+      "data_ns": 48836143,
+      "times_ns": 539097200,
+      "metadata": [
+        {
+          "prepare_ns": 28257491,
+          "apply_ns": 54309297,
+          "pre_ns": 14989048,
+          "transport_ns": 3533552,
+          "flush_ns": 2878481,
+          "post_ns": 32845272
+        },
+        {
+          "prepare_ns": 418117207,
+          "apply_ns": 538923635,
+          "pre_ns": 156959874,
+          "transport_ns": 35970393,
+          "flush_ns": 42439832,
+          "post_ns": 303381937
+        },
+        {
+          "prepare_ns": 1857482,
+          "apply_ns": 3916706,
+          "pre_ns": 794900,
+          "transport_ns": 805897,
+          "flush_ns": 403404,
+          "post_ns": 1883932
+        }
+      ]
+    },
+    "budget_trace": null,
+    "cache_stress": false,
+    "cold_gate": {
+      "capture_ns": 64499348,
+      "ns": 206545265,
+      "cold_policy": 0,
+      "cold_match": 0
+    },
+    "reopen_cold": {
+      "capture_ns": 177130036,
+      "ns": 361852674,
+      "cold_policy": 0,
+      "cold_match": 0
+    },
+    "read_window": null,
+    "reopen_window": null,
+    "second_session": null,
+    "cpu": {
+      "mount_ns": 244127890,
+      "warm_ns": 1125333831,
+      "drain_ns": 16190189
+    },
+    "block_ms": {
+      "mount_read_ms": 214,
+      "mount_write_ms": 0,
+      "mount_flush_ms": 0,
+      "warm_read_ms": 0,
+      "warm_write_ms": 122,
+      "warm_flush_ms": 34
+    },
+    "mount_ns": 279201660,
+    "warm_ns": 1255807545,
+    "cold_ns": 1535009205,
+    "drain_ns": 20232041,
+    "mount_read_sectors": 4856,
+    "warm_read_sectors": 0,
+    "cold_read_sectors": 4856,
+    "warm_write_sectors": 3104,
+    "cold_write_sectors": 3104,
+    "warm_flush": 66,
+    "cold_flush": 66
+  },
+  {
+    "case": "dense",
+    "trial": 1,
+    "mode": "ordinary-scatter-compiled-wave-typed-owned-shadow",
+    "order": [
+      "ordinary-scatter-compiled-wave-typed-owned-shadow"
+    ],
+    "calls": 64,
+    "status": "verified",
+    "fsync_calls": 64,
+    "scatter_workload": true,
+    "window_pages": 2048,
+    "scatter": {
+      "summary": {
+        "enabled": 1,
+        "max_pages": 4,
+        "max_members": 1
+      },
+      "batches": [
+        [
+          1,
+          4,
+          1
+        ],
+        [
+          2,
+          4,
+          1
+        ],
+        [
+          3,
+          4,
+          1
+        ],
+        [
+          4,
+          4,
+          1
+        ],
+        [
+          5,
+          4,
+          1
+        ],
+        [
+          6,
+          4,
+          1
+        ],
+        [
+          7,
+          4,
+          1
+        ],
+        [
+          8,
+          4,
+          1
+        ],
+        [
+          9,
+          4,
+          1
+        ],
+        [
+          10,
+          4,
+          1
+        ],
+        [
+          11,
+          4,
+          1
+        ],
+        [
+          12,
+          4,
+          1
+        ],
+        [
+          13,
+          4,
+          1
+        ],
+        [
+          14,
+          4,
+          1
+        ],
+        [
+          15,
+          4,
+          1
+        ],
+        [
+          16,
+          4,
+          1
+        ],
+        [
+          17,
+          4,
+          1
+        ],
+        [
+          18,
+          4,
+          1
+        ],
+        [
+          19,
+          4,
+          1
+        ],
+        [
+          20,
+          4,
+          1
+        ],
+        [
+          21,
+          4,
+          1
+        ],
+        [
+          22,
+          4,
+          1
+        ],
+        [
+          23,
+          4,
+          1
+        ],
+        [
+          24,
+          4,
+          1
+        ],
+        [
+          25,
+          4,
+          1
+        ],
+        [
+          26,
+          4,
+          1
+        ],
+        [
+          27,
+          4,
+          1
+        ],
+        [
+          28,
+          4,
+          1
+        ],
+        [
+          29,
+          4,
+          1
+        ],
+        [
+          30,
+          4,
+          1
+        ],
+        [
+          31,
+          4,
+          1
+        ],
+        [
+          32,
+          4,
+          1
+        ],
+        [
+          33,
+          4,
+          1
+        ],
+        [
+          34,
+          4,
+          1
+        ],
+        [
+          35,
+          4,
+          1
+        ],
+        [
+          36,
+          4,
+          1
+        ],
+        [
+          37,
+          4,
+          1
+        ],
+        [
+          38,
+          4,
+          1
+        ],
+        [
+          39,
+          4,
+          1
+        ],
+        [
+          40,
+          4,
+          1
+        ],
+        [
+          41,
+          4,
+          1
+        ],
+        [
+          42,
+          4,
+          1
+        ],
+        [
+          43,
+          4,
+          1
+        ],
+        [
+          44,
+          4,
+          1
+        ],
+        [
+          45,
+          4,
+          1
+        ],
+        [
+          46,
+          4,
+          1
+        ],
+        [
+          47,
+          4,
+          1
+        ],
+        [
+          48,
+          4,
+          1
+        ],
+        [
+          49,
+          4,
+          1
+        ],
+        [
+          50,
+          4,
+          1
+        ],
+        [
+          51,
+          4,
+          1
+        ],
+        [
+          52,
+          4,
+          1
+        ],
+        [
+          53,
+          4,
+          1
+        ],
+        [
+          54,
+          4,
+          1
+        ],
+        [
+          55,
+          4,
+          1
+        ],
+        [
+          56,
+          4,
+          1
+        ],
+        [
+          57,
+          4,
+          1
+        ],
+        [
+          58,
+          4,
+          1
+        ],
+        [
+          59,
+          4,
+          1
+        ],
+        [
+          60,
+          4,
+          1
+        ],
+        [
+          61,
+          4,
+          1
+        ],
+        [
+          62,
+          4,
+          1
+        ],
+        [
+          63,
+          4,
+          1
+        ],
+        [
+          64,
+          4,
+          1
+        ]
+      ],
+      "expected": [
+        [
+          4,
+          1,
+          0
+        ],
+        [
+          4,
+          1,
+          1
+        ],
+        [
+          4,
+          1,
+          2
+        ],
+        [
+          4,
+          1,
+          3
+        ],
+        [
+          4,
+          1,
+          4
+        ],
+        [
+          4,
+          1,
+          5
+        ],
+        [
+          4,
+          1,
+          6
+        ],
+        [
+          4,
+          1,
+          7
+        ],
+        [
+          4,
+          1,
+          8
+        ],
+        [
+          4,
+          1,
+          9
+        ],
+        [
+          4,
+          1,
+          10
+        ],
+        [
+          4,
+          1,
+          11
+        ],
+        [
+          4,
+          1,
+          12
+        ],
+        [
+          4,
+          1,
+          13
+        ],
+        [
+          4,
+          1,
+          14
+        ],
+        [
+          4,
+          1,
+          15
+        ],
+        [
+          4,
+          1,
+          16
+        ],
+        [
+          4,
+          1,
+          17
+        ],
+        [
+          4,
+          1,
+          18
+        ],
+        [
+          4,
+          1,
+          19
+        ],
+        [
+          4,
+          1,
+          20
+        ],
+        [
+          4,
+          1,
+          21
+        ],
+        [
+          4,
+          1,
+          22
+        ],
+        [
+          4,
+          1,
+          23
+        ],
+        [
+          4,
+          1,
+          24
+        ],
+        [
+          4,
+          1,
+          25
+        ],
+        [
+          4,
+          1,
+          26
+        ],
+        [
+          4,
+          1,
+          27
+        ],
+        [
+          4,
+          1,
+          28
+        ],
+        [
+          4,
+          1,
+          29
+        ],
+        [
+          4,
+          1,
+          30
+        ],
+        [
+          4,
+          1,
+          31
+        ],
+        [
+          4,
+          1,
+          32
+        ],
+        [
+          4,
+          1,
+          33
+        ],
+        [
+          4,
+          1,
+          34
+        ],
+        [
+          4,
+          1,
+          35
+        ],
+        [
+          4,
+          1,
+          36
+        ],
+        [
+          4,
+          1,
+          37
+        ],
+        [
+          4,
+          1,
+          38
+        ],
+        [
+          4,
+          1,
+          39
+        ],
+        [
+          4,
+          1,
+          40
+        ],
+        [
+          4,
+          1,
+          41
+        ],
+        [
+          4,
+          1,
+          42
+        ],
+        [
+          4,
+          1,
+          43
+        ],
+        [
+          4,
+          1,
+          44
+        ],
+        [
+          4,
+          1,
+          45
+        ],
+        [
+          4,
+          1,
+          46
+        ],
+        [
+          4,
+          1,
+          47
+        ],
+        [
+          4,
+          1,
+          48
+        ],
+        [
+          4,
+          1,
+          49
+        ],
+        [
+          4,
+          1,
+          50
+        ],
+        [
+          4,
+          1,
+          51
+        ],
+        [
+          4,
+          1,
+          52
+        ],
+        [
+          4,
+          1,
+          53
+        ],
+        [
+          4,
+          1,
+          54
+        ],
+        [
+          4,
+          1,
+          55
+        ],
+        [
+          4,
+          1,
+          56
+        ],
+        [
+          4,
+          1,
+          57
+        ],
+        [
+          4,
+          1,
+          58
+        ],
+        [
+          4,
+          1,
+          59
+        ],
+        [
+          4,
+          1,
+          60
+        ],
+        [
+          4,
+          1,
+          61
+        ],
+        [
+          4,
+          1,
+          62
+        ],
+        [
+          4,
+          1,
+          63
+        ]
+      ]
+    },
+    "reopen_scatter": {
+      "summary": {
+        "enabled": 1,
+        "max_pages": 0,
+        "max_members": 0
+      },
+      "batches": [],
+      "expected": []
+    },
+    "exact_image": true,
+    "native_readonly": true,
+    "direct_reopen": true,
+    "seed_sha256": "a838a8a75eb412fa2cf99b512b6d5b209085f4bfbb66c6c3eacbf78caf8748a4",
+    "postimage_sha256": "d00556af26cca3319d69c5030ee3432060cefcd6fc3e3c0f166e0871ab57bfbd",
+    "module_sha256": "a8d2d76dc2ac480a8d08f25e1947ca06e3c56c2b1115cc014220426e7aac10c2",
+    "guest_sha256": "8a4c6a4e99c3c5d501f0c6be6629a88670942737582d201acda4b31b5a8e3bea",
+    "source_bytes": 1048576,
+    "pwrite_ns": [
+      1851452,
+      226509,
+      174722,
+      209634,
+      191647,
+      231107,
+      171968,
+      528541,
+      155583,
+      159990,
+      276194,
+      174772,
+      178447,
+      189855,
+      209935,
+      219769,
+      255343,
+      157697,
+      258877,
+      162734,
+      161011,
+      182113,
+      248512,
+      143245,
+      190756,
+      189184,
+      271887,
+      2172934,
+      178458,
+      273069,
+      278657,
+      293249,
+      204897,
+      187902,
+      275352,
+      192448,
+      174692,
+      292197,
+      291106,
+      480359,
+      246148,
+      160871,
+      191187,
+      297055,
+      187420,
+      281381,
+      180280,
+      278477,
+      171037,
+      148252,
+      159539,
+      186820,
+      544225,
+      216625,
+      174892,
+      284255,
+      188883,
+      188943,
+      256004,
+      170996,
+      204607,
+      300920,
+      170696,
+      558336
+    ],
+    "fsync_ns": [
+      146328187,
+      46438870,
+      46122550,
+      55497647,
+      49566445,
+      46063377,
+      43512347,
+      42575214,
+      43839367,
+      49996689,
+      49895917,
+      45106445,
+      47827559,
+      56221355,
+      45764354,
+      44330628,
+      44595720,
+      42573651,
+      43342322,
+      46472887,
+      42118960,
+      43192237,
+      42030016,
+      41837179,
+      45712983,
+      45641336,
+      46260984,
+      45759593,
+      39241641,
+      37738239,
+      39796051,
+      41138041,
+      43497064,
+      37967743,
+      46473311,
+      41933273,
+      36260757,
+      40772668,
+      45709884,
+      47830543,
+      38524317,
+      39827860,
+      42043838,
+      45448597,
+      47525707,
+      49198723,
+      45225983,
+      40145665,
+      41210009,
+      43679066,
+      41607820,
+      47413369,
+      45015268,
+      41443830,
+      44272175,
+      43143074,
+      41658441,
+      51798532,
+      53786859,
+      45230462,
+      44797331,
+      43454866,
+      38893360,
+      44027699
+    ],
+    "effect": {
+      "si": [
+        134430550376193372,
+        136444736036365123,
+        136444736036365123,
+        134430550376193372
+      ],
+      "filename": [
+        134430550376193372,
+        136444736036365123,
+        136444736036365123,
+        134430550376193372,
+        16777216,
+        16777216,
+        32,
+        0
+      ],
+      "i30": [
+        134430550376193372,
+        136444736036365123,
+        136444736036365123,
+        134430550376193372,
+        16777216,
+        16777216,
+        32,
+        0
+      ],
+      "keys": 1049,
+      "depth": 3
+    },
+    "counters": {
+      "rc": 0,
+      "dirty": 0,
+      "calls": 65,
+      "compare_ns": 138380481,
+      "bytes": 242653840,
+      "pages": 59410,
+      "hot": 59410,
+      "fallback": 0,
+      "batches": 5590,
+      "prepare_ns": 2229540352,
+      "metadata_ns": 380243248,
+      "metadata_pages": 132,
+      "checked_flushes": 66,
+      "guard_transitions": 2
+    },
+    "validation": {
+      "grouped": 1,
+      "log_batch": 1,
+      "shadow": 0,
+      "log_ns": 25435650,
+      "log_pages": 512,
+      "log_batches": 16,
+      "census_ns": 47646073,
+      "calls": 65,
+      "hits": 65,
+      "full": 0,
+      "bytes": 73824010,
+      "native_blocks": 17745,
+      "spans": 390,
+      "pages": 17745,
+      "hot": 17745,
+      "fallback": 0,
+      "batches": 910
+    },
+    "meta": {
+      "index_blocks": 52,
+      "selected_node": 51,
+      "guard_usa_before": 2,
+      "guard_usa_after": 4
+    },
+    "reopen": {
+      "rc": 0,
+      "dirty": 0,
+      "calls": 0,
+      "compare_ns": 0,
+      "bytes": 0,
+      "pages": 0,
+      "hot": 0,
+      "fallback": 0,
+      "batches": 0,
+      "prepare_ns": 0,
+      "metadata_ns": 0,
+      "metadata_pages": 0,
+      "checked_flushes": 0,
+      "guard_transitions": 0
+    },
+    "locator": {
+      "locator": {
+        "node": 51,
+        "lcn": 22577,
+        "dup": 2024,
+        "si": 88,
+        "fn_dup": 160,
+        "keys": 1049,
+        "index": 52,
+        "depth": 3,
+        "bytes": 160,
+        "ns": 22204841
+      },
+      "summary": {
+        "locator_ns": 22204841,
+        "local_calls": 64,
+        "local_ns": 8366951,
+        "shadow_calls": 64,
+        "shadow_ns": 2177911742,
+        "shadow": 1
+      },
+      "independent": true
+    },
+    "reopen_locator": {
+      "locator": {
+        "node": 51,
+        "lcn": 22577,
+        "dup": 2024,
+        "si": 88,
+        "fn_dup": 160,
+        "keys": 1049,
+        "index": 52,
+        "depth": 3,
+        "bytes": 160,
+        "ns": 22033491
+      },
+      "summary": {
+        "locator_ns": 22033491,
+        "local_calls": 0,
+        "local_ns": 0,
+        "shadow_calls": 0,
+        "shadow_ns": 0,
+        "shadow": 1
+      },
+      "independent": true
+    },
+    "projection": {
+      "bind": {
+        "records": 1101,
+        "groups": 276,
+        "raw": 1127424,
+        "substituted": 12288,
+        "mft_spans": 2,
+        "mbit": 138,
+        "vbit": 4096,
+        "key": 4096,
+        "observed": 1279626,
+        "pieces": 7,
+        "ns": 3062717
+      },
+      "summary": {
+        "calls": 65,
+        "ns": 10312969,
+        "bytes": 84240650,
+        "observed": 83175690,
+        "pieces": 455,
+        "substituted": 798720,
+        "shadow_calls": 65,
+        "shadow_ns": 77772518,
+        "shadow": 1,
+        "preserved": 66,
+        "proof": 1
+      },
+      "old": {
+        "grouped": 1,
+        "log_batch": 1,
+        "shadow": 0,
+        "log_ns": 25435650,
+        "log_pages": 512,
+        "log_batches": 16,
+        "census_ns": 47646073,
+        "calls": 65,
+        "hits": 65,
+        "full": 0,
+        "bytes": 73824010,
+        "native_blocks": 17745,
+        "spans": 390,
+        "pages": 17745,
+        "hot": 17745,
+        "fallback": 0,
+        "batches": 910
+      },
+      "scope": {
+        "records": 1101,
+        "groups": 276,
+        "raw": 1127424,
+        "substituted": 12288,
+        "mft_spans": 2,
+        "mbit": 138,
+        "vbit": 4096,
+        "key": 4096,
+        "observed": 1279626,
+        "pieces": 7
+      },
+      "independent": true
+    },
+    "reopen_projection": {
+      "bind": {
+        "records": 1101,
+        "groups": 276,
+        "raw": 1127424,
+        "substituted": 12288,
+        "mft_spans": 2,
+        "mbit": 138,
+        "vbit": 4096,
+        "key": 4096,
+        "observed": 1279626,
+        "pieces": 7,
+        "ns": 1780965
+      },
+      "summary": {
+        "calls": 0,
+        "ns": 0,
+        "bytes": 0,
+        "observed": 0,
+        "pieces": 0,
+        "substituted": 0,
+        "shadow_calls": 0,
+        "shadow_ns": 0,
+        "shadow": 1,
+        "preserved": 0,
+        "proof": 1
+      },
+      "old": {
+        "grouped": 1,
+        "log_batch": 1,
+        "shadow": 0,
+        "log_ns": 22461756,
+        "log_pages": 512,
+        "log_batches": 16,
+        "census_ns": 0,
+        "calls": 0,
+        "hits": 0,
+        "full": 0,
+        "bytes": 0,
+        "native_blocks": 0,
+        "spans": 0,
+        "pages": 0,
+        "hot": 0,
+        "fallback": 0,
+        "batches": 0
+      },
+      "scope": {
+        "records": 1101,
+        "groups": 276,
+        "raw": 1127424,
+        "substituted": 12288,
+        "mft_spans": 2,
+        "mbit": 138,
+        "vbit": 4096,
+        "key": 4096,
+        "observed": 1279626,
+        "pieces": 7
+      },
+      "independent": true
+    },
+    "ordinary": {
+      "bind": {
+        "spans": 14,
+        "bytes": 328336,
+        "pages": 82,
+        "path": 2
+      },
+      "summary": {
+        "calls": 65,
+        "ns": 18542253,
+        "bytes": 21341840,
+        "pages": 5330,
+        "hot": 5330,
+        "fallback": 0,
+        "batches": 1040,
+        "shadow_calls": 65,
+        "shadow_ns": 227606597,
+        "shadow": 1
+      },
+      "native_path": [
+        41,
+        51
+      ],
+      "scope_sha256": "3bc1aba20f635c383380984bfb013210bf677469b9796321b389e45a31485dc1",
+      "independent": true
+    },
+    "reopen_ordinary": {
+      "bind": {
+        "spans": 14,
+        "bytes": 328336,
+        "pages": 82,
+        "path": 2
+      },
+      "summary": {
+        "calls": 0,
+        "ns": 0,
+        "bytes": 0,
+        "pages": 0,
+        "hot": 0,
+        "fallback": 0,
+        "batches": 0,
+        "shadow_calls": 0,
+        "shadow_ns": 0,
+        "shadow": 1
+      },
+      "native_path": [
+        41,
+        51
+      ],
+      "scope_sha256": "3bc1aba20f635c383380984bfb013210bf677469b9796321b389e45a31485dc1",
+      "independent": true
+    },
+    "pair": {
+      "enabled": 1,
+      "epochs": 0,
+      "completed": 0,
+      "errors": 0,
+      "submits": 0,
+      "waits": 0,
+      "pending_at_second": 0,
+      "pin_ns": 0,
+      "dirty_ns": 0,
+      "submit_ns": 0,
+      "join_ns": 0,
+      "flush_ns": 0
+    },
+    "reopen_pair": {
+      "enabled": 1,
+      "epochs": 0,
+      "completed": 0,
+      "errors": 0,
+      "submits": 0,
+      "waits": 0,
+      "pending_at_second": 0,
+      "pin_ns": 0,
+      "dirty_ns": 0,
+      "submit_ns": 0,
+      "join_ns": 0,
+      "flush_ns": 0
+    },
+    "bound": null,
+    "reopen_bound": null,
+    "raw_stamp": null,
+    "reopen_raw_stamp": null,
+    "wave": {
+      "enabled": 1,
+      "attempts": 64,
+      "completed": 64,
+      "errors": 0,
+      "fallbacks": 0,
+      "submits": 128,
+      "waits": 128,
+      "pending_at_second": 64,
+      "pin_ns": 2737763,
+      "copy_ns": 437248,
+      "submit_ns": 5858689,
+      "join_ns": 31873190,
+      "flush_ns": 40397720
+    },
+    "reopen_wave": {
+      "enabled": 1,
+      "attempts": 0,
+      "completed": 0,
+      "errors": 0,
+      "fallbacks": 0,
+      "submits": 0,
+      "waits": 0,
+      "pending_at_second": 0,
+      "pin_ns": 0,
+      "copy_ns": 0,
+      "submit_ns": 0,
+      "join_ns": 0,
+      "flush_ns": 0
+    },
+    "compiled": null,
+    "reopen_compiled": null,
+    "native_meta": {
+      "enabled": 1,
+      "state": 0,
+      "prepares": 66,
+      "commits": 66,
+      "aborts": 0,
+      "shadows": 66,
+      "init_ns": 169921121,
+      "prepare_ns": 8721635,
+      "shadow_ns": 2218949515,
+      "resident": 64304,
+      "legacy": 53064,
+      "engine": 9504,
+      "candidate": 1,
+      "future": 1,
+      "locator": 0,
+      "legacy_pair": 0,
+      "old_proofs": 0
+    },
+    "reopen_native": {
+      "enabled": 1,
+      "state": 0,
+      "prepares": 0,
+      "commits": 0,
+      "aborts": 0,
+      "shadows": 0,
+      "init_ns": 14794634,
+      "prepare_ns": 0,
+      "shadow_ns": 0,
+      "resident": 64304,
+      "legacy": 53064,
+      "engine": 9504,
+      "candidate": 1,
+      "future": 1,
+      "locator": 0,
+      "legacy_pair": 0,
+      "old_proofs": 0
+    },
+    "owned_cohort": {
+      "enabled": 1,
+      "state": 0,
+      "token": 0,
+      "mutable_alias": 0,
+      "owner_bytes": 9504,
+      "copy_engine_bytes": 17688,
+      "shadow_engine": 17688,
+      "shadow_cohort": 3734630,
+      "copy_prepares": 66,
+      "copy_commits": 66,
+      "shadow_checks": 330,
+      "shadow_state": 0
+    },
+    "reopen_owned": {
+      "enabled": 1,
+      "state": 0,
+      "token": 0,
+      "mutable_alias": 0,
+      "owner_bytes": 9504,
+      "copy_engine_bytes": 17688,
+      "shadow_engine": 17688,
+      "shadow_cohort": 3734630,
+      "copy_prepares": 0,
+      "copy_commits": 0,
+      "shadow_checks": 0,
+      "shadow_state": 0
+    },
+    "wave_trace": null,
+    "phase_budget": {
+      "epochs": 64,
+      "total_ns": 2920051509,
+      "scope_ns": 243252817,
+      "map_ns": 851114,
+      "guard_ns": 71764492,
+      "stamp_ns": 2187262623,
+      "data_ns": 73724411,
+      "times_ns": 342567853,
+      "metadata": [
+        {
+          "prepare_ns": 39800297,
+          "apply_ns": 31830442,
+          "pre_ns": 19104852,
+          "transport_ns": 3590578,
+          "flush_ns": 4021794,
+          "post_ns": 5028953
+        },
+        {
+          "prepare_ns": 2187084178,
+          "apply_ns": 342400361,
+          "pre_ns": 89684626,
+          "transport_ns": 42233194,
+          "flush_ns": 40366245,
+          "post_ns": 169900052
+        },
+        {
+          "prepare_ns": 2655877,
+          "apply_ns": 6012445,
+          "pre_ns": 1650802,
+          "transport_ns": 1294799,
+          "flush_ns": 479368,
+          "post_ns": 2584791
+        }
+      ]
+    },
+    "budget_trace": null,
+    "cache_stress": false,
+    "cold_gate": {
+      "capture_ns": 377349919,
+      "ns": 609664835,
+      "cold_policy": 0,
+      "cold_match": 0
+    },
+    "reopen_cold": {
+      "capture_ns": 460851713,
+      "ns": 550432973,
+      "cold_policy": 0,
+      "cold_match": 0
+    },
+    "read_window": null,
+    "reopen_window": null,
+    "second_session": null,
+    "cpu": {
+      "mount_ns": 574333486,
+      "warm_ns": 2812666797,
+      "drain_ns": 21307817
+    },
+    "block_ms": {
+      "mount_read_ms": 336,
+      "mount_write_ms": 0,
+      "mount_flush_ms": 0,
+      "warm_read_ms": 0,
+      "warm_write_ms": 150,
+      "warm_flush_ms": 38
+    },
+    "mount_ns": 704813060,
+    "warm_ns": 2992189765,
+    "cold_ns": 3697002825,
+    "drain_ns": 25149360,
+    "mount_read_sectors": 7312,
+    "warm_read_sectors": 0,
+    "cold_read_sectors": 7312,
+    "warm_write_sectors": 3104,
+    "cold_write_sectors": 3104,
+    "warm_flush": 66,
+    "cold_flush": 66
+  }
+]

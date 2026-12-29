@@ -11,10 +11,13 @@ CASES=('opening-mirror','opening-flush','closing-mirror','closing-flush')
 
 def guest(d):
     s=(P.parent/'fault_guest.c').read_text()
-    s=s.replace('const char *tags[]={','const char *tags[]={"DIRECT_NATIVE_META_SUMMARY ",')
+    s=s.replace('const char *tags[]={','const char *tags[]={"DIRECT_NATIVE_META_SUMMARY ","DIRECT_OWNED_COHORT_SUMMARY ",')
     lo=s.index(' module("/rust_ntfs.ko",');hi=s.index('\n',lo)
     opts='OPT " ordinary_bound_prepare=1 ordinary_raw_stamp=1 ordinary_meta_wave=1 ordinary_compiled_stamp=1 ordinary_scatter_epochs=1"'
-    s=s[:lo]+f' module("/rust_ntfs.ko",access("/typed-meta",F_OK)==0?{opts[:-1]} ordinary_native_meta_txn=1":{opts});'+s[hi:]
+    typed=opts[:-1]+' ordinary_native_meta_txn=1"'
+    owned=typed[:-1]+' ordinary_owned_cohort=1"'
+    shadow=owned[:-1]+' ordinary_scope_shadow=1 direct_projection_shadow=1 direct_locator_shadow=1"'
+    s=s[:lo]+f' module("/rust_ntfs.ko",access("/owned-shadow",F_OK)==0?{shadow}:access("/owned",F_OK)==0?{owned}:access("/typed-meta",F_OK)==0?{typed}:{opts});'+s[hi:]
     lo=s.index(' errno=0;int x=fsync(f)');hi=s.index(' stop(1);return 0;',lo)
     s=s[:lo]+''' int closing=access("/closing",F_OK)==0;
  errno=0;int x=fsync(f),e=errno;int ey=-1,ez=-1;
@@ -77,10 +80,12 @@ def main(args):
             for case in args.cases:
                 closing=case.startswith('closing-');flush=case.endswith('-flush')
                 for mode in args.modes:
-                    typed=mode=='typed';t=d/(case+'-'+mode);t.mkdir();im=t/'disk.img';im.write_bytes(seed);assert im.read_bytes()==seed
+                    typed=mode in ('typed','owned','owned-shadow');owned=mode.startswith('owned');shadow=mode=='owned-shadow';t=d/(case+'-'+mode);t.mkdir();im=t/'disk.img';im.write_bytes(seed);assert im.read_bytes()==seed
                     flags=[]
                     if closing:flags.append(('closing',0o100400,b'1',0,0))
                     if typed:flags.append(('typed-meta',0o100400,b'1',0,0))
+                    if owned:flags.append(('owned',0o100400,b'1',0,0))
+                    if shadow:flags.append(('owned-shadow',0o100400,b'1',0,0))
                     rd=t/'init.gz';rd.write_bytes(rg.typed.newc(entries+flags));log,cfg=run(k,im,rd,case,m,t)
                     q=base.kv(log,'GUARD_FAULT_RESULT');stats=base.kv(log,'DIRECT_WRITER_SUMMARY');st=base.kv(log,'STANDARD_SUMMARY')
                     # No data or timestamp mutation before a successful initial guard fence.
@@ -104,10 +109,19 @@ def main(args):
                     assert stats['metadata_pages']==(4 if closing else 0)+(2 if flush else 1),stats
                     native=base.kv(log,'DIRECT_NATIVE_META_SUMMARY')
                     if typed:
-                        assert native['enabled']==1 and native['state']==3 and native['prepares']==(3 if closing else 1) and native['commits']==(2 if closing else 0) and native['aborts']==1,native
+                        assert native['enabled']==1 and native['state']==3 and native['prepares']==(3 if closing else 1) and native['commits']==(2 if closing else 0) and native['aborts']==1 and native['shadows']==((3 if closing else 1) if shadow else 0),native
                     else:assert native['enabled']==0,native
+                    cohort=None
+                    if 'DIRECT_OWNED_COHORT_SUMMARY ' in log:
+                        cohort=base.kv(log,'DIRECT_OWNED_COHORT_SUMMARY')
+                        assert cohort['enabled']==int(owned) and cohort['token']==0 and cohort['mutable_alias']==int(not owned),cohort
+                        if owned:
+                            assert cohort['state']==3 and 0<cohort['owner_bytes']<cohort['copy_engine_bytes'],cohort
+                            assert cohort['copy_prepares']==((3 if closing else 1) if shadow else 0) and cohort['copy_commits']==((2 if closing else 0) if shadow else 0),cohort
+                            assert cohort['shadow_checks']==((13 if closing else 3) if shadow else 0) and cohort['shadow_state']==(3 if shadow else 0),cohort
+                    else:assert not owned
                     row=dict(case=density,fault=case,mode=mode,seed_sha256=w.sha(seed),module_sha256=w.sha(ko),guest_sha256=w.sha(exe),
-                      result=q,writer=stats,standard=st,native_meta=native,exact_raw=True,primary='next',mirror='next'if raw[m:m+B]==next_guard else 'previous',
+                      result=q,writer=stats,standard=st,native_meta=native,owned_cohort=cohort,exact_raw=True,primary='next',mirror='next'if raw[m:m+B]==next_guard else 'previous',
                       postimage_sha256=w.sha(raw),cfg=cfg)
                     rows.append(row);print('GUARD_EIO_ROW '+json.dumps(row),flush=True)
                     if args.output:args.output.write_text(json.dumps(rows,indent=2)+'\n')
@@ -115,5 +129,5 @@ def main(args):
 if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__);p.add_argument('--module',type=Path,required=True)
     p.add_argument('--density',nargs='+',choices=['sparse','dense'],default=['sparse','dense'])
-    p.add_argument('--modes',nargs='+',choices=['old','typed'],default=['old','typed'])
+    p.add_argument('--modes',nargs='+',choices=['old','typed','owned','owned-shadow'],default=['old','typed'])
     p.add_argument('--cases',nargs='+',choices=CASES,default=CASES);p.add_argument('--output',type=Path);main(p.parse_args())

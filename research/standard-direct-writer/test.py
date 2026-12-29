@@ -66,7 +66,7 @@ def guest(z,calls,cache_stress=False,trace_wave=False,fsync_every=1,scatter_work
  const char *shadow=access("/ordinary-shadow",F_OK)==0?" ordinary_scope_shadow=1 direct_projection_shadow=1 direct_locator_shadow=1":
     access("/projection-shadow",F_OK)==0?" direct_projection_shadow=1":access("/shadow",F_OK)==0?" direct_locator_shadow=1":"";
  char args[640];
- int n=snprintf(args,sizeof(args),"'''+opts.replace('s_window_pages=2048',f's_window_pages={window_pages}')+'''%s%s%s%s%s%s%s%s%s%s%s",ordinary?" standard_native_ordinary=1":"",
+ int n=snprintf(args,sizeof(args),"'''+opts.replace('s_window_pages=2048',f's_window_pages={window_pages}')+'''%s%s%s%s%s%s%s%s%s%s%s%s",ordinary?" standard_native_ordinary=1":"",
     access("/pair",F_OK)==0?" ordinary_pair_writeback=1":"",
     access("/bound",F_OK)==0?" ordinary_bound_prepare=1":"",
     access("/raw",F_OK)==0?" ordinary_raw_stamp=1":"",
@@ -75,7 +75,8 @@ def guest(z,calls,cache_stress=False,trace_wave=False,fsync_every=1,scatter_work
     access("/scatter",F_OK)==0?" ordinary_scatter_epochs=1":"",
     access("/cold-shadow",F_OK)==0?" ordinary_cold_policy=2":access("/cold",F_OK)==0?" ordinary_cold_policy=1":"",
     access("/read-window",F_OK)==0?" ordinary_capture_window=1":"",
-    access("/native-meta",F_OK)==0?" ordinary_native_meta_txn=1":"",shadow);
+    access("/native-meta",F_OK)==0?" ordinary_native_meta_txn=1":"",
+    access("/owned-cohort",F_OK)==0?" ordinary_owned_cohort=1":"",shadow);
  ck(n>0&&n<(int)sizeof(args),"module flags");
  module("/rust_ntfs.ko",args);
 }''')
@@ -83,7 +84,7 @@ def guest(z,calls,cache_stress=False,trace_wave=False,fsync_every=1,scatter_work
     sub('stock?"ntfs3":"rustntfs"','stock?"ntfs3":access("/ordinary",F_OK)==0?"rntfsstdord":"rntfsdirectstd"')
     sub('int main(void){','''static void direct_log(void){
  int n=klogctl(3,msgs,sizeof(msgs)-1);ck(n>0,"log");msgs[n]=0;
- const char *tags[]={"DIRECT_WRITER_MOUNT ","DIRECT_WRITER_SUMMARY ","STANDARD_SUMMARY ","STANDARD_VALIDATION ","DIRECT_UNCLEAN_SHUTDOWN=","DIRECT_LOCATOR ","DIRECT_LOCATOR_SUMMARY ","DIRECT_PROJECTION_BIND ","DIRECT_PROJECTION_SUMMARY ","DIRECT_PROJECTION_DISAGREE ","DIRECT_ORDINARY_SCOPE ","DIRECT_ORDINARY_SUMMARY ","DIRECT_ORDINARY_DISAGREE ","DIRECT_PAIR_SUMMARY ","DIRECT_BOUND_SUMMARY ","DIRECT_RAW_SUMMARY ","DIRECT_WAVE_SUMMARY ","DIRECT_COMPILED_SUMMARY ","DIRECT_SCATTER_SUMMARY ","STANDARD_WB ","ORDINARY_COST ","ORDINARY_COST_PHASE_0 ","ORDINARY_COST_PHASE_1 ","ORDINARY_COST_PHASE_2 ","DIRECT_NATIVE_META_SUMMARY "};
+ const char *tags[]={"DIRECT_WRITER_MOUNT ","DIRECT_WRITER_SUMMARY ","STANDARD_SUMMARY ","STANDARD_VALIDATION ","DIRECT_UNCLEAN_SHUTDOWN=","DIRECT_LOCATOR ","DIRECT_LOCATOR_SUMMARY ","DIRECT_PROJECTION_BIND ","DIRECT_PROJECTION_SUMMARY ","DIRECT_PROJECTION_DISAGREE ","DIRECT_ORDINARY_SCOPE ","DIRECT_ORDINARY_SUMMARY ","DIRECT_ORDINARY_DISAGREE ","DIRECT_PAIR_SUMMARY ","DIRECT_BOUND_SUMMARY ","DIRECT_RAW_SUMMARY ","DIRECT_WAVE_SUMMARY ","DIRECT_COMPILED_SUMMARY ","DIRECT_SCATTER_SUMMARY ","STANDARD_WB ","ORDINARY_COST ","ORDINARY_COST_PHASE_0 ","ORDINARY_COST_PHASE_1 ","ORDINARY_COST_PHASE_2 ","DIRECT_NATIVE_META_SUMMARY ","DIRECT_OWNED_COHORT_SUMMARY "};
  for(unsigned k=0;k<sizeof(tags)/sizeof(tags[0]);k++){
   char *p=msgs;while((p=strstr(p,tags[k]))!=NULL){char *end=strchr(p,'\\n');ck(end!=NULL,"trace");printf("%.*s\\n",(int)(end-p),p);p=end+1;}
  }
@@ -184,6 +185,21 @@ def native_meta_oracle(log,calls,enabled,shadow):
         assert d['candidate']==d['future']==int(shadow) and d['locator']==d['legacy_pair']==d['old_proofs']==0,d
         if not shadow:assert d['resident']==d['engine']<d['legacy'],d
     else:assert d['engine']==d['init_ns']==d['prepare_ns']==d['shadow_ns']==0,d
+    return d
+
+def owned_cohort_oracle(log,calls,enabled,shadow,bundle_len):
+    if 'DIRECT_OWNED_COHORT_SUMMARY ' not in log:
+        assert not enabled;return None
+    d=kv(log,'DIRECT_OWNED_COHORT_SUMMARY');n=(calls+2 if calls else 0)if enabled else 0
+    assert d['enabled']==int(enabled) and d['state']==d['token']==d['shadow_state']==0,d
+    assert d['mutable_alias']==int(not enabled),d
+    if enabled:
+        assert 0<d['owner_bytes']<d['copy_engine_bytes'],d
+        assert d['shadow_engine']==(d['copy_engine_bytes'] if shadow else 0),d
+        assert d['shadow_cohort']==(bundle_len if shadow else 0),d
+        assert d['copy_prepares']==d['copy_commits']==(n if shadow else 0),d
+        assert d['shadow_checks']==(5*n if shadow else 0),d
+    else:assert d['owner_bytes']==d['shadow_engine']==d['shadow_cohort']==d['copy_prepares']==d['copy_commits']==d['shadow_checks']==0,d
     return d
 
 def wave_oracle(log,calls,enabled):
@@ -450,9 +466,9 @@ def run(args):
     assert args.scatter_workload or (args.fsync_every==1 and args.window_pages==2048)
     assert not(args.scatter_workload and (args.cache_stress or args.trace_wave or args.second_session))
     assert not args.trace_wave or (args.calls<=8 and args.modes in (['ordinary-wave-shadow'],['ordinary-compiled-wave-shadow']) and not args.second_session), 'wave trace proof only'
-    assert not args.cache_stress or (args.calls<=8 and args.modes in (['ordinary-wave-shadow'],['ordinary-compiled-wave-shadow'],['ordinary-scatter-compiled-wave-typed-shadow'])), 'cache stress proof, not matched timing'
-    assert not args.second_session or (args.calls==1 and len(args.modes)==1 and args.modes[0] in ('road','local','shadow','project','project-shadow','ordinary','ordinary-shadow','ordinary-pair','ordinary-pair-shadow','ordinary-bound','ordinary-bound-shadow','ordinary-bound-pair','ordinary-bound-pair-shadow','ordinary-raw','ordinary-raw-shadow','ordinary-raw-pair','ordinary-raw-pair-shadow','ordinary-wave','ordinary-wave-shadow','ordinary-compiled-wave','ordinary-compiled-wave-shadow','ordinary-compiled-pair','ordinary-compiled-pair-shadow','ordinary-scatter','ordinary-scatter-shadow','ordinary-scatter-cold','ordinary-scatter-cold-shadow','ordinary-scatter-compiled-wave','ordinary-scatter-compiled-wave-shadow','ordinary-scatter-window','ordinary-scatter-window-shadow','ordinary-scatter-compiled-wave-typed','ordinary-scatter-compiled-wave-typed-shadow')), 'bounded two clean sessions'
-    assert not args.trace_budget or (args.calls<=8 and args.scatter_workload and args.fsync_every in (1,4) and args.modes in (['ordinary-scatter-compiled-wave','ntfs3'],['ordinary-scatter-compiled-wave-typed','ntfs3'],['ordinary-scatter-compiled-wave','ordinary-scatter-compiled-wave-typed']) and not (args.cache_stress or args.trace_wave or args.second_session)), 'matched phase-only trace proof'
+    assert not args.cache_stress or (args.calls<=8 and args.modes in (['ordinary-wave-shadow'],['ordinary-compiled-wave-shadow'],['ordinary-scatter-compiled-wave-typed-shadow'],['ordinary-scatter-compiled-wave-typed-owned-shadow'])), 'cache stress proof, not matched timing'
+    assert not args.second_session or (args.calls==1 and len(args.modes)==1 and args.modes[0] in ('road','local','shadow','project','project-shadow','ordinary','ordinary-shadow','ordinary-pair','ordinary-pair-shadow','ordinary-bound','ordinary-bound-shadow','ordinary-bound-pair','ordinary-bound-pair-shadow','ordinary-raw','ordinary-raw-shadow','ordinary-raw-pair','ordinary-raw-pair-shadow','ordinary-wave','ordinary-wave-shadow','ordinary-compiled-wave','ordinary-compiled-wave-shadow','ordinary-compiled-pair','ordinary-compiled-pair-shadow','ordinary-scatter','ordinary-scatter-shadow','ordinary-scatter-cold','ordinary-scatter-cold-shadow','ordinary-scatter-compiled-wave','ordinary-scatter-compiled-wave-shadow','ordinary-scatter-window','ordinary-scatter-window-shadow','ordinary-scatter-compiled-wave-typed','ordinary-scatter-compiled-wave-typed-shadow','ordinary-scatter-compiled-wave-typed-owned','ordinary-scatter-compiled-wave-typed-owned-shadow')), 'bounded two clean sessions'
+    assert not args.trace_budget or (args.calls<=8 and args.scatter_workload and args.fsync_every in (1,4) and args.modes in (['ordinary-scatter-compiled-wave','ntfs3'],['ordinary-scatter-compiled-wave-typed','ntfs3'],['ordinary-scatter-compiled-wave','ordinary-scatter-compiled-wave-typed'],['ordinary-scatter-compiled-wave','ordinary-scatter-compiled-wave-typed','ordinary-scatter-compiled-wave-typed-owned']) and not (args.cache_stress or args.trace_wave or args.second_session)), 'matched phase-only trace proof'
     if 'baseline' in args.modes or 'ordinary-scatter-compiled-wave-reference' in args.modes:
         assert args.baseline and args.baseline.is_file()and not args.baseline.is_symlink()
     k=Path(os.environ['RK_SWAP_MODULES']);ko=args.module.read_bytes();baseline=args.baseline.read_bytes()if args.baseline else None
@@ -492,6 +508,7 @@ def run(args):
                     wave=ordinary and '-wave' in mode
                     compiled=ordinary and '-compiled' in mode
                     native_meta=ordinary and '-typed' in mode
+                    owned_cohort=native_meta and '-owned' in mode
                     roadko=baseline if mode in ('baseline','ordinary-scatter-compiled-wave-reference') else ko
                     if mode=='shadow':entries.append(('shadow',0o100400,b'1',0,0))
                     if mode=='project-shadow':entries.append(('projection-shadow',0o100400,b'1',0,0))
@@ -504,6 +521,7 @@ def run(args):
                     if wave:entries.append(('wave',0o100400,b'1',0,0))
                     if compiled:entries.append(('compiled',0o100400,b'1',0,0))
                     if native_meta:entries.append(('native-meta',0o100400,b'1',0,0))
+                    if owned_cohort:entries.append(('owned-cohort',0o100400,b'1',0,0))
                     read_window=mode in ('ordinary-scatter-window','ordinary-scatter-window-shadow')
                     if read_window:entries.append(('read-window',0o100400,b'1',0,0))
                     if cold_policy:entries.append(('cold-shadow' if cold_policy==2 else 'cold',0o100400,b'1',0,0))
@@ -555,7 +573,7 @@ def run(args):
                             assert m['cold_policy']==cold_policy and m['cold_match']==int(bool(cold_policy))
                             cold_gate={k:m[k] for k in ('capture_ns','ns','cold_policy','cold_match')}
                     scatter_stats=None;reopen_scatter=None
-                    counters=None;meta=None;reopen=None;locator=None;reopen_locator=None;projection=None;reopen_projection=None;ordinary_stats=None;reopen_ordinary=None;pair_stats=None;reopen_pair=None;bound_stats=None;reopen_bound=None;raw_stats=None;reopen_raw=None;wave_stats=None;reopen_wave=None;compiled_stats=None;reopen_compiled=None;native_stats=None;reopen_native=None
+                    counters=None;meta=None;reopen=None;locator=None;reopen_locator=None;projection=None;reopen_projection=None;ordinary_stats=None;reopen_ordinary=None;pair_stats=None;reopen_pair=None;bound_stats=None;reopen_bound=None;raw_stats=None;reopen_raw=None;wave_stats=None;reopen_wave=None;compiled_stats=None;reopen_compiled=None;native_stats=None;reopen_native=None;owned_stats=None;reopen_owned=None
                     if mode!='ntfs3':
                         if local or (mode=='baseline' and 'DIRECT_LOCATOR ' in log):locator=locator_oracle(seed,f['ids'],log,nb,mode=='shadow' or ordinary_shadow)
                         if project or ordinary or (mode=='baseline' and 'DIRECT_PROJECTION_BIND ' in log):
@@ -563,6 +581,7 @@ def run(args):
                                 mode=='project-shadow' or ordinary_shadow,preserved_updates=nb+2)
                         if ordinary:ordinary_stats=ordinary_oracle(seed,f['ids'],wire,log,nb+1,ordinary_shadow)
                         native_stats=native_meta_oracle(log,nb,native_meta,ordinary_shadow)
+                        owned_stats=owned_cohort_oracle(log,nb,owned_cohort,ordinary_shadow,len(wire))
                         if not native_meta:compiled_stats=compiled_oracle(log,nb,compiled,ordinary_shadow)
                         wave_stats=wave_oracle(log,nb,wave)
                         pair_stats=pair_oracle(log,wave_stats['fallbacks'] if wave else nb,pair)
@@ -625,6 +644,7 @@ def run(args):
                         if ordinary:second['ordinary']=ordinary_oracle(seed,f['ids'],wire,second_log,2,ordinary_shadow)
                         second['scatter']=scatter_oracle(second_log,[(4,1,0)],scatter)
                         second['native_meta']=native_meta_oracle(second_log,1,native_meta,ordinary_shadow)
+                        second['owned_cohort']=owned_cohort_oracle(second_log,1,owned_cohort,ordinary_shadow,len(wire))
                         if not native_meta:second['compiled']=compiled_oracle(second_log,1,compiled,ordinary_shadow)
                         second['wave']=wave_oracle(second_log,1,wave)
                         second['pair']=pair_oracle(second_log,second['wave']['fallbacks'] if wave else 1,pair)
@@ -647,6 +667,7 @@ def run(args):
                         if ordinary:reopen_ordinary=ordinary_oracle(seed,f['ids'],wire,log2,0,ordinary_shadow)
                         reopen_scatter=scatter_oracle(log2,[],scatter)
                         reopen_native=native_meta_oracle(log2,0,native_meta,ordinary_shadow)
+                        reopen_owned=owned_cohort_oracle(log2,0,owned_cohort,ordinary_shadow,len(wire))
                         if not native_meta:reopen_compiled=compiled_oracle(log2,0,compiled,ordinary_shadow)
                         reopen_wave=wave_oracle(log2,0,wave)
                         reopen_pair=pair_oracle(log2,0,pair)
@@ -674,14 +695,14 @@ def run(args):
                         exact_image=mode!='ntfs3',native_readonly=True,direct_reopen=mode!='ntfs3',
                         seed_sha256=sha(seed),postimage_sha256=sha(raw),module_sha256=sha(roadko if mode!='ntfs3'else stock[-1][2]),
                         guest_sha256=sha(exe),source_bytes=args.calls*4*B,pwrite_ns=[x[1]for x in measured],fsync_ns=fs,
-                        effect=e,counters=counters,validation=kv(log,'STANDARD_VALIDATION')if mode!='ntfs3'else None,meta=meta,reopen=reopen,locator=locator,reopen_locator=reopen_locator,projection=projection,reopen_projection=reopen_projection,ordinary=ordinary_stats,reopen_ordinary=reopen_ordinary,pair=pair_stats,reopen_pair=reopen_pair,bound=bound_stats,reopen_bound=reopen_bound,raw_stamp=raw_stats,reopen_raw_stamp=reopen_raw,wave=wave_stats,reopen_wave=reopen_wave,compiled=compiled_stats,reopen_compiled=reopen_compiled,native_meta=native_stats,reopen_native=reopen_native,wave_trace=wave_trace,phase_budget=phases,budget_trace=budget_trace,cache_stress=args.cache_stress,cold_gate=cold_gate,reopen_cold=reopen_cold,read_window=win,reopen_window=win_reopen,second_session=second,cpu=cpu,block_ms=block,**io)
+                        effect=e,counters=counters,validation=kv(log,'STANDARD_VALIDATION')if mode!='ntfs3'else None,meta=meta,reopen=reopen,locator=locator,reopen_locator=reopen_locator,projection=projection,reopen_projection=reopen_projection,ordinary=ordinary_stats,reopen_ordinary=reopen_ordinary,pair=pair_stats,reopen_pair=reopen_pair,bound=bound_stats,reopen_bound=reopen_bound,raw_stamp=raw_stats,reopen_raw_stamp=reopen_raw,wave=wave_stats,reopen_wave=reopen_wave,compiled=compiled_stats,reopen_compiled=reopen_compiled,native_meta=native_stats,reopen_native=reopen_native,owned_cohort=owned_stats,reopen_owned=reopen_owned,wave_trace=wave_trace,phase_budget=phases,budget_trace=budget_trace,cache_stress=args.cache_stress,cold_gate=cold_gate,reopen_cold=reopen_cold,read_window=win,reopen_window=win_reopen,second_session=second,cpu=cpu,block_ms=block,**io)
                     rows.append(row);print('DIRECT_NATIVE_ROW '+json.dumps(row),flush=True)
                     if args.output:args.output.write_text(json.dumps(rows,indent=2)+'\n')
         print(json.dumps(rows,indent=2))
 if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__);p.add_argument('--module',type=Path,required=True)
     p.add_argument('--density',nargs='+',choices=['sparse','dense'],default=['sparse','dense'])
-    p.add_argument('--baseline',type=Path);p.add_argument('--modes',nargs='+',choices=['road','ntfs3','baseline','local','shadow','project','project-shadow','ordinary','ordinary-shadow','ordinary-pair','ordinary-pair-shadow','ordinary-bound','ordinary-bound-shadow','ordinary-bound-pair','ordinary-bound-pair-shadow','ordinary-raw','ordinary-raw-shadow','ordinary-raw-pair','ordinary-raw-pair-shadow','ordinary-wave','ordinary-wave-shadow','ordinary-compiled-wave','ordinary-compiled-wave-shadow','ordinary-compiled-pair','ordinary-compiled-pair-shadow','ordinary-scatter','ordinary-scatter-shadow','ordinary-scatter-cold','ordinary-scatter-cold-shadow','ordinary-scatter-compiled-wave','ordinary-scatter-compiled-wave-shadow','ordinary-scatter-window','ordinary-scatter-window-shadow','ordinary-scatter-compiled-wave-reference','ordinary-scatter-compiled-wave-typed','ordinary-scatter-compiled-wave-typed-shadow'],default=['road','ntfs3'])
+    p.add_argument('--baseline',type=Path);p.add_argument('--modes',nargs='+',choices=['road','ntfs3','baseline','local','shadow','project','project-shadow','ordinary','ordinary-shadow','ordinary-pair','ordinary-pair-shadow','ordinary-bound','ordinary-bound-shadow','ordinary-bound-pair','ordinary-bound-pair-shadow','ordinary-raw','ordinary-raw-shadow','ordinary-raw-pair','ordinary-raw-pair-shadow','ordinary-wave','ordinary-wave-shadow','ordinary-compiled-wave','ordinary-compiled-wave-shadow','ordinary-compiled-pair','ordinary-compiled-pair-shadow','ordinary-scatter','ordinary-scatter-shadow','ordinary-scatter-cold','ordinary-scatter-cold-shadow','ordinary-scatter-compiled-wave','ordinary-scatter-compiled-wave-shadow','ordinary-scatter-window','ordinary-scatter-window-shadow','ordinary-scatter-compiled-wave-reference','ordinary-scatter-compiled-wave-typed','ordinary-scatter-compiled-wave-typed-shadow','ordinary-scatter-compiled-wave-typed-owned','ordinary-scatter-compiled-wave-typed-owned-shadow'],default=['road','ntfs3'])
     p.add_argument('--scatter-workload',action='store_true');p.add_argument('--fsync-every',type=int,default=1);p.add_argument('--window-pages',type=int,default=2048);p.add_argument('--calls',type=int,default=64);p.add_argument('--trials',type=int,default=1)
     p.add_argument('--trace-wave',action='store_true',help='trace real block request issue/complete ordering for small proof workload')
     p.add_argument('--trace-budget',action='store_true',help='matched ordinary/stock request trace, separate proof only, <=8 writes')
