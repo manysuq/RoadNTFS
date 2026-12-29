@@ -158,3 +158,17 @@ The typed pending metadata view is now explicitly poisoned on that old
 completion failure (`prepares=2, commits=1, aborts=1, state=Poisoned`). This
 is testing metadata ownership cleanup, not a new/improved DATA transport.
 [Typed error results](results/errors-data-typed.json) · [old controls](results/errors-data-old.json).
+
+The extra matched trace of eight writes each with its own fsync also passed
+both namespaces and both old/typed modes. Across all eight trace arms,
+these were **the same exact permitted physical write sector sets and flush
+counts**: group-four 320 sectors and 4 flushes, single-fsync 416 sectors
+and 10 flushes (including open/close guards). Neither trace overflowed.
+All 20 TIMES epochs in the typed arms and their 20 old controls had both
+metadata requests in flight before either completed, DATA fully completed
+first and the checked last flush completed before each user ACK. No
+metadata transport fallbacks in the proof arms. The existing transport and
+order are not changed by the new typed candidate owner.
+[Single-fsync trace](results/trace-g1.json) · [intervals](results/trace-g1-summary.json)
+
+[Grouped trace](results/trace-g4.json) · [intervals](results/trace-g4-summary.json)

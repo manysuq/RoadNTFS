@@ -1,0 +1,5582 @@
+[
+  {
+    "case": "sparse",
+    "trial": 1,
+    "mode": "ordinary-scatter-compiled-wave",
+    "order": [
+      "ordinary-scatter-compiled-wave",
+      "ordinary-scatter-compiled-wave-typed"
+    ],
+    "calls": 8,
+    "status": "verified",
+    "fsync_calls": 8,
+    "scatter_workload": true,
+    "window_pages": 2048,
+    "scatter": {
+      "summary": {
+        "enabled": 1,
+        "max_pages": 4,
+        "max_members": 1
+      },
+      "batches": [
+        [
+          1,
+          4,
+          1
+        ],
+        [
+          2,
+          4,
+          1
+        ],
+        [
+          3,
+          4,
+          1
+        ],
+        [
+          4,
+          4,
+          1
+        ],
+        [
+          5,
+          4,
+          1
+        ],
+        [
+          6,
+          4,
+          1
+        ],
+        [
+          7,
+          4,
+          1
+        ],
+        [
+          8,
+          4,
+          1
+        ]
+      ],
+      "expected": [
+        [
+          4,
+          1,
+          0
+        ],
+        [
+          4,
+          1,
+          1
+        ],
+        [
+          4,
+          1,
+          2
+        ],
+        [
+          4,
+          1,
+          3
+        ],
+        [
+          4,
+          1,
+          4
+        ],
+        [
+          4,
+          1,
+          5
+        ],
+        [
+          4,
+          1,
+          6
+        ],
+        [
+          4,
+          1,
+          7
+        ]
+      ]
+    },
+    "reopen_scatter": {
+      "summary": {
+        "enabled": 1,
+        "max_pages": 0,
+        "max_members": 0
+      },
+      "batches": [],
+      "expected": []
+    },
+    "exact_image": true,
+    "native_readonly": true,
+    "direct_reopen": true,
+    "seed_sha256": "a56806909b5de8ac2dd1b330ff7efffff01cdd2ee82631638386a1e571ca69a3",
+    "postimage_sha256": "31363a2472fe790e3f9dd5b3b251c411779bc2e671945ef647d6595279a27ca9",
+    "module_sha256": "fb801b2ee85bdbf08d8df86dd11ef25e01ab5fff11fe2f109324a69a371c8972",
+    "guest_sha256": "c8a4339ce80434cf97cb1979eeed66a6edceacb6892fb58e7299606102ed89a4",
+    "source_bytes": 131072,
+    "pwrite_ns": [
+      1646114,
+      193238,
+      89683,
+      89503,
+      192977,
+      73329,
+      91086,
+      424652
+    ],
+    "fsync_ns": [
+      27251191,
+      2331665,
+      2078994,
+      1765802,
+      1129954,
+      1643209,
+      1577121,
+      1093329
+    ],
+    "effect": {
+      "si": [
+        134430538183476639,
+        136444736003560000,
+        136444736003560000,
+        134430538183476639
+      ],
+      "filename": [
+        134430538183476639,
+        136444736003560000,
+        136444736003560000,
+        134430538183476639,
+        16777216,
+        16777216,
+        32,
+        0
+      ],
+      "i30": [
+        134430538183476639,
+        136444736003560000,
+        136444736003560000,
+        134430538183476639,
+        16777216,
+        16777216,
+        32,
+        0
+      ],
+      "keys": 25,
+      "depth": 2
+    },
+    "counters": {
+      "rc": 0,
+      "dirty": 0,
+      "calls": 0,
+      "compare_ns": 0,
+      "bytes": 0,
+      "pages": 0,
+      "hot": 0,
+      "fallback": 0,
+      "batches": 0,
+      "prepare_ns": 4563656,
+      "metadata_ns": 23228762,
+      "metadata_pages": 20,
+      "checked_flushes": 10,
+      "guard_transitions": 2
+    },
+    "validation": {
+      "grouped": 1,
+      "log_batch": 1,
+      "shadow": 0,
+      "log_ns": 19931466,
+      "log_pages": 512,
+      "log_batches": 16,
+      "census_ns": 0,
+      "calls": 0,
+      "hits": 0,
+      "full": 0,
+      "bytes": 0,
+      "native_blocks": 0,
+      "spans": 0,
+      "pages": 0,
+      "hot": 0,
+      "fallback": 0,
+      "batches": 0
+    },
+    "meta": {
+      "index_blocks": 1,
+      "selected_node": 0,
+      "guard_usa_before": 2,
+      "guard_usa_after": 4
+    },
+    "reopen": {
+      "rc": 0,
+      "dirty": 0,
+      "calls": 0,
+      "compare_ns": 0,
+      "bytes": 0,
+      "pages": 0,
+      "hot": 0,
+      "fallback": 0,
+      "batches": 0,
+      "prepare_ns": 0,
+      "metadata_ns": 0,
+      "metadata_pages": 0,
+      "checked_flushes": 0,
+      "guard_transitions": 0
+    },
+    "locator": {
+      "locator": {
+        "node": 0,
+        "lcn": 4101,
+        "dup": 2544,
+        "si": 88,
+        "fn_dup": 160,
+        "keys": 25,
+        "index": 1,
+        "depth": 2,
+        "bytes": 160,
+        "ns": 2388239
+      },
+      "summary": {
+        "locator_ns": 2388239,
+        "local_calls": 8,
+        "local_ns": 3326352,
+        "shadow_calls": 0,
+        "shadow_ns": 0,
+        "shadow": 0
+      },
+      "independent": true
+    },
+    "reopen_locator": {
+      "locator": {
+        "node": 0,
+        "lcn": 4101,
+        "dup": 2544,
+        "si": 88,
+        "fn_dup": 160,
+        "keys": 25,
+        "index": 1,
+        "depth": 2,
+        "bytes": 160,
+        "ns": 1656160
+      },
+      "summary": {
+        "locator_ns": 1656160,
+        "local_calls": 0,
+        "local_ns": 0,
+        "shadow_calls": 0,
+        "shadow_ns": 0,
+        "shadow": 0
+      },
+      "independent": true
+    },
+    "projection": {
+      "bind": {
+        "records": 77,
+        "groups": 20,
+        "raw": 78848,
+        "substituted": 12288,
+        "mft_spans": 2,
+        "mbit": 10,
+        "vbit": 4096,
+        "key": 4096,
+        "observed": 230922,
+        "pieces": 7,
+        "ns": 1381429
+      },
+      "summary": {
+        "calls": 0,
+        "ns": 0,
+        "bytes": 0,
+        "observed": 0,
+        "pieces": 0,
+        "substituted": 0,
+        "shadow_calls": 0,
+        "shadow_ns": 0,
+        "shadow": 0,
+        "preserved": 10,
+        "proof": 1
+      },
+      "old": {
+        "grouped": 1,
+        "log_batch": 1,
+        "shadow": 0,
+        "log_ns": 19931466,
+        "log_pages": 512,
+        "log_batches": 16,
+        "census_ns": 0,
+        "calls": 0,
+        "hits": 0,
+        "full": 0,
+        "bytes": 0,
+        "native_blocks": 0,
+        "spans": 0,
+        "pages": 0,
+        "hot": 0,
+        "fallback": 0,
+        "batches": 0
+      },
+      "scope": {
+        "records": 77,
+        "groups": 20,
+        "raw": 78848,
+        "substituted": 12288,
+        "mft_spans": 2,
+        "mbit": 10,
+        "vbit": 4096,
+        "key": 4096,
+        "observed": 230922,
+        "pieces": 7
+      },
+      "independent": true
+    },
+    "reopen_projection": {
+      "bind": {
+        "records": 77,
+        "groups": 20,
+        "raw": 78848,
+        "substituted": 12288,
+        "mft_spans": 2,
+        "mbit": 10,
+        "vbit": 4096,
+        "key": 4096,
+        "observed": 230922,
+        "pieces": 7,
+        "ns": 1425034
+      },
+      "summary": {
+        "calls": 0,
+        "ns": 0,
+        "bytes": 0,
+        "observed": 0,
+        "pieces": 0,
+        "substituted": 0,
+        "shadow_calls": 0,
+        "shadow_ns": 0,
+        "shadow": 0,
+        "preserved": 0,
+        "proof": 1
+      },
+      "old": {
+        "grouped": 1,
+        "log_batch": 1,
+        "shadow": 0,
+        "log_ns": 20206687,
+        "log_pages": 512,
+        "log_batches": 16,
+        "census_ns": 0,
+        "calls": 0,
+        "hits": 0,
+        "full": 0,
+        "bytes": 0,
+        "native_blocks": 0,
+        "spans": 0,
+        "pages": 0,
+        "hot": 0,
+        "fallback": 0,
+        "batches": 0
+      },
+      "scope": {
+        "records": 77,
+        "groups": 20,
+        "raw": 78848,
+        "substituted": 12288,
+        "mft_spans": 2,
+        "mbit": 10,
+        "vbit": 4096,
+        "key": 4096,
+        "observed": 230922,
+        "pieces": 7
+      },
+      "independent": true
+    },
+    "ordinary": {
+      "bind": {
+        "spans": 13,
+        "bytes": 324112,
+        "pages": 81,
+        "path": 1
+      },
+      "summary": {
+        "calls": 9,
+        "ns": 1953362,
+        "bytes": 2917008,
+        "pages": 729,
+        "hot": 729,
+        "fallback": 0,
+        "batches": 135,
+        "shadow_calls": 0,
+        "shadow_ns": 0,
+        "shadow": 0
+      },
+      "native_path": [
+        0
+      ],
+      "scope_sha256": "e83e0aff2beb1742ec819b69d9bd70fbcfae23a8e46bbc4127eedcf0d466e7e5",
+      "independent": true
+    },
+    "reopen_ordinary": {
+      "bind": {
+        "spans": 13,
+        "bytes": 324112,
+        "pages": 81,
+        "path": 1
+      },
+      "summary": {
+        "calls": 0,
+        "ns": 0,
+        "bytes": 0,
+        "pages": 0,
+        "hot": 0,
+        "fallback": 0,
+        "batches": 0,
+        "shadow_calls": 0,
+        "shadow_ns": 0,
+        "shadow": 0
+      },
+      "native_path": [
+        0
+      ],
+      "scope_sha256": "e83e0aff2beb1742ec819b69d9bd70fbcfae23a8e46bbc4127eedcf0d466e7e5",
+      "independent": true
+    },
+    "pair": {
+      "enabled": 1,
+      "epochs": 0,
+      "completed": 0,
+      "errors": 0,
+      "submits": 0,
+      "waits": 0,
+      "pending_at_second": 0,
+      "pin_ns": 0,
+      "dirty_ns": 0,
+      "submit_ns": 0,
+      "join_ns": 0,
+      "flush_ns": 0
+    },
+    "reopen_pair": {
+      "enabled": 1,
+      "epochs": 0,
+      "completed": 0,
+      "errors": 0,
+      "submits": 0,
+      "waits": 0,
+      "pending_at_second": 0,
+      "pin_ns": 0,
+      "dirty_ns": 0,
+      "submit_ns": 0,
+      "join_ns": 0,
+      "flush_ns": 0
+    },
+    "bound": {
+      "enabled": 1,
+      "bytes": 424,
+      "work": 6336,
+      "init_ns": 1394228,
+      "calls": 8,
+      "ns": 3320034,
+      "local_shadow_calls": 0,
+      "local_shadow_ns": 0
+    },
+    "reopen_bound": {
+      "enabled": 1,
+      "bytes": 424,
+      "work": 6336,
+      "init_ns": 1474669,
+      "calls": 0,
+      "ns": 0,
+      "local_shadow_calls": 0,
+      "local_shadow_ns": 0
+    },
+    "raw_stamp": {
+      "enabled": 1,
+      "bytes": 712,
+      "init_ns": 913792,
+      "calls": 8,
+      "ns": 3311903,
+      "bound_shadow_calls": 0,
+      "bound_shadow_ns": 0
+    },
+    "reopen_raw_stamp": {
+      "enabled": 1,
+      "bytes": 712,
+      "init_ns": 1083002,
+      "calls": 0,
+      "ns": 0,
+      "bound_shadow_calls": 0,
+      "bound_shadow_ns": 0
+    },
+    "wave": {
+      "enabled": 1,
+      "attempts": 8,
+      "completed": 8,
+      "errors": 0,
+      "fallbacks": 0,
+      "submits": 16,
+      "waits": 16,
+      "pending_at_second": 8,
+      "pin_ns": 435028,
+      "copy_ns": 73668,
+      "submit_ns": 749957,
+      "join_ns": 2828875,
+      "flush_ns": 3056114
+    },
+    "reopen_wave": {
+      "enabled": 1,
+      "attempts": 0,
+      "completed": 0,
+      "errors": 0,
+      "fallbacks": 0,
+      "submits": 0,
+      "waits": 0,
+      "pending_at_second": 0,
+      "pin_ns": 0,
+      "copy_ns": 0,
+      "submit_ns": 0,
+      "join_ns": 0,
+      "flush_ns": 0
+    },
+    "compiled": {
+      "enabled": 1,
+      "bytes": 96,
+      "init_ns": 1689789,
+      "calls": 8,
+      "ns": 3296189,
+      "raw_shadow_calls": 0,
+      "raw_shadow_ns": 0
+    },
+    "reopen_compiled": {
+      "enabled": 1,
+      "bytes": 96,
+      "init_ns": 1810110,
+      "calls": 0,
+      "ns": 0,
+      "raw_shadow_calls": 0,
+      "raw_shadow_ns": 0
+    },
+    "native_meta": {
+      "enabled": 0,
+      "state": 0,
+      "prepares": 0,
+      "commits": 0,
+      "aborts": 0,
+      "shadows": 0,
+      "init_ns": 0,
+      "prepare_ns": 0,
+      "shadow_ns": 0,
+      "resident": 44840,
+      "legacy": 44840,
+      "engine": 0,
+      "candidate": 1,
+      "future": 1,
+      "locator": 1,
+      "legacy_pair": 1,
+      "old_proofs": 1
+    },
+    "reopen_native": {
+      "enabled": 0,
+      "state": 0,
+      "prepares": 0,
+      "commits": 0,
+      "aborts": 0,
+      "shadows": 0,
+      "init_ns": 0,
+      "prepare_ns": 0,
+      "shadow_ns": 0,
+      "resident": 44840,
+      "legacy": 44840,
+      "engine": 0,
+      "candidate": 1,
+      "future": 1,
+      "locator": 1,
+      "legacy_pair": 1,
+      "old_proofs": 1
+    },
+    "wave_trace": null,
+    "phase_budget": {
+      "epochs": 8,
+      "total_ns": 36201594,
+      "scope_ns": 1889425,
+      "map_ns": 270654,
+      "guard_ns": 15158964,
+      "stamp_ns": 3418490,
+      "data_ns": 7420916,
+      "times_ns": 7907965,
+      "metadata": [
+        {
+          "prepare_ns": 971779,
+          "apply_ns": 14090311,
+          "pre_ns": 179838,
+          "transport_ns": 4536717,
+          "flush_ns": 9210493,
+          "post_ns": 113719
+        },
+        {
+          "prepare_ns": 3397958,
+          "apply_ns": 7883992,
+          "pre_ns": 206800,
+          "transport_ns": 4371637,
+          "flush_ns": 3016534,
+          "post_ns": 226388
+        },
+        {
+          "prepare_ns": 193919,
+          "apply_ns": 1254459,
+          "pre_ns": 26729,
+          "transport_ns": 682757,
+          "flush_ns": 518142,
+          "post_ns": 25839
+        }
+      ]
+    },
+    "budget_trace": {
+      "trace_count": 103,
+      "step": 1,
+      "epochs": [
+        {
+          "epoch": 0,
+          "drain": false,
+          "roles": {
+            "file": {
+              "issue": [
+                {
+                  "event": 9,
+                  "sectors": 8
+                }
+              ],
+              "complete": [
+                {
+                  "event": 11,
+                  "sectors": 8
+                }
+              ]
+            },
+            "indx": {
+              "issue": [
+                {
+                  "event": 10,
+                  "sectors": 8
+                }
+              ],
+              "complete": [
+                {
+                  "event": 12,
+                  "sectors": 8
+                }
+              ]
+            },
+            "primary": {
+              "issue": [
+                {
+                  "event": 0,
+                  "sectors": 8
+                }
+              ],
+              "complete": [
+                {
+                  "event": 1,
+                  "sectors": 8
+                }
+              ]
+            },
+            "mirror": {
+              "issue": [
+                {
+                  "event": 2,
+                  "sectors": 8
+                }
+              ],
+              "complete": [
+                {
+                  "event": 3,
+                  "sectors": 8
+                }
+              ]
+            },
+            "data": {
+              "issue": [
+                {
+                  "event": 7,
+                  "sectors": 32
+                }
+              ],
+              "complete": [
+                {
+                  "event": 8,
+                  "sectors": 32
+                }
+              ]
+            },
+            "flush": {
+              "issue": [
+                {
+                  "event": 4,
+                  "sectors": 0
+                },
+                {
+                  "event": 13,
+                  "sectors": 0
+                }
+              ],
+              "complete": [
+                {
+                  "event": 5,
+                  "sectors": 0
+                },
+                {
+                  "event": 14,
+                  "sectors": 0
+                }
+              ]
+            },
+            "other": {
+              "issue": [],
+              "complete": []
+            }
+          },
+          "total_write_sectors": {
+            "issue": 64,
+            "complete": 64
+          }
+        },
+        {
+          "epoch": 1,
+          "drain": false,
+          "roles": {
+            "file": {
+              "issue": [
+                {
+                  "event": 2,
+                  "sectors": 8
+                }
+              ],
+              "complete": [
+                {
+                  "event": 5,
+                  "sectors": 8
+                }
+              ]
+            },
+            "indx": {
+              "issue": [
+                {
+                  "event": 3,
+                  "sectors": 8
+                }
+              ],
+              "complete": [
+                {
+                  "event": 4,
+                  "sectors": 8
+                }
+              ]
+            },
+            "primary": {
+              "issue": [],
+              "complete": []
+            },
+            "mirror": {
+              "issue": [],
+              "complete": []
+            },
+            "data": {
+              "issue": [
+                {
+                  "event": 0,
+                  "sectors": 32
+                }
+              ],
+              "complete": [
+                {
+                  "event": 1,
+                  "sectors": 32
+                }
+              ]
+            },
+            "flush": {
+              "issue": [
+                {
+                  "event": 6,
+                  "sectors": 0
+                }
+              ],
+              "complete": [
+                {
+                  "event": 7,
+                  "sectors": 0
+                }
+              ]
+            },
+            "other": {
+              "issue": [],
+              "complete": []
+            }
+          },
+          "total_write_sectors": {
+            "issue": 48,
+            "complete": 48
+          }
+        },
+        {
+          "epoch": 2,
+          "drain": false,
+          "roles": {
+            "file": {
+              "issue": [
+                {
+                  "event": 2,
+                  "sectors": 8
+                }
+              ],
+              "complete": [
+                {
+                  "event": 4,
+                  "sectors": 8
+                }
+              ]
+            },
+            "indx": {
+              "issue": [
+                {
+                  "event": 3,
+                  "sectors": 8
+                }
+              ],
+              "complete": [
+                {
+                  "event": 5,
+                  "sectors": 8
+                }
+              ]
+            },
+            "primary": {
+              "issue": [],
+              "complete": []
+            },
+            "mirror": {
+              "issue": [],
+              "complete": []
+            },
+            "data": {
+              "issue": [
+                {
+                  "event": 0,
+                  "sectors": 32
+                }
+              ],
+              "complete": [
+                {
+                  "event": 1,
+                  "sectors": 32
+                }
+              ]
+            },
+            "flush": {
+              "issue": [
+                {
+                  "event": 6,
+                  "sectors": 0
+                }
+              ],
+              "complete": [
+                {
+                  "event": 7,
+                  "sectors": 0
+                }
+              ]
+            },
+            "other": {
+              "issue": [],
+              "complete": []
+            }
+          },
+          "total_write_sectors": {
+            "issue": 48,
+            "complete": 48
+          }
+        },
+        {
+          "epoch": 3,
+          "drain": false,
+          "roles": {
+            "file": {
+              "issue": [
+                {
+                  "event": 2,
+                  "sectors": 8
+                }
+              ],
+              "complete": [
+                {
+                  "event": 5,
+                  "sectors": 8
+                }
+              ]
+            },
+            "indx": {
+              "issue": [
+                {
+                  "event": 3,
+                  "sectors": 8
+                }
+              ],
+              "complete": [
+                {
+                  "event": 4,
+                  "sectors": 8
+                }
+              ]
+            },
+            "primary": {
+              "issue": [],
+              "complete": []
+            },
+            "mirror": {
+              "issue": [],
+              "complete": []
+            },
+            "data": {
+              "issue": [
+                {
+                  "event": 0,
+                  "sectors": 32
+                }
+              ],
+              "complete": [
+                {
+                  "event": 1,
+                  "sectors": 32
+                }
+              ]
+            },
+            "flush": {
+              "issue": [
+                {
+                  "event": 6,
+                  "sectors": 0
+                }
+              ],
+              "complete": [
+                {
+                  "event": 7,
+                  "sectors": 0
+                }
+              ]
+            },
+            "other": {
+              "issue": [],
+              "complete": []
+            }
+          },
+          "total_write_sectors": {
+            "issue": 48,
+            "complete": 48
+          }
+        },
+        {
+          "epoch": 4,
+          "drain": false,
+          "roles": {
+            "file": {
+              "issue": [
+                {
+                  "event": 2,
+                  "sectors": 8
+                }
+              ],
+              "complete": [
+                {
+                  "event": 5,
+                  "sectors": 8
+                }
+              ]
+            },
+            "indx": {
+              "issue": [
+                {
+                  "event": 3,
+                  "sectors": 8
+                }
+              ],
+              "complete": [
+                {
+                  "event": 4,
+                  "sectors": 8
+                }
+              ]
+            },
+            "primary": {
+              "issue": [],
+              "complete": []
+            },
+            "mirror": {
+              "issue": [],
+              "complete": []
+            },
+            "data": {
+              "issue": [
+                {
+                  "event": 0,
+                  "sectors": 32
+                }
+              ],
+              "complete": [
+                {
+                  "event": 1,
+                  "sectors": 32
+                }
+              ]
+            },
+            "flush": {
+              "issue": [
+                {
+                  "event": 6,
+                  "sectors": 0
+                }
+              ],
+              "complete": [
+                {
+                  "event": 7,
+                  "sectors": 0
+                }
+              ]
+            },
+            "other": {
+              "issue": [],
+              "complete": []
+            }
+          },
+          "total_write_sectors": {
+            "issue": 48,
+            "complete": 48
+          }
+        },
+        {
+          "epoch": 5,
+          "drain": false,
+          "roles": {
+            "file": {
+              "issue": [
+                {
+                  "event": 2,
+                  "sectors": 8
+                }
+              ],
+              "complete": [
+                {
+                  "event": 4,
+                  "sectors": 8
+                }
+              ]
+            },
+            "indx": {
+              "issue": [
+                {
+                  "event": 3,
+                  "sectors": 8
+                }
+              ],
+              "complete": [
+                {
+                  "event": 5,
+                  "sectors": 8
+                }
+              ]
+            },
+            "primary": {
+              "issue": [],
+              "complete": []
+            },
+            "mirror": {
+              "issue": [],
+              "complete": []
+            },
+            "data": {
+              "issue": [
+                {
+                  "event": 0,
+                  "sectors": 32
+                }
+              ],
+              "complete": [
+                {
+                  "event": 1,
+                  "sectors": 32
+                }
+              ]
+            },
+            "flush": {
+              "issue": [
+                {
+                  "event": 6,
+                  "sectors": 0
+                }
+              ],
+              "complete": [
+                {
+                  "event": 7,
+                  "sectors": 0
+                }
+              ]
+            },
+            "other": {
+              "issue": [],
+              "complete": []
+            }
+          },
+          "total_write_sectors": {
+            "issue": 48,
+            "complete": 48
+          }
+        },
+        {
+          "epoch": 6,
+          "drain": false,
+          "roles": {
+            "file": {
+              "issue": [
+                {
+                  "event": 2,
+                  "sectors": 8
+                }
+              ],
+              "complete": [
+                {
+                  "event": 5,
+                  "sectors": 8
+                }
+              ]
+            },
+            "indx": {
+              "issue": [
+                {
+                  "event": 3,
+                  "sectors": 8
+                }
+              ],
+              "complete": [
+                {
+                  "event": 4,
+                  "sectors": 8
+                }
+              ]
+            },
+            "primary": {
+              "issue": [],
+              "complete": []
+            },
+            "mirror": {
+              "issue": [],
+              "complete": []
+            },
+            "data": {
+              "issue": [
+                {
+                  "event": 0,
+                  "sectors": 32
+                }
+              ],
+              "complete": [
+                {
+                  "event": 1,
+                  "sectors": 32
+                }
+              ]
+            },
+            "flush": {
+              "issue": [
+                {
+                  "event": 6,
+                  "sectors": 0
+                }
+              ],
+              "complete": [
+                {
+                  "event": 7,
+                  "sectors": 0
+                }
+              ]
+            },
+            "other": {
+              "issue": [],
+              "complete": []
+            }
+          },
+          "total_write_sectors": {
+            "issue": 48,
+            "complete": 48
+          }
+        },
+        {
+          "epoch": 7,
+          "drain": false,
+          "roles": {
+            "file": {
+              "issue": [
+                {
+                  "event": 2,
+                  "sectors": 8
+                }
+              ],
+              "complete": [
+                {
+                  "event": 5,
+                  "sectors": 8
+                }
+              ]
+            },
+            "indx": {
+              "issue": [
+                {
+                  "event": 3,
+                  "sectors": 8
+                }
+              ],
+              "complete": [
+                {
+                  "event": 4,
+                  "sectors": 8
+                }
+              ]
+            },
+            "primary": {
+              "issue": [],
+              "complete": []
+            },
+            "mirror": {
+              "issue": [],
+              "complete": []
+            },
+            "data": {
+              "issue": [
+                {
+                  "event": 0,
+                  "sectors": 32
+                }
+              ],
+              "complete": [
+                {
+                  "event": 1,
+                  "sectors": 32
+                }
+              ]
+            },
+            "flush": {
+              "issue": [
+                {
+                  "event": 6,
+                  "sectors": 0
+                }
+              ],
+              "complete": [
+                {
+                  "event": 7,
+                  "sectors": 0
+                }
+              ]
+            },
+            "other": {
+              "issue": [],
+              "complete": []
+            }
+          },
+          "total_write_sectors": {
+            "issue": 48,
+            "complete": 48
+          }
+        },
+        {
+          "epoch": 8,
+          "drain": true,
+          "roles": {
+            "file": {
+              "issue": [],
+              "complete": []
+            },
+            "indx": {
+              "issue": [],
+              "complete": []
+            },
+            "primary": {
+              "issue": [
+                {
+                  "event": 0,
+                  "sectors": 8
+                }
+              ],
+              "complete": [
+                {
+                  "event": 1,
+                  "sectors": 8
+                }
+              ]
+            },
+            "mirror": {
+              "issue": [
+                {
+                  "event": 2,
+                  "sectors": 8
+                }
+              ],
+              "complete": [
+                {
+                  "event": 3,
+                  "sectors": 8
+                }
+              ]
+            },
+            "data": {
+              "issue": [],
+              "complete": []
+            },
+            "flush": {
+              "issue": [
+                {
+                  "event": 4,
+                  "sectors": 0
+                }
+              ],
+              "complete": [
+                {
+                  "event": 5,
+                  "sectors": 0
+                }
+              ]
+            },
+            "other": {
+              "issue": [],
+              "complete": []
+            }
+          },
+          "total_write_sectors": {
+            "issue": 16,
+            "complete": 16
+          }
+        }
+      ],
+      "trace": "# tracer: nop\n#\n# entries-in-buffer/entries-written: 103/103   #P:2\n#\n#                                _-----=> irqs-off/BH-disabled\n#                               / _----=> need-resched\n#                              | / _---=> hardirq/softirq\n#                              || / _--=> preempt-depth\n#                              ||| / _-=> migrate-disable\n#                              |||| /     delay\n#           TASK-PID     CPU#  |||||  TIMESTAMP  FUNCTION\n#              | |         |   |||||     |         |\n            init-1       [001] ...1.     2.512749: tracing_mark_write: WAVE_EPOCH_BEGIN=0\n            init-1       [001] .....     2.520151: block_rq_issue: 254,0 WS 4096 () 32 + 8 be,0,4 [init]\n          <idle>-0       [001] d.h2.     2.521449: block_rq_complete: 254,0 WS () 32 + 8 be,0,4 [0]\n            init-1       [001] .....     2.522213: block_rq_issue: 254,0 WS 4096 () 131064 + 8 be,0,4 [init]\n          <idle>-0       [001] d.h2.     2.522917: block_rq_complete: 254,0 WS () 131064 + 8 be,0,4 [0]\n    kworker/1:0H-30      [001] .....     2.524933: block_rq_issue: 254,0 FF 0 () 0 + 0 none,0,0 [kworker/1:0H]\n          <idle>-0       [001] d.H2.     2.531733: block_rq_complete: 254,0 FF () 18446744073709551615 + 0 none,0,0 [0]\n          <idle>-0       [001] d.H3.     2.531929: block_rq_complete: 254,0 WS () 0 + 0 be,0,4 [0]\n            init-1       [001] .....     2.537422: block_rq_issue: 254,0 WS 16384 () 135424 + 32 be,0,4 [init]\n          <idle>-0       [001] d.h2.     2.538414: block_rq_complete: 254,0 WS () 135424 + 32 be,0,4 [0]\n            init-1       [001] .....     2.539883: block_rq_issue: 254,0 WS 4096 () 160 + 8 be,0,4 [init]\n            init-1       [001] .....     2.539905: block_rq_issue: 254,0 WS 4096 () 32808 + 8 be,0,4 [init]\n          <idle>-0       [001] d.h2.     2.540331: block_rq_complete: 254,0 WS () 160 + 8 be,0,4 [0]\n          <idle>-0       [001] dNh2.     2.540438: block_rq_complete: 254,0 WS () 32808 + 8 be,0,4 [0]\n    kworker/1:1H-67      [001] .....     2.540987: block_rq_issue: 254,0 FF 0 () 0 + 0 none,0,0 [kworker/1:1H]\n          <idle>-0       [001] d.h2.     2.541399: block_rq_complete: 254,0 FF () 18446744073709551615 + 0 none,0,0 [0]\n          <idle>-0       [001] d.h3.     2.541415: block_rq_complete: 254,0 WS () 0 + 0 be,0,4 [0]\n            init-1       [001] ...1.     2.542361: tracing_mark_write: WAVE_EPOCH_ACK=0\n            init-1       [001] ...1.     2.542481: tracing_mark_write: WAVE_EPOCH_BEGIN=1\n            init-1       [001] .....     2.543418: block_rq_issue: 254,0 WS 16384 () 139272 + 32 be,0,4 [init]\n          <idle>-0       [001] d.h2.     2.543934: block_rq_complete: 254,0 WS () 139272 + 32 be,0,4 [0]\n            init-1       [001] .....     2.544084: block_rq_issue: 254,0 WS 4096 () 160 + 8 be,0,4 [init]\n            init-1       [001] .....     2.544087: block_rq_issue: 254,0 WS 4096 () 32808 + 8 be,0,4 [init]\n          <idle>-0       [001] d.h2.     2.544343: block_rq_complete: 254,0 WS () 32808 + 8 be,0,4 [0]\n          <idle>-0       [001] d.h2.     2.544349: block_rq_complete: 254,0 WS () 160 + 8 be,0,4 [0]\n    kworker/1:1H-67      [001] .....     2.544477: block_rq_issue: 254,0 FF 0 () 0 + 0 none,0,0 [kworker/1:1H]\n          <idle>-0       [001] d.h2.     2.544881: block_rq_complete: 254,0 FF () 18446744073709551615 + 0 none,0,0 [0]\n          <idle>-0       [001] d.h3.     2.544887: block_rq_complete: 254,0 WS () 0 + 0 be,0,4 [0]\n            init-1       [001] ...1.     2.545121: tracing_mark_write: WAVE_EPOCH_ACK=1\n            init-1       [001] ...1.     2.545315: tracing_mark_write: WAVE_EPOCH_BEGIN=2\n            init-1       [001] .....     2.545969: block_rq_issue: 254,0 WS 16384 () 156768 + 32 be,0,4 [init]\n          <idle>-0       [001] d.h2.     2.546419: block_rq_complete: 254,0 WS () 156768 + 32 be,0,4 [0]\n            init-1       [001] .....     2.546508: block_rq_issue: 254,0 WS 4096 () 160 + 8 be,0,4 [init]\n            init-1       [001] .....     2.546554: block_rq_issue: 254,0 WS 4096 () 32808 + 8 be,0,4 [init]\n          <idle>-0       [001] d.h2.     2.546856: block_rq_complete: 254,0 WS () 160 + 8 be,0,4 [0]\n          <idle>-0       [001] dNh2.     2.546960: block_rq_complete: 254,0 WS () 32808 + 8 be,0,4 [0]\n    kworker/1:1H-67      [001] .....     2.547044: block_rq_issue: 254,0 FF 0 () 0 + 0 none,0,0 [kworker/1:1H]\n          <idle>-0       [001] d.h2.     2.547396: block_rq_complete: 254,0 FF () 18446744073709551615 + 0 none,0,0 [0]\n          <idle>-0       [001] d.h3.     2.547402: block_rq_complete: 254,0 WS () 0 + 0 be,0,4 [0]\n            init-1       [001] ...1.     2.547596: tracing_mark_write: WAVE_EPOCH_ACK=2\n            init-1       [001] ...1.     2.547634: tracing_mark_write: WAVE_EPOCH_BEGIN=3\n            init-1       [001] .....     2.548310: block_rq_issue: 254,0 WS 16384 () 160616 + 32 be,0,4 [init]\n          <idle>-0       [001] d.h2.     2.548722: block_rq_complete: 254,0 WS () 160616 + 32 be,0,4 [0]\n            init-1       [001] .....     2.548872: block_rq_issue: 254,0 WS 4096 () 160 + 8 be,0,4 [init]\n            init-1       [001] .....     2.548874: block_rq_issue: 254,0 WS 4096 () 32808 + 8 be,0,4 [init]\n          <idle>-0       [001] d.h2.     2.549094: block_rq_complete: 254,0 WS () 32808 + 8 be,0,4 [0]\n          <idle>-0       [001] d.h2.     2.549099: block_rq_complete: 254,0 WS () 160 + 8 be,0,4 [0]\n    kworker/1:1H-67      [001] .....     2.549170: block_rq_issue: 254,0 FF 0 () 0 + 0 none,0,0 [kworker/1:1H]\n          <idle>-0       [001] d.h2.     2.549404: block_rq_complete: 254,0 FF () 18446744073709551615 + 0 none,0,0 [0]\n          <idle>-0       [001] d.h3.     2.549409: block_rq_complete: 254,0 WS () 0 + 0 be,0,4 [0]\n            init-1       [001] ...1.     2.549584: tracing_mark_write: WAVE_EPOCH_ACK=3\n            init-1       [001] ...1.     2.549618: tracing_mark_write: WAVE_EPOCH_BEGIN=4\n            init-1       [001] .....     2.550104: block_rq_issue: 254,0 WS 16384 () 164464 + 32 be,0,4 [init]\n          <idle>-0       [001] d.h2.     2.550346: block_rq_complete: 254,0 WS () 164464 + 32 be,0,4 [0]\n            init-1       [001] .....     2.550419: block_rq_issue: 254,0 WS 4096 () 160 + 8 be,0,4 [init]\n            init-1       [001] .....     2.550421: block_rq_issue: 254,0 WS 4096 () 32808 + 8 be,0,4 [init]\n          <idle>-0       [001] d.h2.     2.550641: block_rq_complete: 254,0 WS () 32808 + 8 be,0,4 [0]\n          <idle>-0       [001] d.h2.     2.550645: block_rq_complete: 254,0 WS () 160 + 8 be,0,4 [0]\n    kworker/1:1H-67      [001] .....     2.550694: block_rq_issue: 254,0 FF 0 () 0 + 0 none,0,0 [kworker/1:1H]\n          <idle>-0       [001] d.h2.     2.550886: block_rq_complete: 254,0 FF () 18446744073709551615 + 0 none,0,0 [0]\n          <idle>-0       [001] d.h3.     2.550890: block_rq_complete: 254,0 WS () 0 + 0 be,0,4 [0]\n            init-1       [001] ...1.     2.551001: tracing_mark_write: WAVE_EPOCH_ACK=4\n            init-1       [001] ...1.     2.551031: tracing_mark_write: WAVE_EPOCH_BEGIN=5\n            init-1       [001] .....     2.551421: block_rq_issue: 254,0 WS 16384 () 168312 + 32 be,0,4 [init]\n          <idle>-0       [001] d.h2.     2.551820: block_rq_complete: 254,0 WS () 168312 + 32 be,0,4 [0]\n            init-1       [001] .....     2.551890: block_rq_issue: 254,0 WS 4096 () 160 + 8 be,0,4 [init]\n            init-1       [001] .....     2.551892: block_rq_issue: 254,0 WS 4096 () 32808 + 8 be,0,4 [init]\n          <idle>-0       [001] d.h2.     2.552084: block_rq_complete: 254,0 WS () 160 + 8 be,0,4 [0]\n          <idle>-0       [001] dNh2.     2.552284: block_rq_complete: 254,0 WS () 32808 + 8 be,0,4 [0]\n    kworker/1:1H-67      [001] .....     2.552346: block_rq_issue: 254,0 FF 0 () 0 + 0 none,0,0 [kworker/1:1H]\n          <idle>-0       [001] d.h2.     2.552634: block_rq_complete: 254,0 FF () 18446744073709551615 + 0 none,0,0 [0]\n          <idle>-0       [001] d.h3.     2.552639: block_rq_complete: 254,0 WS () 0 + 0 be,0,4 [0]\n            init-1       [001] ...1.     2.552809: tracing_mark_write: WAVE_EPOCH_ACK=5\n            init-1       [001] ...1.     2.552861: tracing_mark_write: WAVE_EPOCH_BEGIN=6\n            init-1       [001] .....     2.553229: block_rq_issue: 254,0 WS 16384 () 43440 + 32 be,0,4 [init]\n          <idle>-0       [001] d.h2.     2.553781: block_rq_complete: 254,0 WS () 43440 + 32 be,0,4 [0]\n            init-1       [001] .....     2.553857: block_rq_issue: 254,0 WS 4096 () 160 + 8 be,0,4 [init]\n            init-1       [001] .....     2.553859: block_rq_issue: 254,0 WS 4096 () 32808 + 8 be,0,4 [init]\n          <idle>-0       [001] d.h2.     2.554216: block_rq_complete: 254,0 WS () 32808 + 8 be,0,4 [0]\n          <idle>-0       [001] d.h2.     2.554221: block_rq_complete: 254,0 WS () 160 + 8 be,0,4 [0]\n    kworker/1:1H-67      [001] .....     2.554275: block_rq_issue: 254,0 FF 0 () 0 + 0 none,0,0 [kworker/1:1H]\n          <idle>-0       [001] d.h2.     2.554443: block_rq_complete: 254,0 FF () 18446744073709551615 + 0 none,0,0 [0]\n          <idle>-0       [001] d.h3.     2.554446: block_rq_complete: 254,0 WS () 0 + 0 be,0,4 [0]\n            init-1       [001] ...1.     2.554593: tracing_mark_write: WAVE_EPOCH_ACK=6\n            init-1       [001] ...1.     2.554624: tracing_mark_write: WAVE_EPOCH_BEGIN=7\n            init-1       [001] .....     2.555358: block_rq_issue: 254,0 WS 16384 () 135736 + 32 be,0,4 [init]\n          <idle>-0       [001] d.h2.     2.555592: block_rq_complete: 254,0 WS () 135736 + 32 be,0,4 [0]\n            init-1       [001] .....     2.555664: block_rq_issue: 254,0 WS 4096 () 160 + 8 be,0,4 [init]\n            init-1       [001] .....     2.555667: block_rq_issue: 254,0 WS 4096 () 32808 + 8 be,0,4 [init]\n          <idle>-0       [001] d.h2.     2.555832: block_rq_complete: 254,0 WS () 32808 + 8 be,0,4 [0]\n          <idle>-0       [001] d.h2.     2.555837: block_rq_complete: 254,0 WS () 160 + 8 be,0,4 [0]\n    kworker/1:1H-67      [001] .....     2.555894: block_rq_issue: 254,0 FF 0 () 0 + 0 none,0,0 [kworker/1:1H]\n          <idle>-0       [001] d.h2.     2.556086: block_rq_complete: 254,0 FF () 18446744073709551615 + 0 none,0,0 [0]\n          <idle>-0       [001] d.h3.     2.556090: block_rq_complete: 254,0 WS () 0 + 0 be,0,4 [0]\n            init-1       [001] ...1.     2.556202: tracing_mark_write: WAVE_EPOCH_ACK=7\n            init-1       [001] ...1.     2.556275: tracing_mark_write: WAVE_EPOCH_DRAIN=8\n            init-1       [001] .....     2.561724: block_rq_issue: 254,0 WS 4096 () 32 + 8 be,0,4 [init]\n          <idle>-0       [001] d.h2.     2.562029: block_rq_complete: 254,0 WS () 32 + 8 be,0,4 [0]\n            init-1       [001] .....     2.562110: block_rq_issue: 254,0 WS 4096 () 131064 + 8 be,0,4 [init]\n          <idle>-0       [001] d.h2.     2.562302: block_rq_complete: 254,0 WS () 131064 + 8 be,0,4 [0]\n    kworker/1:1H-67      [001] .....     2.562363: block_rq_issue: 254,0 FF 0 () 0 + 0 none,0,0 [kworker/1:1H]\n          <idle>-0       [001] d.h2.     2.562681: block_rq_complete: 254,0 FF () 18446744073709551615 + 0 none,0,0 [0]\n          <idle>-0       [001] d.h3.     2.562686: block_rq_complete: 254,0 WS () 0 + 0 be,0,4 [0]\n",
+      "first_last_sector": {
+        "file": [
+          160,
+          167
+        ],
+        "indx": [
+          32808,
+          32815
+        ],
+        "primary": [
+          32,
+          39
+        ],
+        "mirror": [
+          131064,
+          131071
+        ]
+      }
+    },
+    "cache_stress": false,
+    "cold_gate": {
+      "capture_ns": 152852672,
+      "ns": 182252401,
+      "cold_policy": 0,
+      "cold_match": 0
+    },
+    "reopen_cold": {
+      "capture_ns": 64674852,
+      "ns": 96000286,
+      "cold_policy": 0,
+      "cold_match": 0
+    },
+    "read_window": null,
+    "reopen_window": null,
+    "second_session": null,
+    "cpu": {
+      "mount_ns": 245986758,
+      "warm_ns": 89091602,
+      "drain_ns": 68166679
+    },
+    "block_ms": {
+      "mount_read_ms": 145,
+      "mount_write_ms": 0,
+      "mount_flush_ms": 0,
+      "warm_read_ms": 0,
+      "warm_write_ms": 26,
+      "warm_flush_ms": 11
+    },
+    "mount_ns": 301315557,
+    "warm_ns": 118090393,
+    "cold_ns": 419405950,
+    "drain_ns": 73811869,
+    "mount_read_sectors": 4856,
+    "warm_read_sectors": 0,
+    "cold_read_sectors": 4856,
+    "warm_write_sectors": 416,
+    "cold_write_sectors": 416,
+    "warm_flush": 10,
+    "cold_flush": 10
+  },
+  {
+    "case": "sparse",
+    "trial": 1,
+    "mode": "ordinary-scatter-compiled-wave-typed",
+    "order": [
+      "ordinary-scatter-compiled-wave",
+      "ordinary-scatter-compiled-wave-typed"
+    ],
+    "calls": 8,
+    "status": "verified",
+    "fsync_calls": 8,
+    "scatter_workload": true,
+    "window_pages": 2048,
+    "scatter": {
+      "summary": {
+        "enabled": 1,
+        "max_pages": 4,
+        "max_members": 1
+      },
+      "batches": [
+        [
+          1,
+          4,
+          1
+        ],
+        [
+          2,
+          4,
+          1
+        ],
+        [
+          3,
+          4,
+          1
+        ],
+        [
+          4,
+          4,
+          1
+        ],
+        [
+          5,
+          4,
+          1
+        ],
+        [
+          6,
+          4,
+          1
+        ],
+        [
+          7,
+          4,
+          1
+        ],
+        [
+          8,
+          4,
+          1
+        ]
+      ],
+      "expected": [
+        [
+          4,
+          1,
+          0
+        ],
+        [
+          4,
+          1,
+          1
+        ],
+        [
+          4,
+          1,
+          2
+        ],
+        [
+          4,
+          1,
+          3
+        ],
+        [
+          4,
+          1,
+          4
+        ],
+        [
+          4,
+          1,
+          5
+        ],
+        [
+          4,
+          1,
+          6
+        ],
+        [
+          4,
+          1,
+          7
+        ]
+      ]
+    },
+    "reopen_scatter": {
+      "summary": {
+        "enabled": 1,
+        "max_pages": 0,
+        "max_members": 0
+      },
+      "batches": [],
+      "expected": []
+    },
+    "exact_image": true,
+    "native_readonly": true,
+    "direct_reopen": true,
+    "seed_sha256": "a56806909b5de8ac2dd1b330ff7efffff01cdd2ee82631638386a1e571ca69a3",
+    "postimage_sha256": "5c814a71be7a94e432fd0d993f9a86cd61b887c70ce7fe8ca67dd687396a3493",
+    "module_sha256": "fb801b2ee85bdbf08d8df86dd11ef25e01ab5fff11fe2f109324a69a371c8972",
+    "guest_sha256": "c8a4339ce80434cf97cb1979eeed66a6edceacb6892fb58e7299606102ed89a4",
+    "source_bytes": 131072,
+    "pwrite_ns": [
+      1959180,
+      161993,
+      102553,
+      89274,
+      162263,
+      82033,
+      93870,
+      517456
+    ],
+    "fsync_ns": [
+      18664364,
+      1907117,
+      1623310,
+      1280321,
+      1835220,
+      2027332,
+      1488884,
+      1367351
+    ],
+    "effect": {
+      "si": [
+        134430538183476639,
+        136444736003320000,
+        136444736003320000,
+        134430538183476639
+      ],
+      "filename": [
+        134430538183476639,
+        136444736003320000,
+        136444736003320000,
+        134430538183476639,
+        16777216,
+        16777216,
+        32,
+        0
+      ],
+      "i30": [
+        134430538183476639,
+        136444736003320000,
+        136444736003320000,
+        134430538183476639,
+        16777216,
+        16777216,
+        32,
+        0
+      ],
+      "keys": 25,
+      "depth": 2
+    },
+    "counters": {
+      "rc": 0,
+      "dirty": 0,
+      "calls": 0,
+      "compare_ns": 0,
+      "bytes": 0,
+      "pages": 0,
+      "hot": 0,
+      "fallback": 0,
+      "batches": 0,
+      "prepare_ns": 2593843,
+      "metadata_ns": 17849869,
+      "metadata_pages": 20,
+      "checked_flushes": 10,
+      "guard_transitions": 2
+    },
+    "validation": {
+      "grouped": 1,
+      "log_batch": 1,
+      "shadow": 0,
+      "log_ns": 18063484,
+      "log_pages": 512,
+      "log_batches": 16,
+      "census_ns": 0,
+      "calls": 0,
+      "hits": 0,
+      "full": 0,
+      "bytes": 0,
+      "native_blocks": 0,
+      "spans": 0,
+      "pages": 0,
+      "hot": 0,
+      "fallback": 0,
+      "batches": 0
+    },
+    "meta": {
+      "index_blocks": 1,
+      "selected_node": 0,
+      "guard_usa_before": 2,
+      "guard_usa_after": 4
+    },
+    "reopen": {
+      "rc": 0,
+      "dirty": 0,
+      "calls": 0,
+      "compare_ns": 0,
+      "bytes": 0,
+      "pages": 0,
+      "hot": 0,
+      "fallback": 0,
+      "batches": 0,
+      "prepare_ns": 0,
+      "metadata_ns": 0,
+      "metadata_pages": 0,
+      "checked_flushes": 0,
+      "guard_transitions": 0
+    },
+    "locator": {
+      "locator": {
+        "node": 0,
+        "lcn": 4101,
+        "dup": 2544,
+        "si": 88,
+        "fn_dup": 160,
+        "keys": 25,
+        "index": 1,
+        "depth": 2,
+        "bytes": 160,
+        "ns": 1437667
+      },
+      "summary": {
+        "locator_ns": 1437667,
+        "local_calls": 8,
+        "local_ns": 1700840,
+        "shadow_calls": 0,
+        "shadow_ns": 0,
+        "shadow": 0
+      },
+      "independent": true
+    },
+    "reopen_locator": {
+      "locator": {
+        "node": 0,
+        "lcn": 4101,
+        "dup": 2544,
+        "si": 88,
+        "fn_dup": 160,
+        "keys": 25,
+        "index": 1,
+        "depth": 2,
+        "bytes": 160,
+        "ns": 1388274
+      },
+      "summary": {
+        "locator_ns": 1388274,
+        "local_calls": 0,
+        "local_ns": 0,
+        "shadow_calls": 0,
+        "shadow_ns": 0,
+        "shadow": 0
+      },
+      "independent": true
+    },
+    "projection": {
+      "bind": {
+        "records": 77,
+        "groups": 20,
+        "raw": 78848,
+        "substituted": 12288,
+        "mft_spans": 2,
+        "mbit": 10,
+        "vbit": 4096,
+        "key": 4096,
+        "observed": 230922,
+        "pieces": 7,
+        "ns": 1643456
+      },
+      "summary": {
+        "calls": 0,
+        "ns": 0,
+        "bytes": 0,
+        "observed": 0,
+        "pieces": 0,
+        "substituted": 0,
+        "shadow_calls": 0,
+        "shadow_ns": 0,
+        "shadow": 0,
+        "preserved": 10,
+        "proof": 1
+      },
+      "old": {
+        "grouped": 1,
+        "log_batch": 1,
+        "shadow": 0,
+        "log_ns": 18063484,
+        "log_pages": 512,
+        "log_batches": 16,
+        "census_ns": 0,
+        "calls": 0,
+        "hits": 0,
+        "full": 0,
+        "bytes": 0,
+        "native_blocks": 0,
+        "spans": 0,
+        "pages": 0,
+        "hot": 0,
+        "fallback": 0,
+        "batches": 0
+      },
+      "scope": {
+        "records": 77,
+        "groups": 20,
+        "raw": 78848,
+        "substituted": 12288,
+        "mft_spans": 2,
+        "mbit": 10,
+        "vbit": 4096,
+        "key": 4096,
+        "observed": 230922,
+        "pieces": 7
+      },
+      "independent": true
+    },
+    "reopen_projection": {
+      "bind": {
+        "records": 77,
+        "groups": 20,
+        "raw": 78848,
+        "substituted": 12288,
+        "mft_spans": 2,
+        "mbit": 10,
+        "vbit": 4096,
+        "key": 4096,
+        "observed": 230922,
+        "pieces": 7,
+        "ns": 1349956
+      },
+      "summary": {
+        "calls": 0,
+        "ns": 0,
+        "bytes": 0,
+        "observed": 0,
+        "pieces": 0,
+        "substituted": 0,
+        "shadow_calls": 0,
+        "shadow_ns": 0,
+        "shadow": 0,
+        "preserved": 0,
+        "proof": 1
+      },
+      "old": {
+        "grouped": 1,
+        "log_batch": 1,
+        "shadow": 0,
+        "log_ns": 22304636,
+        "log_pages": 512,
+        "log_batches": 16,
+        "census_ns": 0,
+        "calls": 0,
+        "hits": 0,
+        "full": 0,
+        "bytes": 0,
+        "native_blocks": 0,
+        "spans": 0,
+        "pages": 0,
+        "hot": 0,
+        "fallback": 0,
+        "batches": 0
+      },
+      "scope": {
+        "records": 77,
+        "groups": 20,
+        "raw": 78848,
+        "substituted": 12288,
+        "mft_spans": 2,
+        "mbit": 10,
+        "vbit": 4096,
+        "key": 4096,
+        "observed": 230922,
+        "pieces": 7
+      },
+      "independent": true
+    },
+    "ordinary": {
+      "bind": {
+        "spans": 13,
+        "bytes": 324112,
+        "pages": 81,
+        "path": 1
+      },
+      "summary": {
+        "calls": 9,
+        "ns": 2121642,
+        "bytes": 2917008,
+        "pages": 729,
+        "hot": 729,
+        "fallback": 0,
+        "batches": 135,
+        "shadow_calls": 0,
+        "shadow_ns": 0,
+        "shadow": 0
+      },
+      "native_path": [
+        0
+      ],
+      "scope_sha256": "e83e0aff2beb1742ec819b69d9bd70fbcfae23a8e46bbc4127eedcf0d466e7e5",
+      "independent": true
+    },
+    "reopen_ordinary": {
+      "bind": {
+        "spans": 13,
+        "bytes": 324112,
+        "pages": 81,
+        "path": 1
+      },
+      "summary": {
+        "calls": 0,
+        "ns": 0,
+        "bytes": 0,
+        "pages": 0,
+        "hot": 0,
+        "fallback": 0,
+        "batches": 0,
+        "shadow_calls": 0,
+        "shadow_ns": 0,
+        "shadow": 0
+      },
+      "native_path": [
+        0
+      ],
+      "scope_sha256": "e83e0aff2beb1742ec819b69d9bd70fbcfae23a8e46bbc4127eedcf0d466e7e5",
+      "independent": true
+    },
+    "pair": {
+      "enabled": 1,
+      "epochs": 0,
+      "completed": 0,
+      "errors": 0,
+      "submits": 0,
+      "waits": 0,
+      "pending_at_second": 0,
+      "pin_ns": 0,
+      "dirty_ns": 0,
+      "submit_ns": 0,
+      "join_ns": 0,
+      "flush_ns": 0
+    },
+    "reopen_pair": {
+      "enabled": 1,
+      "epochs": 0,
+      "completed": 0,
+      "errors": 0,
+      "submits": 0,
+      "waits": 0,
+      "pending_at_second": 0,
+      "pin_ns": 0,
+      "dirty_ns": 0,
+      "submit_ns": 0,
+      "join_ns": 0,
+      "flush_ns": 0
+    },
+    "bound": null,
+    "reopen_bound": null,
+    "raw_stamp": null,
+    "reopen_raw_stamp": null,
+    "wave": {
+      "enabled": 1,
+      "attempts": 8,
+      "completed": 8,
+      "errors": 0,
+      "fallbacks": 0,
+      "submits": 16,
+      "waits": 16,
+      "pending_at_second": 8,
+      "pin_ns": 393720,
+      "copy_ns": 75573,
+      "submit_ns": 533769,
+      "join_ns": 2814819,
+      "flush_ns": 2514543
+    },
+    "reopen_wave": {
+      "enabled": 1,
+      "attempts": 0,
+      "completed": 0,
+      "errors": 0,
+      "fallbacks": 0,
+      "submits": 0,
+      "waits": 0,
+      "pending_at_second": 0,
+      "pin_ns": 0,
+      "copy_ns": 0,
+      "submit_ns": 0,
+      "join_ns": 0,
+      "flush_ns": 0
+    },
+    "compiled": null,
+    "reopen_compiled": null,
+    "native_meta": {
+      "enabled": 1,
+      "state": 0,
+      "prepares": 10,
+      "commits": 10,
+      "aborts": 0,
+      "shadows": 0,
+      "init_ns": 3778450,
+      "prepare_ns": 2385009,
+      "shadow_ns": 0,
+      "resident": 17688,
+      "legacy": 44840,
+      "engine": 17688,
+      "candidate": 0,
+      "future": 0,
+      "locator": 0,
+      "legacy_pair": 0,
+      "old_proofs": 0
+    },
+    "reopen_native": {
+      "enabled": 1,
+      "state": 0,
+      "prepares": 0,
+      "commits": 0,
+      "aborts": 0,
+      "shadows": 0,
+      "init_ns": 3402306,
+      "prepare_ns": 0,
+      "shadow_ns": 0,
+      "resident": 17688,
+      "legacy": 44840,
+      "engine": 17688,
+      "candidate": 0,
+      "future": 0,
+      "locator": 0,
+      "legacy_pair": 0,
+      "old_proofs": 0
+    },
+    "wave_trace": null,
+    "phase_budget": {
+      "epochs": 8,
+      "total_ns": 27377283,
+      "scope_ns": 2028334,
+      "map_ns": 161924,
+      "guard_ns": 9873483,
+      "stamp_ns": 1770776,
+      "data_ns": 5877920,
+      "times_ns": 7541110,
+      "metadata": [
+        {
+          "prepare_ns": 791258,
+          "apply_ns": 8967926,
+          "pre_ns": 584237,
+          "transport_ns": 4643457,
+          "flush_ns": 3421924,
+          "post_ns": 271538
+        },
+        {
+          "prepare_ns": 1750928,
+          "apply_ns": 7521872,
+          "pre_ns": 457486,
+          "transport_ns": 4049342,
+          "flush_ns": 2504138,
+          "post_ns": 486280
+        },
+        {
+          "prepare_ns": 51657,
+          "apply_ns": 1360071,
+          "pre_ns": 27241,
+          "transport_ns": 752890,
+          "flush_ns": 531758,
+          "post_ns": 47592
+        }
+      ]
+    },
+    "budget_trace": {
+      "trace_count": 103,
+      "step": 1,
+      "epochs": [
+        {
+          "epoch": 0,
+          "drain": false,
+          "roles": {
+            "file": {
+              "issue": [
+                {
+                  "event": 9,
+                  "sectors": 8
+                }
+              ],
+              "complete": [
+                {
+                  "event": 12,
+                  "sectors": 8
+                }
+              ]
+            },
+            "indx": {
+              "issue": [
+                {
+                  "event": 10,
+                  "sectors": 8
+                }
+              ],
+              "complete": [
+                {
+                  "event": 11,
+                  "sectors": 8
+                }
+              ]
+            },
+            "primary": {
+              "issue": [
+                {
+                  "event": 0,
+                  "sectors": 8
+                }
+              ],
+              "complete": [
+                {
+                  "event": 1,
+                  "sectors": 8
+                }
+              ]
+            },
+            "mirror": {
+              "issue": [
+                {
+                  "event": 2,
+                  "sectors": 8
+                }
+              ],
+              "complete": [
+                {
+                  "event": 3,
+                  "sectors": 8
+                }
+              ]
+            },
+            "data": {
+              "issue": [
+                {
+                  "event": 7,
+                  "sectors": 32
+                }
+              ],
+              "complete": [
+                {
+                  "event": 8,
+                  "sectors": 32
+                }
+              ]
+            },
+            "flush": {
+              "issue": [
+                {
+                  "event": 4,
+                  "sectors": 0
+                },
+                {
+                  "event": 13,
+                  "sectors": 0
+                }
+              ],
+              "complete": [
+                {
+                  "event": 5,
+                  "sectors": 0
+                },
+                {
+                  "event": 14,
+                  "sectors": 0
+                }
+              ]
+            },
+            "other": {
+              "issue": [],
+              "complete": []
+            }
+          },
+          "total_write_sectors": {
+            "issue": 64,
+            "complete": 64
+          }
+        },
+        {
+          "epoch": 1,
+          "drain": false,
+          "roles": {
+            "file": {
+              "issue": [
+                {
+                  "event": 2,
+                  "sectors": 8
+                }
+              ],
+              "complete": [
+                {
+                  "event": 5,
+                  "sectors": 8
+                }
+              ]
+            },
+            "indx": {
+              "issue": [
+                {
+                  "event": 3,
+                  "sectors": 8
+                }
+              ],
+              "complete": [
+                {
+                  "event": 4,
+                  "sectors": 8
+                }
+              ]
+            },
+            "primary": {
+              "issue": [],
+              "complete": []
+            },
+            "mirror": {
+              "issue": [],
+              "complete": []
+            },
+            "data": {
+              "issue": [
+                {
+                  "event": 0,
+                  "sectors": 32
+                }
+              ],
+              "complete": [
+                {
+                  "event": 1,
+                  "sectors": 32
+                }
+              ]
+            },
+            "flush": {
+              "issue": [
+                {
+                  "event": 6,
+                  "sectors": 0
+                }
+              ],
+              "complete": [
+                {
+                  "event": 7,
+                  "sectors": 0
+                }
+              ]
+            },
+            "other": {
+              "issue": [],
+              "complete": []
+            }
+          },
+          "total_write_sectors": {
+            "issue": 48,
+            "complete": 48
+          }
+        },
+        {
+          "epoch": 2,
+          "drain": false,
+          "roles": {
+            "file": {
+              "issue": [
+                {
+                  "event": 2,
+                  "sectors": 8
+                }
+              ],
+              "complete": [
+                {
+                  "event": 5,
+                  "sectors": 8
+                }
+              ]
+            },
+            "indx": {
+              "issue": [
+                {
+                  "event": 3,
+                  "sectors": 8
+                }
+              ],
+              "complete": [
+                {
+                  "event": 4,
+                  "sectors": 8
+                }
+              ]
+            },
+            "primary": {
+              "issue": [],
+              "complete": []
+            },
+            "mirror": {
+              "issue": [],
+              "complete": []
+            },
+            "data": {
+              "issue": [
+                {
+                  "event": 0,
+                  "sectors": 32
+                }
+              ],
+              "complete": [
+                {
+                  "event": 1,
+                  "sectors": 32
+                }
+              ]
+            },
+            "flush": {
+              "issue": [
+                {
+                  "event": 6,
+                  "sectors": 0
+                }
+              ],
+              "complete": [
+                {
+                  "event": 7,
+                  "sectors": 0
+                }
+              ]
+            },
+            "other": {
+              "issue": [],
+              "complete": []
+            }
+          },
+          "total_write_sectors": {
+            "issue": 48,
+            "complete": 48
+          }
+        },
+        {
+          "epoch": 3,
+          "drain": false,
+          "roles": {
+            "file": {
+              "issue": [
+                {
+                  "event": 2,
+                  "sectors": 8
+                }
+              ],
+              "complete": [
+                {
+                  "event": 5,
+                  "sectors": 8
+                }
+              ]
+            },
+            "indx": {
+              "issue": [
+                {
+                  "event": 3,
+                  "sectors": 8
+                }
+              ],
+              "complete": [
+                {
+                  "event": 4,
+                  "sectors": 8
+                }
+              ]
+            },
+            "primary": {
+              "issue": [],
+              "complete": []
+            },
+            "mirror": {
+              "issue": [],
+              "complete": []
+            },
+            "data": {
+              "issue": [
+                {
+                  "event": 0,
+                  "sectors": 32
+                }
+              ],
+              "complete": [
+                {
+                  "event": 1,
+                  "sectors": 32
+                }
+              ]
+            },
+            "flush": {
+              "issue": [
+                {
+                  "event": 6,
+                  "sectors": 0
+                }
+              ],
+              "complete": [
+                {
+                  "event": 7,
+                  "sectors": 0
+                }
+              ]
+            },
+            "other": {
+              "issue": [],
+              "complete": []
+            }
+          },
+          "total_write_sectors": {
+            "issue": 48,
+            "complete": 48
+          }
+        },
+        {
+          "epoch": 4,
+          "drain": false,
+          "roles": {
+            "file": {
+              "issue": [
+                {
+                  "event": 2,
+                  "sectors": 8
+                }
+              ],
+              "complete": [
+                {
+                  "event": 4,
+                  "sectors": 8
+                }
+              ]
+            },
+            "indx": {
+              "issue": [
+                {
+                  "event": 3,
+                  "sectors": 8
+                }
+              ],
+              "complete": [
+                {
+                  "event": 5,
+                  "sectors": 8
+                }
+              ]
+            },
+            "primary": {
+              "issue": [],
+              "complete": []
+            },
+            "mirror": {
+              "issue": [],
+              "complete": []
+            },
+            "data": {
+              "issue": [
+                {
+                  "event": 0,
+                  "sectors": 32
+                }
+              ],
+              "complete": [
+                {
+                  "event": 1,
+                  "sectors": 32
+                }
+              ]
+            },
+            "flush": {
+              "issue": [
+                {
+                  "event": 6,
+                  "sectors": 0
+                }
+              ],
+              "complete": [
+                {
+                  "event": 7,
+                  "sectors": 0
+                }
+              ]
+            },
+            "other": {
+              "issue": [],
+              "complete": []
+            }
+          },
+          "total_write_sectors": {
+            "issue": 48,
+            "complete": 48
+          }
+        },
+        {
+          "epoch": 5,
+          "drain": false,
+          "roles": {
+            "file": {
+              "issue": [
+                {
+                  "event": 2,
+                  "sectors": 8
+                }
+              ],
+              "complete": [
+                {
+                  "event": 4,
+                  "sectors": 8
+                }
+              ]
+            },
+            "indx": {
+              "issue": [
+                {
+                  "event": 3,
+                  "sectors": 8
+                }
+              ],
+              "complete": [
+                {
+                  "event": 5,
+                  "sectors": 8
+                }
+              ]
+            },
+            "primary": {
+              "issue": [],
+              "complete": []
+            },
+            "mirror": {
+              "issue": [],
+              "complete": []
+            },
+            "data": {
+              "issue": [
+                {
+                  "event": 0,
+                  "sectors": 32
+                }
+              ],
+              "complete": [
+                {
+                  "event": 1,
+                  "sectors": 32
+                }
+              ]
+            },
+            "flush": {
+              "issue": [
+                {
+                  "event": 6,
+                  "sectors": 0
+                }
+              ],
+              "complete": [
+                {
+                  "event": 7,
+                  "sectors": 0
+                }
+              ]
+            },
+            "other": {
+              "issue": [],
+              "complete": []
+            }
+          },
+          "total_write_sectors": {
+            "issue": 48,
+            "complete": 48
+          }
+        },
+        {
+          "epoch": 6,
+          "drain": false,
+          "roles": {
+            "file": {
+              "issue": [
+                {
+                  "event": 2,
+                  "sectors": 8
+                }
+              ],
+              "complete": [
+                {
+                  "event": 5,
+                  "sectors": 8
+                }
+              ]
+            },
+            "indx": {
+              "issue": [
+                {
+                  "event": 3,
+                  "sectors": 8
+                }
+              ],
+              "complete": [
+                {
+                  "event": 4,
+                  "sectors": 8
+                }
+              ]
+            },
+            "primary": {
+              "issue": [],
+              "complete": []
+            },
+            "mirror": {
+              "issue": [],
+              "complete": []
+            },
+            "data": {
+              "issue": [
+                {
+                  "event": 0,
+                  "sectors": 32
+                }
+              ],
+              "complete": [
+                {
+                  "event": 1,
+                  "sectors": 32
+                }
+              ]
+            },
+            "flush": {
+              "issue": [
+                {
+                  "event": 6,
+                  "sectors": 0
+                }
+              ],
+              "complete": [
+                {
+                  "event": 7,
+                  "sectors": 0
+                }
+              ]
+            },
+            "other": {
+              "issue": [],
+              "complete": []
+            }
+          },
+          "total_write_sectors": {
+            "issue": 48,
+            "complete": 48
+          }
+        },
+        {
+          "epoch": 7,
+          "drain": false,
+          "roles": {
+            "file": {
+              "issue": [
+                {
+                  "event": 2,
+                  "sectors": 8
+                }
+              ],
+              "complete": [
+                {
+                  "event": 5,
+                  "sectors": 8
+                }
+              ]
+            },
+            "indx": {
+              "issue": [
+                {
+                  "event": 3,
+                  "sectors": 8
+                }
+              ],
+              "complete": [
+                {
+                  "event": 4,
+                  "sectors": 8
+                }
+              ]
+            },
+            "primary": {
+              "issue": [],
+              "complete": []
+            },
+            "mirror": {
+              "issue": [],
+              "complete": []
+            },
+            "data": {
+              "issue": [
+                {
+                  "event": 0,
+                  "sectors": 32
+                }
+              ],
+              "complete": [
+                {
+                  "event": 1,
+                  "sectors": 32
+                }
+              ]
+            },
+            "flush": {
+              "issue": [
+                {
+                  "event": 6,
+                  "sectors": 0
+                }
+              ],
+              "complete": [
+                {
+                  "event": 7,
+                  "sectors": 0
+                }
+              ]
+            },
+            "other": {
+              "issue": [],
+              "complete": []
+            }
+          },
+          "total_write_sectors": {
+            "issue": 48,
+            "complete": 48
+          }
+        },
+        {
+          "epoch": 8,
+          "drain": true,
+          "roles": {
+            "file": {
+              "issue": [],
+              "complete": []
+            },
+            "indx": {
+              "issue": [],
+              "complete": []
+            },
+            "primary": {
+              "issue": [
+                {
+                  "event": 0,
+                  "sectors": 8
+                }
+              ],
+              "complete": [
+                {
+                  "event": 1,
+                  "sectors": 8
+                }
+              ]
+            },
+            "mirror": {
+              "issue": [
+                {
+                  "event": 2,
+                  "sectors": 8
+                }
+              ],
+              "complete": [
+                {
+                  "event": 3,
+                  "sectors": 8
+                }
+              ]
+            },
+            "data": {
+              "issue": [],
+              "complete": []
+            },
+            "flush": {
+              "issue": [
+                {
+                  "event": 4,
+                  "sectors": 0
+                }
+              ],
+              "complete": [
+                {
+                  "event": 5,
+                  "sectors": 0
+                }
+              ]
+            },
+            "other": {
+              "issue": [],
+              "complete": []
+            }
+          },
+          "total_write_sectors": {
+            "issue": 16,
+            "complete": 16
+          }
+        }
+      ],
+      "trace": "# tracer: nop\n#\n# entries-in-buffer/entries-written: 103/103   #P:2\n#\n#                                _-----=> irqs-off/BH-disabled\n#                               / _----=> need-resched\n#                              | / _---=> hardirq/softirq\n#                              || / _--=> preempt-depth\n#                              ||| / _-=> migrate-disable\n#                              |||| /     delay\n#           TASK-PID     CPU#  |||||  TIMESTAMP  FUNCTION\n#              | |         |   |||||     |         |\n            init-1       [000] ...1.     2.257506: tracing_mark_write: WAVE_EPOCH_BEGIN=0\n            init-1       [000] .....     2.267013: block_rq_issue: 254,0 WS 4096 () 32 + 8 be,0,4 [init]\n          <idle>-0       [000] d.h2.     2.268361: block_rq_complete: 254,0 WS () 32 + 8 be,0,4 [0]\n            init-1       [000] .....     2.269109: block_rq_issue: 254,0 WS 4096 () 131064 + 8 be,0,4 [init]\n          <idle>-0       [000] d.h2.     2.269683: block_rq_complete: 254,0 WS () 131064 + 8 be,0,4 [0]\n    kworker/0:0H-11      [000] .....     2.272238: block_rq_issue: 254,0 FF 0 () 0 + 0 none,0,0 [kworker/0:0H]\n          <idle>-0       [000] d.h2.     2.272687: block_rq_complete: 254,0 FF () 18446744073709551615 + 0 none,0,0 [0]\n          <idle>-0       [000] d.h3.     2.272912: block_rq_complete: 254,0 WS () 0 + 0 be,0,4 [0]\n            init-1       [000] .....     2.275951: block_rq_issue: 254,0 WS 16384 () 135424 + 32 be,0,4 [init]\n          <idle>-0       [000] d.h2.     2.276594: block_rq_complete: 254,0 WS () 135424 + 32 be,0,4 [0]\n            init-1       [000] .....     2.277626: block_rq_issue: 254,0 WS 4096 () 160 + 8 be,0,4 [init]\n            init-1       [000] .....     2.277638: block_rq_issue: 254,0 WS 4096 () 32808 + 8 be,0,4 [init]\n          <idle>-0       [000] d.h2.     2.278151: block_rq_complete: 254,0 WS () 32808 + 8 be,0,4 [0]\n          <idle>-0       [000] d.h2.     2.278180: block_rq_complete: 254,0 WS () 160 + 8 be,0,4 [0]\n    kworker/0:1H-67      [000] .....     2.278462: block_rq_issue: 254,0 FF 0 () 0 + 0 none,0,0 [kworker/0:1H]\n          <idle>-0       [000] d.h2.     2.278762: block_rq_complete: 254,0 FF () 18446744073709551615 + 0 none,0,0 [0]\n          <idle>-0       [000] d.h3.     2.278768: block_rq_complete: 254,0 WS () 0 + 0 be,0,4 [0]\n            init-1       [000] ...1.     2.279496: tracing_mark_write: WAVE_EPOCH_ACK=0\n            init-1       [000] ...1.     2.279603: tracing_mark_write: WAVE_EPOCH_BEGIN=1\n            init-1       [000] .....     2.280383: block_rq_issue: 254,0 WS 16384 () 139272 + 32 be,0,4 [init]\n          <idle>-0       [000] d.h2.     2.280765: block_rq_complete: 254,0 WS () 139272 + 32 be,0,4 [0]\n            init-1       [000] .....     2.281022: block_rq_issue: 254,0 WS 4096 () 160 + 8 be,0,4 [init]\n            init-1       [000] .....     2.281025: block_rq_issue: 254,0 WS 4096 () 32808 + 8 be,0,4 [init]\n          <idle>-0       [000] d.h2.     2.281225: block_rq_complete: 254,0 WS () 32808 + 8 be,0,4 [0]\n          <idle>-0       [000] d.h2.     2.281232: block_rq_complete: 254,0 WS () 160 + 8 be,0,4 [0]\n    kworker/0:1H-67      [000] .....     2.281309: block_rq_issue: 254,0 FF 0 () 0 + 0 none,0,0 [kworker/0:1H]\n          <idle>-0       [000] d.h2.     2.281579: block_rq_complete: 254,0 FF () 18446744073709551615 + 0 none,0,0 [0]\n          <idle>-0       [000] d.h3.     2.281584: block_rq_complete: 254,0 WS () 0 + 0 be,0,4 [0]\n            init-1       [000] ...1.     2.281796: tracing_mark_write: WAVE_EPOCH_ACK=1\n            init-1       [000] ...1.     2.282999: tracing_mark_write: WAVE_EPOCH_BEGIN=2\n            init-1       [000] .....     2.283544: block_rq_issue: 254,0 WS 16384 () 156768 + 32 be,0,4 [init]\n          <idle>-0       [000] d.H2.     2.283947: block_rq_complete: 254,0 WS () 156768 + 32 be,0,4 [0]\n            init-1       [000] .....     2.284070: block_rq_issue: 254,0 WS 4096 () 160 + 8 be,0,4 [init]\n            init-1       [000] .....     2.284073: block_rq_issue: 254,0 WS 4096 () 32808 + 8 be,0,4 [init]\n          <idle>-0       [000] d.h2.     2.284329: block_rq_complete: 254,0 WS () 32808 + 8 be,0,4 [0]\n          <idle>-0       [000] d.h2.     2.284336: block_rq_complete: 254,0 WS () 160 + 8 be,0,4 [0]\n    kworker/0:1H-67      [000] .....     2.284404: block_rq_issue: 254,0 FF 0 () 0 + 0 none,0,0 [kworker/0:1H]\n          <idle>-0       [000] d.h2.     2.284652: block_rq_complete: 254,0 FF () 18446744073709551615 + 0 none,0,0 [0]\n          <idle>-0       [000] d.h3.     2.284657: block_rq_complete: 254,0 WS () 0 + 0 be,0,4 [0]\n            init-1       [000] ...1.     2.284807: tracing_mark_write: WAVE_EPOCH_ACK=2\n            init-1       [000] ...1.     2.284956: tracing_mark_write: WAVE_EPOCH_BEGIN=3\n            init-1       [000] .....     2.285373: block_rq_issue: 254,0 WS 16384 () 160616 + 32 be,0,4 [init]\n          <idle>-0       [000] d.h2.     2.285631: block_rq_complete: 254,0 WS () 160616 + 32 be,0,4 [0]\n            init-1       [000] .....     2.285713: block_rq_issue: 254,0 WS 4096 () 160 + 8 be,0,4 [init]\n            init-1       [000] .....     2.285715: block_rq_issue: 254,0 WS 4096 () 32808 + 8 be,0,4 [init]\n          <idle>-0       [000] d.h2.     2.285952: block_rq_complete: 254,0 WS () 32808 + 8 be,0,4 [0]\n          <idle>-0       [000] d.h2.     2.285960: block_rq_complete: 254,0 WS () 160 + 8 be,0,4 [0]\n    kworker/0:1H-67      [000] .....     2.286035: block_rq_issue: 254,0 FF 0 () 0 + 0 none,0,0 [kworker/0:1H]\n          <idle>-0       [000] d.h2.     2.286250: block_rq_complete: 254,0 FF () 18446744073709551615 + 0 none,0,0 [0]\n          <idle>-0       [000] d.h3.     2.286254: block_rq_complete: 254,0 WS () 0 + 0 be,0,4 [0]\n            init-1       [000] ...1.     2.286394: tracing_mark_write: WAVE_EPOCH_ACK=3\n            init-1       [000] ...1.     2.286427: tracing_mark_write: WAVE_EPOCH_BEGIN=4\n            init-1       [000] .....     2.287066: block_rq_issue: 254,0 WS 16384 () 164464 + 32 be,0,4 [init]\n          <idle>-0       [000] d.h2.     2.287463: block_rq_complete: 254,0 WS () 164464 + 32 be,0,4 [0]\n            init-1       [000] .....     2.287543: block_rq_issue: 254,0 WS 4096 () 160 + 8 be,0,4 [init]\n            init-1       [000] .....     2.287545: block_rq_issue: 254,0 WS 4096 () 32808 + 8 be,0,4 [init]\n          <idle>-0       [000] d.H2.     2.287957: block_rq_complete: 254,0 WS () 160 + 8 be,0,4 [0]\n          <idle>-0       [000] dNH2.     2.287983: block_rq_complete: 254,0 WS () 32808 + 8 be,0,4 [0]\n    kworker/0:1H-67      [000] .....     2.288084: block_rq_issue: 254,0 FF 0 () 0 + 0 none,0,0 [kworker/0:1H]\n          <idle>-0       [000] d.h2.     2.288318: block_rq_complete: 254,0 FF () 18446744073709551615 + 0 none,0,0 [0]\n          <idle>-0       [000] d.h3.     2.288323: block_rq_complete: 254,0 WS () 0 + 0 be,0,4 [0]\n            init-1       [000] ...1.     2.288499: tracing_mark_write: WAVE_EPOCH_ACK=4\n            init-1       [000] ...1.     2.288543: tracing_mark_write: WAVE_EPOCH_BEGIN=5\n            init-1       [000] .....     2.289262: block_rq_issue: 254,0 WS 16384 () 168312 + 32 be,0,4 [init]\n          <idle>-0       [000] d.h2.     2.289555: block_rq_complete: 254,0 WS () 168312 + 32 be,0,4 [0]\n            init-1       [000] .....     2.289710: block_rq_issue: 254,0 WS 4096 () 160 + 8 be,0,4 [init]\n            init-1       [000] .....     2.289713: block_rq_issue: 254,0 WS 4096 () 32808 + 8 be,0,4 [init]\n          <idle>-0       [000] d.h2.     2.289965: block_rq_complete: 254,0 WS () 160 + 8 be,0,4 [0]\n          <idle>-0       [000] dNh2.     2.290217: block_rq_complete: 254,0 WS () 32808 + 8 be,0,4 [0]\n    kworker/0:1H-67      [000] .....     2.290331: block_rq_issue: 254,0 FF 0 () 0 + 0 none,0,0 [kworker/0:1H]\n          <idle>-0       [000] d.h2.     2.290541: block_rq_complete: 254,0 FF () 18446744073709551615 + 0 none,0,0 [0]\n          <idle>-0       [000] d.h3.     2.290546: block_rq_complete: 254,0 WS () 0 + 0 be,0,4 [0]\n            init-1       [000] ...1.     2.290729: tracing_mark_write: WAVE_EPOCH_ACK=5\n            init-1       [000] ...1.     2.291000: tracing_mark_write: WAVE_EPOCH_BEGIN=6\n            init-1       [000] .....     2.291476: block_rq_issue: 254,0 WS 16384 () 43440 + 32 be,0,4 [init]\n          <idle>-0       [000] d.H2.     2.291888: block_rq_complete: 254,0 WS () 43440 + 32 be,0,4 [0]\n            init-1       [000] .....     2.292014: block_rq_issue: 254,0 WS 4096 () 160 + 8 be,0,4 [init]\n            init-1       [000] .....     2.292017: block_rq_issue: 254,0 WS 4096 () 32808 + 8 be,0,4 [init]\n          <idle>-0       [000] d.h2.     2.292218: block_rq_complete: 254,0 WS () 32808 + 8 be,0,4 [0]\n          <idle>-0       [000] d.h2.     2.292225: block_rq_complete: 254,0 WS () 160 + 8 be,0,4 [0]\n    kworker/0:1H-67      [000] .....     2.292298: block_rq_issue: 254,0 FF 0 () 0 + 0 none,0,0 [kworker/0:1H]\n          <idle>-0       [000] d.h2.     2.292495: block_rq_complete: 254,0 FF () 18446744073709551615 + 0 none,0,0 [0]\n          <idle>-0       [000] d.h3.     2.292499: block_rq_complete: 254,0 WS () 0 + 0 be,0,4 [0]\n            init-1       [000] ...1.     2.292659: tracing_mark_write: WAVE_EPOCH_ACK=6\n            init-1       [000] ...1.     2.292698: tracing_mark_write: WAVE_EPOCH_BEGIN=7\n            init-1       [000] .....     2.293518: block_rq_issue: 254,0 WS 16384 () 135736 + 32 be,0,4 [init]\n          <idle>-0       [000] d.h2.     2.293826: block_rq_complete: 254,0 WS () 135736 + 32 be,0,4 [0]\n            init-1       [000] .....     2.294005: block_rq_issue: 254,0 WS 4096 () 160 + 8 be,0,4 [init]\n            init-1       [000] .....     2.294009: block_rq_issue: 254,0 WS 4096 () 32808 + 8 be,0,4 [init]\n          <idle>-0       [000] d.h2.     2.294200: block_rq_complete: 254,0 WS () 32808 + 8 be,0,4 [0]\n          <idle>-0       [000] d.h2.     2.294208: block_rq_complete: 254,0 WS () 160 + 8 be,0,4 [0]\n    kworker/0:1H-67      [000] .....     2.294279: block_rq_issue: 254,0 FF 0 () 0 + 0 none,0,0 [kworker/0:1H]\n          <idle>-0       [000] d.h2.     2.294489: block_rq_complete: 254,0 FF () 18446744073709551615 + 0 none,0,0 [0]\n          <idle>-0       [000] d.h3.     2.294494: block_rq_complete: 254,0 WS () 0 + 0 be,0,4 [0]\n            init-1       [000] ...1.     2.294653: tracing_mark_write: WAVE_EPOCH_ACK=7\n            init-1       [000] ...1.     2.294728: tracing_mark_write: WAVE_EPOCH_DRAIN=8\n            init-1       [000] .....     2.299975: block_rq_issue: 254,0 WS 4096 () 32 + 8 be,0,4 [init]\n          <idle>-0       [000] d.h2.     2.300236: block_rq_complete: 254,0 WS () 32 + 8 be,0,4 [0]\n            init-1       [000] .....     2.300325: block_rq_issue: 254,0 WS 4096 () 131064 + 8 be,0,4 [init]\n          <idle>-0       [000] d.h2.     2.300527: block_rq_complete: 254,0 WS () 131064 + 8 be,0,4 [0]\n    kworker/0:1H-67      [000] .....     2.300598: block_rq_issue: 254,0 FF 0 () 0 + 0 none,0,0 [kworker/0:1H]\n          <idle>-0       [000] d.h2.     2.300812: block_rq_complete: 254,0 FF () 18446744073709551615 + 0 none,0,0 [0]\n          <idle>-0       [000] d.h3.     2.300818: block_rq_complete: 254,0 WS () 0 + 0 be,0,4 [0]\n",
+      "first_last_sector": {
+        "file": [
+          160,
+          167
+        ],
+        "indx": [
+          32808,
+          32815
+        ],
+        "primary": [
+          32,
+          39
+        ],
+        "mirror": [
+          131064,
+          131071
+        ]
+      }
+    },
+    "cache_stress": false,
+    "cold_gate": {
+      "capture_ns": 154875142,
+      "ns": 185220104,
+      "cold_policy": 0,
+      "cold_match": 0
+    },
+    "reopen_cold": {
+      "capture_ns": 57791962,
+      "ns": 85234497,
+      "cold_policy": 0,
+      "cold_match": 0
+    },
+    "read_window": null,
+    "reopen_window": null,
+    "second_session": null,
+    "cpu": {
+      "mount_ns": 235326982,
+      "warm_ns": 42719594,
+      "drain_ns": 20410511
+    },
+    "block_ms": {
+      "mount_read_ms": 180,
+      "mount_write_ms": 0,
+      "mount_flush_ms": 0,
+      "warm_read_ms": 0,
+      "warm_write_ms": 18,
+      "warm_flush_ms": 4
+    },
+    "mount_ns": 289709034,
+    "warm_ns": 73934951,
+    "cold_ns": 363643985,
+    "drain_ns": 35730262,
+    "mount_read_sectors": 4856,
+    "warm_read_sectors": 0,
+    "cold_read_sectors": 4856,
+    "warm_write_sectors": 416,
+    "cold_write_sectors": 416,
+    "warm_flush": 10,
+    "cold_flush": 10
+  },
+  {
+    "case": "dense",
+    "trial": 1,
+    "mode": "ordinary-scatter-compiled-wave-typed",
+    "order": [
+      "ordinary-scatter-compiled-wave-typed",
+      "ordinary-scatter-compiled-wave"
+    ],
+    "calls": 8,
+    "status": "verified",
+    "fsync_calls": 8,
+    "scatter_workload": true,
+    "window_pages": 2048,
+    "scatter": {
+      "summary": {
+        "enabled": 1,
+        "max_pages": 4,
+        "max_members": 1
+      },
+      "batches": [
+        [
+          1,
+          4,
+          1
+        ],
+        [
+          2,
+          4,
+          1
+        ],
+        [
+          3,
+          4,
+          1
+        ],
+        [
+          4,
+          4,
+          1
+        ],
+        [
+          5,
+          4,
+          1
+        ],
+        [
+          6,
+          4,
+          1
+        ],
+        [
+          7,
+          4,
+          1
+        ],
+        [
+          8,
+          4,
+          1
+        ]
+      ],
+      "expected": [
+        [
+          4,
+          1,
+          0
+        ],
+        [
+          4,
+          1,
+          1
+        ],
+        [
+          4,
+          1,
+          2
+        ],
+        [
+          4,
+          1,
+          3
+        ],
+        [
+          4,
+          1,
+          4
+        ],
+        [
+          4,
+          1,
+          5
+        ],
+        [
+          4,
+          1,
+          6
+        ],
+        [
+          4,
+          1,
+          7
+        ]
+      ]
+    },
+    "reopen_scatter": {
+      "summary": {
+        "enabled": 1,
+        "max_pages": 0,
+        "max_members": 0
+      },
+      "batches": [],
+      "expected": []
+    },
+    "exact_image": true,
+    "native_readonly": true,
+    "direct_reopen": true,
+    "seed_sha256": "36b75d829eb172a0ad622dd876ba34cc41fd441f18c8c3f33da5727703b36bfb",
+    "postimage_sha256": "0c87cb3e9ab9df9ce6fbefe46ef5e0d8f2d64eedfb6be49e61dabbad1ae1149e",
+    "module_sha256": "fb801b2ee85bdbf08d8df86dd11ef25e01ab5fff11fe2f109324a69a371c8972",
+    "guest_sha256": "c8a4339ce80434cf97cb1979eeed66a6edceacb6892fb58e7299606102ed89a4",
+    "source_bytes": 131072,
+    "pwrite_ns": [
+      2022097,
+      149974,
+      80120,
+      75973,
+      93039,
+      72188,
+      75363,
+      447848
+    ],
+    "fsync_ns": [
+      17368092,
+      1808358,
+      1339228,
+      1238919,
+      1115284,
+      1741909,
+      2084090,
+      1317346
+    ],
+    "effect": {
+      "si": [
+        134430538463808793,
+        136444736004872698,
+        136444736004872698,
+        134430538463808793
+      ],
+      "filename": [
+        134430538463808793,
+        136444736004872698,
+        136444736004872698,
+        134430538463808793,
+        16777216,
+        16777216,
+        32,
+        0
+      ],
+      "i30": [
+        134430538463808793,
+        136444736004872698,
+        136444736004872698,
+        134430538463808793,
+        16777216,
+        16777216,
+        32,
+        0
+      ],
+      "keys": 1049,
+      "depth": 3
+    },
+    "counters": {
+      "rc": 0,
+      "dirty": 0,
+      "calls": 0,
+      "compare_ns": 0,
+      "bytes": 0,
+      "pages": 0,
+      "hot": 0,
+      "fallback": 0,
+      "batches": 0,
+      "prepare_ns": 2193291,
+      "metadata_ns": 17150316,
+      "metadata_pages": 20,
+      "checked_flushes": 10,
+      "guard_transitions": 2
+    },
+    "validation": {
+      "grouped": 1,
+      "log_batch": 1,
+      "shadow": 0,
+      "log_ns": 23483746,
+      "log_pages": 512,
+      "log_batches": 16,
+      "census_ns": 0,
+      "calls": 0,
+      "hits": 0,
+      "full": 0,
+      "bytes": 0,
+      "native_blocks": 0,
+      "spans": 0,
+      "pages": 0,
+      "hot": 0,
+      "fallback": 0,
+      "batches": 0
+    },
+    "meta": {
+      "index_blocks": 52,
+      "selected_node": 51,
+      "guard_usa_before": 2,
+      "guard_usa_after": 4
+    },
+    "reopen": {
+      "rc": 0,
+      "dirty": 0,
+      "calls": 0,
+      "compare_ns": 0,
+      "bytes": 0,
+      "pages": 0,
+      "hot": 0,
+      "fallback": 0,
+      "batches": 0,
+      "prepare_ns": 0,
+      "metadata_ns": 0,
+      "metadata_pages": 0,
+      "checked_flushes": 0,
+      "guard_transitions": 0
+    },
+    "locator": {
+      "locator": {
+        "node": 51,
+        "lcn": 22577,
+        "dup": 2024,
+        "si": 88,
+        "fn_dup": 160,
+        "keys": 1049,
+        "index": 52,
+        "depth": 3,
+        "bytes": 160,
+        "ns": 14308213
+      },
+      "summary": {
+        "locator_ns": 14308213,
+        "local_calls": 8,
+        "local_ns": 1501652,
+        "shadow_calls": 0,
+        "shadow_ns": 0,
+        "shadow": 0
+      },
+      "independent": true
+    },
+    "reopen_locator": {
+      "locator": {
+        "node": 51,
+        "lcn": 22577,
+        "dup": 2024,
+        "si": 88,
+        "fn_dup": 160,
+        "keys": 1049,
+        "index": 52,
+        "depth": 3,
+        "bytes": 160,
+        "ns": 19352414
+      },
+      "summary": {
+        "locator_ns": 19352414,
+        "local_calls": 0,
+        "local_ns": 0,
+        "shadow_calls": 0,
+        "shadow_ns": 0,
+        "shadow": 0
+      },
+      "independent": true
+    },
+    "projection": {
+      "bind": {
+        "records": 1101,
+        "groups": 276,
+        "raw": 1127424,
+        "substituted": 12288,
+        "mft_spans": 2,
+        "mbit": 138,
+        "vbit": 4096,
+        "key": 4096,
+        "observed": 1279626,
+        "pieces": 7,
+        "ns": 2718907
+      },
+      "summary": {
+        "calls": 0,
+        "ns": 0,
+        "bytes": 0,
+        "observed": 0,
+        "pieces": 0,
+        "substituted": 0,
+        "shadow_calls": 0,
+        "shadow_ns": 0,
+        "shadow": 0,
+        "preserved": 10,
+        "proof": 1
+      },
+      "old": {
+        "grouped": 1,
+        "log_batch": 1,
+        "shadow": 0,
+        "log_ns": 23483746,
+        "log_pages": 512,
+        "log_batches": 16,
+        "census_ns": 0,
+        "calls": 0,
+        "hits": 0,
+        "full": 0,
+        "bytes": 0,
+        "native_blocks": 0,
+        "spans": 0,
+        "pages": 0,
+        "hot": 0,
+        "fallback": 0,
+        "batches": 0
+      },
+      "scope": {
+        "records": 1101,
+        "groups": 276,
+        "raw": 1127424,
+        "substituted": 12288,
+        "mft_spans": 2,
+        "mbit": 138,
+        "vbit": 4096,
+        "key": 4096,
+        "observed": 1279626,
+        "pieces": 7
+      },
+      "independent": true
+    },
+    "reopen_projection": {
+      "bind": {
+        "records": 1101,
+        "groups": 276,
+        "raw": 1127424,
+        "substituted": 12288,
+        "mft_spans": 2,
+        "mbit": 138,
+        "vbit": 4096,
+        "key": 4096,
+        "observed": 1279626,
+        "pieces": 7,
+        "ns": 3894472
+      },
+      "summary": {
+        "calls": 0,
+        "ns": 0,
+        "bytes": 0,
+        "observed": 0,
+        "pieces": 0,
+        "substituted": 0,
+        "shadow_calls": 0,
+        "shadow_ns": 0,
+        "shadow": 0,
+        "preserved": 0,
+        "proof": 1
+      },
+      "old": {
+        "grouped": 1,
+        "log_batch": 1,
+        "shadow": 0,
+        "log_ns": 18921483,
+        "log_pages": 512,
+        "log_batches": 16,
+        "census_ns": 0,
+        "calls": 0,
+        "hits": 0,
+        "full": 0,
+        "bytes": 0,
+        "native_blocks": 0,
+        "spans": 0,
+        "pages": 0,
+        "hot": 0,
+        "fallback": 0,
+        "batches": 0
+      },
+      "scope": {
+        "records": 1101,
+        "groups": 276,
+        "raw": 1127424,
+        "substituted": 12288,
+        "mft_spans": 2,
+        "mbit": 138,
+        "vbit": 4096,
+        "key": 4096,
+        "observed": 1279626,
+        "pieces": 7
+      },
+      "independent": true
+    },
+    "ordinary": {
+      "bind": {
+        "spans": 14,
+        "bytes": 328336,
+        "pages": 82,
+        "path": 2
+      },
+      "summary": {
+        "calls": 9,
+        "ns": 2149986,
+        "bytes": 2955024,
+        "pages": 738,
+        "hot": 738,
+        "fallback": 0,
+        "batches": 144,
+        "shadow_calls": 0,
+        "shadow_ns": 0,
+        "shadow": 0
+      },
+      "native_path": [
+        41,
+        51
+      ],
+      "scope_sha256": "3bc1aba20f635c383380984bfb013210bf677469b9796321b389e45a31485dc1",
+      "independent": true
+    },
+    "reopen_ordinary": {
+      "bind": {
+        "spans": 14,
+        "bytes": 328336,
+        "pages": 82,
+        "path": 2
+      },
+      "summary": {
+        "calls": 0,
+        "ns": 0,
+        "bytes": 0,
+        "pages": 0,
+        "hot": 0,
+        "fallback": 0,
+        "batches": 0,
+        "shadow_calls": 0,
+        "shadow_ns": 0,
+        "shadow": 0
+      },
+      "native_path": [
+        41,
+        51
+      ],
+      "scope_sha256": "3bc1aba20f635c383380984bfb013210bf677469b9796321b389e45a31485dc1",
+      "independent": true
+    },
+    "pair": {
+      "enabled": 1,
+      "epochs": 0,
+      "completed": 0,
+      "errors": 0,
+      "submits": 0,
+      "waits": 0,
+      "pending_at_second": 0,
+      "pin_ns": 0,
+      "dirty_ns": 0,
+      "submit_ns": 0,
+      "join_ns": 0,
+      "flush_ns": 0
+    },
+    "reopen_pair": {
+      "enabled": 1,
+      "epochs": 0,
+      "completed": 0,
+      "errors": 0,
+      "submits": 0,
+      "waits": 0,
+      "pending_at_second": 0,
+      "pin_ns": 0,
+      "dirty_ns": 0,
+      "submit_ns": 0,
+      "join_ns": 0,
+      "flush_ns": 0
+    },
+    "bound": null,
+    "reopen_bound": null,
+    "raw_stamp": null,
+    "reopen_raw_stamp": null,
+    "wave": {
+      "enabled": 1,
+      "attempts": 8,
+      "completed": 8,
+      "errors": 0,
+      "fallbacks": 0,
+      "submits": 16,
+      "waits": 16,
+      "pending_at_second": 8,
+      "pin_ns": 347829,
+      "copy_ns": 58717,
+      "submit_ns": 500706,
+      "join_ns": 2734700,
+      "flush_ns": 2517147
+    },
+    "reopen_wave": {
+      "enabled": 1,
+      "attempts": 0,
+      "completed": 0,
+      "errors": 0,
+      "fallbacks": 0,
+      "submits": 0,
+      "waits": 0,
+      "pending_at_second": 0,
+      "pin_ns": 0,
+      "copy_ns": 0,
+      "submit_ns": 0,
+      "join_ns": 0,
+      "flush_ns": 0
+    },
+    "compiled": null,
+    "reopen_compiled": null,
+    "native_meta": {
+      "enabled": 1,
+      "state": 0,
+      "prepares": 10,
+      "commits": 10,
+      "aborts": 0,
+      "shadows": 0,
+      "init_ns": 3946749,
+      "prepare_ns": 1900947,
+      "shadow_ns": 0,
+      "resident": 17688,
+      "legacy": 44840,
+      "engine": 17688,
+      "candidate": 0,
+      "future": 0,
+      "locator": 0,
+      "legacy_pair": 0,
+      "old_proofs": 0
+    },
+    "reopen_native": {
+      "enabled": 1,
+      "state": 0,
+      "prepares": 0,
+      "commits": 0,
+      "aborts": 0,
+      "shadows": 0,
+      "init_ns": 4969569,
+      "prepare_ns": 0,
+      "shadow_ns": 0,
+      "resident": 17688,
+      "legacy": 44840,
+      "engine": 17688,
+      "candidate": 0,
+      "future": 0,
+      "locator": 0,
+      "legacy_pair": 0,
+      "old_proofs": 0
+    },
+    "wave_trace": null,
+    "phase_budget": {
+      "epochs": 8,
+      "total_ns": 25641447,
+      "scope_ns": 2094544,
+      "map_ns": 185176,
+      "guard_ns": 9655767,
+      "stamp_ns": 1570913,
+      "data_ns": 5064408,
+      "times_ns": 6954026,
+      "metadata": [
+        {
+          "prepare_ns": 534077,
+          "apply_ns": 9026948,
+          "pre_ns": 210454,
+          "transport_ns": 5432275,
+          "flush_ns": 2998163,
+          "post_ns": 339877
+        },
+        {
+          "prepare_ns": 1554518,
+          "apply_ns": 6916528,
+          "pre_ns": 204686,
+          "transport_ns": 3862623,
+          "flush_ns": 2508415,
+          "post_ns": 317555
+        },
+        {
+          "prepare_ns": 104696,
+          "apply_ns": 1206840,
+          "pre_ns": 27982,
+          "transport_ns": 869958,
+          "flush_ns": 273128,
+          "post_ns": 35132
+        }
+      ]
+    },
+    "budget_trace": {
+      "trace_count": 103,
+      "step": 1,
+      "epochs": [
+        {
+          "epoch": 0,
+          "drain": false,
+          "roles": {
+            "file": {
+              "issue": [
+                {
+                  "event": 9,
+                  "sectors": 8
+                }
+              ],
+              "complete": [
+                {
+                  "event": 11,
+                  "sectors": 8
+                }
+              ]
+            },
+            "indx": {
+              "issue": [
+                {
+                  "event": 10,
+                  "sectors": 8
+                }
+              ],
+              "complete": [
+                {
+                  "event": 12,
+                  "sectors": 8
+                }
+              ]
+            },
+            "primary": {
+              "issue": [
+                {
+                  "event": 0,
+                  "sectors": 8
+                }
+              ],
+              "complete": [
+                {
+                  "event": 1,
+                  "sectors": 8
+                }
+              ]
+            },
+            "mirror": {
+              "issue": [
+                {
+                  "event": 2,
+                  "sectors": 8
+                }
+              ],
+              "complete": [
+                {
+                  "event": 3,
+                  "sectors": 8
+                }
+              ]
+            },
+            "data": {
+              "issue": [
+                {
+                  "event": 7,
+                  "sectors": 32
+                }
+              ],
+              "complete": [
+                {
+                  "event": 8,
+                  "sectors": 32
+                }
+              ]
+            },
+            "flush": {
+              "issue": [
+                {
+                  "event": 4,
+                  "sectors": 0
+                },
+                {
+                  "event": 13,
+                  "sectors": 0
+                }
+              ],
+              "complete": [
+                {
+                  "event": 5,
+                  "sectors": 0
+                },
+                {
+                  "event": 14,
+                  "sectors": 0
+                }
+              ]
+            },
+            "other": {
+              "issue": [],
+              "complete": []
+            }
+          },
+          "total_write_sectors": {
+            "issue": 64,
+            "complete": 64
+          }
+        },
+        {
+          "epoch": 1,
+          "drain": false,
+          "roles": {
+            "file": {
+              "issue": [
+                {
+                  "event": 2,
+                  "sectors": 8
+                }
+              ],
+              "complete": [
+                {
+                  "event": 5,
+                  "sectors": 8
+                }
+              ]
+            },
+            "indx": {
+              "issue": [
+                {
+                  "event": 3,
+                  "sectors": 8
+                }
+              ],
+              "complete": [
+                {
+                  "event": 4,
+                  "sectors": 8
+                }
+              ]
+            },
+            "primary": {
+              "issue": [],
+              "complete": []
+            },
+            "mirror": {
+              "issue": [],
+              "complete": []
+            },
+            "data": {
+              "issue": [
+                {
+                  "event": 0,
+                  "sectors": 32
+                }
+              ],
+              "complete": [
+                {
+                  "event": 1,
+                  "sectors": 32
+                }
+              ]
+            },
+            "flush": {
+              "issue": [
+                {
+                  "event": 6,
+                  "sectors": 0
+                }
+              ],
+              "complete": [
+                {
+                  "event": 7,
+                  "sectors": 0
+                }
+              ]
+            },
+            "other": {
+              "issue": [],
+              "complete": []
+            }
+          },
+          "total_write_sectors": {
+            "issue": 48,
+            "complete": 48
+          }
+        },
+        {
+          "epoch": 2,
+          "drain": false,
+          "roles": {
+            "file": {
+              "issue": [
+                {
+                  "event": 2,
+                  "sectors": 8
+                }
+              ],
+              "complete": [
+                {
+                  "event": 5,
+                  "sectors": 8
+                }
+              ]
+            },
+            "indx": {
+              "issue": [
+                {
+                  "event": 3,
+                  "sectors": 8
+                }
+              ],
+              "complete": [
+                {
+                  "event": 4,
+                  "sectors": 8
+                }
+              ]
+            },
+            "primary": {
+              "issue": [],
+              "complete": []
+            },
+            "mirror": {
+              "issue": [],
+              "complete": []
+            },
+            "data": {
+              "issue": [
+                {
+                  "event": 0,
+                  "sectors": 32
+                }
+              ],
+              "complete": [
+                {
+                  "event": 1,
+                  "sectors": 32
+                }
+              ]
+            },
+            "flush": {
+              "issue": [
+                {
+                  "event": 6,
+                  "sectors": 0
+                }
+              ],
+              "complete": [
+                {
+                  "event": 7,
+                  "sectors": 0
+                }
+              ]
+            },
+            "other": {
+              "issue": [],
+              "complete": []
+            }
+          },
+          "total_write_sectors": {
+            "issue": 48,
+            "complete": 48
+          }
+        },
+        {
+          "epoch": 3,
+          "drain": false,
+          "roles": {
+            "file": {
+              "issue": [
+                {
+                  "event": 2,
+                  "sectors": 8
+                }
+              ],
+              "complete": [
+                {
+                  "event": 5,
+                  "sectors": 8
+                }
+              ]
+            },
+            "indx": {
+              "issue": [
+                {
+                  "event": 3,
+                  "sectors": 8
+                }
+              ],
+              "complete": [
+                {
+                  "event": 4,
+                  "sectors": 8
+                }
+              ]
+            },
+            "primary": {
+              "issue": [],
+              "complete": []
+            },
+            "mirror": {
+              "issue": [],
+              "complete": []
+            },
+            "data": {
+              "issue": [
+                {
+                  "event": 0,
+                  "sectors": 32
+                }
+              ],
+              "complete": [
+                {
+                  "event": 1,
+                  "sectors": 32
+                }
+              ]
+            },
+            "flush": {
+              "issue": [
+                {
+                  "event": 6,
+                  "sectors": 0
+                }
+              ],
+              "complete": [
+                {
+                  "event": 7,
+                  "sectors": 0
+                }
+              ]
+            },
+            "other": {
+              "issue": [],
+              "complete": []
+            }
+          },
+          "total_write_sectors": {
+            "issue": 48,
+            "complete": 48
+          }
+        },
+        {
+          "epoch": 4,
+          "drain": false,
+          "roles": {
+            "file": {
+              "issue": [
+                {
+                  "event": 2,
+                  "sectors": 8
+                }
+              ],
+              "complete": [
+                {
+                  "event": 5,
+                  "sectors": 8
+                }
+              ]
+            },
+            "indx": {
+              "issue": [
+                {
+                  "event": 3,
+                  "sectors": 8
+                }
+              ],
+              "complete": [
+                {
+                  "event": 4,
+                  "sectors": 8
+                }
+              ]
+            },
+            "primary": {
+              "issue": [],
+              "complete": []
+            },
+            "mirror": {
+              "issue": [],
+              "complete": []
+            },
+            "data": {
+              "issue": [
+                {
+                  "event": 0,
+                  "sectors": 32
+                }
+              ],
+              "complete": [
+                {
+                  "event": 1,
+                  "sectors": 32
+                }
+              ]
+            },
+            "flush": {
+              "issue": [
+                {
+                  "event": 6,
+                  "sectors": 0
+                }
+              ],
+              "complete": [
+                {
+                  "event": 7,
+                  "sectors": 0
+                }
+              ]
+            },
+            "other": {
+              "issue": [],
+              "complete": []
+            }
+          },
+          "total_write_sectors": {
+            "issue": 48,
+            "complete": 48
+          }
+        },
+        {
+          "epoch": 5,
+          "drain": false,
+          "roles": {
+            "file": {
+              "issue": [
+                {
+                  "event": 2,
+                  "sectors": 8
+                }
+              ],
+              "complete": [
+                {
+                  "event": 4,
+                  "sectors": 8
+                }
+              ]
+            },
+            "indx": {
+              "issue": [
+                {
+                  "event": 3,
+                  "sectors": 8
+                }
+              ],
+              "complete": [
+                {
+                  "event": 5,
+                  "sectors": 8
+                }
+              ]
+            },
+            "primary": {
+              "issue": [],
+              "complete": []
+            },
+            "mirror": {
+              "issue": [],
+              "complete": []
+            },
+            "data": {
+              "issue": [
+                {
+                  "event": 0,
+                  "sectors": 32
+                }
+              ],
+              "complete": [
+                {
+                  "event": 1,
+                  "sectors": 32
+                }
+              ]
+            },
+            "flush": {
+              "issue": [
+                {
+                  "event": 6,
+                  "sectors": 0
+                }
+              ],
+              "complete": [
+                {
+                  "event": 7,
+                  "sectors": 0
+                }
+              ]
+            },
+            "other": {
+              "issue": [],
+              "complete": []
+            }
+          },
+          "total_write_sectors": {
+            "issue": 48,
+            "complete": 48
+          }
+        },
+        {
+          "epoch": 6,
+          "drain": false,
+          "roles": {
+            "file": {
+              "issue": [
+                {
+                  "event": 2,
+                  "sectors": 8
+                }
+              ],
+              "complete": [
+                {
+                  "event": 4,
+                  "sectors": 8
+                }
+              ]
+            },
+            "indx": {
+              "issue": [
+                {
+                  "event": 3,
+                  "sectors": 8
+                }
+              ],
+              "complete": [
+                {
+                  "event": 5,
+                  "sectors": 8
+                }
+              ]
+            },
+            "primary": {
+              "issue": [],
+              "complete": []
+            },
+            "mirror": {
+              "issue": [],
+              "complete": []
+            },
+            "data": {
+              "issue": [
+                {
+                  "event": 0,
+                  "sectors": 32
+                }
+              ],
+              "complete": [
+                {
+                  "event": 1,
+                  "sectors": 32
+                }
+              ]
+            },
+            "flush": {
+              "issue": [
+                {
+                  "event": 6,
+                  "sectors": 0
+                }
+              ],
+              "complete": [
+                {
+                  "event": 7,
+                  "sectors": 0
+                }
+              ]
+            },
+            "other": {
+              "issue": [],
+              "complete": []
+            }
+          },
+          "total_write_sectors": {
+            "issue": 48,
+            "complete": 48
+          }
+        },
+        {
+          "epoch": 7,
+          "drain": false,
+          "roles": {
+            "file": {
+              "issue": [
+                {
+                  "event": 2,
+                  "sectors": 8
+                }
+              ],
+              "complete": [
+                {
+                  "event": 5,
+                  "sectors": 8
+                }
+              ]
+            },
+            "indx": {
+              "issue": [
+                {
+                  "event": 3,
+                  "sectors": 8
+                }
+              ],
+              "complete": [
+                {
+                  "event": 4,
+                  "sectors": 8
+                }
+              ]
+            },
+            "primary": {
+              "issue": [],
+              "complete": []
+            },
+            "mirror": {
+              "issue": [],
+              "complete": []
+            },
+            "data": {
+              "issue": [
+                {
+                  "event": 0,
+                  "sectors": 32
+                }
+              ],
+              "complete": [
+                {
+                  "event": 1,
+                  "sectors": 32
+                }
+              ]
+            },
+            "flush": {
+              "issue": [
+                {
+                  "event": 6,
+                  "sectors": 0
+                }
+              ],
+              "complete": [
+                {
+                  "event": 7,
+                  "sectors": 0
+                }
+              ]
+            },
+            "other": {
+              "issue": [],
+              "complete": []
+            }
+          },
+          "total_write_sectors": {
+            "issue": 48,
+            "complete": 48
+          }
+        },
+        {
+          "epoch": 8,
+          "drain": true,
+          "roles": {
+            "file": {
+              "issue": [],
+              "complete": []
+            },
+            "indx": {
+              "issue": [],
+              "complete": []
+            },
+            "primary": {
+              "issue": [
+                {
+                  "event": 0,
+                  "sectors": 8
+                }
+              ],
+              "complete": [
+                {
+                  "event": 1,
+                  "sectors": 8
+                }
+              ]
+            },
+            "mirror": {
+              "issue": [
+                {
+                  "event": 2,
+                  "sectors": 8
+                }
+              ],
+              "complete": [
+                {
+                  "event": 3,
+                  "sectors": 8
+                }
+              ]
+            },
+            "data": {
+              "issue": [],
+              "complete": []
+            },
+            "flush": {
+              "issue": [
+                {
+                  "event": 4,
+                  "sectors": 0
+                }
+              ],
+              "complete": [
+                {
+                  "event": 5,
+                  "sectors": 0
+                }
+              ]
+            },
+            "other": {
+              "issue": [],
+              "complete": []
+            }
+          },
+          "total_write_sectors": {
+            "issue": 16,
+            "complete": 16
+          }
+        }
+      ],
+      "trace": "# tracer: nop\n#\n# entries-in-buffer/entries-written: 103/103   #P:2\n#\n#                                _-----=> irqs-off/BH-disabled\n#                               / _----=> need-resched\n#                              | / _---=> hardirq/softirq\n#                              || / _--=> preempt-depth\n#                              ||| / _-=> migrate-disable\n#                              |||| /     delay\n#           TASK-PID     CPU#  |||||  TIMESTAMP  FUNCTION\n#              | |         |   |||||     |         |\n            init-1       [001] ...1.     2.619634: tracing_mark_write: WAVE_EPOCH_BEGIN=0\n            init-1       [001] .....     2.627484: block_rq_issue: 254,0 WS 4096 () 32 + 8 be,0,4 [init]\n          <idle>-0       [001] d.h2.     2.628379: block_rq_complete: 254,0 WS () 32 + 8 be,0,4 [0]\n            init-1       [001] .....     2.629187: block_rq_issue: 254,0 WS 4096 () 131064 + 8 be,0,4 [init]\n          <idle>-0       [001] d.h2.     2.630941: block_rq_complete: 254,0 WS () 131064 + 8 be,0,4 [0]\n    kworker/1:0H-30      [001] .....     2.633188: block_rq_issue: 254,0 FF 0 () 0 + 0 none,0,0 [kworker/1:0H]\n          <idle>-0       [001] d.h2.     2.633688: block_rq_complete: 254,0 FF () 18446744073709551615 + 0 none,0,0 [0]\n          <idle>-0       [001] d.h3.     2.633869: block_rq_complete: 254,0 WS () 0 + 0 be,0,4 [0]\n            init-1       [001] .....     2.636790: block_rq_issue: 254,0 WS 16384 () 135424 + 32 be,0,4 [init]\n          <idle>-0       [001] d.h2.     2.637349: block_rq_complete: 254,0 WS () 135424 + 32 be,0,4 [0]\n            init-1       [001] .....     2.638268: block_rq_issue: 254,0 WS 4096 () 160 + 8 be,0,4 [init]\n            init-1       [001] .....     2.638280: block_rq_issue: 254,0 WS 4096 () 180616 + 8 be,0,4 [init]\n          <idle>-0       [001] d.h2.     2.638560: block_rq_complete: 254,0 WS () 160 + 8 be,0,4 [0]\n          <idle>-0       [001] dNh2.     2.638602: block_rq_complete: 254,0 WS () 180616 + 8 be,0,4 [0]\n    kworker/1:1H-67      [001] .....     2.638865: block_rq_issue: 254,0 FF 0 () 0 + 0 none,0,0 [kworker/1:1H]\n          <idle>-0       [001] d.h2.     2.639108: block_rq_complete: 254,0 FF () 18446744073709551615 + 0 none,0,0 [0]\n          <idle>-0       [001] d.h3.     2.639112: block_rq_complete: 254,0 WS () 0 + 0 be,0,4 [0]\n            init-1       [001] ...1.     2.639725: tracing_mark_write: WAVE_EPOCH_ACK=0\n            init-1       [001] ...1.     2.639826: tracing_mark_write: WAVE_EPOCH_BEGIN=1\n            init-1       [001] .....     2.640513: block_rq_issue: 254,0 WS 16384 () 139272 + 32 be,0,4 [init]\n          <idle>-0       [001] d.h2.     2.640915: block_rq_complete: 254,0 WS () 139272 + 32 be,0,4 [0]\n            init-1       [001] .....     2.641001: block_rq_issue: 254,0 WS 4096 () 160 + 8 be,0,4 [init]\n            init-1       [001] .....     2.641003: block_rq_issue: 254,0 WS 4096 () 180616 + 8 be,0,4 [init]\n          <idle>-0       [001] d.h2.     2.641318: block_rq_complete: 254,0 WS () 180616 + 8 be,0,4 [0]\n          <idle>-0       [001] d.h2.     2.641325: block_rq_complete: 254,0 WS () 160 + 8 be,0,4 [0]\n    kworker/1:1H-67      [001] .....     2.641449: block_rq_issue: 254,0 FF 0 () 0 + 0 none,0,0 [kworker/1:1H]\n          <idle>-0       [001] d.h2.     2.641711: block_rq_complete: 254,0 FF () 18446744073709551615 + 0 none,0,0 [0]\n          <idle>-0       [001] d.h3.     2.641715: block_rq_complete: 254,0 WS () 0 + 0 be,0,4 [0]\n            init-1       [001] ...1.     2.641868: tracing_mark_write: WAVE_EPOCH_ACK=1\n            init-1       [001] ...1.     2.641901: tracing_mark_write: WAVE_EPOCH_BEGIN=2\n            init-1       [001] .....     2.642420: block_rq_issue: 254,0 WS 16384 () 156768 + 32 be,0,4 [init]\n          <idle>-0       [001] d.h2.     2.642667: block_rq_complete: 254,0 WS () 156768 + 32 be,0,4 [0]\n            init-1       [001] .....     2.642744: block_rq_issue: 254,0 WS 4096 () 160 + 8 be,0,4 [init]\n            init-1       [001] .....     2.642746: block_rq_issue: 254,0 WS 4096 () 180616 + 8 be,0,4 [init]\n          <idle>-0       [001] d.h2.     2.642931: block_rq_complete: 254,0 WS () 180616 + 8 be,0,4 [0]\n          <idle>-0       [001] d.h2.     2.642936: block_rq_complete: 254,0 WS () 160 + 8 be,0,4 [0]\n    kworker/1:1H-67      [001] .....     2.642986: block_rq_issue: 254,0 FF 0 () 0 + 0 none,0,0 [kworker/1:1H]\n          <idle>-0       [001] d.h2.     2.643223: block_rq_complete: 254,0 FF () 18446744073709551615 + 0 none,0,0 [0]\n          <idle>-0       [001] d.h3.     2.643227: block_rq_complete: 254,0 WS () 0 + 0 be,0,4 [0]\n            init-1       [001] ...1.     2.643381: tracing_mark_write: WAVE_EPOCH_ACK=2\n            init-1       [001] ...1.     2.643412: tracing_mark_write: WAVE_EPOCH_BEGIN=3\n            init-1       [001] .....     2.643788: block_rq_issue: 254,0 WS 16384 () 160616 + 32 be,0,4 [init]\n          <idle>-0       [001] d.h2.     2.644072: block_rq_complete: 254,0 WS () 160616 + 32 be,0,4 [0]\n            init-1       [001] .....     2.644146: block_rq_issue: 254,0 WS 4096 () 160 + 8 be,0,4 [init]\n            init-1       [001] .....     2.644149: block_rq_issue: 254,0 WS 4096 () 180616 + 8 be,0,4 [init]\n          <idle>-0       [001] d.h2.     2.644403: block_rq_complete: 254,0 WS () 180616 + 8 be,0,4 [0]\n          <idle>-0       [001] d.h2.     2.644410: block_rq_complete: 254,0 WS () 160 + 8 be,0,4 [0]\n    kworker/1:1H-67      [001] .....     2.644472: block_rq_issue: 254,0 FF 0 () 0 + 0 none,0,0 [kworker/1:1H]\n          <idle>-0       [001] d.h2.     2.644652: block_rq_complete: 254,0 FF () 18446744073709551615 + 0 none,0,0 [0]\n          <idle>-0       [001] d.h3.     2.644656: block_rq_complete: 254,0 WS () 0 + 0 be,0,4 [0]\n            init-1       [001] ...1.     2.644784: tracing_mark_write: WAVE_EPOCH_ACK=3\n            init-1       [001] ...1.     2.644814: tracing_mark_write: WAVE_EPOCH_BEGIN=4\n            init-1       [001] .....     2.645195: block_rq_issue: 254,0 WS 16384 () 164464 + 32 be,0,4 [init]\n          <idle>-0       [001] d.h2.     2.645452: block_rq_complete: 254,0 WS () 164464 + 32 be,0,4 [0]\n            init-1       [001] .....     2.645524: block_rq_issue: 254,0 WS 4096 () 160 + 8 be,0,4 [init]\n            init-1       [001] .....     2.645527: block_rq_issue: 254,0 WS 4096 () 180616 + 8 be,0,4 [init]\n          <idle>-0       [001] d.h2.     2.645695: block_rq_complete: 254,0 WS () 180616 + 8 be,0,4 [0]\n          <idle>-0       [001] d.h2.     2.645699: block_rq_complete: 254,0 WS () 160 + 8 be,0,4 [0]\n    kworker/1:1H-67      [001] .....     2.645744: block_rq_issue: 254,0 FF 0 () 0 + 0 none,0,0 [kworker/1:1H]\n          <idle>-0       [001] d.h2.     2.645953: block_rq_complete: 254,0 FF () 18446744073709551615 + 0 none,0,0 [0]\n          <idle>-0       [001] d.h3.     2.645957: block_rq_complete: 254,0 WS () 0 + 0 be,0,4 [0]\n            init-1       [001] ...1.     2.646074: tracing_mark_write: WAVE_EPOCH_ACK=4\n            init-1       [001] ...1.     2.646102: tracing_mark_write: WAVE_EPOCH_BEGIN=5\n            init-1       [001] .....     2.646694: block_rq_issue: 254,0 WS 16384 () 168312 + 32 be,0,4 [init]\n          <idle>-0       [001] d.h2.     2.646980: block_rq_complete: 254,0 WS () 168312 + 32 be,0,4 [0]\n            init-1       [001] .....     2.647051: block_rq_issue: 254,0 WS 4096 () 160 + 8 be,0,4 [init]\n            init-1       [001] .....     2.647053: block_rq_issue: 254,0 WS 4096 () 180616 + 8 be,0,4 [init]\n          <idle>-0       [001] d.h2.     2.647306: block_rq_complete: 254,0 WS () 160 + 8 be,0,4 [0]\n          <idle>-0       [001] dNh2.     2.647524: block_rq_complete: 254,0 WS () 180616 + 8 be,0,4 [0]\n    kworker/1:1H-67      [001] .....     2.647588: block_rq_issue: 254,0 FF 0 () 0 + 0 none,0,0 [kworker/1:1H]\n          <idle>-0       [001] d.h2.     2.647840: block_rq_complete: 254,0 FF () 18446744073709551615 + 0 none,0,0 [0]\n          <idle>-0       [001] d.h3.     2.647844: block_rq_complete: 254,0 WS () 0 + 0 be,0,4 [0]\n            init-1       [001] ...1.     2.648007: tracing_mark_write: WAVE_EPOCH_ACK=5\n            init-1       [001] ...1.     2.648062: tracing_mark_write: WAVE_EPOCH_BEGIN=6\n            init-1       [001] .....     2.648513: block_rq_issue: 254,0 WS 16384 () 43440 + 32 be,0,4 [init]\n          <idle>-0       [001] d.h2.     2.649017: block_rq_complete: 254,0 WS () 43440 + 32 be,0,4 [0]\n            init-1       [001] .....     2.649120: block_rq_issue: 254,0 WS 4096 () 160 + 8 be,0,4 [init]\n            init-1       [001] .....     2.649123: block_rq_issue: 254,0 WS 4096 () 180616 + 8 be,0,4 [init]\n          <idle>-0       [001] d.h2.     2.649688: block_rq_complete: 254,0 WS () 160 + 8 be,0,4 [0]\n          <idle>-0       [001] dNh2.     2.649719: block_rq_complete: 254,0 WS () 180616 + 8 be,0,4 [0]\n    kworker/1:1H-67      [001] .....     2.649791: block_rq_issue: 254,0 FF 0 () 0 + 0 none,0,0 [kworker/1:1H]\n          <idle>-0       [001] d.h2.     2.650092: block_rq_complete: 254,0 FF () 18446744073709551615 + 0 none,0,0 [0]\n          <idle>-0       [001] d.h3.     2.650098: block_rq_complete: 254,0 WS () 0 + 0 be,0,4 [0]\n            init-1       [001] ...1.     2.650363: tracing_mark_write: WAVE_EPOCH_ACK=6\n            init-1       [001] ...1.     2.650400: tracing_mark_write: WAVE_EPOCH_BEGIN=7\n            init-1       [001] .....     2.651150: block_rq_issue: 254,0 WS 16384 () 135736 + 32 be,0,4 [init]\n          <idle>-0       [001] d.h2.     2.651403: block_rq_complete: 254,0 WS () 135736 + 32 be,0,4 [0]\n            init-1       [001] .....     2.651489: block_rq_issue: 254,0 WS 4096 () 160 + 8 be,0,4 [init]\n            init-1       [001] .....     2.651491: block_rq_issue: 254,0 WS 4096 () 180616 + 8 be,0,4 [init]\n          <idle>-0       [001] d.h2.     2.651707: block_rq_complete: 254,0 WS () 180616 + 8 be,0,4 [0]\n          <idle>-0       [001] d.h2.     2.651712: block_rq_complete: 254,0 WS () 160 + 8 be,0,4 [0]\n    kworker/1:1H-67      [001] .....     2.651765: block_rq_issue: 254,0 FF 0 () 0 + 0 none,0,0 [kworker/1:1H]\n          <idle>-0       [001] d.h2.     2.652005: block_rq_complete: 254,0 FF () 18446744073709551615 + 0 none,0,0 [0]\n          <idle>-0       [001] d.h3.     2.652010: block_rq_complete: 254,0 WS () 0 + 0 be,0,4 [0]\n            init-1       [001] ...1.     2.652322: tracing_mark_write: WAVE_EPOCH_ACK=7\n            init-1       [001] ...1.     2.652392: tracing_mark_write: WAVE_EPOCH_DRAIN=8\n            init-1       [001] .....     2.657893: block_rq_issue: 254,0 WS 4096 () 32 + 8 be,0,4 [init]\n          <idle>-0       [001] d.h2.     2.658323: block_rq_complete: 254,0 WS () 32 + 8 be,0,4 [0]\n            init-1       [001] .....     2.658457: block_rq_issue: 254,0 WS 4096 () 131064 + 8 be,0,4 [init]\n          <idle>-0       [001] d.h2.     2.658671: block_rq_complete: 254,0 WS () 131064 + 8 be,0,4 [0]\n    kworker/1:1H-67      [001] .....     2.658727: block_rq_issue: 254,0 FF 0 () 0 + 0 none,0,0 [kworker/1:1H]\n          <idle>-0       [001] d.h2.     2.658944: block_rq_complete: 254,0 FF () 18446744073709551615 + 0 none,0,0 [0]\n          <idle>-0       [001] d.h3.     2.658948: block_rq_complete: 254,0 WS () 0 + 0 be,0,4 [0]\n",
+      "first_last_sector": {
+        "file": [
+          160,
+          167
+        ],
+        "indx": [
+          180616,
+          180623
+        ],
+        "primary": [
+          32,
+          39
+        ],
+        "mirror": [
+          131064,
+          131071
+        ]
+      }
+    },
+    "cache_stress": false,
+    "cold_gate": {
+      "capture_ns": 276059462,
+      "ns": 327295459,
+      "cold_policy": 0,
+      "cold_match": 0
+    },
+    "reopen_cold": {
+      "capture_ns": 233766259,
+      "ns": 295462981,
+      "cold_policy": 0,
+      "cold_match": 0
+    },
+    "read_window": null,
+    "reopen_window": null,
+    "second_session": null,
+    "cpu": {
+      "mount_ns": 350673992,
+      "warm_ns": 93813910,
+      "drain_ns": 73805284
+    },
+    "block_ms": {
+      "mount_read_ms": 211,
+      "mount_write_ms": 0,
+      "mount_flush_ms": 0,
+      "warm_read_ms": 0,
+      "warm_write_ms": 18,
+      "warm_flush_ms": 4
+    },
+    "mount_ns": 448157910,
+    "warm_ns": 112381122,
+    "cold_ns": 560539032,
+    "drain_ns": 78790536,
+    "mount_read_sectors": 7312,
+    "warm_read_sectors": 0,
+    "cold_read_sectors": 7312,
+    "warm_write_sectors": 416,
+    "cold_write_sectors": 416,
+    "warm_flush": 10,
+    "cold_flush": 10
+  },
+  {
+    "case": "dense",
+    "trial": 1,
+    "mode": "ordinary-scatter-compiled-wave",
+    "order": [
+      "ordinary-scatter-compiled-wave-typed",
+      "ordinary-scatter-compiled-wave"
+    ],
+    "calls": 8,
+    "status": "verified",
+    "fsync_calls": 8,
+    "scatter_workload": true,
+    "window_pages": 2048,
+    "scatter": {
+      "summary": {
+        "enabled": 1,
+        "max_pages": 4,
+        "max_members": 1
+      },
+      "batches": [
+        [
+          1,
+          4,
+          1
+        ],
+        [
+          2,
+          4,
+          1
+        ],
+        [
+          3,
+          4,
+          1
+        ],
+        [
+          4,
+          4,
+          1
+        ],
+        [
+          5,
+          4,
+          1
+        ],
+        [
+          6,
+          4,
+          1
+        ],
+        [
+          7,
+          4,
+          1
+        ],
+        [
+          8,
+          4,
+          1
+        ]
+      ],
+      "expected": [
+        [
+          4,
+          1,
+          0
+        ],
+        [
+          4,
+          1,
+          1
+        ],
+        [
+          4,
+          1,
+          2
+        ],
+        [
+          4,
+          1,
+          3
+        ],
+        [
+          4,
+          1,
+          4
+        ],
+        [
+          4,
+          1,
+          5
+        ],
+        [
+          4,
+          1,
+          6
+        ],
+        [
+          4,
+          1,
+          7
+        ]
+      ]
+    },
+    "reopen_scatter": {
+      "summary": {
+        "enabled": 1,
+        "max_pages": 0,
+        "max_members": 0
+      },
+      "batches": [],
+      "expected": []
+    },
+    "exact_image": true,
+    "native_readonly": true,
+    "direct_reopen": true,
+    "seed_sha256": "36b75d829eb172a0ad622dd876ba34cc41fd441f18c8c3f33da5727703b36bfb",
+    "postimage_sha256": "d826790b7be6e7e9eaecb3438df6d8142fc2dbdeebde7b0132d5baf47eb88cf6",
+    "module_sha256": "fb801b2ee85bdbf08d8df86dd11ef25e01ab5fff11fe2f109324a69a371c8972",
+    "guest_sha256": "c8a4339ce80434cf97cb1979eeed66a6edceacb6892fb58e7299606102ed89a4",
+    "source_bytes": 131072,
+    "pwrite_ns": [
+      1755986,
+      141601,
+      197505,
+      106539,
+      79819,
+      161781,
+      117685,
+      554026
+    ],
+    "fsync_ns": [
+      16881693,
+      2234730,
+      1746913,
+      1634816,
+      1465313,
+      1874643,
+      1536810,
+      1332876
+    ],
+    "effect": {
+      "si": [
+        134430538463808793,
+        136444736004749999,
+        136444736004749999,
+        134430538463808793
+      ],
+      "filename": [
+        134430538463808793,
+        136444736004749999,
+        136444736004749999,
+        134430538463808793,
+        16777216,
+        16777216,
+        32,
+        0
+      ],
+      "i30": [
+        134430538463808793,
+        136444736004749999,
+        136444736004749999,
+        134430538463808793,
+        16777216,
+        16777216,
+        32,
+        0
+      ],
+      "keys": 1049,
+      "depth": 3
+    },
+    "counters": {
+      "rc": 0,
+      "dirty": 0,
+      "calls": 0,
+      "compare_ns": 0,
+      "bytes": 0,
+      "pages": 0,
+      "hot": 0,
+      "fallback": 0,
+      "batches": 0,
+      "prepare_ns": 3086639,
+      "metadata_ns": 16071075,
+      "metadata_pages": 20,
+      "checked_flushes": 10,
+      "guard_transitions": 2
+    },
+    "validation": {
+      "grouped": 1,
+      "log_batch": 1,
+      "shadow": 0,
+      "log_ns": 19773092,
+      "log_pages": 512,
+      "log_batches": 16,
+      "census_ns": 0,
+      "calls": 0,
+      "hits": 0,
+      "full": 0,
+      "bytes": 0,
+      "native_blocks": 0,
+      "spans": 0,
+      "pages": 0,
+      "hot": 0,
+      "fallback": 0,
+      "batches": 0
+    },
+    "meta": {
+      "index_blocks": 52,
+      "selected_node": 51,
+      "guard_usa_before": 2,
+      "guard_usa_after": 4
+    },
+    "reopen": {
+      "rc": 0,
+      "dirty": 0,
+      "calls": 0,
+      "compare_ns": 0,
+      "bytes": 0,
+      "pages": 0,
+      "hot": 0,
+      "fallback": 0,
+      "batches": 0,
+      "prepare_ns": 0,
+      "metadata_ns": 0,
+      "metadata_pages": 0,
+      "checked_flushes": 0,
+      "guard_transitions": 0
+    },
+    "locator": {
+      "locator": {
+        "node": 51,
+        "lcn": 22577,
+        "dup": 2024,
+        "si": 88,
+        "fn_dup": 160,
+        "keys": 1049,
+        "index": 52,
+        "depth": 3,
+        "bytes": 160,
+        "ns": 16839330
+      },
+      "summary": {
+        "locator_ns": 16839330,
+        "local_calls": 8,
+        "local_ns": 1706371,
+        "shadow_calls": 0,
+        "shadow_ns": 0,
+        "shadow": 0
+      },
+      "independent": true
+    },
+    "reopen_locator": {
+      "locator": {
+        "node": 51,
+        "lcn": 22577,
+        "dup": 2024,
+        "si": 88,
+        "fn_dup": 160,
+        "keys": 1049,
+        "index": 52,
+        "depth": 3,
+        "bytes": 160,
+        "ns": 20951188
+      },
+      "summary": {
+        "locator_ns": 20951188,
+        "local_calls": 0,
+        "local_ns": 0,
+        "shadow_calls": 0,
+        "shadow_ns": 0,
+        "shadow": 0
+      },
+      "independent": true
+    },
+    "projection": {
+      "bind": {
+        "records": 1101,
+        "groups": 276,
+        "raw": 1127424,
+        "substituted": 12288,
+        "mft_spans": 2,
+        "mbit": 138,
+        "vbit": 4096,
+        "key": 4096,
+        "observed": 1279626,
+        "pieces": 7,
+        "ns": 2731900
+      },
+      "summary": {
+        "calls": 0,
+        "ns": 0,
+        "bytes": 0,
+        "observed": 0,
+        "pieces": 0,
+        "substituted": 0,
+        "shadow_calls": 0,
+        "shadow_ns": 0,
+        "shadow": 0,
+        "preserved": 10,
+        "proof": 1
+      },
+      "old": {
+        "grouped": 1,
+        "log_batch": 1,
+        "shadow": 0,
+        "log_ns": 19773092,
+        "log_pages": 512,
+        "log_batches": 16,
+        "census_ns": 0,
+        "calls": 0,
+        "hits": 0,
+        "full": 0,
+        "bytes": 0,
+        "native_blocks": 0,
+        "spans": 0,
+        "pages": 0,
+        "hot": 0,
+        "fallback": 0,
+        "batches": 0
+      },
+      "scope": {
+        "records": 1101,
+        "groups": 276,
+        "raw": 1127424,
+        "substituted": 12288,
+        "mft_spans": 2,
+        "mbit": 138,
+        "vbit": 4096,
+        "key": 4096,
+        "observed": 1279626,
+        "pieces": 7
+      },
+      "independent": true
+    },
+    "reopen_projection": {
+      "bind": {
+        "records": 1101,
+        "groups": 276,
+        "raw": 1127424,
+        "substituted": 12288,
+        "mft_spans": 2,
+        "mbit": 138,
+        "vbit": 4096,
+        "key": 4096,
+        "observed": 1279626,
+        "pieces": 7,
+        "ns": 2752395
+      },
+      "summary": {
+        "calls": 0,
+        "ns": 0,
+        "bytes": 0,
+        "observed": 0,
+        "pieces": 0,
+        "substituted": 0,
+        "shadow_calls": 0,
+        "shadow_ns": 0,
+        "shadow": 0,
+        "preserved": 0,
+        "proof": 1
+      },
+      "old": {
+        "grouped": 1,
+        "log_batch": 1,
+        "shadow": 0,
+        "log_ns": 24650165,
+        "log_pages": 512,
+        "log_batches": 16,
+        "census_ns": 0,
+        "calls": 0,
+        "hits": 0,
+        "full": 0,
+        "bytes": 0,
+        "native_blocks": 0,
+        "spans": 0,
+        "pages": 0,
+        "hot": 0,
+        "fallback": 0,
+        "batches": 0
+      },
+      "scope": {
+        "records": 1101,
+        "groups": 276,
+        "raw": 1127424,
+        "substituted": 12288,
+        "mft_spans": 2,
+        "mbit": 138,
+        "vbit": 4096,
+        "key": 4096,
+        "observed": 1279626,
+        "pieces": 7
+      },
+      "independent": true
+    },
+    "ordinary": {
+      "bind": {
+        "spans": 14,
+        "bytes": 328336,
+        "pages": 82,
+        "path": 2
+      },
+      "summary": {
+        "calls": 9,
+        "ns": 2216484,
+        "bytes": 2955024,
+        "pages": 738,
+        "hot": 738,
+        "fallback": 0,
+        "batches": 144,
+        "shadow_calls": 0,
+        "shadow_ns": 0,
+        "shadow": 0
+      },
+      "native_path": [
+        41,
+        51
+      ],
+      "scope_sha256": "3bc1aba20f635c383380984bfb013210bf677469b9796321b389e45a31485dc1",
+      "independent": true
+    },
+    "reopen_ordinary": {
+      "bind": {
+        "spans": 14,
+        "bytes": 328336,
+        "pages": 82,
+        "path": 2
+      },
+      "summary": {
+        "calls": 0,
+        "ns": 0,
+        "bytes": 0,
+        "pages": 0,
+        "hot": 0,
+        "fallback": 0,
+        "batches": 0,
+        "shadow_calls": 0,
+        "shadow_ns": 0,
+        "shadow": 0
+      },
+      "native_path": [
+        41,
+        51
+      ],
+      "scope_sha256": "3bc1aba20f635c383380984bfb013210bf677469b9796321b389e45a31485dc1",
+      "independent": true
+    },
+    "pair": {
+      "enabled": 1,
+      "epochs": 0,
+      "completed": 0,
+      "errors": 0,
+      "submits": 0,
+      "waits": 0,
+      "pending_at_second": 0,
+      "pin_ns": 0,
+      "dirty_ns": 0,
+      "submit_ns": 0,
+      "join_ns": 0,
+      "flush_ns": 0
+    },
+    "reopen_pair": {
+      "enabled": 1,
+      "epochs": 0,
+      "completed": 0,
+      "errors": 0,
+      "submits": 0,
+      "waits": 0,
+      "pending_at_second": 0,
+      "pin_ns": 0,
+      "dirty_ns": 0,
+      "submit_ns": 0,
+      "join_ns": 0,
+      "flush_ns": 0
+    },
+    "bound": {
+      "enabled": 1,
+      "bytes": 424,
+      "work": 6336,
+      "init_ns": 1508908,
+      "calls": 8,
+      "ns": 1698371,
+      "local_shadow_calls": 0,
+      "local_shadow_ns": 0
+    },
+    "reopen_bound": {
+      "enabled": 1,
+      "bytes": 424,
+      "work": 6336,
+      "init_ns": 1621889,
+      "calls": 0,
+      "ns": 0,
+      "local_shadow_calls": 0,
+      "local_shadow_ns": 0
+    },
+    "raw_stamp": {
+      "enabled": 1,
+      "bytes": 712,
+      "init_ns": 994532,
+      "calls": 8,
+      "ns": 1687513,
+      "bound_shadow_calls": 0,
+      "bound_shadow_ns": 0
+    },
+    "reopen_raw_stamp": {
+      "enabled": 1,
+      "bytes": 712,
+      "init_ns": 1222374,
+      "calls": 0,
+      "ns": 0,
+      "bound_shadow_calls": 0,
+      "bound_shadow_ns": 0
+    },
+    "wave": {
+      "enabled": 1,
+      "attempts": 8,
+      "completed": 8,
+      "errors": 0,
+      "fallbacks": 0,
+      "submits": 16,
+      "waits": 16,
+      "pending_at_second": 8,
+      "pin_ns": 564611,
+      "copy_ns": 64225,
+      "submit_ns": 580285,
+      "join_ns": 2682938,
+      "flush_ns": 2933663
+    },
+    "reopen_wave": {
+      "enabled": 1,
+      "attempts": 0,
+      "completed": 0,
+      "errors": 0,
+      "fallbacks": 0,
+      "submits": 0,
+      "waits": 0,
+      "pending_at_second": 0,
+      "pin_ns": 0,
+      "copy_ns": 0,
+      "submit_ns": 0,
+      "join_ns": 0,
+      "flush_ns": 0
+    },
+    "compiled": {
+      "enabled": 1,
+      "bytes": 96,
+      "init_ns": 1938509,
+      "calls": 8,
+      "ns": 1673372,
+      "raw_shadow_calls": 0,
+      "raw_shadow_ns": 0
+    },
+    "reopen_compiled": {
+      "enabled": 1,
+      "bytes": 96,
+      "init_ns": 1950890,
+      "calls": 0,
+      "ns": 0,
+      "raw_shadow_calls": 0,
+      "raw_shadow_ns": 0
+    },
+    "native_meta": {
+      "enabled": 0,
+      "state": 0,
+      "prepares": 0,
+      "commits": 0,
+      "aborts": 0,
+      "shadows": 0,
+      "init_ns": 0,
+      "prepare_ns": 0,
+      "shadow_ns": 0,
+      "resident": 44840,
+      "legacy": 44840,
+      "engine": 0,
+      "candidate": 1,
+      "future": 1,
+      "locator": 1,
+      "legacy_pair": 1,
+      "old_proofs": 1
+    },
+    "reopen_native": {
+      "enabled": 0,
+      "state": 0,
+      "prepares": 0,
+      "commits": 0,
+      "aborts": 0,
+      "shadows": 0,
+      "init_ns": 0,
+      "prepare_ns": 0,
+      "shadow_ns": 0,
+      "resident": 44840,
+      "legacy": 44840,
+      "engine": 0,
+      "candidate": 1,
+      "future": 1,
+      "locator": 1,
+      "legacy_pair": 1,
+      "old_proofs": 1
+    },
+    "wave_trace": null,
+    "phase_budget": {
+      "epochs": 8,
+      "total_ns": 26180497,
+      "scope_ns": 2053681,
+      "map_ns": 156883,
+      "guard_ns": 8337354,
+      "stamp_ns": 1795103,
+      "data_ns": 6006728,
+      "times_ns": 7650340,
+      "metadata": [
+        {
+          "prepare_ns": 1075752,
+          "apply_ns": 7165086,
+          "pre_ns": 217765,
+          "transport_ns": 3983184,
+          "flush_ns": 2803417,
+          "post_ns": 114430
+        },
+        {
+          "prepare_ns": 1775156,
+          "apply_ns": 7626773,
+          "pre_ns": 205495,
+          "transport_ns": 4228750,
+          "flush_ns": 2923667,
+          "post_ns": 240487
+        },
+        {
+          "prepare_ns": 235731,
+          "apply_ns": 1279216,
+          "pre_ns": 33730,
+          "transport_ns": 778289,
+          "flush_ns": 437792,
+          "post_ns": 27842
+        }
+      ]
+    },
+    "budget_trace": {
+      "trace_count": 103,
+      "step": 1,
+      "epochs": [
+        {
+          "epoch": 0,
+          "drain": false,
+          "roles": {
+            "file": {
+              "issue": [
+                {
+                  "event": 9,
+                  "sectors": 8
+                }
+              ],
+              "complete": [
+                {
+                  "event": 11,
+                  "sectors": 8
+                }
+              ]
+            },
+            "indx": {
+              "issue": [
+                {
+                  "event": 10,
+                  "sectors": 8
+                }
+              ],
+              "complete": [
+                {
+                  "event": 12,
+                  "sectors": 8
+                }
+              ]
+            },
+            "primary": {
+              "issue": [
+                {
+                  "event": 0,
+                  "sectors": 8
+                }
+              ],
+              "complete": [
+                {
+                  "event": 1,
+                  "sectors": 8
+                }
+              ]
+            },
+            "mirror": {
+              "issue": [
+                {
+                  "event": 2,
+                  "sectors": 8
+                }
+              ],
+              "complete": [
+                {
+                  "event": 3,
+                  "sectors": 8
+                }
+              ]
+            },
+            "data": {
+              "issue": [
+                {
+                  "event": 7,
+                  "sectors": 32
+                }
+              ],
+              "complete": [
+                {
+                  "event": 8,
+                  "sectors": 32
+                }
+              ]
+            },
+            "flush": {
+              "issue": [
+                {
+                  "event": 4,
+                  "sectors": 0
+                },
+                {
+                  "event": 13,
+                  "sectors": 0
+                }
+              ],
+              "complete": [
+                {
+                  "event": 5,
+                  "sectors": 0
+                },
+                {
+                  "event": 14,
+                  "sectors": 0
+                }
+              ]
+            },
+            "other": {
+              "issue": [],
+              "complete": []
+            }
+          },
+          "total_write_sectors": {
+            "issue": 64,
+            "complete": 64
+          }
+        },
+        {
+          "epoch": 1,
+          "drain": false,
+          "roles": {
+            "file": {
+              "issue": [
+                {
+                  "event": 2,
+                  "sectors": 8
+                }
+              ],
+              "complete": [
+                {
+                  "event": 5,
+                  "sectors": 8
+                }
+              ]
+            },
+            "indx": {
+              "issue": [
+                {
+                  "event": 3,
+                  "sectors": 8
+                }
+              ],
+              "complete": [
+                {
+                  "event": 4,
+                  "sectors": 8
+                }
+              ]
+            },
+            "primary": {
+              "issue": [],
+              "complete": []
+            },
+            "mirror": {
+              "issue": [],
+              "complete": []
+            },
+            "data": {
+              "issue": [
+                {
+                  "event": 0,
+                  "sectors": 32
+                }
+              ],
+              "complete": [
+                {
+                  "event": 1,
+                  "sectors": 32
+                }
+              ]
+            },
+            "flush": {
+              "issue": [
+                {
+                  "event": 6,
+                  "sectors": 0
+                }
+              ],
+              "complete": [
+                {
+                  "event": 7,
+                  "sectors": 0
+                }
+              ]
+            },
+            "other": {
+              "issue": [],
+              "complete": []
+            }
+          },
+          "total_write_sectors": {
+            "issue": 48,
+            "complete": 48
+          }
+        },
+        {
+          "epoch": 2,
+          "drain": false,
+          "roles": {
+            "file": {
+              "issue": [
+                {
+                  "event": 2,
+                  "sectors": 8
+                }
+              ],
+              "complete": [
+                {
+                  "event": 5,
+                  "sectors": 8
+                }
+              ]
+            },
+            "indx": {
+              "issue": [
+                {
+                  "event": 3,
+                  "sectors": 8
+                }
+              ],
+              "complete": [
+                {
+                  "event": 4,
+                  "sectors": 8
+                }
+              ]
+            },
+            "primary": {
+              "issue": [],
+              "complete": []
+            },
+            "mirror": {
+              "issue": [],
+              "complete": []
+            },
+            "data": {
+              "issue": [
+                {
+                  "event": 0,
+                  "sectors": 32
+                }
+              ],
+              "complete": [
+                {
+                  "event": 1,
+                  "sectors": 32
+                }
+              ]
+            },
+            "flush": {
+              "issue": [
+                {
+                  "event": 6,
+                  "sectors": 0
+                }
+              ],
+              "complete": [
+                {
+                  "event": 7,
+                  "sectors": 0
+                }
+              ]
+            },
+            "other": {
+              "issue": [],
+              "complete": []
+            }
+          },
+          "total_write_sectors": {
+            "issue": 48,
+            "complete": 48
+          }
+        },
+        {
+          "epoch": 3,
+          "drain": false,
+          "roles": {
+            "file": {
+              "issue": [
+                {
+                  "event": 2,
+                  "sectors": 8
+                }
+              ],
+              "complete": [
+                {
+                  "event": 5,
+                  "sectors": 8
+                }
+              ]
+            },
+            "indx": {
+              "issue": [
+                {
+                  "event": 3,
+                  "sectors": 8
+                }
+              ],
+              "complete": [
+                {
+                  "event": 4,
+                  "sectors": 8
+                }
+              ]
+            },
+            "primary": {
+              "issue": [],
+              "complete": []
+            },
+            "mirror": {
+              "issue": [],
+              "complete": []
+            },
+            "data": {
+              "issue": [
+                {
+                  "event": 0,
+                  "sectors": 32
+                }
+              ],
+              "complete": [
+                {
+                  "event": 1,
+                  "sectors": 32
+                }
+              ]
+            },
+            "flush": {
+              "issue": [
+                {
+                  "event": 6,
+                  "sectors": 0
+                }
+              ],
+              "complete": [
+                {
+                  "event": 7,
+                  "sectors": 0
+                }
+              ]
+            },
+            "other": {
+              "issue": [],
+              "complete": []
+            }
+          },
+          "total_write_sectors": {
+            "issue": 48,
+            "complete": 48
+          }
+        },
+        {
+          "epoch": 4,
+          "drain": false,
+          "roles": {
+            "file": {
+              "issue": [
+                {
+                  "event": 2,
+                  "sectors": 8
+                }
+              ],
+              "complete": [
+                {
+                  "event": 5,
+                  "sectors": 8
+                }
+              ]
+            },
+            "indx": {
+              "issue": [
+                {
+                  "event": 3,
+                  "sectors": 8
+                }
+              ],
+              "complete": [
+                {
+                  "event": 4,
+                  "sectors": 8
+                }
+              ]
+            },
+            "primary": {
+              "issue": [],
+              "complete": []
+            },
+            "mirror": {
+              "issue": [],
+              "complete": []
+            },
+            "data": {
+              "issue": [
+                {
+                  "event": 0,
+                  "sectors": 32
+                }
+              ],
+              "complete": [
+                {
+                  "event": 1,
+                  "sectors": 32
+                }
+              ]
+            },
+            "flush": {
+              "issue": [
+                {
+                  "event": 6,
+                  "sectors": 0
+                }
+              ],
+              "complete": [
+                {
+                  "event": 7,
+                  "sectors": 0
+                }
+              ]
+            },
+            "other": {
+              "issue": [],
+              "complete": []
+            }
+          },
+          "total_write_sectors": {
+            "issue": 48,
+            "complete": 48
+          }
+        },
+        {
+          "epoch": 5,
+          "drain": false,
+          "roles": {
+            "file": {
+              "issue": [
+                {
+                  "event": 2,
+                  "sectors": 8
+                }
+              ],
+              "complete": [
+                {
+                  "event": 5,
+                  "sectors": 8
+                }
+              ]
+            },
+            "indx": {
+              "issue": [
+                {
+                  "event": 3,
+                  "sectors": 8
+                }
+              ],
+              "complete": [
+                {
+                  "event": 4,
+                  "sectors": 8
+                }
+              ]
+            },
+            "primary": {
+              "issue": [],
+              "complete": []
+            },
+            "mirror": {
+              "issue": [],
+              "complete": []
+            },
+            "data": {
+              "issue": [
+                {
+                  "event": 0,
+                  "sectors": 32
+                }
+              ],
+              "complete": [
+                {
+                  "event": 1,
+                  "sectors": 32
+                }
+              ]
+            },
+            "flush": {
+              "issue": [
+                {
+                  "event": 6,
+                  "sectors": 0
+                }
+              ],
+              "complete": [
+                {
+                  "event": 7,
+                  "sectors": 0
+                }
+              ]
+            },
+            "other": {
+              "issue": [],
+              "complete": []
+            }
+          },
+          "total_write_sectors": {
+            "issue": 48,
+            "complete": 48
+          }
+        },
+        {
+          "epoch": 6,
+          "drain": false,
+          "roles": {
+            "file": {
+              "issue": [
+                {
+                  "event": 2,
+                  "sectors": 8
+                }
+              ],
+              "complete": [
+                {
+                  "event": 5,
+                  "sectors": 8
+                }
+              ]
+            },
+            "indx": {
+              "issue": [
+                {
+                  "event": 3,
+                  "sectors": 8
+                }
+              ],
+              "complete": [
+                {
+                  "event": 4,
+                  "sectors": 8
+                }
+              ]
+            },
+            "primary": {
+              "issue": [],
+              "complete": []
+            },
+            "mirror": {
+              "issue": [],
+              "complete": []
+            },
+            "data": {
+              "issue": [
+                {
+                  "event": 0,
+                  "sectors": 32
+                }
+              ],
+              "complete": [
+                {
+                  "event": 1,
+                  "sectors": 32
+                }
+              ]
+            },
+            "flush": {
+              "issue": [
+                {
+                  "event": 6,
+                  "sectors": 0
+                }
+              ],
+              "complete": [
+                {
+                  "event": 7,
+                  "sectors": 0
+                }
+              ]
+            },
+            "other": {
+              "issue": [],
+              "complete": []
+            }
+          },
+          "total_write_sectors": {
+            "issue": 48,
+            "complete": 48
+          }
+        },
+        {
+          "epoch": 7,
+          "drain": false,
+          "roles": {
+            "file": {
+              "issue": [
+                {
+                  "event": 2,
+                  "sectors": 8
+                }
+              ],
+              "complete": [
+                {
+                  "event": 5,
+                  "sectors": 8
+                }
+              ]
+            },
+            "indx": {
+              "issue": [
+                {
+                  "event": 3,
+                  "sectors": 8
+                }
+              ],
+              "complete": [
+                {
+                  "event": 4,
+                  "sectors": 8
+                }
+              ]
+            },
+            "primary": {
+              "issue": [],
+              "complete": []
+            },
+            "mirror": {
+              "issue": [],
+              "complete": []
+            },
+            "data": {
+              "issue": [
+                {
+                  "event": 0,
+                  "sectors": 32
+                }
+              ],
+              "complete": [
+                {
+                  "event": 1,
+                  "sectors": 32
+                }
+              ]
+            },
+            "flush": {
+              "issue": [
+                {
+                  "event": 6,
+                  "sectors": 0
+                }
+              ],
+              "complete": [
+                {
+                  "event": 7,
+                  "sectors": 0
+                }
+              ]
+            },
+            "other": {
+              "issue": [],
+              "complete": []
+            }
+          },
+          "total_write_sectors": {
+            "issue": 48,
+            "complete": 48
+          }
+        },
+        {
+          "epoch": 8,
+          "drain": true,
+          "roles": {
+            "file": {
+              "issue": [],
+              "complete": []
+            },
+            "indx": {
+              "issue": [],
+              "complete": []
+            },
+            "primary": {
+              "issue": [
+                {
+                  "event": 0,
+                  "sectors": 8
+                }
+              ],
+              "complete": [
+                {
+                  "event": 1,
+                  "sectors": 8
+                }
+              ]
+            },
+            "mirror": {
+              "issue": [
+                {
+                  "event": 2,
+                  "sectors": 8
+                }
+              ],
+              "complete": [
+                {
+                  "event": 3,
+                  "sectors": 8
+                }
+              ]
+            },
+            "data": {
+              "issue": [],
+              "complete": []
+            },
+            "flush": {
+              "issue": [
+                {
+                  "event": 4,
+                  "sectors": 0
+                }
+              ],
+              "complete": [
+                {
+                  "event": 5,
+                  "sectors": 0
+                }
+              ]
+            },
+            "other": {
+              "issue": [],
+              "complete": []
+            }
+          },
+          "total_write_sectors": {
+            "issue": 16,
+            "complete": 16
+          }
+        }
+      ],
+      "trace": "# tracer: nop\n#\n# entries-in-buffer/entries-written: 103/103   #P:2\n#\n#                                _-----=> irqs-off/BH-disabled\n#                               / _----=> need-resched\n#                              | / _---=> hardirq/softirq\n#                              || / _--=> preempt-depth\n#                              ||| / _-=> migrate-disable\n#                              |||| /     delay\n#           TASK-PID     CPU#  |||||  TIMESTAMP  FUNCTION\n#              | |         |   |||||     |         |\n            init-1       [001] ...1.     2.742384: tracing_mark_write: WAVE_EPOCH_BEGIN=0\n            init-1       [001] .....     2.750235: block_rq_issue: 254,0 WS 4096 () 32 + 8 be,0,4 [init]\n          <idle>-0       [001] d.h2.     2.751197: block_rq_complete: 254,0 WS () 32 + 8 be,0,4 [0]\n            init-1       [001] .....     2.752043: block_rq_issue: 254,0 WS 4096 () 131064 + 8 be,0,4 [init]\n          <idle>-0       [001] d.h2.     2.752380: block_rq_complete: 254,0 WS () 131064 + 8 be,0,4 [0]\n    kworker/1:0H-30      [001] .....     2.754305: block_rq_issue: 254,0 FF 0 () 0 + 0 none,0,0 [kworker/1:0H]\n          <idle>-0       [001] d.h2.     2.754943: block_rq_complete: 254,0 FF () 18446744073709551615 + 0 none,0,0 [0]\n          <idle>-0       [001] d.h3.     2.755125: block_rq_complete: 254,0 WS () 0 + 0 be,0,4 [0]\n            init-1       [001] .....     2.758088: block_rq_issue: 254,0 WS 16384 () 135424 + 32 be,0,4 [init]\n          <idle>-0       [001] d.h2.     2.758744: block_rq_complete: 254,0 WS () 135424 + 32 be,0,4 [0]\n            init-1       [001] .....     2.759899: block_rq_issue: 254,0 WS 4096 () 160 + 8 be,0,4 [init]\n            init-1       [001] .....     2.759913: block_rq_issue: 254,0 WS 4096 () 180616 + 8 be,0,4 [init]\n          <idle>-0       [001] d.h2.     2.760212: block_rq_complete: 254,0 WS () 160 + 8 be,0,4 [0]\n          <idle>-0       [001] d.h2.     2.760302: block_rq_complete: 254,0 WS () 180616 + 8 be,0,4 [0]\n    kworker/1:1H-67      [001] .....     2.760715: block_rq_issue: 254,0 FF 0 () 0 + 0 none,0,0 [kworker/1:1H]\n          <idle>-0       [001] d.h2.     2.761086: block_rq_complete: 254,0 FF () 18446744073709551615 + 0 none,0,0 [0]\n          <idle>-0       [001] d.h3.     2.761096: block_rq_complete: 254,0 WS () 0 + 0 be,0,4 [0]\n            init-1       [001] ...1.     2.761790: tracing_mark_write: WAVE_EPOCH_ACK=0\n            init-1       [001] ...1.     2.761915: tracing_mark_write: WAVE_EPOCH_BEGIN=1\n            init-1       [001] .....     2.762792: block_rq_issue: 254,0 WS 16384 () 139272 + 32 be,0,4 [init]\n          <idle>-0       [001] d.H2.     2.763283: block_rq_complete: 254,0 WS () 139272 + 32 be,0,4 [0]\n            init-1       [001] .....     2.763488: block_rq_issue: 254,0 WS 4096 () 160 + 8 be,0,4 [init]\n            init-1       [001] .....     2.763492: block_rq_issue: 254,0 WS 4096 () 180616 + 8 be,0,4 [init]\n          <idle>-0       [001] d.h2.     2.763730: block_rq_complete: 254,0 WS () 180616 + 8 be,0,4 [0]\n          <idle>-0       [001] d.h2.     2.763737: block_rq_complete: 254,0 WS () 160 + 8 be,0,4 [0]\n    kworker/1:1H-67      [001] .....     2.763841: block_rq_issue: 254,0 FF 0 () 0 + 0 none,0,0 [kworker/1:1H]\n          <idle>-0       [001] d.h2.     2.764127: block_rq_complete: 254,0 FF () 18446744073709551615 + 0 none,0,0 [0]\n          <idle>-0       [001] d.h3.     2.764135: block_rq_complete: 254,0 WS () 0 + 0 be,0,4 [0]\n            init-1       [001] ...1.     2.764472: tracing_mark_write: WAVE_EPOCH_ACK=1\n            init-1       [001] ...1.     2.764529: tracing_mark_write: WAVE_EPOCH_BEGIN=2\n            init-1       [001] .....     2.765268: block_rq_issue: 254,0 WS 16384 () 156768 + 32 be,0,4 [init]\n          <idle>-0       [001] d.h2.     2.765637: block_rq_complete: 254,0 WS () 156768 + 32 be,0,4 [0]\n            init-1       [001] .....     2.765760: block_rq_issue: 254,0 WS 4096 () 160 + 8 be,0,4 [init]\n            init-1       [001] .....     2.765762: block_rq_issue: 254,0 WS 4096 () 180616 + 8 be,0,4 [init]\n          <idle>-0       [001] d.h2.     2.766014: block_rq_complete: 254,0 WS () 180616 + 8 be,0,4 [0]\n          <idle>-0       [001] d.h2.     2.766040: block_rq_complete: 254,0 WS () 160 + 8 be,0,4 [0]\n    kworker/1:1H-67      [001] .....     2.766106: block_rq_issue: 254,0 FF 0 () 0 + 0 none,0,0 [kworker/1:1H]\n          <idle>-0       [001] d.h2.     2.766347: block_rq_complete: 254,0 FF () 18446744073709551615 + 0 none,0,0 [0]\n          <idle>-0       [001] d.h3.     2.766352: block_rq_complete: 254,0 WS () 0 + 0 be,0,4 [0]\n            init-1       [001] ...1.     2.766558: tracing_mark_write: WAVE_EPOCH_ACK=2\n            init-1       [001] ...1.     2.766593: tracing_mark_write: WAVE_EPOCH_BEGIN=3\n            init-1       [001] .....     2.767090: block_rq_issue: 254,0 WS 16384 () 160616 + 32 be,0,4 [init]\n          <idle>-0       [001] d.h2.     2.767504: block_rq_complete: 254,0 WS () 160616 + 32 be,0,4 [0]\n            init-1       [001] .....     2.767590: block_rq_issue: 254,0 WS 4096 () 160 + 8 be,0,4 [init]\n            init-1       [001] .....     2.767592: block_rq_issue: 254,0 WS 4096 () 180616 + 8 be,0,4 [init]\n          <idle>-0       [001] d.h2.     2.767867: block_rq_complete: 254,0 WS () 180616 + 8 be,0,4 [0]\n          <idle>-0       [001] d.h2.     2.767916: block_rq_complete: 254,0 WS () 160 + 8 be,0,4 [0]\n    kworker/1:1H-67      [001] .....     2.767978: block_rq_issue: 254,0 FF 0 () 0 + 0 none,0,0 [kworker/1:1H]\n          <idle>-0       [001] d.h2.     2.768262: block_rq_complete: 254,0 FF () 18446744073709551615 + 0 none,0,0 [0]\n          <idle>-0       [001] d.h3.     2.768266: block_rq_complete: 254,0 WS () 0 + 0 be,0,4 [0]\n            init-1       [001] ...1.     2.768404: tracing_mark_write: WAVE_EPOCH_ACK=3\n            init-1       [001] ...1.     2.768474: tracing_mark_write: WAVE_EPOCH_BEGIN=4\n            init-1       [001] .....     2.768889: block_rq_issue: 254,0 WS 16384 () 164464 + 32 be,0,4 [init]\n          <idle>-0       [001] d.h2.     2.769270: block_rq_complete: 254,0 WS () 164464 + 32 be,0,4 [0]\n            init-1       [001] .....     2.769363: block_rq_issue: 254,0 WS 4096 () 160 + 8 be,0,4 [init]\n            init-1       [001] .....     2.769367: block_rq_issue: 254,0 WS 4096 () 180616 + 8 be,0,4 [init]\n          <idle>-0       [001] d.h2.     2.769582: block_rq_complete: 254,0 WS () 180616 + 8 be,0,4 [0]\n          <idle>-0       [001] d.h2.     2.769620: block_rq_complete: 254,0 WS () 160 + 8 be,0,4 [0]\n    kworker/1:1H-67      [001] .....     2.769705: block_rq_issue: 254,0 FF 0 () 0 + 0 none,0,0 [kworker/1:1H]\n          <idle>-0       [001] d.h2.     2.769942: block_rq_complete: 254,0 FF () 18446744073709551615 + 0 none,0,0 [0]\n          <idle>-0       [001] d.h3.     2.769946: block_rq_complete: 254,0 WS () 0 + 0 be,0,4 [0]\n            init-1       [001] ...1.     2.770091: tracing_mark_write: WAVE_EPOCH_ACK=4\n            init-1       [001] ...1.     2.770130: tracing_mark_write: WAVE_EPOCH_BEGIN=5\n            init-1       [001] .....     2.770693: block_rq_issue: 254,0 WS 16384 () 168312 + 32 be,0,4 [init]\n          <idle>-0       [001] d.h2.     2.771043: block_rq_complete: 254,0 WS () 168312 + 32 be,0,4 [0]\n            init-1       [001] .....     2.771122: block_rq_issue: 254,0 WS 4096 () 160 + 8 be,0,4 [init]\n            init-1       [001] .....     2.771125: block_rq_issue: 254,0 WS 4096 () 180616 + 8 be,0,4 [init]\n          <idle>-0       [001] d.h2.     2.771462: block_rq_complete: 254,0 WS () 180616 + 8 be,0,4 [0]\n          <idle>-0       [001] d.h2.     2.771740: block_rq_complete: 254,0 WS () 160 + 8 be,0,4 [0]\n    kworker/1:1H-67      [001] .....     2.771852: block_rq_issue: 254,0 FF 0 () 0 + 0 none,0,0 [kworker/1:1H]\n          <idle>-0       [001] d.h2.     2.772083: block_rq_complete: 254,0 FF () 18446744073709551615 + 0 none,0,0 [0]\n          <idle>-0       [001] d.h3.     2.772088: block_rq_complete: 254,0 WS () 0 + 0 be,0,4 [0]\n            init-1       [001] ...1.     2.772309: tracing_mark_write: WAVE_EPOCH_ACK=5\n            init-1       [001] ...1.     2.772378: tracing_mark_write: WAVE_EPOCH_BEGIN=6\n            init-1       [001] .....     2.772856: block_rq_issue: 254,0 WS 16384 () 43440 + 32 be,0,4 [init]\n          <idle>-0       [001] d.h2.     2.773307: block_rq_complete: 254,0 WS () 43440 + 32 be,0,4 [0]\n            init-1       [001] .....     2.773384: block_rq_issue: 254,0 WS 4096 () 160 + 8 be,0,4 [init]\n            init-1       [001] .....     2.773386: block_rq_issue: 254,0 WS 4096 () 180616 + 8 be,0,4 [init]\n          <idle>-0       [001] d.h2.     2.773597: block_rq_complete: 254,0 WS () 180616 + 8 be,0,4 [0]\n          <idle>-0       [001] d.h2.     2.773601: block_rq_complete: 254,0 WS () 160 + 8 be,0,4 [0]\n    kworker/1:1H-67      [001] .....     2.773651: block_rq_issue: 254,0 FF 0 () 0 + 0 none,0,0 [kworker/1:1H]\n          <idle>-0       [001] d.h2.     2.773958: block_rq_complete: 254,0 FF () 18446744073709551615 + 0 none,0,0 [0]\n          <idle>-0       [001] d.h3.     2.773963: block_rq_complete: 254,0 WS () 0 + 0 be,0,4 [0]\n            init-1       [001] ...1.     2.774105: tracing_mark_write: WAVE_EPOCH_ACK=6\n            init-1       [001] ...1.     2.774142: tracing_mark_write: WAVE_EPOCH_BEGIN=7\n            init-1       [001] .....     2.774988: block_rq_issue: 254,0 WS 16384 () 135736 + 32 be,0,4 [init]\n          <idle>-0       [001] d.H2.     2.775287: block_rq_complete: 254,0 WS () 135736 + 32 be,0,4 [0]\n            init-1       [001] .....     2.775398: block_rq_issue: 254,0 WS 4096 () 160 + 8 be,0,4 [init]\n            init-1       [001] .....     2.775402: block_rq_issue: 254,0 WS 4096 () 180616 + 8 be,0,4 [init]\n          <idle>-0       [001] d.h2.     2.775584: block_rq_complete: 254,0 WS () 180616 + 8 be,0,4 [0]\n          <idle>-0       [001] d.h2.     2.775618: block_rq_complete: 254,0 WS () 160 + 8 be,0,4 [0]\n    kworker/1:1H-67      [001] .....     2.775707: block_rq_issue: 254,0 FF 0 () 0 + 0 none,0,0 [kworker/1:1H]\n          <idle>-0       [001] d.h2.     2.775951: block_rq_complete: 254,0 FF () 18446744073709551615 + 0 none,0,0 [0]\n          <idle>-0       [001] d.h3.     2.775956: block_rq_complete: 254,0 WS () 0 + 0 be,0,4 [0]\n            init-1       [001] ...1.     2.776100: tracing_mark_write: WAVE_EPOCH_ACK=7\n            init-1       [001] ...1.     2.776186: tracing_mark_write: WAVE_EPOCH_DRAIN=8\n            init-1       [001] .....     2.781729: block_rq_issue: 254,0 WS 4096 () 32 + 8 be,0,4 [init]\n          <idle>-0       [001] d.h2.     2.782036: block_rq_complete: 254,0 WS () 32 + 8 be,0,4 [0]\n            init-1       [001] .....     2.782138: block_rq_issue: 254,0 WS 4096 () 131064 + 8 be,0,4 [init]\n          <idle>-0       [001] d.h2.     2.782360: block_rq_complete: 254,0 WS () 131064 + 8 be,0,4 [0]\n    kworker/1:1H-67      [001] .....     2.782449: block_rq_issue: 254,0 FF 0 () 0 + 0 none,0,0 [kworker/1:1H]\n          <idle>-0       [001] d.h2.     2.782803: block_rq_complete: 254,0 FF () 18446744073709551615 + 0 none,0,0 [0]\n          <idle>-0       [001] d.h3.     2.782808: block_rq_complete: 254,0 WS () 0 + 0 be,0,4 [0]\n",
+      "first_last_sector": {
+        "file": [
+          160,
+          167
+        ],
+        "indx": [
+          180616,
+          180623
+        ],
+        "primary": [
+          32,
+          39
+        ],
+        "mirror": [
+          131064,
+          131071
+        ]
+      }
+    },
+    "cache_stress": false,
+    "cold_gate": {
+      "capture_ns": 224897228,
+      "ns": 278786660,
+      "cold_policy": 0,
+      "cold_match": 0
+    },
+    "reopen_cold": {
+      "capture_ns": 321419388,
+      "ns": 385389474,
+      "cold_policy": 0,
+      "cold_match": 0
+    },
+    "read_window": null,
+    "reopen_window": null,
+    "second_session": null,
+    "cpu": {
+      "mount_ns": 307151419,
+      "warm_ns": 97569669,
+      "drain_ns": 76381017
+    },
+    "block_ms": {
+      "mount_read_ms": 266,
+      "mount_write_ms": 0,
+      "mount_flush_ms": 0,
+      "warm_read_ms": 0,
+      "warm_write_ms": 18,
+      "warm_flush_ms": 5
+    },
+    "mount_ns": 438160584,
+    "warm_ns": 119800867,
+    "cold_ns": 557961451,
+    "drain_ns": 85260534,
+    "mount_read_sectors": 7312,
+    "warm_read_sectors": 0,
+    "cold_read_sectors": 7312,
+    "warm_write_sectors": 416,
+    "cold_write_sectors": 416,
+    "warm_flush": 10,
+    "cold_flush": 10
+  }
+]
