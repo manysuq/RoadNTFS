@@ -129,3 +129,54 @@ These are traced proof cases, not speed samples.
 [Trace g1](results/trace-g1.json) · [intervals](results/trace-g1-summary.json)
 
 [Trace g4](results/trace-g4.json) · [intervals](results/trace-g4-summary.json)
+
+## Checked error and release qualification
+
+All **48/48 actual virtual EIO** arms passed the independent full raw allowed
+outcome, across the two namespace sizes. No real device or forced crash.
+These repeat the previously admitted ordinary synthetic fixtures; there is
+no new DATA code in this stage. On error, the owned lease token and const
+views are retired and owner state becomes Poisoned. The old copy controls
+retain their prior terminal error semantics. No failed metadata/guard epoch
+is acknowledged or advances the private expected owner.
+
+| Fixture | Modes | Verified arms |
+|---|---|---:|
+| Existing first/last DATA member completion, FILE, INDX, shared flush errors | #92 copy and lease | 20 |
+| FILE and shared flush errors with both independent full shadows | lease + copy cohort + decoded producer | 4 |
+| Opening mirror, opening checked flush, closing mirror, closing checked flush | #92 copy, lease, lease+full shadow | 24 |
+
+For DATA, FILE, INDX or final shared flush error the initial guard committed
+but the failed TIMES transaction did not: prepare=2, commit=1, abort=1,
+token=0, owner Poisoned; first/repeated fsync and next write EIO(5), zero
+acknowledged overwrite batches, next ordinary dirty mount EUCLEAN(117).
+For the additional full-shadow fault arms, both the lease owner and
+independent old copy owner are poisoned, both committed exactly the prior
+opening guard, and the eight expected pre-failure full-cohort checks
+matched. For initial guard error no DATA or timestamp group written; for a
+closing guard error, the previously successful overwrite/fsync remained
+exact and no new clean transaction committed. Observed outcomes identical
+between all three modes in both namespaces:
+
+| Guard error | Actual raw primary/mirror after orderly VM finish | Next ordinary mount |
+|---|---|---|
+| Opening mirror | Dirty / previous clean | Refused EUCLEAN |
+| Opening flush | Dirty / dirty | Refused EUCLEAN |
+| Closing mirror | Clean / previous dirty | Refused EUCLEAN |
+| Closing flush | Clean / clean | Empty clean mount accepted |
+
+In the closing-flush case the earlier fsync was already successful and both
+clean guard writes happened to be readable after normal QEMU shutdown even
+though their final flush returned EIO and checked shutdown failed. The
+owner did not advance/ack that clean transition; a fresh actual clean
+image is not dirty recovery. Dirty or mismatched guard images still refused.
+On the full-shadow guard failures the independent old copy state is also
+Poisoned with the same count of successful publications (zero on opening,
+two on closing); exactly 3/13 full-cohort checks before those injected
+failures. All 48 full raw images preserved the exact allowed native bytes,
+not just logical file content. The lease lifetime and allocation release
+check also stayed clean across all successful/failed normal unmounts and
+remount attempts (no kernel warnings in the harness).
+
+[Owned ordinary errors](results/errors-owned.json) · [copy control](results/errors-copy.json) ·
+[owned + separate shadow errors](results/errors-owned-shadow.json) · [guard errors](results/guard-errors.json).
