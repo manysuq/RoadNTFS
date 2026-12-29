@@ -1,0 +1,171 @@
+// SPDX-License-Identifier: GPL-2.0-only
+//! Bounded canonical seed transport and current mapped snapshot capture.
+//! The caller holds its serializer and supplies coherent block reads;
+//! this module cannot write, mount, authorize a writer, or exclude raw writers.
+use core::{mem::MaybeUninit,slice};
+use super::{authority::{self as a,Layout,Snapshot,Span,Summary,TrustedSha256},parent::{Block,Binding},
+    Error,Result,require,GROUP,RECORD};
+
+const DOMAIN:&[u8]=b"ROADNTFS-DIRECT-NATIVE-PIN-V1\0";
+pub const MAX_BUNDLE:usize=24*1024*1024;
+const MAX_INDEX:usize=128;
+const INDEX_WIRE:usize=24+GROUP;
+const VOLUME:u64=128*1024*1024;
+#[derive(Clone,Copy,Debug,Eq,PartialEq)]
+struct Region{start:usize,len:usize}
+impl Region{
+    fn bytes(self,b:&[u8])->&[u8]{&b[self.start..self.start+self.len]}
+    fn bytes_mut(self,b:&mut[u8])->&mut[u8]{&mut b[self.start..self.start+self.len]}
+}
+struct Cursor<'a>{bytes:&'a[u8],pos:usize}
+impl<'a> Cursor<'a>{
+    fn take(&mut self,n:usize)->Result<&'a[u8]>{
+        let end=self.pos.checked_add(n).ok_or(Error::Shape)?;
+        let result=self.bytes.get(self.pos..end).ok_or(Error::Shape)?;
+        self.pos=end;Ok(result)
+    }
+    fn q(&mut self)->Result<u64>{Ok(u64::from_le_bytes(self.take(8)?.try_into().map_err(|_|Error::Shape)?))}
+    fn field(&mut self,tag:u64)->Result<Region>{
+        require(self.q()?==tag,Error::Shape)?;
+        let len=usize::try_from(self.q()?).map_err(|_|Error::Shape)?;
+        let start=self.pos;self.take(len)?;Ok(Region{start,len})
+    }
+}
+#[derive(Clone,Copy)]
+struct Shape{layout:Layout,fields:[Region;8],index_start:usize,index_count:usize}
+fn u32q(c:&mut Cursor<'_>)->Result<u32>{u32::try_from(c.q()?).map_err(|_|Error::Shape)}
+fn u16q(c:&mut Cursor<'_>)->Result<u16>{u16::try_from(c.q()?).map_err(|_|Error::Shape)}
+impl Shape{
+    fn parse(b:&[u8])->Result<Self>{
+        require(b.len()<=MAX_BUNDLE,Error::Unsupported)?;
+        let mut c=Cursor{bytes:b,pos:0};
+        require(c.take(DOMAIN.len())?==DOMAIN,Error::Shape)?;
+        let layout=Layout{binding:Binding{file:u32q(&mut c)?,file_seq:u16q(&mut c)?,
+            parent:u32q(&mut c)?,parent_seq:u16q(&mut c)?,volume_clusters:c.q()?},
+            reserve:u32q(&mut c)?,reserve_seq:u16q(&mut c)?,control:u32q(&mut c)?,control_seq:u16q(&mut c)?};
+        let fields=[c.field(1)?,c.field(2)?,c.field(3)?,c.field(4)?,c.field(5)?,c.field(6)?,c.field(7)?,c.field(8)?];
+        require(c.q()?==9,Error::Shape)?;
+        let index_count=usize::try_from(c.q()?).map_err(|_|Error::Shape)?;
+        require(index_count>0&&index_count<=MAX_INDEX,Error::Unsupported)?;
+        let index_start=c.pos;
+        for _ in 0..index_count{let l=c.q()?;require(l>0&&l<VOLUME/GROUP as u64,Error::Identity)?;
+            require(c.field(10)?.len==GROUP,Error::Shape)?;}
+        require(c.pos==b.len(),Error::Shape)?;
+        Ok(Self{layout,fields,index_start,index_count})
+    }
+    fn block(self,b:&[u8],i:usize)->Result<(u64,Region)>{
+        require(i<self.index_count,Error::Shape)?;
+        let mut c=Cursor{bytes:b,pos:self.index_start+i*INDEX_WIRE};
+        let l=c.q()?;let r=c.field(10)?;require(r.len==GROUP,Error::Shape)?;Ok((l,r))
+    }
+    fn snapshot<'a,'b>(self,b:&'a[u8],slots:&'b mut [MaybeUninit<Block<'a>>;MAX_INDEX])->Result<Snapshot<'b>>
+    where 'a:'b{
+        for (i,p) in slots[..self.index_count].iter_mut().enumerate(){
+            let(l,r)=self.block(b,i)?;
+            p.write(Block{lcn:l,bytes:r.bytes(b).try_into().map_err(|_|Error::Shape)?});
+        }
+        // Every element in this exact prefix was initialized above. Any
+        // previous descriptor is overwritten before use, no references escape.
+        let index=unsafe{slice::from_raw_parts(slots.as_ptr().cast::<Block<'a>>(),self.index_count)};
+        let [boot,mft,mb,vb,mirror,up,log,control]=self.fields;
+        Ok(Snapshot{boot:boot.bytes(b).try_into().map_err(|_|Error::Shape)?,
+            mft:mft.bytes(b),mft_bitmap:mb.bytes(b),volume_bitmap:vb.bytes(b),
+            mirror:mirror.bytes(b).try_into().map_err(|_|Error::Shape)?,index,
+            upcase:up.bytes(b),logfile:log.bytes(b),control:control.bytes(b)})
+    }
+}
+/// A mount-owned allocation (not a stack local). The block slots contain
+/// MaybeUninit only; the borrowing descriptors are overwritten on each call.
+pub struct Workspace<'a>{
+    seed_blocks:[MaybeUninit<Block<'a>>;MAX_INDEX],
+    current_blocks:[MaybeUninit<Block<'a>>;MAX_INDEX],
+    spans:[Span;a::MAX_SPANS],record:[u8;RECORD],audit:a::Workspace,
+}
+impl Workspace<'_>{
+    pub const EMPTY:Self=Self{seed_blocks:[MaybeUninit::uninit();MAX_INDEX],
+        current_blocks:[MaybeUninit::uninit();MAX_INDEX],spans:[Span::EMPTY;a::MAX_SPANS],
+        record:[0;RECORD],audit:a::Workspace::EMPTY};
+}
+/// No allocation or persistent parser-owned references. Reader returns
+/// only after completing the exact requested current bytes.
+pub trait ReadExact{fn read(&mut self,physical:u64,out:&mut[u8])->Result<()>;}
+
+fn stream(reader:&mut impl ReadExact,spans:&[Span],owner:u32,kind:u32,name:a::Name,
+    dst:&mut[u8])->Result<()>{
+    let mut at=0usize;
+    for s in spans.iter().filter(|s|s.owner==owner&&s.kind==kind&&s.name==name){
+        let v=usize::try_from(s.vcn).map_err(|_|Error::Shape)?.checked_mul(GROUP).ok_or(Error::Shape)?;
+        require(v==at||at==dst.len()&&v>=at,Error::Identity)?;
+        if at==dst.len(){continue}
+        let len=usize::try_from(s.clusters).map_err(|_|Error::Shape)?.checked_mul(GROUP).ok_or(Error::Shape)?;
+        let n=len.min(dst.len()-at);
+        let physical=s.lcn.checked_mul(GROUP as u64).ok_or(Error::Shape)?;
+        require(n>0&&physical.checked_add(n as u64).is_some_and(|end|end<=VOLUME),Error::Shape)?;
+        reader.read(physical,&mut dst[at..at+n])?;
+        at+=n;
+    }
+    require(at==dst.len(),Error::Identity)
+}
+fn record(mft:&[u8],id:u32)->Result<&[u8]>{
+    let off=(id as usize).checked_mul(RECORD).ok_or(Error::Shape)?;
+    mft.get(off..off+RECORD).ok_or(Error::Shape)
+}
+
+/// Snapshot a *live* cohort while the caller excludes its own mutations.
+/// Seed header is trusted only after external SHA binding and full seed
+/// audit. Current boot and first MFT FILE0 are checked before using the
+/// pinned MFT map; current stream-owner FILEs are checked before each
+/// other mapping. A pure proof still cannot make an external raw writer
+/// impossible; this transport is restricted to the exclusive lab cohort.
+///
+/// For this gate root has external INDX and its FILE is immutable. No
+/// resident-I30 writer is admitted; neither dirty volume nor recovery mode
+/// are enabled by the read-only adapter.
+pub fn capture<'a,H:TrustedSha256>(seed:&'a[u8],current:&'a mut[u8],expected:[u8;32],
+    layout:Layout,hash:H,reader:&mut impl ReadExact,w:&mut Workspace<'a>,dirty:bool)->Result<Summary>{
+    require(current.len()==seed.len(),Error::Shape)?;
+    let shape=Shape::parse(seed)?;
+    require(shape.layout==layout,Error::Identity)?;
+    let s=shape.snapshot(seed,&mut w.seed_blocks)?;
+    let pin=a::bind_seed(s,layout,expected,hash)?;
+    let first=a::audit(&pin,s,false,&mut w.spans,&mut w.record,&mut w.audit)?;
+    let spans=&w.spans[..first.protected_spans];
+    require(matches!(first.parent.location,super::parent::Location::External{..}),Error::Unsupported)?;
+    let [boot,mft,mb,vb,mirror,up,log,control]=shape.fields;
+    // The wire headers are copied from the verified seed only. Every
+    // payload is independently read; no initialized seed payload can
+    // accidentally stand in for an unread live region.
+    current.copy_from_slice(seed);
+    for r in shape.fields{r.bytes_mut(current).fill(0);}
+    for i in 0..shape.index_count{let(_,r)=shape.block(seed,i)?;r.bytes_mut(current).fill(0);}
+    reader.read(0,boot.bytes_mut(current))?;
+    require(boot.bytes(current)==s.boot,Error::Changed)?;
+    let first_lcn=super::u64le(s.boot,48)?;
+    let first_off=first_lcn.checked_mul(GROUP as u64).ok_or(Error::Shape)?;
+    reader.read(first_off,&mut w.record)?;
+    require(w.record.as_slice()==record(s.mft,0)?,Error::Changed)?;
+    use a::Name::{Unnamed,I30};
+    stream(reader,spans,0,0x80,Unnamed,mft.bytes_mut(current))?;
+    // The immutable stream-owning FILEs must be the current native
+    // records. For this external-I30 subset that includes all of root5.
+    let live=mft.bytes(current);
+    for id in [0,1,2,5,6,10,layout.reserve,layout.control]{
+        require(record(live,id)?==record(s.mft,id)?,Error::Changed)?;
+    }
+    stream(reader,spans,0,0xb0,Unnamed,mb.bytes_mut(current))?;
+    stream(reader,spans,6,0x80,Unnamed,vb.bytes_mut(current))?;
+    stream(reader,spans,1,0x80,Unnamed,mirror.bytes_mut(current))?;
+    stream(reader,spans,10,0x80,Unnamed,up.bytes_mut(current))?;
+    stream(reader,spans,2,0x80,Unnamed,log.bytes_mut(current))?;
+    stream(reader,spans,layout.control,0x80,Unnamed,control.bytes_mut(current))?;
+    for i in 0..shape.index_count{
+        let(l,r)=shape.block(seed,i)?;
+        let v=i as u64;
+        let p=spans.iter().find(|p|p.owner==5&&p.kind==0xa0&&p.name==I30&&v>=p.vcn&&v-p.vcn<p.clusters).ok_or(Error::Identity)?;
+        require(l==p.lcn+v-p.vcn,Error::Identity)?;
+        reader.read(l.checked_mul(GROUP as u64).ok_or(Error::Shape)?,r.bytes_mut(current))?;
+    }
+    let c=shape.snapshot(current,&mut w.current_blocks)?;
+    a::audit(&pin,c,dirty,&mut w.spans,&mut w.record,&mut w.audit)
+}
+
