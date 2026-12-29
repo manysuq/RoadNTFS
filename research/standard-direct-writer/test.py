@@ -45,7 +45,7 @@ def effect(raw,ids):
     def duplicate(x):return list(struct.unpack('<QQQQQQII',x))
     return dict(si=list(struct.unpack_from('<QQQQ',t,si)),filename=duplicate(key[8:64]),i30=duplicate(dup),
                 keys=keys,depth=depth)
-def guest(z,calls,cache_stress=False,trace_wave=False,fsync_every=1,scatter_workload=False,window_pages=2048):
+def guest(z,calls,cache_stress=False,trace_wave=False,fsync_every=1,scatter_workload=False,window_pages=2048,trace_budget=False):
     source=(HERE.parent/'registered-sf'/'stock_cap_guest.c').read_text()
     def sub(a,b):
         nonlocal source
@@ -82,7 +82,7 @@ def guest(z,calls,cache_stress=False,trace_wave=False,fsync_every=1,scatter_work
     sub('stock?"ntfs3":"rustntfs"','stock?"ntfs3":access("/ordinary",F_OK)==0?"rntfsstdord":"rntfsdirectstd"')
     sub('int main(void){','''static void direct_log(void){
  int n=klogctl(3,msgs,sizeof(msgs)-1);ck(n>0,"log");msgs[n]=0;
- const char *tags[]={"DIRECT_WRITER_MOUNT ","DIRECT_WRITER_SUMMARY ","STANDARD_SUMMARY ","STANDARD_VALIDATION ","DIRECT_UNCLEAN_SHUTDOWN=","DIRECT_LOCATOR ","DIRECT_LOCATOR_SUMMARY ","DIRECT_PROJECTION_BIND ","DIRECT_PROJECTION_SUMMARY ","DIRECT_PROJECTION_DISAGREE ","DIRECT_ORDINARY_SCOPE ","DIRECT_ORDINARY_SUMMARY ","DIRECT_ORDINARY_DISAGREE ","DIRECT_PAIR_SUMMARY ","DIRECT_BOUND_SUMMARY ","DIRECT_RAW_SUMMARY ","DIRECT_WAVE_SUMMARY ","DIRECT_COMPILED_SUMMARY ","DIRECT_SCATTER_SUMMARY ","STANDARD_WB "};
+ const char *tags[]={"DIRECT_WRITER_MOUNT ","DIRECT_WRITER_SUMMARY ","STANDARD_SUMMARY ","STANDARD_VALIDATION ","DIRECT_UNCLEAN_SHUTDOWN=","DIRECT_LOCATOR ","DIRECT_LOCATOR_SUMMARY ","DIRECT_PROJECTION_BIND ","DIRECT_PROJECTION_SUMMARY ","DIRECT_PROJECTION_DISAGREE ","DIRECT_ORDINARY_SCOPE ","DIRECT_ORDINARY_SUMMARY ","DIRECT_ORDINARY_DISAGREE ","DIRECT_PAIR_SUMMARY ","DIRECT_BOUND_SUMMARY ","DIRECT_RAW_SUMMARY ","DIRECT_WAVE_SUMMARY ","DIRECT_COMPILED_SUMMARY ","DIRECT_SCATTER_SUMMARY ","STANDARD_WB ","ORDINARY_COST ","ORDINARY_COST_PHASE_0 ","ORDINARY_COST_PHASE_1 ","ORDINARY_COST_PHASE_2 "};
  for(unsigned k=0;k<sizeof(tags)/sizeof(tags[0]);k++){
   char *p=msgs;while((p=strstr(p,tags[k]))!=NULL){char *end=strchr(p,'\\n');ck(end!=NULL,"trace");printf("%.*s\\n",(int)(end-p),p);p=end+1;}
  }
@@ -108,12 +108,15 @@ int main(void){''')
     # application work, no console IO in timed pwrite/fsync interval.
     i=source.index(' if(!stock){\n  int nr=klogctl');j=source.index(' stop(1);return 0;',i)
     source=source[:i]+' if(!stock)direct_log();\n'+source[j:]
-    if trace_wave:
+    if trace_wave or trace_budget:
         sub('int main(void){', "static void wave_trace_start(void){\n ck(!mount(\"tracefs\",\"/trace\",\"tracefs\",0,NULL),\"tracefs\");\n ctl(\"/trace/tracing_on\",\"0\\n\");\n ctl(\"/trace/trace_clock\",\"global\\n\");\n ctl(\"/trace/buffer_size_kb\",\"4096\\n\");\n ctl(\"/trace/events/block/block_rq_issue/filter\",\"rwbs ~ \\\"*W*\\\" || rwbs ~ \\\"*F*\\\"\\n\");\n ctl(\"/trace/events/block/block_rq_complete/filter\",\"rwbs ~ \\\"*W*\\\" || rwbs ~ \\\"*F*\\\"\\n\");\n ctl(\"/trace/events/block/block_rq_issue/enable\",\"1\\n\");\n ctl(\"/trace/events/block/block_rq_complete/enable\",\"1\\n\");\n ctl(\"/trace/trace\",\"\\n\");\n ctl(\"/trace/tracing_on\",\"1\\n\");\n}\nstatic void wave_mark(const char *label,unsigned e){\n char text[64];int n=snprintf(text,sizeof(text),\"WAVE_EPOCH_%s=%u\\n\",label,e);\n ck(n>0&&n<(int)sizeof(text),\"trace marker\");\n ctl(\"/trace/trace_marker\",text);\n}\nstatic void wave_trace_stop(void){\n ctl(\"/trace/tracing_on\",\"0\\n\");\n int f=open(\"/trace/trace\",O_RDONLY);ck(f>=0,\"trace read\");char buf[4096];ssize_t n;\n puts(\"WAVE_BLOCK_TRACE_BEGIN\");\n while((n=read(f,buf,sizeof(buf)))>0)ck(fwrite(buf,1,n,stdout)==(size_t)n,\"trace print\");\n ck(n==0,\"trace EOF\");ck(!close(f),\"trace close\");\n puts(\"WAVE_BLOCK_TRACE_END\");\n ck(!umount(\"/trace\"),\"tracefs umount\");\n}\n"+'int main(void){')
         sub('struct io pre=used();uint64_t start=ns();last=start;','wave_trace_start();struct io pre=used();uint64_t start=ns();last=start;')
         sub(' for(unsigned e=0;e<calls;e++){\n  off_t pos=',' for(unsigned e=0;e<calls;e++){wave_mark("BEGIN",e);\n  off_t pos=')
         sub('last=ns();sy[nsync++]=last-t;','last=ns();sy[nsync++]=last-t;wave_mark("ACK",e);')
-        sub('ck(!close(f)&&!umount("/mnt"),"ordinary drain");','ck(!close(f)&&!umount("/mnt"),"ordinary drain");wave_trace_stop();')
+        sub('ck(!close(f)&&!umount("/mnt"),"ordinary drain");','wave_mark("DRAIN",calls/step);ck(!close(f)&&!umount("/mnt"),"ordinary drain");wave_trace_stop();' if trace_budget else 'ck(!close(f)&&!umount("/mnt"),"ordinary drain");wave_trace_stop();')
+        if trace_budget:
+            sub('wave_mark("BEGIN",e);','if(e%step==0)wave_mark("BEGIN",e/step);')
+            sub('wave_mark("ACK",e);','wave_mark("ACK",e/step);')
     prefix,source=attach((rg.HERE/'range_bench_init.c').read_text().split('int main(void)')[0],source)
     return sm.cc(z,'writer-guest',prefix+'\n'+source)
 def kv(log,tag):
@@ -433,12 +436,13 @@ def run(args):
     assert not args.trace_wave or (args.calls<=8 and args.modes in (['ordinary-wave-shadow'],['ordinary-compiled-wave-shadow']) and not args.second_session), 'wave trace proof only'
     assert not args.cache_stress or (args.calls<=8 and args.modes in (['ordinary-wave-shadow'],['ordinary-compiled-wave-shadow'])), 'cache stress proof, not matched timing'
     assert not args.second_session or (args.calls==1 and len(args.modes)==1 and args.modes[0] in ('road','local','shadow','project','project-shadow','ordinary','ordinary-shadow','ordinary-pair','ordinary-pair-shadow','ordinary-bound','ordinary-bound-shadow','ordinary-bound-pair','ordinary-bound-pair-shadow','ordinary-raw','ordinary-raw-shadow','ordinary-raw-pair','ordinary-raw-pair-shadow','ordinary-wave','ordinary-wave-shadow','ordinary-compiled-wave','ordinary-compiled-wave-shadow','ordinary-compiled-pair','ordinary-compiled-pair-shadow','ordinary-scatter','ordinary-scatter-shadow','ordinary-scatter-cold','ordinary-scatter-cold-shadow','ordinary-scatter-compiled-wave','ordinary-scatter-compiled-wave-shadow','ordinary-scatter-window','ordinary-scatter-window-shadow')), 'bounded two clean sessions'
+    assert not args.trace_budget or (args.calls<=8 and args.scatter_workload and args.fsync_every in (1,4) and args.modes==['ordinary-scatter-compiled-wave','ntfs3'] and not (args.cache_stress or args.trace_wave or args.second_session)), 'matched phase-only trace proof'
     if 'baseline' in args.modes:
         assert args.baseline and args.baseline.is_file()and not args.baseline.is_symlink()
     k=Path(os.environ['RK_SWAP_MODULES']);ko=args.module.read_bytes();baseline=args.baseline.read_bytes()if args.baseline else None
     stock=[(Path(rel).name[:-4],0o100400,subprocess.check_output(['zstd','-dc',k/'kernel'/rel]),0,0)for rel in ('fs/nls/nls_utf8.ko.zst','fs/ntfs3/ntfs3.ko.zst')]
     with tempfile.TemporaryDirectory(prefix='rntfs-direct-native-clean-')as tmp:
-        z=Path(tmp);exe=guest(z,args.calls,args.cache_stress,args.trace_wave,args.fsync_every,args.scatter_workload,args.window_pages);native=sm.stock_init(z)
+        z=Path(tmp);exe=guest(z,args.calls,args.cache_stress,args.trace_wave,args.fsync_every,args.scatter_workload,args.window_pages,args.trace_budget);native=sm.stock_init(z)
         vs,rs=rg.payload();v=vs[0];r=rs[:2048*B];truth=bytearray(v)
         for e in range(args.calls):
             p=B*position(e,args.scatter_workload)
@@ -487,7 +491,7 @@ def run(args):
                     if cold_policy:entries.append(('cold-shadow' if cold_policy==2 else 'cold',0o100400,b'1',0,0))
                     if scatter:entries.append(('scatter',0o100400,b'1',0,0))
                     if args.cache_stress:entries.append(('cache-stress',0o100400,b'1',0,0))
-                    if args.trace_wave:entries.append(('trace',0o40755,b'',0,0))
+                    if args.trace_wave or args.trace_budget:entries.append(('trace',0o40755,b'',0,0))
                     entries+=stock if mode=='ntfs3'else [('rust_ntfs.ko',0o100400,roadko,0,0),
                         ('roadntfs-test-pin',0o100400,f['regpin'],0,0),('roadntfs-direct-pin',0o100400,digest,0,0),
                         ('roadntfs-direct-seed',0o100400,wire,0,0),('roadntfs-direct-rw-lab',0o100400,b'DIRECT-NTFS-LAB1',0,0)]
@@ -625,16 +629,28 @@ def run(args):
                         reopen_pair=pair_oracle(log2,0,pair)
                         reopen_bound=bound_oracle(log2,0,bound,ordinary_shadow)
                         reopen_raw=raw_oracle(log2,0,raw_stamp,ordinary_shadow)
-                    if args.trace_wave and args.output:
+                    if (args.trace_wave or args.trace_budget) and args.output:
                         evidence=args.output.with_name(args.output.stem+f'-{density}-{trial+1}-{mode}.trace.log')
                         evidence.write_text(log)
                     wave_trace=trace_wave_oracle(seed,f['ids'],log,args.calls) if args.trace_wave else None
+                    phases=None;budget_trace=None
+                    if mode!='ntfs3' and 'ORDINARY_COST ' in log:
+                        phases=kv(log,'ORDINARY_COST');phases['metadata']=[kv(log,f'ORDINARY_COST_PHASE_{i}') for i in range(3)]
+                        assert phases['epochs']==nb
+                        assert sum(x['prepare_ns'] for x in phases['metadata'])==counters['prepare_ns']
+                        assert sum(x['apply_ns'] for x in phases['metadata'])==counters['metadata_ns']
+                        assert sum(phases[k] for k in ('scope_ns','map_ns','guard_ns','stamp_ns','data_ns','times_ns'))<=phases['total_ns']
+                        assert all(sum(x[k] for k in ('pre_ns','transport_ns','flush_ns','post_ns'))<=x['apply_ns'] for x in phases['metadata'])
+                    if args.trace_budget:
+                        spec=importlib.util.spec_from_file_location('budget_trace',HERE.parent/'standard-ordinary-cost'/'trace.py')
+                        btrace=importlib.util.module_from_spec(spec);spec.loader.exec_module(btrace)
+                        budget_trace=btrace.analyze(sys.modules[__name__],seed,f['ids'],log,args.calls,args.fsync_every,mode!='ntfs3')
                     cpu,block=collect(log)
                     row=dict(case=density,trial=trial+1,mode=mode,order=order,calls=args.calls,status='verified',fsync_calls=len(fs),scatter_workload=args.scatter_workload,window_pages=args.window_pages,scatter=scatter_stats,reopen_scatter=reopen_scatter,
                         exact_image=mode!='ntfs3',native_readonly=True,direct_reopen=mode!='ntfs3',
                         seed_sha256=sha(seed),postimage_sha256=sha(raw),module_sha256=sha(roadko if mode!='ntfs3'else stock[-1][2]),
                         guest_sha256=sha(exe),source_bytes=args.calls*4*B,pwrite_ns=[x[1]for x in measured],fsync_ns=fs,
-                        effect=e,counters=counters,validation=kv(log,'STANDARD_VALIDATION')if mode!='ntfs3'else None,meta=meta,reopen=reopen,locator=locator,reopen_locator=reopen_locator,projection=projection,reopen_projection=reopen_projection,ordinary=ordinary_stats,reopen_ordinary=reopen_ordinary,pair=pair_stats,reopen_pair=reopen_pair,bound=bound_stats,reopen_bound=reopen_bound,raw_stamp=raw_stats,reopen_raw_stamp=reopen_raw,wave=wave_stats,reopen_wave=reopen_wave,compiled=compiled_stats,reopen_compiled=reopen_compiled,wave_trace=wave_trace,cache_stress=args.cache_stress,cold_gate=cold_gate,reopen_cold=reopen_cold,read_window=win,reopen_window=win_reopen,second_session=second,cpu=cpu,block_ms=block,**io)
+                        effect=e,counters=counters,validation=kv(log,'STANDARD_VALIDATION')if mode!='ntfs3'else None,meta=meta,reopen=reopen,locator=locator,reopen_locator=reopen_locator,projection=projection,reopen_projection=reopen_projection,ordinary=ordinary_stats,reopen_ordinary=reopen_ordinary,pair=pair_stats,reopen_pair=reopen_pair,bound=bound_stats,reopen_bound=reopen_bound,raw_stamp=raw_stats,reopen_raw_stamp=reopen_raw,wave=wave_stats,reopen_wave=reopen_wave,compiled=compiled_stats,reopen_compiled=reopen_compiled,wave_trace=wave_trace,phase_budget=phases,budget_trace=budget_trace,cache_stress=args.cache_stress,cold_gate=cold_gate,reopen_cold=reopen_cold,read_window=win,reopen_window=win_reopen,second_session=second,cpu=cpu,block_ms=block,**io)
                     rows.append(row);print('DIRECT_NATIVE_ROW '+json.dumps(row),flush=True)
                     if args.output:args.output.write_text(json.dumps(rows,indent=2)+'\n')
         print(json.dumps(rows,indent=2))
@@ -644,6 +660,7 @@ if __name__=='__main__':
     p.add_argument('--baseline',type=Path);p.add_argument('--modes',nargs='+',choices=['road','ntfs3','baseline','local','shadow','project','project-shadow','ordinary','ordinary-shadow','ordinary-pair','ordinary-pair-shadow','ordinary-bound','ordinary-bound-shadow','ordinary-bound-pair','ordinary-bound-pair-shadow','ordinary-raw','ordinary-raw-shadow','ordinary-raw-pair','ordinary-raw-pair-shadow','ordinary-wave','ordinary-wave-shadow','ordinary-compiled-wave','ordinary-compiled-wave-shadow','ordinary-compiled-pair','ordinary-compiled-pair-shadow','ordinary-scatter','ordinary-scatter-shadow','ordinary-scatter-cold','ordinary-scatter-cold-shadow','ordinary-scatter-compiled-wave','ordinary-scatter-compiled-wave-shadow','ordinary-scatter-window','ordinary-scatter-window-shadow'],default=['road','ntfs3'])
     p.add_argument('--scatter-workload',action='store_true');p.add_argument('--fsync-every',type=int,default=1);p.add_argument('--window-pages',type=int,default=2048);p.add_argument('--calls',type=int,default=64);p.add_argument('--trials',type=int,default=1)
     p.add_argument('--trace-wave',action='store_true',help='trace real block request issue/complete ordering for small proof workload')
+    p.add_argument('--trace-budget',action='store_true',help='matched ordinary/stock request trace, separate proof only, <=8 writes')
     p.add_argument('--cache-stress',action='store_true',help='evict clean guest caches between successful fsyncs, proof only')
     p.add_argument('--continue-vm-timeout',action='store_true',help='record timed-out arm and continue; no performance value for that arm')
     p.add_argument('--second-session',action='store_true');p.add_argument('--output',type=Path);run(p.parse_args())
