@@ -1,0 +1,99 @@
+[
+  {
+    "file": 64,
+    "parent": 5,
+    "root_value_len": 56,
+    "target_group_lcn": 20,
+    "parent_group_lcn": 5,
+    "index_runs": [
+      [
+        0,
+        4101,
+        1
+      ]
+    ],
+    "index_blocks": 1,
+    "upcase_sha256": "41c26bc7a12bdaeb26025c93118697c7e3ef81ee048b00fe5cce2a472e0e0742",
+    "case": "sparse",
+    "seed_sha256": "5e8ae485436e8ca25303ea1c224d7783453bd1c4b188d4af90519c0967e35d27",
+    "location": {
+      "node": 0,
+      "dup_offset": 2544,
+      "keys": 25,
+      "depth": 2,
+      "seed_fn_data_size": 0,
+      "seed_index_data_size": 16777216,
+      "actual_data_size": 16777216,
+      "crosses_trailer": true
+    },
+    "second": {
+      "node": 0,
+      "dup_offset": 2544,
+      "keys": 25,
+      "depth": 2,
+      "seed_fn_data_size": 16777216,
+      "seed_index_data_size": 16777216,
+      "actual_data_size": 16777216,
+      "crosses_trailer": true
+    },
+    "lcn": 4101,
+    "compared_bytes": 24576,
+    "tree_keys": 25,
+    "depth": 2,
+    "two_re_admissions": true,
+    "native_data_readback": true,
+    "native_log_unchanged": true,
+    "whole_seed_unchanged": true
+  },
+  {
+    "file": 64,
+    "parent": 5,
+    "root_value_len": 160,
+    "target_group_lcn": 20,
+    "parent_group_lcn": 5,
+    "index_runs": [
+      [
+        0,
+        4101,
+        1
+      ],
+      [
+        1,
+        22527,
+        51
+      ]
+    ],
+    "index_blocks": 52,
+    "upcase_sha256": "41c26bc7a12bdaeb26025c93118697c7e3ef81ee048b00fe5cce2a472e0e0742",
+    "case": "dense",
+    "seed_sha256": "356b23711d6925dced8bcb5918fc9d6a95b9ef9f2b7f4fc9c219c4091d1c442c",
+    "location": {
+      "node": 51,
+      "dup_offset": 2024,
+      "keys": 1049,
+      "depth": 3,
+      "seed_fn_data_size": 0,
+      "seed_index_data_size": 16777216,
+      "actual_data_size": 16777216,
+      "crosses_trailer": true
+    },
+    "second": {
+      "node": 51,
+      "dup_offset": 2024,
+      "keys": 1049,
+      "depth": 3,
+      "seed_fn_data_size": 16777216,
+      "seed_index_data_size": 16777216,
+      "actual_data_size": 16777216,
+      "crosses_trailer": true
+    },
+    "lcn": 22577,
+    "compared_bytes": 442368,
+    "tree_keys": 1049,
+    "depth": 3,
+    "two_re_admissions": true,
+    "native_data_readback": true,
+    "native_log_unchanged": true,
+    "whole_seed_unchanged": true
+  }
+]
