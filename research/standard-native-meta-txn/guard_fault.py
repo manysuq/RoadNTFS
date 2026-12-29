@@ -109,7 +109,7 @@ def main(args):
                     assert stats['metadata_pages']==(4 if closing else 0)+(2 if flush else 1),stats
                     native=base.kv(log,'DIRECT_NATIVE_META_SUMMARY')
                     if typed:
-                        assert native['enabled']==1 and native['state']==3 and native['prepares']==(3 if closing else 1) and native['commits']==(2 if closing else 0) and native['aborts']==1,native
+                        assert native['enabled']==1 and native['state']==3 and native['prepares']==(3 if closing else 1) and native['commits']==(2 if closing else 0) and native['aborts']==1 and native['shadows']==((3 if closing else 1) if shadow else 0),native
                     else:assert native['enabled']==0,native
                     cohort=None
                     if 'DIRECT_OWNED_COHORT_SUMMARY ' in log:

@@ -80,3 +80,52 @@ All 16 existing and new pure Rust tests passed for the same generated
 module (old FILE/INDX/guard/full proof tests, wrong/reused/wrapped lease
 and terminal poison, exact no partial publication for invalid second
 coordinate, disjoint ownership range checks). [Pure tests](results/host-tests.txt).
+
+## Final proof workloads (before timing)
+
+Final module SHA-256
+`a8d2d76dc2ac480a8d08f25e1947ca06e3c56c2b1115cc014220426e7aac10c2`.
+Same initial admitted immutable seed, native records, control log and actual
+DATA contents. Both namespaces and every successful Road run separately
+verify full raw physical postimage, native read-only re-open, original-pin
+ordinary clean re-open. Independent copy shadow has its own complete
+expected bytes (2,475,806 B sparse namespace / 3,734,630 B dense), old native
+before-copy state and full decoded predecessor/successor shadow. Each
+successful shadow transaction verified its exact typed before/after pair,
+full original decoded pair, and all five byte-comparison checkpoints on
+both actual private cohorts. No copy- or owner-shadow transaction is
+accepted after failed checks. All clean closes and empty reopens have no
+pending token and no mutable C alias in owned mode.
+
+| Proof workload | Verified arms | Owner + copy commits | Full independent cohort equality checks |
+|---|---:|---:|---:|
+| 64 writes, one fsync each | 2 | 132 | 660 |
+| 64 scattered writes, fsync per 4 | 2 | 36 | 180 |
+| 8 writes with clean cache eviction after each fsync | 2 | 20 | 100 |
+| Two distinct changed clean sessions, 1 write each | 2 | 12 | 60 |
+| **Total (not counting initial smoke)** | **8** | **200** | **1000** |
+
+Each count also has the independent old fully decoded DIRTY/TIMES/CLEAN
+producer; complete native raw images passed independent model. These 1000
+comparisons are exact **private cohort comparisons** (not 1000 physical
+media reads); the unchanged actual current-scope and predecessor/successor
+checks are in addition. This is measured equivalence in the admitted
+fixture, not a proof for arbitrary native allocation/namespace changes.
+[Separate-session shadow](results/shadow-second.json) ·
+[cache eviction](results/cache-stress.json) · [g1 full shadow](results/shadow-g1.json) ·
+[g4 full shadow](results/shadow-g4.json).
+
+Physical request traces now compare all three Road modes on exactly the
+same 8-pwrite workload and both namespaces. All 12/12 arms verified; no
+trace overflow or raw-model deviation. For **each** mode in **each**
+namespace: g1 exactly 103 entries, 416 written sectors, 10 flushes; g4
+exactly 49 entries, 320 sectors, 4 flushes. Every DATA request completed
+before either timestamp home was issued; both FILE and INDX requests were
+in flight before first metadata completion in all 60 observed timestamps
+(20 each old, copy and owner mode), followed by final checked flush and ACK.
+Guard dirty fence completed before first DATA. No changed actual write
+paths/counts/order or fallback due to borrowing the predecessor.
+These are traced proof cases, not speed samples.
+[Trace g1](results/trace-g1.json) · [intervals](results/trace-g1-summary.json)
+
+[Trace g4](results/trace-g4.json) · [intervals](results/trace-g4-summary.json)
