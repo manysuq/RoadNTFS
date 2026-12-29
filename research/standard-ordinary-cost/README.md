@@ -216,3 +216,48 @@ The 11 existing pure Rust semantic tests also passed for the generated
 instrumented source (`rustc --edition=2021 -O -Clinker-features=-lld --test
 .../direct_native/lib.rs`, using the cloud's available BFD linker for this
 userspace test only). [Test log](results/host-tests.txt).
+
+## Instrumentation overhead sanity control
+
+To check the diagnostic clock reads are not a new systematic slowdown, compare
+this stage to the exact earlier #90 uninstrumented binary (`stage.py` from
+`standard-cold-census`, module SHA-256
+`ec0b01c478182996c6c940ff5478c7e172a667ca60858d301eacf14e6ce0d114`).
+The profile module SHA-256 is
+`44695dc82dc9cca0b18d19ab92ccc948b5ade8bda365182819950c6d3eb6c9b0`.
+Same executable for both arms, same flags and existing scatter+compiled+wave
+semantics; the runner's `-reference` mode selects only the old module.
+
+```sh
+# REF is a separate build of the uninstrumented #90 stage
+for i in 1 4; do
+  python3 -B "$w" --module "$OUT/rust_ntfs.ko" --baseline "$REF/rust_ntfs.ko" --density sparse dense --modes ordinary-scatter-compiled-wave ordinary-scatter-compiled-wave-reference --calls 64 --fsync-every "$i" --scatter-workload --trials 2 --output "instrument-control-g$i.json"
+  python3 -B research/standard-ordinary-cost/instrument_report.py "instrument-control-g$i.json" --group "$i"
+done
+```
+
+All 16 additional arms passed raw equality + both clean read-only and original
+pin rereads, with eight counterbalanced two-arm pairs. Profiled minus
+uninstrumented warm time (ms):
+
+| Workload | Sparse trial 1 / 2 | Dense trial 1 / 2 |
+|---|---:|---:|
+| Every write fsync | +0.46 / −16.62 | −1.86 / −26.49 |
+| Every 4 writes fsync | −12.79 / +4.44 | −4.62 / −10.79 |
+
+Profiling is not consistently slower in these controls, and especially not by
+the entire stock gap. That does NOT establish zero overhead, and certainly
+is not an optimization benefit of the added timers: the profile-only change
+cannot explain these randomly opposing magnitudes as improved algorithms.
+The virtual host and run order cause real variance; retain every pair. A more
+precise CPU/physical-device attribution would require another controlled
+host and many more repetitions, not subtracting cross-run medians.
+
+[Single-fsync control](results/instrument-control-g1.json) · [summary](results/instrument-control-g1-summary.json)
+
+[Grouped control](results/instrument-control-g4.json) · [summary](results/instrument-control-g4-summary.json)
+
+Final evidence: 32 already-checked matched stock/ordinary timing arms, 16
+instrumentation-control arms, 8 trace-only arms, 6 actual virtual error
+cases, 11 pure semantic tests. All passed the relevant independent oracle.
+No faster default or new durability/recovery feature is claimed.

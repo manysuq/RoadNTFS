@@ -1,0 +1,66 @@
+{
+  "sparse": {
+    "pairs": [
+      {
+        "trial": 1,
+        "order": [
+          "ordinary-scatter-compiled-wave",
+          "ordinary-scatter-compiled-wave-reference"
+        ],
+        "profile_ms": 115.6925,
+        "reference_ms": 115.2357,
+        "profile_over_reference": 1.004,
+        "profile_minus_reference_ms": 0.4568,
+        "steady_fsync_profile_ms": 1.1787,
+        "steady_fsync_reference_ms": 1.2243
+      },
+      {
+        "trial": 2,
+        "order": [
+          "ordinary-scatter-compiled-wave-reference",
+          "ordinary-scatter-compiled-wave"
+        ],
+        "profile_ms": 109.1747,
+        "reference_ms": 125.7915,
+        "profile_over_reference": 0.8679,
+        "profile_minus_reference_ms": -16.6168,
+        "steady_fsync_profile_ms": 1.0731,
+        "steady_fsync_reference_ms": 1.1909
+      }
+    ],
+    "profile_sha256": "44695dc82dc9cca0b18d19ab92ccc948b5ade8bda365182819950c6d3eb6c9b0",
+    "reference_sha256": "ec0b01c478182996c6c940ff5478c7e172a667ca60858d301eacf14e6ce0d114"
+  },
+  "dense": {
+    "pairs": [
+      {
+        "trial": 1,
+        "order": [
+          "ordinary-scatter-compiled-wave-reference",
+          "ordinary-scatter-compiled-wave"
+        ],
+        "profile_ms": 111.8863,
+        "reference_ms": 113.7453,
+        "profile_over_reference": 0.9837,
+        "profile_minus_reference_ms": -1.859,
+        "steady_fsync_profile_ms": 1.1947,
+        "steady_fsync_reference_ms": 1.1696
+      },
+      {
+        "trial": 2,
+        "order": [
+          "ordinary-scatter-compiled-wave",
+          "ordinary-scatter-compiled-wave-reference"
+        ],
+        "profile_ms": 103.7179,
+        "reference_ms": 130.2123,
+        "profile_over_reference": 0.7965,
+        "profile_minus_reference_ms": -26.4943,
+        "steady_fsync_profile_ms": 1.0467,
+        "steady_fsync_reference_ms": 1.2058
+      }
+    ],
+    "profile_sha256": "44695dc82dc9cca0b18d19ab92ccc948b5ade8bda365182819950c6d3eb6c9b0",
+    "reference_sha256": "ec0b01c478182996c6c940ff5478c7e172a667ca60858d301eacf14e6ce0d114"
+  }
+}

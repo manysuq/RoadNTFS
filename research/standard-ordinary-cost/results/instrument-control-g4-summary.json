@@ -1,0 +1,66 @@
+{
+  "sparse": {
+    "pairs": [
+      {
+        "trial": 1,
+        "order": [
+          "ordinary-scatter-compiled-wave",
+          "ordinary-scatter-compiled-wave-reference"
+        ],
+        "profile_ms": 59.28,
+        "reference_ms": 72.0668,
+        "profile_over_reference": 0.8226,
+        "profile_minus_reference_ms": -12.7868,
+        "steady_fsync_profile_ms": 1.2863,
+        "steady_fsync_reference_ms": 1.9426
+      },
+      {
+        "trial": 2,
+        "order": [
+          "ordinary-scatter-compiled-wave-reference",
+          "ordinary-scatter-compiled-wave"
+        ],
+        "profile_ms": 64.094,
+        "reference_ms": 59.6497,
+        "profile_over_reference": 1.0745,
+        "profile_minus_reference_ms": 4.4443,
+        "steady_fsync_profile_ms": 1.7332,
+        "steady_fsync_reference_ms": 1.4081
+      }
+    ],
+    "profile_sha256": "44695dc82dc9cca0b18d19ab92ccc948b5ade8bda365182819950c6d3eb6c9b0",
+    "reference_sha256": "ec0b01c478182996c6c940ff5478c7e172a667ca60858d301eacf14e6ce0d114"
+  },
+  "dense": {
+    "pairs": [
+      {
+        "trial": 1,
+        "order": [
+          "ordinary-scatter-compiled-wave-reference",
+          "ordinary-scatter-compiled-wave"
+        ],
+        "profile_ms": 58.3108,
+        "reference_ms": 62.9325,
+        "profile_over_reference": 0.9266,
+        "profile_minus_reference_ms": -4.6216,
+        "steady_fsync_profile_ms": 1.2364,
+        "steady_fsync_reference_ms": 1.4796
+      },
+      {
+        "trial": 2,
+        "order": [
+          "ordinary-scatter-compiled-wave",
+          "ordinary-scatter-compiled-wave-reference"
+        ],
+        "profile_ms": 58.0269,
+        "reference_ms": 68.8189,
+        "profile_over_reference": 0.8432,
+        "profile_minus_reference_ms": -10.792,
+        "steady_fsync_profile_ms": 1.4266,
+        "steady_fsync_reference_ms": 1.4396
+      }
+    ],
+    "profile_sha256": "44695dc82dc9cca0b18d19ab92ccc948b5ade8bda365182819950c6d3eb6c9b0",
+    "reference_sha256": "ec0b01c478182996c6c940ff5478c7e172a667ca60858d301eacf14e6ce0d114"
+  }
+}
