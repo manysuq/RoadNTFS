@@ -310,3 +310,114 @@ mod plan_tests{
     }
 }
 
+
+/// Exact prepared two-page transition. This pure output is not disk I/O or
+/// a grant to write; a separate lab state machine must validate phase,
+/// compare current predecessor, await checked completion and flush.
+#[derive(Clone,Copy)]
+#[repr(C)]
+pub struct MetaDelta{pub physical:u64,pub offset:u64,pub after:[u8;GROUP]}
+impl MetaDelta{pub const EMPTY:Self=Self{physical:0,offset:0,after:[0;GROUP]};}
+#[derive(Clone,Copy,Debug,Eq,PartialEq)]
+pub enum Phase{SetDirty,Times(super::Times),ClearDirty}
+pub struct CandidateWorkspace<'a>{
+    seed_blocks:[MaybeUninit<Block<'a>>;MAX_INDEX],
+    current_blocks:[MaybeUninit<Block<'a>>;MAX_INDEX],
+    future_blocks:[MaybeUninit<Block<'a>>;MAX_INDEX],
+    parent:super::parent::Workspace,guard:super::GuardWorkspace,
+    slots:super::parent::CandidateSlots,guard_next:[u8;GROUP],
+}
+impl CandidateWorkspace<'_>{
+    pub const EMPTY:Self=Self{seed_blocks:[MaybeUninit::uninit();MAX_INDEX],
+        current_blocks:[MaybeUninit::uninit();MAX_INDEX],future_blocks:[MaybeUninit::uninit();MAX_INDEX],
+        parent:super::parent::Workspace::EMPTY,guard:super::GuardWorkspace::EMPTY,
+        slots:super::parent::CandidateSlots::EMPTY,guard_next:[0;GROUP]};
+}
+fn group_region(mft:Region,id:u32)->Result<Region>{
+    let rel=id as usize/4*GROUP;
+    require(rel.checked_add(GROUP).is_some_and(|x|x<=mft.len),Error::Shape)?;
+    Ok(Region{start:mft.start+rel,len:GROUP})
+}
+fn full_group(b:&[u8],r:Region)->Result<&[u8;GROUP]>{
+    r.bytes(b).try_into().map_err(|_|Error::Shape)
+}
+fn physical_for(plan:&[ReadSpan],r:Region)->Result<u64>{
+    let begin=r.start as u64;let end=begin.checked_add(r.len as u64).ok_or(Error::Shape)?;
+    require(r.len==GROUP,Error::Shape)?;
+    let mut found=None;
+    for p in plan{
+        let last=p.offset.checked_add(p.bytes).ok_or(Error::Shape)?;
+        if p.offset<=begin&&end<=last{
+            require(found.is_none(),Error::Identity)?;
+            found=Some(p.physical.checked_add(begin-p.offset).ok_or(Error::Shape)?);
+        }
+    }
+    let off=found.ok_or(Error::Identity)?;
+    require(off%GROUP as u64==0&&off.checked_add(GROUP as u64).is_some_and(|n|n<=VOLUME),Error::Identity)?;
+    Ok(off)
+}
+fn fill_delta(out:&mut MetaDelta,plan:&[ReadSpan],r:Region,bytes:&[u8;GROUP])->Result<()>{
+    out.physical=physical_for(plan,r)?;out.offset=r.start as u64;
+    out.after.copy_from_slice(bytes);Ok(())
+}
+/// Prepare successor from the *validated current* buffer and exact plan
+/// already reobserved by the caller under its exclusive serializer. Every
+/// changed byte is independently constrained by #80/#81 candidate logic.
+/// The caller must not pass a guessed predecessor or a stale USA value;
+/// a full #82 current admission first, complete exact live comparison on
+/// each later admission, and actual successor readback before advancing
+/// the private expected cohort are mandatory. No parent-resident I30 path.
+pub fn prepare_pair<'a>(seed:&'a[u8],current:&'a[u8],layout:Layout,plan:&[ReadSpan],
+    phase:Phase,w:&mut CandidateWorkspace<'a>,out:&mut[MetaDelta;2])->Result<()>{
+    require(current.len()==seed.len()&&!plan.is_empty()&&plan.len()<=MAX_PLAN,Error::Shape)?;
+    let shape=Shape::parse(seed)?;require(shape.layout==layout,Error::Identity)?;
+    let shape2=Shape::parse(current)?;
+    require(shape2.layout==layout&&shape2.fields==shape.fields&&shape2.index_start==shape.index_start&&
+        shape2.index_count==shape.index_count,Error::Identity)?;
+    let base=shape.snapshot(seed,&mut w.seed_blocks)?;
+    let cur=shape.snapshot(current,&mut w.current_blocks)?;
+    let [_,mft,_,_,mirror,_,_,_]=shape.fields;
+    let guard=group_region(mft,3)?;
+    let sg=full_group(seed,guard)?;let cg=full_group(current,guard)?;
+    super::check_guard_in(sg,cg,cur.mirror,phase!=Phase::SetDirty,&mut w.guard)?;
+    match phase{
+        Phase::SetDirty|Phase::ClearDirty=>{
+            super::next_guard_in(sg,cg,cur.mirror,phase==Phase::ClearDirty,&mut w.guard,&mut w.guard_next)?;
+            fill_delta(&mut out[0],plan,guard,&w.guard_next)?;
+            fill_delta(&mut out[1],plan,mirror,&w.guard_next)?;
+            require(out[0].physical==super::u64le(base.boot,48)?*GROUP as u64&&
+                out[1].physical==super::u64le(base.boot,56)?*GROUP as u64,Error::Identity)?;
+        }
+        Phase::Times(t)=>{
+            let target=group_region(mft,layout.binding.file)?;
+            let root=group_region(mft,layout.binding.parent)?;
+            let b=super::parent::Snapshot{target:full_group(seed,target)?,parent:full_group(seed,root)?,
+                pages:base.index,upcase:base.upcase};
+            let c=super::parent::Snapshot{target:full_group(current,target)?,parent:full_group(current,root)?,
+                pages:cur.index,upcase:cur.upcase};
+            super::parent::next_in(b,c,layout.binding,t,&mut w.parent,&mut w.slots)?;
+            require(&w.slots.parent==c.parent,Error::Unsupported)?;
+            let(i,lcn)=w.slots.selected.ok_or(Error::Unsupported)?;
+            let(l,r)=shape.block(current,i)?;
+            let(l0,r0)=shape.block(seed,i)?;
+            require(l==lcn&&l0==l&&r==r0,Error::Identity)?;
+            for(j,x)in w.future_blocks[..cur.index.len()].iter_mut().enumerate(){
+                x.write(if j==i{Block{lcn,bytes:&w.slots.index}}else{cur.index[j]});
+            }
+            // All descriptors in this exact prefix were initialized above;
+            // successor references are scoped to this synchronous function.
+            let pages=unsafe{slice::from_raw_parts(w.future_blocks.as_ptr().cast::<Block<'_>>(),cur.index.len())};
+            let next=super::parent::Snapshot{target:&w.slots.target,parent:&w.slots.parent,pages,upcase:cur.upcase};
+            let checked=super::parent::admit_in(b,next,layout.binding,&mut w.parent)?;
+            require(checked.times==t&&matches!(checked.location,
+                super::parent::Location::External{vcn,lcn:l2,..}if vcn==i&&l2==lcn),Error::Changed)?;
+            fill_delta(&mut out[0],plan,target,&w.slots.target)?;
+            fill_delta(&mut out[1],plan,r,&w.slots.index)?;
+            require(out[1].physical==lcn.checked_mul(GROUP as u64).ok_or(Error::Shape)?,Error::Identity)?;
+        },
+    }
+    require(out[0].physical!=out[1].physical&&out[0].offset!=out[1].offset,Error::Identity)?;
+    for x in out{let r=Region{start:x.offset as usize,len:GROUP};require(r.bytes(current)!=x.after,Error::State)?;}
+    Ok(())
+}
+
