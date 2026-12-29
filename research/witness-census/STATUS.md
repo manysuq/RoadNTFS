@@ -106,3 +106,7 @@ remains the fallback for every unsupported or missing reference.
 These source-level observations support the proposed lifetime mechanism;
 they are not a run-time proof or benchmark. The restored cloud build and
 positive shadow controls are still required.
+
+## Completed resumed matrix
+
+The disposable cloud was restored and built successfully from the Pi commit. All 18 paired clean runs and both complete group-v-scalar shadow controls passed, with 14 exact whole Road-image byte oracles, 20 independent native readonly boots, and 14 unchanged clean Witness reopens. The full actual result is [RESULTS.md](RESULTS.md), backed by the per-pair files and final matrix marker. The candidate reduced dense census time consistently (about 15.5% median), but warmed end-to-end elapsed improvement was only 4.4% and noisy; sparse had no compelling benefit. The full live scope is unchanged. No atomic durability claim or production change.
