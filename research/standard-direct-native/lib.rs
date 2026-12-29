@@ -32,29 +32,38 @@ struct File{
     number:u32,sequence:u16,
 }
 impl File{
+    const EMPTY:Self=Self{decoded:[0;RECORD],usa:0,tag:0,first:0,used:0,number:0,sequence:0};
     fn parse(raw:&[u8])->Result<Self>{Self::parse_kind(raw,1)}
     fn parse_kind(raw:&[u8],flags:u16)->Result<Self>{
-        require(flags==1||flags==3,Error::Identity)?;
-        let mut d:[u8;RECORD]=raw.try_into().map_err(|_|Error::Shape)?;
+        let mut out=Self::EMPTY;
+        Self::parse_kind_into(raw,flags,&mut out)?;
+        Ok(out)
+    }
+    fn parse_kind_into(raw:&[u8],flags:u16,out:&mut Self)->Result<()>{
+        require((flags==1||flags==3)&&raw.len()==RECORD,Error::Identity)?;
+        out.decoded.copy_from_slice(raw);
+        let d=&mut out.decoded;
         require(&d[..4]==b"FILE",Error::Shape)?;
-        let usa=usize::from(u16le(&d,4)?);
-        let seq=u16le(&d,16)?;
-        let first=usize::from(u16le(&d,20)?);
-        let used=u32le(&d,24)? as usize;
+        let usa=usize::from(u16le(d,4)?);
+        let seq=u16le(d,16)?;
+        let first=usize::from(u16le(d,20)?);
+        let used=u32le(d,24)? as usize;
         // NTFS 3.1 record number at +44 must not overlap the USA.
-        require(u16le(&d,6)?==3&&usa>=48&&usa%2==0&&usa+6<=first&&
+        require(u16le(d,6)?==3&&usa>=48&&usa%2==0&&usa+6<=first&&
             first%8==0&&first<=RECORD-4&&used>=first+4&&used<=RECORD&&
-            u32le(&d,28)? as usize==RECORD,Error::Shape)?;
-        require(seq!=0&&u16le(&d,22)?==flags&&u64le(&d,32)?==0,Error::Identity)?;
-        let tag=u16le(&d,usa)?;
+            u32le(d,28)? as usize==RECORD,Error::Shape)?;
+        require(seq!=0&&u16le(d,22)?==flags&&u64le(d,32)?==0,Error::Identity)?;
+        let tag=u16le(d,usa)?;
         require(tag!=0&&tag!=u16::MAX,Error::Fixup)?;
         for (i,t) in [510usize,1022].into_iter().enumerate(){
-            require(u16le(&d,t)?==tag,Error::Fixup)?;
-            let replaced=u16le(&d,usa+2+2*i)?;
-            w16(&mut d,t,replaced);
+            require(u16le(d,t)?==tag,Error::Fixup)?;
+            let replaced=u16le(d,usa+2+2*i)?;
+            w16(d,t,replaced);
         }
-        let number=u32le(&d,44)?;
-        Ok(Self{decoded:d,usa,tag,first,used,number,sequence:seq})
+        let number=u32le(d,44)?;
+        out.usa=usa;out.tag=tag;out.first=first;out.used=used;
+        out.number=number;out.sequence=seq;
+        Ok(())
     }
     fn attrs(&self,mut visit:impl FnMut(usize,u32,&[u8])->Result<()>)->Result<()> {
         let d=&self.decoded;let mut pos=self.first;
@@ -209,8 +218,23 @@ fn guard_pair(seed:&[u8;GROUP],primary:&[u8;GROUP],mirror:&[u8;GROUP],dirty:bool
     c.compare_except(&b,at,2)?;
     Ok((c,at))
 }
+/// Caller-owned scratch for exact guard admission without several File
+/// value copies on the kernel stack. Convenience functions remain research.
+pub struct GuardWorkspace {base:File,current:File}
+impl GuardWorkspace{pub const EMPTY:Self=Self{base:File::EMPTY,current:File::EMPTY};}
+pub fn check_guard_in(seed:&[u8;GROUP],primary:&[u8;GROUP],mirror:&[u8;GROUP],dirty:bool,
+    w:&mut GuardWorkspace)->Result<()>{
+    require(primary==mirror&&primary[..3*RECORD]==seed[..3*RECORD],Error::Changed)?;
+    File::parse_kind_into(&seed[3*RECORD..],1,&mut w.base)?;
+    File::parse_kind_into(&primary[3*RECORD..],1,&mut w.current)?;
+    let at=w.base.volume()?;
+    require(u16le(&w.base.decoded,at)?==0&&w.current.volume()?==at,Error::State)?;
+    require(u16le(&w.current.decoded,at)?==u16::from(dirty),Error::State)?;
+    w.current.compare_except(&w.base,at,2)
+}
 pub fn check_guard(seed:&[u8;GROUP],primary:&[u8;GROUP],mirror:&[u8;GROUP],dirty:bool)->Result<()>{
-    guard_pair(seed,primary,mirror,dirty).map(|_|())
+    let mut w=GuardWorkspace::EMPTY;
+    check_guard_in(seed,primary,mirror,dirty,&mut w)
 }
 /// Proposed next in-memory image for each mirrored native guard. The caller
 /// must independently establish the quiescent runtime conditions for

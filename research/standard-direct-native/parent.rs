@@ -73,7 +73,7 @@ impl Name{
     }
 }
 struct Target{
-    file:File,si:usize,fn_dup:usize,name:Name,dup:[u8;56],
+    si:usize,fn_dup:usize,name:Name,dup:[u8;56],
     canonical:[u8;56],times:Times,
 }
 
@@ -91,7 +91,7 @@ fn attr_name(a:&[u8],want:&[u8],floor:usize,limit:usize)->Result<()>{
     require(off>=floor&&off%2==0&&off<=limit&&n<=limit-off&&
             a.get(off..off+n)==Some(want),Error::Shape)
 }
-fn target(file:File,b:Binding)->Result<Target>{
+fn target(file:&File,b:Binding)->Result<Target>{
     let si=file.si(b.file,b.file_seq)?;
     let mut found=None;let mut size=None;
     // This profile deliberately keeps ordinary archived files only,
@@ -124,12 +124,14 @@ fn target(file:File,b:Binding)->Result<Target>{
     w64(&mut canonical,32,alloc);w64(&mut canonical,40,len);
     canonical[48..52].copy_from_slice(&file.decoded[si+24..si+28]);
     let times=Times{mtime:u64le(&file.decoded,si)?,ctime:u64le(&file.decoded,si+8)?};
-    Ok(Target{file,si,fn_dup,name,dup,canonical,times})
+    Ok(Target{si,fn_dup,name,dup,canonical,times})
 }
-fn file_group(seed:&[u8;GROUP],cur:&[u8;GROUP],number:u32,flags:u16)->Result<(File,File)>{
+fn file_group_into(seed:&[u8;GROUP],cur:&[u8;GROUP],number:u32,flags:u16,
+    base:&mut File,current:&mut File)->Result<()>{
     let at=(number as usize%4)*RECORD;
     require(seed[..at]==cur[..at]&&seed[at+RECORD..]==cur[at+RECORD..],Error::Changed)?;
-    Ok((File::parse_kind(&seed[at..at+RECORD],flags)?,File::parse_kind(&cur[at..at+RECORD],flags)?))
+    File::parse_kind_into(&seed[at..at+RECORD],flags,base)?;
+    File::parse_kind_into(&cur[at..at+RECORD],flags,current)
 }
 fn file_eq(a:&File,b:&File,fields:&[(usize,usize)])->Result<()>{
     require(a.usa==b.usa&&a.first==b.first&&a.used==b.used&&
@@ -180,8 +182,8 @@ impl<'a> View<'a>{
     fn u64(self,at:usize)->Result<u64>{Ok(u64::from_le_bytes(self.array(at)?))}
 }
 
-struct Parent{file:File,root_off:usize,root_len:usize}
-impl Parent{
+struct Parent<'a>{file:&'a File,root_off:usize,root_len:usize}
+impl Parent<'_>{
     fn root(&self)->View<'_>{View::plain(&self.file.decoded[self.root_off..self.root_off+self.root_len])}
 }
 fn validate_allocation(a:&[u8],pages:&[Block<'_>],b:Binding)->Result<()>{
@@ -214,7 +216,7 @@ fn validate_allocation(a:&[u8],pages:&[Block<'_>],b:Binding)->Result<()>{
     require(vcn==n&&pages.iter().enumerate().all(|(i,p)|pages[..i].iter().all(|q|q.lcn!=p.lcn)),Error::Identity)?;
     Ok(())
 }
-fn parent(file:File,pages:&[Block<'_>],b:Binding)->Result<Parent>{
+fn parent<'a>(file:&'a File,pages:&[Block<'_>],b:Binding)->Result<Parent<'a>>{
     require(file.number==b.parent&&file.sequence==b.parent_seq&&u16le(&file.decoded,18)?==1,Error::Identity)?;
     let mut root=None;let mut alloc=false;let mut bits=false;
     file.attrs(|pos,kind,a|{
@@ -272,7 +274,7 @@ fn node(view:View<'_>,header:usize)->Result<Node>{
             total==view.bytes.len().checked_sub(header).ok_or(Error::Shape)?&&flags<=1,Error::Shape)?;
     Ok(Node{first:header+off,end:header+used,internal:flags==1})
 }
-fn view_node<'a>(p:&'a Parent,pages:&'a[Block<'a>],id:usize)->Result<(View<'a>,Node)>{
+fn view_node<'a>(p:&'a Parent<'_>,pages:&'a[Block<'a>],id:usize)->Result<(View<'a>,Node)>{
     let(view,header)=if id==ROOT{(p.root(),16)}
         else{
             let b=pages.get(id).ok_or(Error::Shape)?;
@@ -305,7 +307,7 @@ struct Frame{node:usize,pos:usize,child_done:bool}
 struct Found{node:usize,dup:usize}
 #[derive(Clone,Copy,Debug,Eq,PartialEq)]
 struct Walk{found:Found,keys:usize,pages:usize,depth:usize}
-fn walk<'a>(p:&'a Parent,pages:&'a[Block<'a>],up:&[u8],target:&Name,b:Binding)->Result<Walk>{
+fn walk<'a>(p:&'a Parent<'_>,pages:&'a[Block<'a>],up:&[u8],target:&Name,b:Binding)->Result<Walk>{
     require(pages.len()<=MAX_NODES,Error::Unsupported)?;
     let(_,root)=view_node(p,pages,ROOT)?;
     let mut stack=[Frame{node:ROOT,pos:0,child_done:false};MAX_DEPTH];
@@ -345,7 +347,7 @@ fn walk<'a>(p:&'a Parent,pages:&'a[Block<'a>],up:&[u8],target:&Name,b:Binding)->
     require(visited[..pages.len()].iter().all(|x|*x),Error::Shape)?;
     Ok(Walk{found:found.ok_or(Error::Identity)?,keys,pages:pages.len(),depth:max_depth})
 }
-fn duplicate(p:&Parent,pages:&[Block<'_>],f:Found)->Result<[u8;56]>{
+fn duplicate(p:&Parent<'_>,pages:&[Block<'_>],f:Found)->Result<[u8;56]>{
     view_node(p,pages,f.node)?.0.array(f.dup)
 }
 fn compare_index(a:&Block<'_>,b:&Block<'_>,node_id:usize,dup:usize)->Result<()>{
@@ -360,16 +362,23 @@ fn compare_index(a:&Block<'_>,b:&Block<'_>,node_id:usize,dup:usize)->Result<()>{
     Ok(())
 }
 
-struct Checked{target:Target,parent:Parent,walk:Walk,admission:Admission}
-fn checked<'a>(seed:Snapshot<'a>,current:Snapshot<'a>,b:Binding)->Result<Checked>{
+/// Four caller-owned decoded FILE slots. Kernel integration must allocate
+/// this bounded workspace off-stack; the convenience wrappers are host-only.
+pub struct Workspace{target_seed:File,target_cur:File,parent_seed:File,parent_cur:File}
+impl Workspace{
+    pub const EMPTY:Self=Self{target_seed:File::EMPTY,target_cur:File::EMPTY,
+        parent_seed:File::EMPTY,parent_cur:File::EMPTY};
+}
+struct Checked{target:Target,root_off:usize,walk:Walk,admission:Admission}
+fn checked<'a>(seed:Snapshot<'a>,current:Snapshot<'a>,b:Binding,w:&mut Workspace)->Result<Checked>{
     b.check()?;check_upcase(seed.upcase,current.upcase)?;
     require(seed.pages.len()==current.pages.len(),Error::Changed)?;
-    let(t0,t1)=file_group(seed.target,current.target,b.file,1)?;
-    let old=target(t0,b)?;let now=target(t1,b)?;
+    file_group_into(seed.target,current.target,b.file,1,&mut w.target_seed,&mut w.target_cur)?;
+    let old=target(&w.target_seed,b)?;let now=target(&w.target_cur,b)?;
     require(old.si==now.si&&old.fn_dup==now.fn_dup&&old.name==now.name,Error::Changed)?;
-    file_eq(&old.file,&now.file,&[(old.si,16),(old.fn_dup,56)])?;
-    let(p0,p1)=file_group(seed.parent,current.parent,b.parent,3)?;
-    let prior=parent(p0,seed.pages,b)?;let cur=parent(p1,current.pages,b)?;
+    file_eq(&w.target_seed,&w.target_cur,&[(old.si,16),(old.fn_dup,56)])?;
+    file_group_into(seed.parent,current.parent,b.parent,3,&mut w.parent_seed,&mut w.parent_cur)?;
+    let prior=parent(&w.parent_seed,seed.pages,b)?;let cur=parent(&w.parent_cur,current.pages,b)?;
     require(prior.root_off==cur.root_off&&prior.root_len==cur.root_len,Error::Changed)?;
     let w0=walk(&prior,seed.pages,seed.upcase,&old.name,b)?;
     let w1=walk(&cur,current.pages,current.upcase,&now.name,b)?;
@@ -377,7 +386,7 @@ fn checked<'a>(seed:Snapshot<'a>,current:Snapshot<'a>,b:Binding)->Result<Checked
     let f=w1.found;
     let location=if f.node==ROOT {
         let at=prior.root_off+f.dup;
-        file_eq(&prior.file,&cur.file,&[(at,56)])?;
+        file_eq(prior.file,cur.file,&[(at,56)])?;
         Location::Resident{offset_in_file:at}
     }else{
         require(seed.parent==current.parent,Error::Changed)?;
@@ -400,10 +409,14 @@ fn checked<'a>(seed:Snapshot<'a>,current:Snapshot<'a>,b:Binding)->Result<Checked
     }
     let admission=Admission{initial_exact:unchanged,times:now.times,location,
         keys:w1.keys,pages:w1.pages,depth:w1.depth};
-    Ok(Checked{target:now,parent:cur,walk:w1,admission})
+    Ok(Checked{target:now,root_off:cur.root_off,walk:w1,admission})
+}
+pub fn admit_in<'a>(seed:Snapshot<'a>,current:Snapshot<'a>,b:Binding,w:&mut Workspace)->Result<Admission>{
+    Ok(checked(seed,current,b,w)?.admission)
 }
 pub fn admit<'a>(seed:Snapshot<'a>,current:Snapshot<'a>,b:Binding)->Result<Admission>{
-    Ok(checked(seed,current,b)?.admission)
+    let mut w=Workspace::EMPTY;
+    admit_in(seed,current,b,&mut w)
 }
 
 fn patch_indx(raw:&[u8;GROUP],node:usize,dup:usize,new:&[u8;56])->Result<[u8;GROUP]>{
@@ -434,24 +447,25 @@ fn patch_indx(raw:&[u8;GROUP],node:usize,dup:usize,new:&[u8;56])->Result<[u8;GRO
 /// target group, parent group, and optional single logical INDX block.
 pub fn next<'a>(seed:Snapshot<'a>,current:Snapshot<'a>,b:Binding,t:Times)->Result<Candidate>{
     check_time(t)?;
-    let Checked{mut target,mut parent,walk,..}=checked(seed,current,b)?;
+    let mut w=Workspace::EMPTY;
+    let Checked{target,root_off,walk,..}=checked(seed,current,b,&mut w)?;
     let mut dup=target.canonical;
     w64(&mut dup,8,t.mtime);w64(&mut dup,16,t.ctime);
-    w64(&mut target.file.decoded,target.si,t.mtime);
-    w64(&mut target.file.decoded,target.si+8,t.ctime);
-    target.file.decoded[target.fn_dup..target.fn_dup+56].copy_from_slice(&dup);
+    w64(&mut w.target_cur.decoded,target.si,t.mtime);
+    w64(&mut w.target_cur.decoded,target.si+8,t.ctime);
+    w.target_cur.decoded[target.fn_dup..target.fn_dup+56].copy_from_slice(&dup);
     let mut out=Candidate{target:*current.target,parent:*current.parent,index:None};
     let slot=(b.file as usize%4)*RECORD;
     // Parent DIR uses separately validated flags; target uses the original
     // FILE-only scope and never modifies attribute shape or allocation.
-    out.target[slot..slot+RECORD].copy_from_slice(&target.file.reseal()?);
+    out.target[slot..slot+RECORD].copy_from_slice(&w.target_cur.reseal()?);
     let f=walk.found;
     if f.node==ROOT{
-        let at=parent.root_off+f.dup;
-        require(at>=parent.file.first&&at<=parent.file.used&&56<=parent.file.used-at,Error::Shape)?;
-        parent.file.decoded[at..at+56].copy_from_slice(&dup);
+        let at=root_off+f.dup;
+        require(at>=w.parent_cur.first&&at<=w.parent_cur.used&&56<=w.parent_cur.used-at,Error::Shape)?;
+        w.parent_cur.decoded[at..at+56].copy_from_slice(&dup);
         let slot=(b.parent as usize%4)*RECORD;
-        out.parent[slot..slot+RECORD].copy_from_slice(&parent.file.reseal()?);
+        out.parent[slot..slot+RECORD].copy_from_slice(&w.parent_cur.reseal()?);
     }else{
         let block=current.pages.get(f.node).ok_or(Error::Shape)?;
         out.index=Some(IndexDelta{vcn:f.node,lcn:block.lcn,bytes:patch_indx(block.bytes,f.node,f.dup,&dup)?});

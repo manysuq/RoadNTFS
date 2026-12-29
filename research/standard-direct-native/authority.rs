@@ -3,7 +3,7 @@
 //! Exact protected named identity is only root FILE 5's $I30 INDEX_ALLOCATION.
 //! This pure gate consumes coherent externally captured bytes and a trusted
 //! seed hash. It cannot provide locking, block I/O or durable write authority.
-use super::{parent::{self,Admission,Binding,Block},check_guard,require,u16le,u32le,u64le,Error,Result,GROUP,RECORD};
+use super::{parent::{self,Admission,Binding,Block},check_guard_in,GuardWorkspace,require,u16le,u32le,u64le,Error,Result,GROUP,RECORD};
 const DATA:u32=0x80;
 const BITMAP:u32=0xb0;
 const INDEX_ALLOC:u32=0xa0;
@@ -331,8 +331,12 @@ fn map_mft_group(spans:&[Span],id:u32)->Result<u64>{
 /// with a caller-provided bounded heap span workspace and 1KiB FILE scratch.
 /// Caller must also retain the existing #74 admission and exact control
 /// checks. This proof neither samples media nor grants a write or clean flag.
+/// Reusable caller-owned decoded FILE workspaces; allocate off-stack.
+pub struct Workspace{guard:GuardWorkspace,parent:parent::Workspace}
+impl Workspace{pub const EMPTY:Self=Self{guard:GuardWorkspace::EMPTY,parent:parent::Workspace::EMPTY};}
+
 pub fn audit(pinned:&PinnedSeed<'_>,cur:Snapshot<'_>,dirty:bool,
-    span_scratch:&mut[Span],record_scratch:&mut[u8;RECORD])->Result<Summary>{
+    span_scratch:&mut[Span],record_scratch:&mut[u8;RECORD],workspace:&mut Workspace)->Result<Summary>{
     let seed=pinned.seed;let l=pinned.layout;let b=l.binding;
     profile(cur,l)?;
     require(seed.boot==cur.boot&&seed.mft.len()==cur.mft.len()&&
@@ -342,13 +346,13 @@ pub fn audit(pinned:&PinnedSeed<'_>,cur:Snapshot<'_>,dirty:bool,
     // Every allowed modified group is independently checked in full before
     // accepting any variant. All other raw current FILEs stay byte-exact.
     let sg=group(seed,3)?;let cg=group(cur,3)?;
-    check_guard(sg,sg,seed.mirror,false)?;
-    check_guard(sg,cg,cur.mirror,dirty)?;
+    check_guard_in(sg,sg,seed.mirror,false,&mut workspace.guard)?;
+    check_guard_in(sg,cg,cur.mirror,dirty,&mut workspace.guard)?;
     let st=group(seed,b.file)?;let ct=group(cur,b.file)?;
     let sp=group(seed,b.parent)?;let cp=group(cur,b.parent)?;
     let s=parent::Snapshot{target:st,parent:sp,pages:seed.index,upcase:seed.upcase};
     let c=parent::Snapshot{target:ct,parent:cp,pages:cur.index,upcase:cur.upcase};
-    let pa=parent::admit(s,c,b)?;
+    let pa=parent::admit_in(s,c,b,&mut workspace.parent)?;
     let records=seed.mft.len()/RECORD;
     for id in 0..records{
         let group=id/4;
@@ -361,6 +365,8 @@ pub fn audit(pinned:&PinnedSeed<'_>,cur:Snapshot<'_>,dirty:bool,
     // the fully protected MFT stream. Actual read provenance is a separate
     // caller obligation, not established by this pure function.
     for id in [3,b.file,b.parent,l.reserve,l.control]{
+        let _=group(seed,id)?;
+        let _=group(cur,id)?;
         let _=map_mft_group(ranges,id)?;
     }
     let totals=all_records(cur,b.volume_clusters,ranges,record_scratch)?;
@@ -368,4 +374,66 @@ pub fn audit(pinned:&PinnedSeed<'_>,cur:Snapshot<'_>,dirty:bool,
         nonresident_streams:totals.streams,physical_runs:totals.physical,sparse_runs:totals.sparse,
         protected_spans:used,protected_clusters:ranges.iter().map(|p|p.clusters).sum(),
         alias_comparisons:totals.compares,parent:pa})
+}
+
+#[cfg(test)]
+mod tests{
+    extern crate std;
+    use super::*;
+    use std::{boxed::Box,vec};
+    const OTHER:&[u8]=b"$\0S\0D\0S\0";
+    fn w16(r:&mut[u8],i:usize,x:u16){r[i..i+2].copy_from_slice(&x.to_le_bytes());}
+    fn w32(r:&mut[u8],i:usize,x:u32){r[i..i+4].copy_from_slice(&x.to_le_bytes());}
+    fn w64(r:&mut[u8],i:usize,x:u64){r[i..i+8].copy_from_slice(&x.to_le_bytes());}
+    fn described(id:u32,seq:u16,kind:u32,name:&[u8],lcn:u8,n:u8)->[u8;RECORD]{
+        let mut r=[0;RECORD];r[..4].copy_from_slice(b"FILE");
+        w16(&mut r,4,48);w16(&mut r,6,3);w16(&mut r,16,seq);
+        w16(&mut r,18,1);w16(&mut r,20,56);w16(&mut r,22,if id==5{3}else{1});
+        w32(&mut r,24,144);w32(&mut r,28,1024);w32(&mut r,44,id);
+        w16(&mut r,48,1);w16(&mut r,510,1);w16(&mut r,1022,1);
+        let a=56;w32(&mut r,a,kind);w32(&mut r,a+4,80);r[a+8]=1;
+        r[a+9]=(name.len()/2)as u8;w16(&mut r,a+10,64);
+        w64(&mut r,a+24,u64::from(n)-1);w16(&mut r,a+32,72);
+        for at in [a+40,a+48,a+56]{w64(&mut r,at,u64::from(n)*4096);}
+        r[a+64..a+64+name.len()].copy_from_slice(name);
+        r[a+72..a+76].copy_from_slice(&[0x11,n,lcn,0]);w32(&mut r,136,u32::MAX);
+        r
+    }
+    fn check(a:[u8;RECORD],b:[u8;RECORD])->Result<Counts>{
+        let mut mft=vec![0;8*RECORD];
+        mft[5*RECORD..6*RECORD].copy_from_slice(&a);
+        mft[6*RECORD..7*RECORD].copy_from_slice(&b);
+        let boot=[0;512];let mirror=[0;GROUP];
+        let s=Snapshot{boot:&boot,mft:&mft,mft_bitmap:&[0b01100000],
+            volume_bitmap:&[],mirror:&mirror,index:&[],upcase:&[],logfile:&[],control:&[]};
+        let mut spans=vec![Span{owner:5,sequence:5,kind:INDEX_ALLOC,name:Name::I30,
+            vcn:0,lcn:100,clusters:2,seen:false}];
+        let mut scratch=Box::new([0;RECORD]);
+        all_records(s,1024,&mut spans,&mut scratch)
+    }
+    #[test]
+    fn exact_named_identity_only(){
+        let a=described(5,5,INDEX_ALLOC,I30,100,2);
+        let b=described(6,6,DATA,OTHER,110,2);
+        let c=check(a,b).unwrap();
+        assert_eq!((c.allocated,c.streams,c.physical,c.compares),(2,2,2,2));
+        for other in [described(5,5,INDEX_ALLOC,OTHER,100,2),
+            described(5,6,INDEX_ALLOC,I30,100,2),
+            described(5,5,DATA,I30,100,2),
+            described(5,5,INDEX_ALLOC,&[],100,2),
+            described(5,5,INDEX_ALLOC,I30,99,3)]{
+            assert!(check(other,b).is_err());
+        }
+    }
+    #[test]
+    fn no_bystander_overlap_named_or_unnamed(){
+        let a=described(5,5,INDEX_ALLOC,I30,100,2);
+        for bad in [described(6,6,DATA,OTHER,101,2),
+            described(6,6,DATA,&[],99,2),
+            described(6,6,INDEX_ALLOC,I30,100,2)]{
+            assert!(matches!(check(a,bad),Err(Error::Changed)));
+        }
+        let missing=described(5,5,INDEX_ALLOC,I30,110,2);
+        assert!(check(missing,described(6,6,DATA,OTHER,120,2)).is_err());
+    }
 }
