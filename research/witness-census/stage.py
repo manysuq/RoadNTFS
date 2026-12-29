@@ -165,6 +165,8 @@ fn compare_mft(v:&Volume,ctx:*mut c_void,plan:&[u64],homes:&[u8],primary:u64,gua
     sub(g,'if(census_trace)pr_info("CENSUS_AUDIT','''if(mnt->typed_ready){mnt->census_ns+=ktime_get_ns()-t0;mnt->census_calls++;
         mnt->census_hits+=stats[4];mnt->census_full+=stats[5];mnt->census_bytes+=stats[3];}
     if(census_trace)pr_info("CENSUS_AUDIT''')
+    sub(g,'if((ws_shadow&&!ws_fast)||(ws_wave&&!ws_fast)||!witness_clean||joint_s_layout!=2',
+        'if((ws_census&&!ws_wave)||(ws_census_shadow&&!ws_census)||(ws_shadow&&!ws_fast)||(ws_wave&&!ws_fast)||!witness_clean||joint_s_layout!=2')
     sub(g,'    pr_info("WS_WAVE_COUNTS mode=', '''    pr_info("WS_CENSUS_COUNTS mode=%u shadow=%u ns=%llu calls=%llu hits=%llu full=%llu bytes=%llu spans=%llu pages=%llu hot=%llu fallback=%llu batches=%llu\\n",
        ws_census,ws_census_shadow,mnt->census_ns,mnt->census_calls,mnt->census_hits,mnt->census_full,mnt->census_bytes,mnt->census_spans,
        mnt->census_pages,mnt->census_hot,mnt->census_fallback,mnt->census_batches);

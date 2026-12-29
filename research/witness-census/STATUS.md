@@ -86,3 +86,23 @@ Next once the cloud environment is stable:
   Witness reopens as in #68. If grouped lookup/locking does not save
   meaningful actual work, retain the original stream comparator.
 - No fault/cut, real disks, capability forgery or production change.
+
+## Matching 7.3.8 kernel lifetime review
+
+Reviewed the actual upstream stable [fs/buffer.c](https://github.com/gregkh/linux/blob/v7.3.8/fs/buffer.c)
+and [mm/filemap.c](https://github.com/gregkh/linux/blob/v7.3.8/mm/filemap.c).
+The contiguous page-cache API takes a folio reference and checks the
+xarray entry again under RCU before adding it; it stops on holes,
+exceptional entries and batch limits. Its references do not themselves
+freeze mapping membership. The candidate therefore checks each returned
+reference under its folio lock against the exact current mapping and
+index. Both BH detachment in try_to_free_buffers and block invalidation
+operate with the folio locked; the BH is separately trylocked and state
+rechecked. No order-inversion wait on a contended BH: drop locks and use
+the original scalar block reader. The baseline sb_bread uses bdev_getblk
+and the current coherent buffer, initiating a read if it is not uptodate.
+No stale successful comparison is memoized, and the original lookup
+remains the fallback for every unsupported or missing reference.
+These source-level observations support the proposed lifetime mechanism;
+they are not a run-time proof or benchmark. The restored cloud build and
+positive shadow controls are still required.
