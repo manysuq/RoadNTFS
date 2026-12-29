@@ -5,10 +5,10 @@
   "partition_sha256": "cf7a3993f2a0c20536c00c7635fefd0c0698f460f375f4ed5265cca31f565eb2",
   "dfir_sha256": "e3bb9d488c5fed46c28fc44c486a45df100808b0d09cce9d3ab78b9bdf347b5e",
   "ntfs": {"cluster":512,"file_record":1024,"mft_runs":[[0,4778,32],[32,359,480]],"volume_flags":0},
-  "lfs": {"pages":{"RSTR":2,"RCRD":45,"FF":465},"restart":[{"page":0,"current":1073073,"oldest":1072982,"restart":1073073,"bits":45,"client_seq":0,"flags":0,"restart_area_len":224,"record_header_len":48,"data_off":64,"revision":3806124231},{"page":1,"current":1072982,"oldest":1069905,"restart":1072982,"bits":45,"client_seq":0,"flags":0,"restart_area_len":224,"record_header_len":48,"data_off":64,"revision":3806124231}],"tails":[{"source":2,"destination":47,"end_lsn":1073073,"next_record_off":3624},{"source":3,"destination":47,"end_lsn":1072982,"next_record_off":2896}],"latest_tail_source":2,"circular_destination_all_ff":true},
+  "lfs": {"pages":{"RSTR":2,"RCRD":45,"FF":465},"restart":[{"page":0,"current":1073073,"oldest":1072982,"restart":1073073,"bits":45,"client_seq":0,"flags":0,"restart_area_len":224,"record_header_len":48,"data_off":64,"revision":3806124231},{"page":1,"current":1072982,"oldest":1069905,"restart":1072982,"bits":45,"client_seq":0,"flags":0,"restart_area_len":224,"record_header_len":48,"data_off":64,"revision":3806124231}],"tails":[{"source":2,"destination":47,"end_lsn":1073073,"next_record_off":3624},{"source":3,"destination":47,"end_lsn":1072982,"next_record_off":2896}],"latest_tail_source":2,"circular_destination_all_ff":true,"previous_checkpoint_equal_both_tails":true},
   "checkpoints": [
-    {"rstr":0,"restart_lsn":1073073,"checkpoint_start":1072982,"physical_record_pages":[2],"client_version":[1,0],"open_attributes":{"lsn":1073002,"bytes":344,"physical_record_pages":[2],"entry_size":40,"capacity":8,"allocated":7,"mft_data_slot":24},"names":{"lsn":1073056,"bytes":46,"physical_record_pages":[2]},"dirty_pages":null,"transactions":null},
-    {"rstr":1,"restart_lsn":1072982,"checkpoint_start":1072494,"physical_record_pages":[2],"client_version":[1,0],"open_attributes":{"lsn":1072505,"bytes":344,"physical_record_pages":[46],"entry_size":40,"capacity":8,"allocated":7,"mft_data_slot":24},"names":{"lsn":1072559,"bytes":46,"physical_record_pages":[46]},"dirty_pages":{"lsn":1072576,"bytes":3096,"physical_record_pages":[46,2],"entry_size":96,"capacity":32,"allocated":4},"transactions":null}
+    {"rstr":0,"restart_lsn":1073073,"checkpoint_start":1072982,"physical_record_pages":[2],"client_version":[1,0],"open_attributes":{"lsn":1073002,"bytes":344,"physical_record_pages":[2],"entry_size":40,"capacity":8,"allocated":7,"mft_data_slot":24},"names":{"lsn":1073056,"bytes":46,"physical_record_pages":[2],"mft_data_unnamed":true},"dirty_pages":null,"transactions":null},
+    {"rstr":1,"restart_lsn":1072982,"checkpoint_start":1072494,"physical_record_pages":[2],"client_version":[1,0],"open_attributes":{"lsn":1072505,"bytes":344,"physical_record_pages":[46],"entry_size":40,"capacity":8,"allocated":7,"mft_data_slot":24},"names":{"lsn":1072559,"bytes":46,"physical_record_pages":[46],"mft_data_unnamed":true},"dirty_pages":{"lsn":1072576,"bytes":3096,"physical_record_pages":[46,2],"entry_size":96,"capacity":32,"allocated":4},"transactions":null}
   ],
   "observations": {
     "raw_records": 791,
@@ -26,6 +26,17 @@
       {"lsn":1071678,"file_record":40,"logged_bytes":64,"changed_bytes":9,"changed_first":0,"changed_last":10,"target_lcns":[407,408],"transaction":24,"prior":0,"undo_next":0,"successor_lsn":1071706,"successor_undo_next":0,"successor_redo":27,"successor_undo":1},
       {"lsn":1072052,"file_record":41,"logged_bytes":64,"changed_bytes":6,"changed_first":0,"changed_last":5,"target_lcns":[409,410],"transaction":24,"prior":0,"undo_next":0,"successor_lsn":1072080,"successor_undo_next":0,"successor_redo":27,"successor_undo":1},
       {"lsn":1072423,"file_record":42,"logged_bytes":64,"changed_bytes":6,"changed_first":0,"changed_last":5,"target_lcns":[411,412],"transaction":24,"prior":0,"undo_next":0,"successor_lsn":1072451,"successor_undo_next":0,"successor_redo":27,"successor_undo":1}
+    ],
+    "other_short_si_updates": [
+      {"lsn":1061114,"file_record":5,"logged_bytes":40,"changed_first":0,"changed_last":20},
+      {"lsn":1062275,"file_record":5,"logged_bytes":40,"changed_first":0,"changed_last":19},
+      {"lsn":1065071,"file_record":5,"logged_bytes":40,"changed_first":0,"changed_last":19},
+      {"lsn":1067203,"file_record":5,"logged_bytes":40,"changed_first":0,"changed_last":19},
+      {"lsn":1067887,"file_record":5,"logged_bytes":40,"changed_first":0,"changed_last":19},
+      {"lsn":1069005,"file_record":5,"logged_bytes":40,"changed_first":0,"changed_last":18},
+      {"lsn":1069950,"file_record":5,"logged_bytes":40,"changed_first":0,"changed_last":20},
+      {"lsn":1071139,"file_record":5,"logged_bytes":40,"changed_first":0,"changed_last":19},
+      {"lsn":1071882,"file_record":5,"logged_bytes":40,"changed_first":0,"changed_last":18}
     ]
   },
   "native_log_bytes_equal": true,
