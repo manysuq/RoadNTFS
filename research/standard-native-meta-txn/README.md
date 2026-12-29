@@ -215,3 +215,81 @@ claim a speed benefit from the smaller retained mount workspace. Retain the
 architecture as opt-in research, not a promoted speed default.
 
 [Raw matrix](results/matrix-g1.json) · [Paired phase/space summary](results/matrix-g1-summary.json)
+
+## Matched performance: fsync after four writes
+
+Another complete 18/18 counterbalanced arms, same 64 writes/1 MiB per run,
+16 fsyncs instead of 64. Medians in milliseconds:
+
+| Fixture | Old Road warm | Typed warm | ntfs3 warm | Old → typed steady median fsync |
+|---|---:|---:|---:|---:|
+| Sparse | 60.18 | 65.46 | 52.91 | 1.466 → 1.659 |
+| Dense | 69.49 | 77.78 | 50.39 | 1.546 → 1.643 |
+
+Typed/old paired warm ratios: sparse **0.749, 1.108, 1.101**, dense
+**1.034, 1.134, 0.989**. The first sparse pair did favor typed, but the
+other two did not; cannot select only that observation. Both Road modes
+completed exactly 16 epochs, 2336 written sectors/18 checked flushes
+including native opening/closing guard. No metadata wave fallback.
+
+| Named Road elapsed phase (median ms, 16 fsyncs) | Sparse old → typed | Dense old → typed |
+|---|---:|---:|
+| Both guard preparations | 1.212 → 0.650 | 1.372 → 0.554 |
+| Recurring TIMES preparation | 2.131 → 2.951 | 2.262 → 2.270 |
+| All preparations | 3.343 → 3.600 | 3.555 → 2.883 |
+| Verified ordinary scope | 3.093 → 3.312 | 3.620 → 3.409 |
+| Existing checked DATA call | 12.10 → 11.59 | 12.00 → 12.95 |
+| TIMES actual application | 11.25 → 12.38 | 13.28 → 12.73 |
+| Proof binding (old sum or single typed call) | 4.113 → 3.710 | 3.989 → 3.870 |
+
+Again, full capture before binding was slower in the typed arms despite the
+same admitted native reads (66.47→160.51 ms sparse; 172.99→330.13 dense).
+The first changed operation after that phase is typed binding; that binding
+itself is not slower on these medians. The reason for the earlier capture
+wall-time difference is not established (allocation layout and virtual
+host variability can affect it); do not infer a read-path regression or
+speedup from this experiment. No reads were removed.
+
+[Raw matrix](results/matrix-g4.json) · [Paired phase/space summary](results/matrix-g4-summary.json)
+
+## Decision and next safe architectural step
+
+This minimum unified owner is functional, materially simpler in ownership and
+lifetime, and reduces its retained metadata-proof/workspace allocations from
+44,840 to 17,688 bytes. Its explicit predecessor/successor transaction state
+allows the same terminal error latch at opening, timestamp publication and
+closing, against a complete independent old-producer shadow. The raw guard
+preparation is faster in all four per-fixture/workload medians. **End-to-end
+write/flush speed is not an improvement:** typed was faster in only 3 of 12
+paired warm observations; all such comparisons had the old/typed exact
+sector/flush count, and all 12 paired typed-vs-stock observations favored
+stock. The 60.55% figure refers to named retained workspace bytes, not
+throughput. Leave the existing ordinary path as the selected speed control;
+keep this implementation separate and opt-in. No promises on media beyond
+the tested synthetic fixtures.
+
+A next concrete design is a **single owned expected native cohort**: move
+the stable current wire allocation into the metadata lifecycle owner so C
+only has a strictly read-only view after initial capture. With no competing
+mutable expected-cohort pointer, a pending transaction could borrow the
+exact immutable two predecessor pages from that owned allocation through a
+checked serialized lease, rather than holding an extra 8-KiB copy and then
+comparing that copy to the cohort before/after. The lease must prohibit any
+other mutation, invalidate on every failure, and end before owner publication;
+only actual physical pre/post comparisons and the checked completion/fence
+and errseq path authorize returning to ready state. Keep the present
+before-copy implementation and independent full current/raw oracle as shadow
+until equivalence on invalid predecessors, cache eviction, lifetime and
+actual failure cases is established. Do not waive bytes using a generation
+or cache-hit assertion. This removes a newly explicit structural duplicate
+only if the ownership/lifetime proof is real; it is not permission to change
+I/O ordering or reduce the currently required read set. Native namespace and
+allocation transitions/general writable admission remain future milestones.
+
+Final verification of this stage on the single final tested module: **36/36**
+matched timing arms, **8/8** matched trace arms, **200/200** exact old-full
+producer shadow transitions (including two-session/cache-eviction proofs),
+**36/36** real virtual error arms across old/typed, **13/13** pure Rust tests.
+Each successful Road arm passed exact full raw model, native read-only,
+changed clean original-pin re-open. Dirty refusal and actual verified
+clean reopen must not be conflated with native log replay or crash recovery.
