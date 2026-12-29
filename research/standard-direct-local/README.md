@@ -47,3 +47,63 @@ Both complete 128 MiB native postimages matched independent oracle,
 USA 2→4, unchanged control/log, native stock readback and exact
 Direct clean reopen. Pure and shadow raw results saved.
 
+
+## Matched performance and complete-state qualification
+
+Four matched ordinary three-arm cohorts (2 sparse, 2 dense), twelve
+separate regular 128 MiB synthetic images from identical seed within
+each cohort, order rotated. 64 serial aligned high-entropy 16 KiB
+pwrite+fsync each. #85 baseline module SHA256
+814bd7e7b17e21b330f03b7de3eb70fc4b148f324813dbd76f8f2af01637ed26,
+same #86 actual local module above, no shadow in timing arm, stock
+ntfs3 module SHA256 a60e0cbc2451d776dd68ba785f37690edac80d84c9212c2a268547e8ff371c40.
+Both writer arms exact independent whole native postimages and every
+native effect, both clean Direct reopen with no metadata mutation and
+independent stock RO reopen. Stock DATA/reserve/bitmap exact, actual
+SI mtime/ctime, own FILE_NAME and I30 duplicates/canonical DATA
+sizes/allocation/flags exactly same semantics as both Road arms,
+per-arm live observed fstat timestamps, birth/atime unchanged.
+No frozen timestamps, no altered native effect to inflate speed.
+Stock writes fewer bytes on some runs (real update frequency); report
+the actual numbers. Same workload, not identical wall clock times.
+
+| profile/trial | sum fsync ms old → local / stock | warm ms old → local / stock | cold ms old → local / stock | prepare ms old → local | KiB written old/local/stock |
+|---|---:|---:|---:|---:|---:|
+| sparse/1 | 368.14 → 304.22 / 41.11 | 398.16 → 328.95 / 59.48 | 683.10 → 647.28 / 91.05 | 120.75 → 76.59 | 1552/1552/1344 |
+| sparse/2 | 345.09 → 288.17 / 45.07 | 370.30 → 313.96 / 64.73 | 650.80 → 621.82 / 101.09 | 116.56 → 31.21 | 1552/1552/1376 |
+| dense/1 | 2767.06 → 377.43 / 57.92 | 2801.89 → 405.67 / 77.59 | 3235.05 → 937.02 / 111.29 | 2410.27 → 42.38 | 1552/1552/1480 |
+| dense/2 | 2864.21 → 366.81 / 51.21 | 2898.89 → 393.60 / 68.93 | 3413.78 → 855.04 / 100.01 | 2466.69 → 40.20 | 1552/1552/1400 |
+
+Every Road and local trial: exactly 66 checked flushes, 132 native
+metadata group writes and 256 DATA pages (1552 KiB total), 65 full
+current-cohort preflights (including normal close), identical complete
+payload/page counts and current native mapping, no fallback comparison
+hits in these fixtures and no metadata errors. Stock 65 flushes.
+All four local timing runs use the new path for 64 candidate calls,
+0 full-tree shadow calls; measured cold includes the new one-time
+full locator binding. 256 exact local native writer transactions
+and full images here, independent of the 128 full tree-shadow cases.
+
+The main dense bottleneck is removed: exact selected candidate work
+2.41–2.47s → ~40ms, total dense fsync about 7–8× faster. Sparse
+improvement is smaller but both pairs improve. No parity vs stock:
+remaining complete live compare is a significant cost, as are checked
+native metadata publication and duplicated original #74 live canonical
+census/control checks. Do NOT infer that mount alone prevents external
+raw writers. One potential further large optimization is an explicitly
+verified canonical projection at initial/reopen: prove full direct
+current expected cohort's MFT/bitmap + seed substitutions matches
+the exact original #74 canonical census witness and controls. Future
+full byte equality of the complete direct live plan plus exact
+allowed target/guard/index transitions preserves that projection.
+The original #74 duplicate read/decode can only be subsumed after
+this proof and old check shadow, not dropped based on stale state
+or omitted live bytes. This branch does not yet change those checks.
+
+Actual own stack frame allocations on the kernel local candidate:
+FFI 120 B, prepare_local_pair 680 B, next_local_in 2984 B,
+locator_target 2728 B, locator_entry 1128 B (excluding pushes and
+nested call frames). The per-write recursive call chain no longer
+includes the old full tree walk. This is measured configuration only,
+not blanket kernel stack maximum proof.
+
