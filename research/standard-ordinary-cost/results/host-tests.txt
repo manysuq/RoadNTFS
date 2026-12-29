@@ -1,0 +1,15 @@
+
+running 11 tests
+test authority::tests::exact_named_identity_only ... ok
+test authority::tests::no_bystander_overlap_named_or_unnamed ... ok
+test capture::tests::canonical_framing_has_no_trailing_or_short_payload ... ok
+test capture::plan_tests::exact_nonoverlapping_wire_and_physical_spans ... ok
+test capture::tests::complete_visible_native_run_coverage_and_partial_final_record ... ok
+test parent::raw_file_tests::raw_file_patch_matches_decoded_reseal ... ok
+test parent::raw_file_tests::raw_file_every_byte_equivalent ... ok
+test compiled_guard_tests::exact_mirrored_guard_for_every_mutated_raw_byte ... ok
+test parent::bound_index_tests::every_raw_byte_matches_logical_oracle ... ok
+test parent::compiled_index_tests::compiled_index_every_offset_exact_reseal ... ok
+test parent::bound_index_tests::all_duplicate_offsets_several_fixup_shapes ... ok
+
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.27s

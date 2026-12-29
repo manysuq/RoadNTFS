@@ -1,0 +1,720 @@
+[
+  {
+    "case": "sparse",
+    "mode": "ordinary-scatter-compiled-wave",
+    "step": 1,
+    "events": 103,
+    "epochs": [
+      {
+        "epoch": 0,
+        "drain": false,
+        "total_write_sectors": 64,
+        "file_writes": 8,
+        "indx_writes": 8,
+        "guard_writes": 16,
+        "flushes": 2,
+        "data_window_us": 524,
+        "metadata_window_us": 409,
+        "guard_window_us": 2088,
+        "data_to_meta_us": 975,
+        "last_meta_to_last_flush_us": 230,
+        "first_to_last_request_us": 9920,
+        "metadata_overlaps": true,
+        "flush_service_us": [
+          391,
+          269
+        ]
+      },
+      {
+        "epoch": 1,
+        "drain": false,
+        "total_write_sectors": 48,
+        "file_writes": 8,
+        "indx_writes": 8,
+        "guard_writes": 0,
+        "flushes": 1,
+        "data_window_us": 317,
+        "metadata_window_us": 224,
+        "guard_window_us": null,
+        "data_to_meta_us": 89,
+        "last_meta_to_last_flush_us": 65,
+        "first_to_last_request_us": 954,
+        "metadata_overlaps": true,
+        "flush_service_us": [
+          255
+        ]
+      },
+      {
+        "epoch": 2,
+        "drain": false,
+        "total_write_sectors": 48,
+        "file_writes": 8,
+        "indx_writes": 8,
+        "guard_writes": 0,
+        "flushes": 1,
+        "data_window_us": 302,
+        "metadata_window_us": 216,
+        "guard_window_us": null,
+        "data_to_meta_us": 78,
+        "last_meta_to_last_flush_us": 52,
+        "first_to_last_request_us": 834,
+        "metadata_overlaps": true,
+        "flush_service_us": [
+          182
+        ]
+      },
+      {
+        "epoch": 3,
+        "drain": false,
+        "total_write_sectors": 48,
+        "file_writes": 8,
+        "indx_writes": 8,
+        "guard_writes": 0,
+        "flushes": 1,
+        "data_window_us": 271,
+        "metadata_window_us": 248,
+        "guard_window_us": null,
+        "data_to_meta_us": 75,
+        "last_meta_to_last_flush_us": 72,
+        "first_to_last_request_us": 890,
+        "metadata_overlaps": true,
+        "flush_service_us": [
+          219
+        ]
+      },
+      {
+        "epoch": 4,
+        "drain": false,
+        "total_write_sectors": 48,
+        "file_writes": 8,
+        "indx_writes": 8,
+        "guard_writes": 0,
+        "flushes": 1,
+        "data_window_us": 320,
+        "metadata_window_us": 192,
+        "guard_window_us": null,
+        "data_to_meta_us": 138,
+        "last_meta_to_last_flush_us": 59,
+        "first_to_last_request_us": 936,
+        "metadata_overlaps": true,
+        "flush_service_us": [
+          223
+        ]
+      },
+      {
+        "epoch": 5,
+        "drain": false,
+        "total_write_sectors": 48,
+        "file_writes": 8,
+        "indx_writes": 8,
+        "guard_writes": 0,
+        "flushes": 1,
+        "data_window_us": 1313,
+        "metadata_window_us": 459,
+        "guard_window_us": null,
+        "data_to_meta_us": 84,
+        "last_meta_to_last_flush_us": 109,
+        "first_to_last_request_us": 2223,
+        "metadata_overlaps": true,
+        "flush_service_us": [
+          254
+        ]
+      },
+      {
+        "epoch": 6,
+        "drain": false,
+        "total_write_sectors": 48,
+        "file_writes": 8,
+        "indx_writes": 8,
+        "guard_writes": 0,
+        "flushes": 1,
+        "data_window_us": 328,
+        "metadata_window_us": 240,
+        "guard_window_us": null,
+        "data_to_meta_us": 73,
+        "last_meta_to_last_flush_us": 146,
+        "first_to_last_request_us": 993,
+        "metadata_overlaps": true,
+        "flush_service_us": [
+          202
+        ]
+      },
+      {
+        "epoch": 7,
+        "drain": false,
+        "total_write_sectors": 48,
+        "file_writes": 8,
+        "indx_writes": 8,
+        "guard_writes": 0,
+        "flushes": 1,
+        "data_window_us": 219,
+        "metadata_window_us": 234,
+        "guard_window_us": null,
+        "data_to_meta_us": 78,
+        "last_meta_to_last_flush_us": 50,
+        "first_to_last_request_us": 811,
+        "metadata_overlaps": true,
+        "flush_service_us": [
+          227
+        ]
+      },
+      {
+        "epoch": 8,
+        "drain": true,
+        "total_write_sectors": 16,
+        "file_writes": 0,
+        "indx_writes": 0,
+        "guard_writes": 16,
+        "flushes": 1,
+        "data_window_us": null,
+        "metadata_window_us": null,
+        "guard_window_us": 595,
+        "data_to_meta_us": null,
+        "last_meta_to_last_flush_us": null,
+        "first_to_last_request_us": 992,
+        "metadata_overlaps": false,
+        "flush_service_us": [
+          335
+        ]
+      }
+    ]
+  },
+  {
+    "case": "sparse",
+    "mode": "ntfs3",
+    "step": 1,
+    "events": 92,
+    "epochs": [
+      {
+        "epoch": 0,
+        "drain": false,
+        "total_write_sectors": 48,
+        "file_writes": 8,
+        "indx_writes": 8,
+        "guard_writes": 0,
+        "flushes": 1,
+        "data_window_us": 1076,
+        "metadata_window_us": 1251,
+        "guard_window_us": null,
+        "data_to_meta_us": 2522,
+        "last_meta_to_last_flush_us": 2645,
+        "first_to_last_request_us": 8045,
+        "metadata_overlaps": false,
+        "flush_service_us": [
+          374
+        ]
+      },
+      {
+        "epoch": 1,
+        "drain": false,
+        "total_write_sectors": 48,
+        "file_writes": 8,
+        "indx_writes": 8,
+        "guard_writes": 0,
+        "flushes": 1,
+        "data_window_us": 463,
+        "metadata_window_us": 465,
+        "guard_window_us": null,
+        "data_to_meta_us": 174,
+        "last_meta_to_last_flush_us": 112,
+        "first_to_last_request_us": 1582,
+        "metadata_overlaps": false,
+        "flush_service_us": [
+          360
+        ]
+      },
+      {
+        "epoch": 2,
+        "drain": false,
+        "total_write_sectors": 48,
+        "file_writes": 8,
+        "indx_writes": 8,
+        "guard_writes": 0,
+        "flushes": 1,
+        "data_window_us": 339,
+        "metadata_window_us": 379,
+        "guard_window_us": null,
+        "data_to_meta_us": 157,
+        "last_meta_to_last_flush_us": 73,
+        "first_to_last_request_us": 1135,
+        "metadata_overlaps": false,
+        "flush_service_us": [
+          184
+        ]
+      },
+      {
+        "epoch": 3,
+        "drain": false,
+        "total_write_sectors": 48,
+        "file_writes": 8,
+        "indx_writes": 8,
+        "guard_writes": 0,
+        "flushes": 1,
+        "data_window_us": 284,
+        "metadata_window_us": 296,
+        "guard_window_us": null,
+        "data_to_meta_us": 93,
+        "last_meta_to_last_flush_us": 62,
+        "first_to_last_request_us": 907,
+        "metadata_overlaps": false,
+        "flush_service_us": [
+          169
+        ]
+      },
+      {
+        "epoch": 4,
+        "drain": false,
+        "total_write_sectors": 48,
+        "file_writes": 8,
+        "indx_writes": 8,
+        "guard_writes": 0,
+        "flushes": 1,
+        "data_window_us": 270,
+        "metadata_window_us": 333,
+        "guard_window_us": null,
+        "data_to_meta_us": 79,
+        "last_meta_to_last_flush_us": 63,
+        "first_to_last_request_us": 955,
+        "metadata_overlaps": false,
+        "flush_service_us": [
+          207
+        ]
+      },
+      {
+        "epoch": 5,
+        "drain": false,
+        "total_write_sectors": 48,
+        "file_writes": 8,
+        "indx_writes": 8,
+        "guard_writes": 0,
+        "flushes": 1,
+        "data_window_us": 447,
+        "metadata_window_us": 500,
+        "guard_window_us": null,
+        "data_to_meta_us": 91,
+        "last_meta_to_last_flush_us": 67,
+        "first_to_last_request_us": 1304,
+        "metadata_overlaps": false,
+        "flush_service_us": [
+          195
+        ]
+      },
+      {
+        "epoch": 6,
+        "drain": false,
+        "total_write_sectors": 48,
+        "file_writes": 8,
+        "indx_writes": 8,
+        "guard_writes": 0,
+        "flushes": 1,
+        "data_window_us": 535,
+        "metadata_window_us": 508,
+        "guard_window_us": null,
+        "data_to_meta_us": 100,
+        "last_meta_to_last_flush_us": 71,
+        "first_to_last_request_us": 1378,
+        "metadata_overlaps": false,
+        "flush_service_us": [
+          161
+        ]
+      },
+      {
+        "epoch": 7,
+        "drain": false,
+        "total_write_sectors": 48,
+        "file_writes": 8,
+        "indx_writes": 8,
+        "guard_writes": 0,
+        "flushes": 1,
+        "data_window_us": 210,
+        "metadata_window_us": 289,
+        "guard_window_us": null,
+        "data_to_meta_us": 92,
+        "last_meta_to_last_flush_us": 61,
+        "first_to_last_request_us": 833,
+        "metadata_overlaps": false,
+        "flush_service_us": [
+          178
+        ]
+      },
+      {
+        "epoch": 8,
+        "drain": true,
+        "total_write_sectors": 0,
+        "file_writes": 0,
+        "indx_writes": 0,
+        "guard_writes": 0,
+        "flushes": 1,
+        "data_window_us": null,
+        "metadata_window_us": null,
+        "guard_window_us": null,
+        "data_to_meta_us": null,
+        "last_meta_to_last_flush_us": null,
+        "first_to_last_request_us": 62,
+        "metadata_overlaps": false,
+        "flush_service_us": [
+          58
+        ]
+      }
+    ]
+  },
+  {
+    "case": "dense",
+    "mode": "ntfs3",
+    "step": 1,
+    "events": 92,
+    "epochs": [
+      {
+        "epoch": 0,
+        "drain": false,
+        "total_write_sectors": 48,
+        "file_writes": 8,
+        "indx_writes": 8,
+        "guard_writes": 0,
+        "flushes": 1,
+        "data_window_us": 953,
+        "metadata_window_us": 913,
+        "guard_window_us": null,
+        "data_to_meta_us": 2291,
+        "last_meta_to_last_flush_us": 3010,
+        "first_to_last_request_us": 7732,
+        "metadata_overlaps": false,
+        "flush_service_us": [
+          385
+        ]
+      },
+      {
+        "epoch": 1,
+        "drain": false,
+        "total_write_sectors": 48,
+        "file_writes": 8,
+        "indx_writes": 8,
+        "guard_writes": 0,
+        "flushes": 1,
+        "data_window_us": 416,
+        "metadata_window_us": 551,
+        "guard_window_us": null,
+        "data_to_meta_us": 367,
+        "last_meta_to_last_flush_us": 167,
+        "first_to_last_request_us": 1810,
+        "metadata_overlaps": false,
+        "flush_service_us": [
+          300
+        ]
+      },
+      {
+        "epoch": 2,
+        "drain": false,
+        "total_write_sectors": 48,
+        "file_writes": 8,
+        "indx_writes": 8,
+        "guard_writes": 0,
+        "flushes": 1,
+        "data_window_us": 345,
+        "metadata_window_us": 531,
+        "guard_window_us": null,
+        "data_to_meta_us": 225,
+        "last_meta_to_last_flush_us": 100,
+        "first_to_last_request_us": 1477,
+        "metadata_overlaps": false,
+        "flush_service_us": [
+          271
+        ]
+      },
+      {
+        "epoch": 3,
+        "drain": false,
+        "total_write_sectors": 48,
+        "file_writes": 8,
+        "indx_writes": 8,
+        "guard_writes": 0,
+        "flushes": 1,
+        "data_window_us": 327,
+        "metadata_window_us": 463,
+        "guard_window_us": null,
+        "data_to_meta_us": 114,
+        "last_meta_to_last_flush_us": 96,
+        "first_to_last_request_us": 1197,
+        "metadata_overlaps": false,
+        "flush_service_us": [
+          193
+        ]
+      },
+      {
+        "epoch": 4,
+        "drain": false,
+        "total_write_sectors": 48,
+        "file_writes": 8,
+        "indx_writes": 8,
+        "guard_writes": 0,
+        "flushes": 1,
+        "data_window_us": 245,
+        "metadata_window_us": 367,
+        "guard_window_us": null,
+        "data_to_meta_us": 159,
+        "last_meta_to_last_flush_us": 87,
+        "first_to_last_request_us": 1186,
+        "metadata_overlaps": false,
+        "flush_service_us": [
+          323
+        ]
+      },
+      {
+        "epoch": 5,
+        "drain": false,
+        "total_write_sectors": 48,
+        "file_writes": 8,
+        "indx_writes": 8,
+        "guard_writes": 0,
+        "flushes": 1,
+        "data_window_us": 328,
+        "metadata_window_us": 421,
+        "guard_window_us": null,
+        "data_to_meta_us": 270,
+        "last_meta_to_last_flush_us": 93,
+        "first_to_last_request_us": 1420,
+        "metadata_overlaps": false,
+        "flush_service_us": [
+          302
+        ]
+      },
+      {
+        "epoch": 6,
+        "drain": false,
+        "total_write_sectors": 48,
+        "file_writes": 8,
+        "indx_writes": 8,
+        "guard_writes": 0,
+        "flushes": 1,
+        "data_window_us": 633,
+        "metadata_window_us": 449,
+        "guard_window_us": null,
+        "data_to_meta_us": 175,
+        "last_meta_to_last_flush_us": 188,
+        "first_to_last_request_us": 1711,
+        "metadata_overlaps": false,
+        "flush_service_us": [
+          261
+        ]
+      },
+      {
+        "epoch": 7,
+        "drain": false,
+        "total_write_sectors": 48,
+        "file_writes": 8,
+        "indx_writes": 8,
+        "guard_writes": 0,
+        "flushes": 1,
+        "data_window_us": 213,
+        "metadata_window_us": 423,
+        "guard_window_us": null,
+        "data_to_meta_us": 226,
+        "last_meta_to_last_flush_us": 88,
+        "first_to_last_request_us": 1162,
+        "metadata_overlaps": false,
+        "flush_service_us": [
+          208
+        ]
+      },
+      {
+        "epoch": 8,
+        "drain": true,
+        "total_write_sectors": 0,
+        "file_writes": 0,
+        "indx_writes": 0,
+        "guard_writes": 0,
+        "flushes": 1,
+        "data_window_us": null,
+        "metadata_window_us": null,
+        "guard_window_us": null,
+        "data_to_meta_us": null,
+        "last_meta_to_last_flush_us": null,
+        "first_to_last_request_us": 95,
+        "metadata_overlaps": false,
+        "flush_service_us": [
+          90
+        ]
+      }
+    ]
+  },
+  {
+    "case": "dense",
+    "mode": "ordinary-scatter-compiled-wave",
+    "step": 1,
+    "events": 103,
+    "epochs": [
+      {
+        "epoch": 0,
+        "drain": false,
+        "total_write_sectors": 64,
+        "file_writes": 8,
+        "indx_writes": 8,
+        "guard_writes": 16,
+        "flushes": 2,
+        "data_window_us": 551,
+        "metadata_window_us": 438,
+        "guard_window_us": 2263,
+        "data_to_meta_us": 989,
+        "last_meta_to_last_flush_us": 239,
+        "first_to_last_request_us": 10554,
+        "metadata_overlaps": true,
+        "flush_service_us": [
+          521,
+          353
+        ]
+      },
+      {
+        "epoch": 1,
+        "drain": false,
+        "total_write_sectors": 48,
+        "file_writes": 8,
+        "indx_writes": 8,
+        "guard_writes": 0,
+        "flushes": 1,
+        "data_window_us": 425,
+        "metadata_window_us": 220,
+        "guard_window_us": null,
+        "data_to_meta_us": 87,
+        "last_meta_to_last_flush_us": 62,
+        "first_to_last_request_us": 1049,
+        "metadata_overlaps": true,
+        "flush_service_us": [
+          251
+        ]
+      },
+      {
+        "epoch": 2,
+        "drain": false,
+        "total_write_sectors": 48,
+        "file_writes": 8,
+        "indx_writes": 8,
+        "guard_writes": 0,
+        "flushes": 1,
+        "data_window_us": 326,
+        "metadata_window_us": 193,
+        "guard_window_us": null,
+        "data_to_meta_us": 101,
+        "last_meta_to_last_flush_us": 54,
+        "first_to_last_request_us": 892,
+        "metadata_overlaps": true,
+        "flush_service_us": [
+          214
+        ]
+      },
+      {
+        "epoch": 3,
+        "drain": false,
+        "total_write_sectors": 48,
+        "file_writes": 8,
+        "indx_writes": 8,
+        "guard_writes": 0,
+        "flushes": 1,
+        "data_window_us": 457,
+        "metadata_window_us": 181,
+        "guard_window_us": null,
+        "data_to_meta_us": 79,
+        "last_meta_to_last_flush_us": 54,
+        "first_to_last_request_us": 1049,
+        "metadata_overlaps": true,
+        "flush_service_us": [
+          274
+        ]
+      },
+      {
+        "epoch": 4,
+        "drain": false,
+        "total_write_sectors": 48,
+        "file_writes": 8,
+        "indx_writes": 8,
+        "guard_writes": 0,
+        "flushes": 1,
+        "data_window_us": 352,
+        "metadata_window_us": 226,
+        "guard_window_us": null,
+        "data_to_meta_us": 158,
+        "last_meta_to_last_flush_us": 67,
+        "first_to_last_request_us": 1847,
+        "metadata_overlaps": true,
+        "flush_service_us": [
+          1036
+        ]
+      },
+      {
+        "epoch": 5,
+        "drain": false,
+        "total_write_sectors": 48,
+        "file_writes": 8,
+        "indx_writes": 8,
+        "guard_writes": 0,
+        "flushes": 1,
+        "data_window_us": 788,
+        "metadata_window_us": 707,
+        "guard_window_us": null,
+        "data_to_meta_us": 247,
+        "last_meta_to_last_flush_us": 181,
+        "first_to_last_request_us": 2213,
+        "metadata_overlaps": true,
+        "flush_service_us": [
+          283
+        ]
+      },
+      {
+        "epoch": 6,
+        "drain": false,
+        "total_write_sectors": 48,
+        "file_writes": 8,
+        "indx_writes": 8,
+        "guard_writes": 0,
+        "flushes": 1,
+        "data_window_us": 420,
+        "metadata_window_us": 210,
+        "guard_window_us": null,
+        "data_to_meta_us": 94,
+        "last_meta_to_last_flush_us": 92,
+        "first_to_last_request_us": 1068,
+        "metadata_overlaps": true,
+        "flush_service_us": [
+          246
+        ]
+      },
+      {
+        "epoch": 7,
+        "drain": false,
+        "total_write_sectors": 48,
+        "file_writes": 8,
+        "indx_writes": 8,
+        "guard_writes": 0,
+        "flushes": 1,
+        "data_window_us": 261,
+        "metadata_window_us": 247,
+        "guard_window_us": null,
+        "data_to_meta_us": 78,
+        "last_meta_to_last_flush_us": 59,
+        "first_to_last_request_us": 900,
+        "metadata_overlaps": true,
+        "flush_service_us": [
+          251
+        ]
+      },
+      {
+        "epoch": 8,
+        "drain": true,
+        "total_write_sectors": 16,
+        "file_writes": 0,
+        "indx_writes": 0,
+        "guard_writes": 16,
+        "flushes": 1,
+        "data_window_us": null,
+        "metadata_window_us": null,
+        "guard_window_us": 724,
+        "data_to_meta_us": null,
+        "last_meta_to_last_flush_us": null,
+        "first_to_last_request_us": 1140,
+        "metadata_overlaps": false,
+        "flush_service_us": [
+          312
+        ]
+      }
+    ]
+  }
+]
