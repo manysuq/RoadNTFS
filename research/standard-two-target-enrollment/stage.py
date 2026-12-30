@@ -145,7 +145,13 @@ def stage(out):
     parent=out/'direct_native'/'parent.rs'
     assert hashlib.sha256(parent.read_bytes()).hexdigest()=='cf97b8c9c074423caac9ec18853696fb2ff64375f286c4edf0925fe865390ec2'
     subprocess.run(['patch','--batch','--forward','--fuzz=0','-s','-p1','-i',str(H/'parent-workspace.patch')],cwd=out,check=True)
-    assert hashlib.sha256(parent.read_bytes()).hexdigest()=='c0b69f1a2c2f86babb9dcb190c532df22b356a9b0bd7447f4f66a119a1092831'
+    assert hashlib.sha256(parent.read_bytes()).hexdigest()=='75a8eef00c47046cdfae9a477ca3baaa20e702c445816e9be6d70d8a8d8b7429'
+    # Keep generic native reads unchanged. The E2 monomorph refuses only
+    # unsupported shapes at the independent read itself.
+    parser=out/'parser.rs'
+    assert hashlib.sha256(parser.read_bytes()).hexdigest()=='b3f9c1fd7045dd2bfa98e3a587ef5d11088487605f6275cd8eed5583d85d827c'
+    subprocess.run(['patch','--batch','--forward','--fuzz=0','-s','-p1','-i',str(H/'native-lookup-profile.patch')],cwd=out,check=True)
+    assert hashlib.sha256(parser.read_bytes()).hexdigest()=='cc8fa7444cee425ec1150bc1e8a98bee666dcab44472243cd05659959cc6df00'
     return out
 if __name__=='__main__':
     q=argparse.ArgumentParser();q.add_argument('--out',type=Path,required=True);a=q.parse_args();stage(a.out)

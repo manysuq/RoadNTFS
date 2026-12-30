@@ -1,0 +1,119 @@
+--- a/parser.rs
++++ b/parser.rs
+@@ -1974,7 +1974,22 @@
+     Ok((raw.len() / 2).cmp(&wanted.len()))
+ }
+
++#[inline]
+ fn walk_index_filtered(
++    v: &Volume,
++    ctx: *mut c_void,
++    parent: u64,
++    seq: u16,
++    record_scratch: &mut [u8],
++    work: &mut [u8],
++    search: Option<(&[u8], &[u16])>,
++    include_dos: bool,
++    visitor: impl FnMut(u64, &[u8], u32, u8) -> Res<bool>,
++) -> Res<bool> {
++    walk_index_profile::<false>(v,ctx,parent,seq,record_scratch,work,search,include_dos,visitor)
++}
++
++fn walk_index_profile<const E2: bool>(
+     v: &Volume,
+     ctx: *mut c_void,
+     parent: u64,
+@@ -2003,6 +2018,10 @@
+     let (list_buf, work) = work.split_at_mut(MAX_RECORD);
+     let (root_buf, work) = work.split_at_mut(MAX_RECORD);
+     let tree = if let Some(list) = attr_list(record)? {
++        // E2 independently looks up a native control, but #106's full volume
++        // census rejects ATTR_LIST in every live FILE; the root must be plain.
++        // Never consult a supplied LCN or downgrade to a less checked match.
++        if E2 { return Err(EOPNOTSUPP); }
+         let n = load_attr_list(v, ctx, list, list_buf)?;
+         verify_listed_i30_record(
+             record,
+@@ -2241,7 +2260,22 @@
+     }
+     size.ok_or(EOPNOTSUPP)
+ }
++#[inline]
+ fn index_lookup(
++    v: &Volume,
++    ctx: *mut c_void,
++    parent: u64,
++    seq: u16,
++    table: &[u8],
++    wanted: &[u8],
++    dir_record: &mut [u8],
++    file_record: &mut [u8],
++    work: &mut [u8],
++) -> Res<Option<(u64, FileInfo)>> {
++    index_lookup_profile::<false>(v,ctx,parent,seq,table,wanted,dir_record,file_record,work)
++}
++
++fn index_lookup_profile<const E2: bool>(
+     v: &Volume,
+     ctx: *mut c_void,
+     parent: u64,
+@@ -2261,7 +2295,7 @@
+     }
+     let tree_work = work.len().checked_sub(MAX_RECORD).ok_or(EINVAL)?;
+     let (work, list_scratch) = work.split_at_mut(tree_work);
+-    walk_index_filtered(
++    walk_index_profile::<E2>(
+         v,
+         ctx,
+         parent,
+@@ -2285,6 +2319,8 @@
+                 return Err(EIO);
+             }
+             let metadata = if attributes & 0x400 != 0 {
++                // A reparse point is never an enrolled ordinary control.
++                if E2 { return Err(EOPNOTSUPP); }
+                 let size = reparse_target(record, list_scratch)?.ok_or(EIO)?;
+                 if !record_has_link_name(record, parent, seq, name, namespace)? {
+                     return Err(EIO);
+@@ -2299,6 +2335,7 @@
+                     times: times.ticks,
+                 }
+             } else if attr_list(record)?.is_some() {
++                if E2 { return Err(EOPNOTSUPP); }
+                 let (found,nlink) = listed_record_has_name(
+                     v,
+                     ctx,
+@@ -2425,6 +2462,24 @@
+     number: *mut u64,
+     out: *mut FileInfo,
+ ) -> i32 {
++    unsafe { ffi_index_lookup::<false>(ctx,state,parent,seq,table,wanted,wanted_len,dir_record,file_record,work,work_len,number,out) }
++}
++
++unsafe fn ffi_index_lookup<const E2: bool>(
++    ctx: *mut c_void,
++    state: *const c_void,
++    parent: u64,
++    seq: u16,
++    table: *const u8,
++    wanted: *const u8,
++    wanted_len: usize,
++    dir_record: *mut u8,
++    file_record: *mut u8,
++    work: *mut u8,
++    work_len: usize,
++    number: *mut u64,
++    out: *mut FileInfo,
++) -> i32 {
+     if ctx.is_null()
+         || table.is_null()
+         || wanted.is_null()
+@@ -2447,7 +2502,7 @@
+     let d = unsafe { slice::from_raw_parts_mut(dir_record, MAX_RECORD) };
+     let f = unsafe { slice::from_raw_parts_mut(file_record, MAX_RECORD) };
+     let w = unsafe { slice::from_raw_parts_mut(work, work_len) };
+-    match index_lookup(v, ctx, parent, seq, table, wanted, d, f, w) {
++    match index_lookup_profile::<E2>(v, ctx, parent, seq, table, wanted, d, f, w) {
+         Ok(Some((n, metadata))) => {
+             unsafe {
+                 number.write(n);

@@ -90,3 +90,27 @@ the block-device read-only flag, mounted a new synthetic 64 MiB image
 read-only, read and compared a 29-byte payload, unmounted and powered off.
 The host compared SHA-256 before/after. This validates the restored test
 machine, not RoadNTFS kernel enrollment or its performance.
+
+## Keep ordinary native lookup but bound the enrolled profile
+
+The general native reader still handles listed attributes. The narrower
+E2 census already disallows listed attributes on allocated files. The
+E2 entry now instantiates the same native walker and FFI lookup with
+that restriction; both the actual root and the resolved target are
+checked as they are read. It does not substitute a caller-supplied
+address or skip the on-disk read. The host regression independently
+invokes the general C ABI lookup and compares its inode and every
+returned file-information field to the E2 lookup. During E2 parent
+proof construction, the seed and current targets are validated in the
+existing scratch slots; the cold path borrows the current target rather
+than retaining another full by-value copy.
+
+With identical x86-64 comparison-object settings the partial static
+direct-call subtotal falls from 12,112 to 9,488 bytes. This counts
+direct machine-code edges but is **not a worst-case bound**: recursive
+directory traversal, callbacks, C frames and kernel headroom remain
+outside the calculation. The three individual sentinels remain 648,
+824 and 536 bytes. Both optimized and checked host runs passed:
+16 baseline tests, 17 current tests, 10,240 mapped pages, seven native
+successors, unchanged image and zero write callbacks. Neither the
+enrolled kernel module nor write paths are enabled by this result.

@@ -106,8 +106,9 @@ compared against every actual validated native field and full group.
 The full native V3 wire and its logical-field descriptor framing are
 re-emitted and verified before native lookup. The FFI independently
 reads the actual native UpCase through the existing parser and
-compares its bytes, resolves the native root control via
-`rntfs_index_lookup`, validates identity/seq/type/one link/size,
+compares its bytes, resolves the native root control with the same checked
+index walker used by `rntfs_index_lookup` (bounded to the E2 profile),
+validates identity/seq/type/one link/size,
 and reads the actual enrollment with `rntfs_file_read`. Exact
 control and full native grant checks precede any current physical
 capture. All actual captured pages, independently read through the

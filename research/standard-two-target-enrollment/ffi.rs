@@ -90,9 +90,21 @@ unsafe fn lookup_control(ctx:*mut c_void,parser:*const c_void,l:V2Layout,up:&[u8
     let root=unsafe{root.assume_init()};
     if root.directory==0||root.sequence!=l.root_seq{return Err(d::Error::Identity)}
     let mut ino=0;let mut info=MaybeUninit::<super::FileInfo>::uninit();let name=b"lab-control.bin";
-    let rc=unsafe{super::rntfs_index_lookup(ctx,parser,5,root.sequence,up.as_ptr(),name.as_ptr(),name.len(),dir,file,work,wn,&mut ino,info.as_mut_ptr())};
+    let rc=unsafe{super::ffi_index_lookup::<true>(ctx,parser,5,root.sequence,up.as_ptr(),name.as_ptr(),name.len(),dir,file,work,wn,&mut ino,info.as_mut_ptr())};
     if rc!=1{return Err(d::Error::Identity)}
     let info=unsafe{info.assume_init()};
+    #[cfg(st2_host)]
+    {
+        // The general C ABI resolves the same live control from the same
+        // native reader independently. Compare all metadata, not just inode.
+        let mut other_ino=0;let mut other=MaybeUninit::<super::FileInfo>::uninit();
+        let rc=unsafe{super::rntfs_index_lookup(ctx,parser,5,root.sequence,up.as_ptr(),name.as_ptr(),
+            name.len(),dir,file,work,wn,&mut other_ino,other.as_mut_ptr())};
+        if rc!=1{return Err(d::Error::Identity)}
+        let o=unsafe{other.assume_init()};
+        if other_ino!=ino||(o.size,o.sequence,o.directory,o.reserved,o.nlink,o.times)!=
+            (info.size,info.sequence,info.directory,info.reserved,info.nlink,info.times){return Err(d::Error::Changed)}
+    }
     if ino!=u64::from(l.control)||info.sequence!=l.control_seq||info.directory!=0||info.nlink!=1||info.reserved[0]!=0||info.size!=(EN_PAGES*4096)as u64{return Err(d::Error::Identity)}
     for (i,b) in en.chunks_mut(4096).enumerate(){
         let rc=unsafe{super::rntfs_file_read(ctx,parser,ino,info.sequence,(EN_SLOT+i*4096)as u64,b.as_mut_ptr(),b.len(),file,4096)};
