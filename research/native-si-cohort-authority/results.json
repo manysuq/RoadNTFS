@@ -1,0 +1,233 @@
+{
+  "qualified": true,
+  "scope": "conditional compact authority on bound #97/#98 SI profile; independent exact masks, no actual mounted FS or native replay",
+  "labels": [
+    "OLD",
+    "REPAIR",
+    "NEW",
+    "REFUSE"
+  ],
+  "authority_sector_bytes": 512,
+  "authority_slots_bytes": 1024,
+  "preexisting_old_authority_required": true,
+  "steady_state_one_transition_persistence_phases": 2,
+  "bootstrap_extra_authority_phase": 1,
+  "results": [
+    {
+      "delta": 1200000000,
+      "roots": [
+        {
+          "root": 0,
+          "before_records": 4,
+          "after_records": 6,
+          "dpt": "analysis creates entry",
+          "dirty_floor": 2110785
+        },
+        {
+          "root": 1,
+          "before_records": 35,
+          "after_records": 37,
+          "dpt": "retained",
+          "dirty_floor": 2109517
+        }
+      ],
+      "counts": [
+        1020,
+        508,
+        4,
+        129540
+      ],
+      "ordered": [
+        255,
+        509,
+        4,
+        0
+      ],
+      "repeat": [
+        0,
+        227152,
+        34992,
+        0
+      ],
+      "ackCount": 4,
+      "early": 0,
+      "negatives": {
+        "home": 4096,
+        "old_authority": 512,
+        "alternate": 512
+      },
+      "named": [
+        "missing_old_authority",
+        "prior_tail_changed",
+        "retained_roots_or_history_changed",
+        "volume_or_mapping_changed",
+        "stale_valid_checksum_generation",
+        "foreign_valid_checksum_alternate",
+        "foreign_valid_checksum_old_cohort",
+        "new_authority_before_tail",
+        "different_valid_FILE_cohort_same_native_action",
+        "valid_USA_wrong_action"
+      ],
+      "oldAuthority": "2bd90092f8bada12bb35f189744ba7709f32fee077d59ca1288ed77b3571ad39",
+      "newAuthority": "aeede15359ed80301676be70e6dfcaef6505fb34d347c2c39872a3a9fec43e0b",
+      "successorAnchor": true,
+      "freshProcessRestarts": {
+        "before": "OLD",
+        "tail_torn": "OLD",
+        "tail_complete": "REPAIR",
+        "home_torn": "REPAIR",
+        "authority_first": "REPAIR",
+        "home_first": "REPAIR",
+        "complete": "NEW",
+        "second_interrupted_redo": "REPAIR",
+        "stale_missing_authority": "REFUSE",
+        "order_violation": "REFUSE"
+      },
+      "native_action_alone_cannot_bind_neighbor": true
+    },
+    {
+      "delta": 316049152,
+      "roots": [
+        {
+          "root": 0,
+          "before_records": 4,
+          "after_records": 6,
+          "dpt": "analysis creates entry",
+          "dirty_floor": 2110785
+        },
+        {
+          "root": 1,
+          "before_records": 35,
+          "after_records": 37,
+          "dpt": "retained",
+          "dirty_floor": 2109517
+        }
+      ],
+      "counts": [
+        1020,
+        508,
+        4,
+        129540
+      ],
+      "ordered": [
+        255,
+        509,
+        4,
+        0
+      ],
+      "repeat": [
+        0,
+        227152,
+        34992,
+        0
+      ],
+      "ackCount": 4,
+      "early": 0,
+      "negatives": {
+        "home": 4096,
+        "old_authority": 512,
+        "alternate": 512
+      },
+      "named": [
+        "missing_old_authority",
+        "prior_tail_changed",
+        "retained_roots_or_history_changed",
+        "volume_or_mapping_changed",
+        "stale_valid_checksum_generation",
+        "foreign_valid_checksum_alternate",
+        "foreign_valid_checksum_old_cohort",
+        "new_authority_before_tail",
+        "different_valid_FILE_cohort_same_native_action",
+        "valid_USA_wrong_action"
+      ],
+      "oldAuthority": "2bd90092f8bada12bb35f189744ba7709f32fee077d59ca1288ed77b3571ad39",
+      "newAuthority": "ccfc082838d6b9eed78e76b453cbab946dc8e70a526b9f015461d183c529c40a",
+      "successorAnchor": true,
+      "freshProcessRestarts": {
+        "before": "OLD",
+        "tail_torn": "OLD",
+        "tail_complete": "REPAIR",
+        "home_torn": "REPAIR",
+        "authority_first": "REPAIR",
+        "home_first": "REPAIR",
+        "complete": "NEW",
+        "second_interrupted_redo": "REPAIR",
+        "stale_missing_authority": "REFUSE",
+        "order_violation": "REFUSE"
+      },
+      "native_action_alone_cannot_bind_neighbor": true
+    },
+    {
+      "delta": 1959506176,
+      "roots": [
+        {
+          "root": 0,
+          "before_records": 4,
+          "after_records": 6,
+          "dpt": "analysis creates entry",
+          "dirty_floor": 2110785
+        },
+        {
+          "root": 1,
+          "before_records": 35,
+          "after_records": 37,
+          "dpt": "retained",
+          "dirty_floor": 2109517
+        }
+      ],
+      "counts": [
+        1020,
+        508,
+        4,
+        129540
+      ],
+      "ordered": [
+        255,
+        509,
+        4,
+        0
+      ],
+      "repeat": [
+        0,
+        227152,
+        34992,
+        0
+      ],
+      "ackCount": 4,
+      "early": 0,
+      "negatives": {
+        "home": 4096,
+        "old_authority": 512,
+        "alternate": 512
+      },
+      "named": [
+        "missing_old_authority",
+        "prior_tail_changed",
+        "retained_roots_or_history_changed",
+        "volume_or_mapping_changed",
+        "stale_valid_checksum_generation",
+        "foreign_valid_checksum_alternate",
+        "foreign_valid_checksum_old_cohort",
+        "new_authority_before_tail",
+        "different_valid_FILE_cohort_same_native_action",
+        "valid_USA_wrong_action"
+      ],
+      "oldAuthority": "2bd90092f8bada12bb35f189744ba7709f32fee077d59ca1288ed77b3571ad39",
+      "newAuthority": "0b85ee472d480257201477fada47f447b03f93571adb7d9819bab9b849ef508c",
+      "successorAnchor": true,
+      "freshProcessRestarts": {
+        "before": "OLD",
+        "tail_torn": "OLD",
+        "tail_complete": "REPAIR",
+        "home_torn": "REPAIR",
+        "authority_first": "REPAIR",
+        "home_first": "REPAIR",
+        "complete": "NEW",
+        "second_interrupted_redo": "REPAIR",
+        "stale_missing_authority": "REFUSE",
+        "order_violation": "REFUSE"
+      },
+      "native_action_alone_cannot_bind_neighbor": true
+    }
+  ]
+}
