@@ -32,7 +32,7 @@ static inline rntfs_eqword rntfs_eq_load(const unsigned char *p)
  * bit can cancel. No padding, speculative wider read or omitted tail.
  * Every unsuitable size/alignment uses the original exact memcmp.
  */
-static __attribute__((noinline)) bool rntfs_exact_page_equal(
+static __attribute__((__noinline__)) bool rntfs_exact_page_equal(
     const unsigned char *a,const unsigned char *b,size_t count,bool *fast)
 {
     *fast=false;
