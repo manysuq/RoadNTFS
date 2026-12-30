@@ -259,3 +259,5 @@ one-target kernel regression must pass before any QEMU concurrent
 throughput result. Pi host Rust is available, but a matching
 kernel+QEMU environment is still missing. No main/default/runtime
 change and no real-disk or recovery claim.
+
+Stack qualification work and current limitations: [STACK.md](STACK.md).

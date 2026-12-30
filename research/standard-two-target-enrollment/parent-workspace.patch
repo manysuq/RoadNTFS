@@ -1,0 +1,217 @@
+--- a/direct_native/parent.rs
++++ b/direct_native/parent.rs
+@@ -69,18 +69,23 @@
+ #[derive(Clone,Copy,Eq,PartialEq)]
+ struct Name {len:usize,units:[u16;255],namespace:u8,home:u64}
+ impl Name{
+-    fn from_key(v:View<'_>,at:usize,len:usize)->Result<Self>{
++    const EMPTY: Self = Self { len:0, units:[0;255], namespace:0, home:0 };
++    // Small host/by-value API remains available to other callers.
++    fn read_key(&mut self,v:View<'_>,at:usize,len:usize)->Result<()> {
+         require(len>=68,Error::Shape)?;
+         let n=v.byte(at+64)? as usize;let namespace=v.byte(at+65)?;
+         require(n>0&&len==66+2*n&&namespace<=3,Error::Unsupported)?;
+-        let mut units=[0;255];
+-        for(i,x)in units[..n].iter_mut().enumerate(){*x=v.u16(at+66+2*i)?;require(*x!=0,Error::Shape)?;}
+-        Ok(Self{len:n,units,namespace,home:v.u64(at)?})
+-    }
+-    fn fold(&self,up:&[u8])->Result<[u16;255]>{
+-        let mut out=[0;255];
++        // Canonical tails matter to derived Eq and reusable shorter names.
++        self.units[n..].fill(0);
++        for(i,x)in self.units[..n].iter_mut().enumerate(){*x=v.u16(at+66+2*i)?;require(*x!=0,Error::Shape)?;}
++        self.len=n;self.namespace=namespace;self.home=v.u64(at)?;Ok(())
++    }
++    fn from_key(v:View<'_>,at:usize,len:usize)->Result<Self>{
++        let mut out=Self::EMPTY;out.read_key(v,at,len)?;Ok(out)
++    }
++    fn fold_into(&self,up:&[u8],out:&mut[u16;255])->Result<()> {
+         for(i,x)in out[..self.len].iter_mut().enumerate(){*x=u16le(up,2*self.units[i] as usize)?;}
+-        Ok(out)
++        Ok(())
+     }
+ }
+ struct Target{
+@@ -102,7 +107,14 @@
+     require(off>=floor&&off%2==0&&off<=limit&&n<=limit-off&&
+             a.get(off..off+n)==Some(want),Error::Shape)
+ }
++impl Target {
++    const EMPTY: Self = Self {si:0,fn_dup:0,name:Name::EMPTY,dup:[0;56],canonical:[0;56],times:Times{mtime:0,ctime:0}};
++}
+ fn target(file:&File,b:Binding)->Result<Target>{
++    let mut out=Target::EMPTY;target_into(file,b,&mut out)?;Ok(out)
++}
++#[inline(never)]
++fn target_into(file:&File,b:Binding,out:&mut Target)->Result<()>{
+     let si=file.si(b.file,b.file_seq)?;
+     let mut found=None;let mut size=None;
+     // This profile deliberately keeps ordinary archived files only,
+@@ -114,11 +126,11 @@
+             require(found.is_none(),Error::Unsupported)?;
+             let(off,len)=resident(a,&[])?;
+             let v=View::plain(&a[off..off+len]);
+-            let name=Name::from_key(v,0,len)?;
+-            require(name.namespace!=2&&name.home==b.parent_ref(),Error::Identity)?;
++            out.name.read_key(v,0,len)?;
++            require(out.name.namespace!=2&&out.name.home==b.parent_ref(),Error::Identity)?;
+             let at=pos+off+8;
+             let dup=v.array::<56>(8)?;
+-            found=Some((at,name,dup));
++            found=Some((at,dup));
+         }
+         if kind==DATA{
+             require(size.is_none(),Error::Unsupported)?;
+@@ -126,7 +138,7 @@
+         }
+         Ok(())
+     })?;
+-    let(fn_dup,name,dup)=found.ok_or(Error::Shape)?;
++    let(fn_dup,dup)=found.ok_or(Error::Shape)?;
+     let(alloc,len)=size.ok_or(Error::Shape)?;
+     require(fn_dup>=file.first&&fn_dup+56<=file.used&&
+             (si+16<=fn_dup||fn_dup+56<=si),Error::Shape)?;
+@@ -135,7 +147,7 @@
+     w64(&mut canonical,32,alloc);w64(&mut canonical,40,len);
+     canonical[48..52].copy_from_slice(&file.decoded[si+24..si+28]);
+     let times=Times{mtime:u64le(&file.decoded,si)?,ctime:u64le(&file.decoded,si+8)?};
+-    Ok(Target{si,fn_dup,name,dup,canonical,times})
++    out.si=si;out.fn_dup=fn_dup;out.dup=dup;out.canonical=canonical;out.times=times;Ok(())
+ }
+ fn file_group_into(seed:&[u8;GROUP],cur:&[u8;GROUP],number:u32,flags:u16,
+     base:&mut File,current:&mut File)->Result<()>{
+@@ -318,15 +330,28 @@
+ struct Found{node:usize,dup:usize}
+ #[derive(Clone,Copy,Debug,Eq,PartialEq)]
+ struct Walk{found:Found,keys:usize,pages:usize,depth:usize,path:[usize;MAX_DEPTH],path_len:usize}
+-fn walk<'a>(p:&'a Parent<'_>,pages:&'a[Block<'a>],up:&[u8],target:&Name,b:Binding)->Result<Walk>{
++// Single mount-owned scratch for an iterative traversal. Cold and current
++// trees use this serially, never simultaneously; only the returned path
++// outlives a walk. A failed walk leaves no readable result.
++struct WalkScratch {
++    stack:[Frame;MAX_DEPTH], visited:[bool;MAX_NODES],
++    name:Name, folded:[[u16;255];2], target_fold:[u16;255],
++}
++impl WalkScratch {
++    const EMPTY:Self=Self {stack:[Frame{node:ROOT,pos:0,child_done:false};MAX_DEPTH],
++        visited:[false;MAX_NODES],name:Name::EMPTY,folded:[[0;255];2],target_fold:[0;255]};
++}
++#[inline(never)]
++fn walk<'a>(p:&'a Parent<'_>,pages:&'a[Block<'a>],up:&[u8],target:&Name,b:Binding,
++    w:&mut WalkScratch)->Result<Walk>{
+     require(pages.len()<=MAX_NODES,Error::Unsupported)?;
+     let(_,root)=view_node(p,pages,ROOT)?;
+-    let mut stack=[Frame{node:ROOT,pos:0,child_done:false};MAX_DEPTH];
+-    stack[0].pos=root.first;
+-    let mut depth=1usize;let mut max_depth=1usize;let mut visited=[false;MAX_NODES];
++    let stack=&mut w.stack;
++    stack[0]=Frame{node:ROOT,pos:root.first,child_done:false};
++    let mut depth=1usize;let mut max_depth=1usize;let visited=&mut w.visited;visited.fill(false);
+     let mut keys=0usize;let mut found=None;let mut path=[ROOT;MAX_DEPTH];let mut path_len=0usize;
+-    let mut prev=[0;255];let mut prev_len=0usize;
+-    let tfold=target.fold(up)?;
++    let mut prev=0usize;let mut prev_len=0usize;
++    target.fold_into(up,&mut w.target_fold)?;
+     while depth>0{
+         let frame=stack[depth-1];
+         let(view,n)=view_node(p,pages,frame.node)?;
+@@ -342,15 +367,15 @@
+         }
+         if e.last{depth-=1;continue}
+         let at=frame.pos+16;
+-        let name=Name::from_key(view,at,e.key)?;
++        let name=&mut w.name;name.read_key(view,at,e.key)?;
+         require(name.home==b.parent_ref(),Error::Identity)?;
+-        let fold=name.fold(up)?;
++        let cur=1-prev;name.fold_into(up,&mut w.folded[cur])?;
+         // Native sort uses folded name first. This deliberately refuses
+         // equal folded names rather than guessing case/DOS tie semantics.
+-        if keys>0{require(prev[..prev_len].cmp(&fold[..name.len])==Ordering::Less,Error::Unsupported)?;}
+-        prev=fold;prev_len=name.len;keys+=1;
+-        if e.ref_id&REF_MASK==u64::from(b.file)||fold[..name.len]==tfold[..target.len]{
+-            require(found.is_none()&&e.ref_id==b.file_ref()&&name==*target,Error::Identity)?;
++        if keys>0{require(w.folded[prev][..prev_len].cmp(&w.folded[cur][..name.len])==Ordering::Less,Error::Unsupported)?;}
++        prev=cur;prev_len=name.len;keys+=1;
++        if e.ref_id&REF_MASK==u64::from(b.file)||w.folded[cur][..name.len]==w.target_fold[..target.len]{
++            require(found.is_none()&&e.ref_id==b.file_ref()&&*name==*target,Error::Identity)?;
+             found=Some(Found{node:frame.node,dup:at+8});
+             path_len=depth;
+             for (dst,f) in path[..depth].iter_mut().zip(&stack[..depth]){*dst=f.node;}
+@@ -377,12 +402,15 @@
+
+ /// Four caller-owned decoded FILE slots. Kernel integration must allocate
+ /// this bounded workspace off-stack; the convenience wrappers are host-only.
+-pub struct Workspace{target_seed:File,target_cur:File,parent_seed:File,parent_cur:File}
++pub struct Workspace{target_seed:File,target_cur:File,parent_seed:File,parent_cur:File,old:Target,now:Target,walk:WalkScratch}
+ impl Workspace{
+     pub const EMPTY:Self=Self{target_seed:File::EMPTY,target_cur:File::EMPTY,
+-        parent_seed:File::EMPTY,parent_cur:File::EMPTY};
+-}
+-struct Checked{target:Target,root_off:usize,walk:Walk,admission:Admission}
++        parent_seed:File::EMPTY,parent_cur:File::EMPTY,old:Target::EMPTY,now:Target::EMPTY,walk:WalkScratch::EMPTY};
++}
++// Do not return or spill the target name into each caller's frame:
++ // the successor and locator only consume these three fields.
++struct CheckedTarget{si:usize,fn_dup:usize,canonical:[u8;56]}
++struct Checked{target:CheckedTarget,root_off:usize,walk:Walk,admission:Admission}
+ fn checked<'a>(seed:Snapshot<'a>,current:Snapshot<'a>,b:Binding,w:&mut Workspace)->Result<Checked>{
+     checked_scoped(seed,current,b,w,false)
+ }
+@@ -395,14 +423,15 @@
+     scoped_binding(b,nested)?;check_upcase(seed.upcase,current.upcase)?;
+     require(seed.pages.len()==current.pages.len(),Error::Changed)?;
+     file_group_into(seed.target,current.target,b.file,1,&mut w.target_seed,&mut w.target_cur)?;
+-    let old=target(&w.target_seed,b)?;let now=target(&w.target_cur,b)?;
++    target_into(&w.target_seed,b,&mut w.old)?;target_into(&w.target_cur,b,&mut w.now)?;
++    let old=&w.old;let now=&w.now;
+     require(old.si==now.si&&old.fn_dup==now.fn_dup&&old.name==now.name,Error::Changed)?;
+     file_eq(&w.target_seed,&w.target_cur,&[(old.si,16),(old.fn_dup,56)])?;
+     file_group_into(seed.parent,current.parent,b.parent,3,&mut w.parent_seed,&mut w.parent_cur)?;
+     let prior=parent(&w.parent_seed,seed.pages,b)?;let cur=parent(&w.parent_cur,current.pages,b)?;
+     require(prior.root_off==cur.root_off&&prior.root_len==cur.root_len,Error::Changed)?;
+-    let w0=walk(&prior,seed.pages,seed.upcase,&old.name,b)?;
+-    let w1=walk(&cur,current.pages,current.upcase,&now.name,b)?;
++    let w0=walk(&prior,seed.pages,seed.upcase,&old.name,b,&mut w.walk)?;
++    let w1=walk(&cur,current.pages,current.upcase,&now.name,b,&mut w.walk)?;
+     require(w0==w1,Error::Changed)?;
+     let f=w1.found;
+     let location=if f.node==ROOT {
+@@ -430,7 +459,8 @@
+     }
+     let admission=Admission{initial_exact:unchanged,times:now.times,location,
+         keys:w1.keys,pages:w1.pages,depth:w1.depth};
+-    Ok(Checked{target:now,root_off:cur.root_off,walk:w1,admission})
++    let target=CheckedTarget{si:now.si,fn_dup:now.fn_dup,canonical:now.canonical};
++    Ok(Checked{target,root_off:cur.root_off,walk:w1,admission})
+ }
+ pub fn admit_in<'a>(seed:Snapshot<'a>,current:Snapshot<'a>,b:Binding,w:&mut Workspace)->Result<Admission>{
+     Ok(checked(seed,current,b,w)?.admission)
+@@ -1089,21 +1119,22 @@
+     File::parse_kind_into(&dir[at..at+RECORD],3,&mut w.target_seed)?;
+     let d=&w.target_seed;
+     require(d.number==b.file&&d.sequence==b.file_seq&&u16le(&d.decoded,18)?==1,Error::Identity)?;
+-    let mut name=None;
++    let name=&mut w.old.name;let mut found=false;
+     d.attrs(|_,kind,a|{
+         if kind==ATTR_LIST{return Err(Error::Unsupported)}
+         if kind==FN {
+-            require(name.is_none(),Error::Unsupported)?;
++            require(!found,Error::Unsupported)?;
+             let(off,len)=resident(a,&[])?;
+-            let x=Name::from_key(View::plain(&a[off..off+len]),0,len)?;
+-            require(x.namespace!=2&&x.home==b.parent_ref(),Error::Identity)?;
+-            name=Some(x);
++            name.read_key(View::plain(&a[off..off+len]),0,len)?;
++            require(name.namespace!=2&&name.home==b.parent_ref(),Error::Identity)?;
++            found=true;
+         }Ok(())
+     })?;
+     let at=(b.parent as usize%4)*RECORD;
+     File::parse_kind_into(&root[at..at+RECORD],3,&mut w.parent_seed)?;
+     let p=parent(&w.parent_seed,pages,b)?;
+-    let _=walk(&p,pages,upcase,&name.ok_or(Error::Identity)?,b)?;
++    require(found,Error::Identity)?;
++    let _=walk(&p,pages,upcase,name,b,&mut w.walk)?;
+     Ok(())
+ }
+ pub(crate) fn admit_scoped(seed:Snapshot<'_>,current:Snapshot<'_>,b:Binding,w:&mut Workspace,nested:bool)->Result<Admission>{

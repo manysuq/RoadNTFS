@@ -19,15 +19,16 @@ impl Origin{
         let d=v-r.vcn;Ok((r.lcn+d,r.pages-d))
     }
 }
-fn origin_from(p:&[Span],id:u32,seq:u16,bytes:u64,group:u64)->Result<Origin>{
-    let mut o=Origin{id,seq,reserved:0,bytes,group,count:0,runs:[OriginRun::EMPTY;32]};
+fn origin_into(p:&[Span],id:u32,seq:u16,bytes:u64,group:u64,o:&mut Origin)->Result<()>{
+    o.id=id;o.seq=seq;o.reserved=0;o.bytes=bytes;o.group=group;o.count=0;
+    o.runs.fill(OriginRun::EMPTY);
     let mut v=0u64;
     for r in p.iter().filter(|x|x.owner==id&&x.kind==DATA&&x.name==Name::Unnamed){
         require(r.sequence==seq&&o.count<32&&r.vcn==v&&r.clusters>0,Error::Identity)?;
         o.runs[o.count]=OriginRun{vcn:v,lcn:r.lcn,pages:r.clusters};o.count+=1;
         v=v.checked_add(r.clusters).ok_or(Error::Shape)?;
     }
-    require(v*GROUP as u64==bytes&&o.count>0,Error::Identity)?;Ok(o)
+    require(v*GROUP as u64==bytes&&o.count>0,Error::Identity)
 }
 fn crc32(b:&[u8])->u32{
     let mut c=u32::MAX;for &x in b{c^=u32::from(x);for _ in 0..8{c=(c>>1)^((0u32.wrapping_sub(c&1))&0xedb88320);}}!c
@@ -78,10 +79,10 @@ fn check_enrollment(r:&V2Registered<'_>,wire:&[u8])->Result<()> {
 /// identity/read from the caller, not an arbitrary physical pointer.
 pub fn validate_enrolled<'a,H:TrustedSha256,J:TrustedSha256>(s:V2Snapshot<'a>,l:V2Layout,
     expected_seed:[u8;32],seed_hash:H,native_enrollment:&[u8],expected_en:[u8;32],mut en_hash:J,
-    spans:&mut[Span],scratch:&mut[u8;RECORD],seen:&mut[u8;4096],plan:&mut[u64],w:&mut Workspace)->Result<V2Validated<'a>>{
+    spans:&mut[Span],scratch:&mut[u8;RECORD],seen:&mut[u8;4096],plan:&mut[u64],w:&mut Workspace,origins:&'a mut [Origin;3])->Result<V2Validated<'a>>{
     require(native_enrollment.len()==EN_LEN,Error::Shape)?;
     en_hash.update(native_enrollment)?;require(en_hash.finish()?==expected_en,Error::Identity)?;
-    let v=validate_v2(s,l,expected_seed,seed_hash,spans,scratch,seen,plan,w)?;
+    let v=validate_v2(s,l,expected_seed,seed_hash,spans,scratch,seen,plan,w,origins)?;
     check_enrollment(&v.proposal,native_enrollment)?;Ok(v)
 }
 

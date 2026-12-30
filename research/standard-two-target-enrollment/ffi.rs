@@ -25,11 +25,12 @@ pub struct Input{
     pub ids:[u64;18],pub raw:Bytes,pub fields:[Bytes;8],pub index:[Blocks;3],
     pub lcns:*const u64,pub count:usize,pub wire:Bytes,pub pin_seed:[u8;32],pub pin_en:[u8;32],
 }
+#[derive(Clone,Copy)]
 #[repr(C)]
 pub struct MutBytes{pub p:*mut u8,pub n:usize}
 struct BindWs{
     nodes:[[MaybeUninit<Block<'static>>;128];3],spans:[Span;V2_NSPAN],
-    scratch:[u8;1024],seen:[u8;4096],plan:[u64;V2_NGROUP],authority:Workspace
+    scratch:[u8;1024],seen:[u8;4096],plan:[u64;V2_NGROUP],authority:Workspace,origins:[Origin;3]
 }
 struct Slot{magic:u64,borrow:u64,token:u64,live:*mut u8,n:usize,protect:*const Protected,parser:*const c_void,value:MaybeUninit<V2Owner<'static,'static>>}
 #[repr(C)]
@@ -109,8 +110,13 @@ impl Protected{
 struct BindFull{work:BindWs,protect:Protected}
 #[no_mangle] pub extern "C" fn rntfs_st2_bind_full_size()->usize{size_of::<BindFull>()}
 fn req(b:bool,e:d::Error)->d::Result<()>{if b{Ok(())}else{Err(e)}}
-unsafe fn init_inner(ctx:*mut c_void,parser:*const c_void,input:*const Input,slot:MutBytes,bind:MutBytes,stamp:MutBytes,
-    live:MutBytes,dir:MutBytes,file:MutBytes,index:MutBytes,en:MutBytes,report:*mut InitReport)->d::Result<()>{
+// A fresh idle slot cannot be used by any other operation. Preserve that
+// invariant while separating checked pointer setup, independent native
+// resolution and authority publication into sequential call frames.
+struct Prepared { snapshot: V2Snapshot<'static>, layout: V2Layout }
+#[inline(never)]
+unsafe fn preflight(ctx:*mut c_void,parser:*const c_void,input:*const Input,slot:MutBytes,bind:MutBytes,stamp:MutBytes,
+    live:MutBytes,dir:MutBytes,file:MutBytes,index:MutBytes,en:MutBytes,report:*mut InitReport)->d::Result<Prepared>{
     let invalid=d::Error::Shape;
     req(!ctx.is_null()&&range(parser.cast(),super::rntfs_state_size(),align_of::<u64>()).is_some(),invalid)?;
     let sl=mrange(&slot,size_of::<Slot>(),align_of::<Slot>()).ok_or(invalid)?;
@@ -164,17 +170,35 @@ unsafe fn init_inner(ctx:*mut c_void,parser:*const c_void,input:*const Input,slo
     // pinned canonical seed BEFORE using the layout for native lookup.
     let mut pinned=ShaMatch{bytes,at:0};v2_seed_chunks(snapshot,l,|x|pinned.update(x))?;
     req(pinned.finish()?==i.pin_seed&&fields[5].len()==131072,invalid)?;
+    Ok(Prepared{snapshot,layout:l})
+}
+#[inline(never)]
+unsafe fn native_control(ctx:*mut c_void,parser:*const c_void,state:&Prepared,dir:&MutBytes,file:&MutBytes,
+    index:&MutBytes,en:&MutBytes,pin:[u8;32])->d::Result<()> {
     let native=unsafe{slice::from_raw_parts_mut(en.p,en.n)};
-    unsafe{lookup_control(ctx,parser,l,fields[5],dir.p,file.p,index.p,index.n,native)}?;
-    req(hash(native)==i.pin_en,d::Error::Identity)?;
+    unsafe{lookup_control(ctx,parser,state.layout,state.snapshot.base.upcase,dir.p,file.p,index.p,index.n,native)}?;
+    req(hash(native)==pin,d::Error::Identity)
+}
+#[inline(never)]
+unsafe fn finish_init(ctx:*mut c_void,parser:*const c_void,input:*const Input,slot:MutBytes,bind:MutBytes,stamp:MutBytes,
+    live:MutBytes,en:MutBytes,report:*mut InitReport,state:&Prepared)->d::Result<()> {
+    // All pointers below were checked by preflight under the caller's single
+    // serialized init. Prepared is private and cannot be supplied by C.
+    let i=unsafe{&*input};let bp=bind.p.cast::<BindFull>();let slotp=slot.p.cast::<Slot>();
+    let pro=unsafe{ptr::addr_of!((*bp).protect)};
+    let snapshot=state.snapshot;let l=state.layout;
+    let bytes=unsafe{raw(i.raw)};let native=unsafe{slice::from_raw_parts(en.p,en.n)};
     // Initialize off-stack scratch fields. No array-bearing BindFull local.
     let w=unsafe{ptr::addr_of_mut!((*bp).work)};
     unsafe{
         for j in 0..V2_NSPAN{ptr::addr_of_mut!((*w).spans[j]).write(Span::EMPTY);}
         ptr::addr_of_mut!((*w).authority).write(Workspace::EMPTY);
+        // All Origin fields are integers. This storage is retained and
+        // protected by BindFull until the unique owner is released.
+        ptr::write_bytes(ptr::addr_of_mut!((*w).origins).cast::<Origin>(),0,3);
     }
     let validated=unsafe{validate_enrolled(snapshot,l,i.pin_seed,ShaMatch{bytes,at:0},native,i.pin_en,ShaMatch{bytes:native,at:0},
-        &mut (*w).spans,&mut (*w).scratch,&mut (*w).seen,&mut (*w).plan,&mut (*w).authority)}?;
+        &mut (*w).spans,&mut (*w).scratch,&mut (*w).seen,&mut (*w).plan,&mut (*w).authority,&mut (*w).origins)}?;
     let facts=validated.coords();
     unsafe{report.write(InitReport{validated:1,groups:i.count as u64,allocated:0,target:facts.map(|c|c.target),parent:facts.map(|c|c.parent),leaf:facts.map(|c|c.leaf)});}
     let r=validated.admit()?;let coords=r.coords();let allocated=r.allocated();
@@ -197,7 +221,11 @@ unsafe fn init_inner(ctx:*mut c_void,parser:*const c_void,input:*const Input,slo
 #[no_mangle]
 pub unsafe extern "C" fn rntfs_st2_init(ctx:*mut c_void,parser:*const c_void,input:*const Input,slot:MutBytes,bind:MutBytes,stamp:MutBytes,
     live:MutBytes,dir:MutBytes,file:MutBytes,index:MutBytes,en:MutBytes,report:*mut InitReport)->i32{
-    match unsafe{init_inner(ctx,parser,input,slot,bind,stamp,live,dir,file,index,en,report)}{Ok(())=>0,Err(e)=>err(e)}
+    let state=match unsafe{preflight(ctx,parser,input,slot,bind,stamp,live,dir,file,index,en,report)}{
+        Ok(v)=>v,Err(e)=>return err(e)
+    };
+    if let Err(e)=unsafe{native_control(ctx,parser,&state,&dir,&file,&index,&en,(*input).pin_en)}{return err(e)}
+    match unsafe{finish_init(ctx,parser,input,slot,bind,stamp,live,en,report,&state)}{Ok(())=>0,Err(e)=>err(e)}
 }
 unsafe fn slot_ptr(p:*mut c_void,n:usize)->d::Result<*mut Slot>{
     req(n==size_of::<Slot>()&&range(p.cast(),n,align_of::<Slot>()).is_some(),d::Error::Shape)?;
