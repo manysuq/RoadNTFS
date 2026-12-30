@@ -100,3 +100,82 @@ No cut/recovery or overlapping-page atomicity claim.
 
 Additional old direct/flush/read ordinary EIO regression and full
 same-module matched window matrix pending. No default promotion.
+
+## Final exact correctness and performance evidence
+
+All **18/18** window admission/coherence above and **4/4** actual
+full 128-page two-BIO read EIO passed; plus **12/12** original
+ordinary read/direct write/flush EIO regression with this unchanged
+writer, exact failed-group subset and prior acknowledged groups,
+no false ACK or retry. Thus 34 actual correctness/control cases,
+2 smoke, 32 sequence comparison rows and 8 random controls = **76/76**
+verified synthetic rows. All large actual read faults submitted 128
+pages in two exact spans, drained both, no marked-valid failed
+wave, read+fsync+next write EIO and no extra DATA ACK. Independent
+native target data range crosses enrolled extent boundary; cold
+case whole image unchanged, prior acknowledged four pages only
+retained in qualified case. Previous 4-page read faults and write/
+flush EIO semantics still match original.
+
+## Same-stage window32/64/128 and native stock
+
+Four rotating quadruples per density with identical independent seed,
+**same compiled module** for three wave windows, only explicit read
+window parameter differs. Each mode actual 128 x 128KiB ordinary
+pread of 16MiB, cold then same hot read, all requested data matched
+host independent bytes and entire 128MiB unchanged. Native stock
+contextual, same requested app bytes. No file write requests or
+Road DATA tokens/ACK, no timing outliers excluded. Pinned TCG 2vCPU/
+512MiB fixture, not a physical-device speed claim.
+
+| Density | Window | Cold wall ms | Cold process CPU ms | Warm wall ms | Mount/open ms |
+|---|---|---:|---:|---:|---:|
+| sparse | 32 | 117.956 | 68.980 | 27.236 | 61.546 |
+| sparse | 64 | 89.761 | 60.853 | 26.076 | 58.489 |
+| sparse | 128 | 85.991 | 64.341 | 26.701 | 55.892 |
+| sparse | stock | 65.993 | 64.108 | 28.836 | 29.053 |
+| dense | 32 | 101.618 | 61.344 | 25.588 | 104.832 |
+| dense | 64 | 98.789 | 71.940 | 26.503 | 77.039 |
+| dense | 128 | 75.133 | 59.743 | 24.515 | 103.980 |
+| dense | stock | 92.897 | 89.080 | 25.430 | 27.793 |
+
+All seq candidate rows actual exactly the requested max, each
+4096 logical pages and 32768 cold physical sectors, zero fallback,
+fail, extra physical sectors or new DATA ACK. Actual wave/BIO rows:
+32:128/130; 64:64/66; 128:32/34. Every selected wave drained. Warm
+all zero sectors; all timed phases zero writes/flush. Eight random
+controls (one per shape/stock in each density, not a performance
+matrix): same 256 ordinary singleton 4KiB pages per wave arm,
+exact 2048 physical sectors/1MiB, no wave submissions, warm zero
+sectors. No claim smaller-random optimization from these controls.
+
+* 128 wins **8/8** matched cold seq versus either 32 or 64.
+  Median cold −27.1% / −26.1% sparse/dense vs32. 128 still ~30.3%
+  slower than stock sparse (0/4 paired wins); dense median 19.1%
+  lower than stock (3/4 paired wins, stock one 58.75ms row beats it).
+  Do not characterize this as blanket parity. Mount timing not the
+  window's scope and variability separate. Warm reads already hot
+  generic cache path; no warm speed claim. In sparse cold, process
+  CPU ~64ms same as stock; residual ~22ms synchronous wait is real
+  aggregate on this fixture, not hardware/media latency.
+* Keep 128 as separately qualified preferred window **only for
+  this explicit synthetic read-wave opt-in**. No default parameter
+  change; default original Standard scalar path still untouched,
+  default explicit wave 32, no wider VFS speculative range or
+  async request beyond mount writer. Broader real-device/lockdep/
+  suspend/cut/strict terminal/recovery not qualified. The remaining
+  independent bottlenecks are random single-page path and ordinary
+  large pwrite acceptance/user-copy CPU, and read-wave residual
+  mapping/build/wait. Instrument actual phases separately before
+  choosing a further candidate; don't infer speed from removing
+  validation or changing checked fences.
+
+## Durable artifacts
+
+* `results.json` 108427 bytes exact SHA-256
+  `bd4e8f1f0b2abacb95c6bddb1299668774466ca8a3ac989630ffd06cf4e2d82c`.
+* Raw `RoadNTFS-107-read-window-evidence.tar.zst` 149068 bytes SHA-256
+  `6ffd590e598e8160dad1e3fbe412db522a379e7ebb9d461c025921c83823a434`,
+  Library ID `libfile_fde3_f-729d969778f88191980cf4b48e8ed805_7fcb90b2e6a8819190102869daee5a3b`.
+  Complete raw serial and per-call durations, source and signed lab
+  manifests, no private device data.
