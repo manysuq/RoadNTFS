@@ -1,0 +1,36 @@
+{
+  "new_host_tests": 16,
+  "old_host_tests": 16,
+  "results": {
+    "interleaved": {
+      "collision_lcn": 23,
+      "cross_parent_refused": true,
+      "full_native_facts_passed": true
+    },
+    "parents-first": {
+      "allocated_clusters": 12973,
+      "captured_bytes": 2523136,
+      "grant_and_initial_pin_refusals": 5,
+      "guard": [
+        4,
+        16383
+      ],
+      "native_successors_compared": 7,
+      "private_fail_closed_cases": 10,
+      "target_groups": [
+        [
+          23,
+          16896
+        ],
+        [
+          26,
+          20992
+        ]
+      ],
+      "wire_groups": 616
+    }
+  },
+  "root_old_new_python_exact_epochs": 2,
+  "rust": "rustc 1.85.1 (4eb161250 2025-03-15)",
+  "scope": "actual staged native Rust metadata producer + full synthetic V2 grant + independent byte-level native oracle, no disk writes or QEMU"
+}
