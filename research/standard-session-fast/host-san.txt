@@ -1,0 +1,1 @@
+PASS exact host adapter (mocked legacy/native inputs): 128 checked publications, 1 full census + 127 conditional omissions, 23 identity/error rejects, 3 map rejects, 6 in-flight IO/fence/revoke/error rejects; no false ACK
