@@ -1,0 +1,16 @@
+{
+  "results": {
+    "interleaved": {
+      "actual_cross_read_write_refused": true
+    },
+    "parents-first": {
+      "actual_union_groups": 45,
+      "captured_bytes": 184320,
+      "checks_counted": 87,
+      "expected_pair_publication_only": true,
+      "local_stamp_bytes": 65536,
+      "serialized_host_worker_epochs": 16
+    }
+  },
+  "scope": "actual native registration + host-memory expected ownership/lease tests only; no runtime or device writes"
+}
