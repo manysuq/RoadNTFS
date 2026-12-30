@@ -1,0 +1,268 @@
+{
+  "cold": {
+    "checkpoint_cannot_free_cold_authority": true,
+    "cold_generations": [
+      0,
+      1,
+      5
+    ],
+    "native_capacity_ready_prefix": 2,
+    "next_slot_pinned": true,
+    "physical_slots_without_protection": 3,
+    "writer_native_root_reserve_gates": true
+  },
+  "prefix": [
+    {
+      "abstract_subset_cases": 2,
+      "contiguous": 2,
+      "gap": 0,
+      "k": 1,
+      "raw_cases": 2,
+      "raw_gap": 0,
+      "raw_prefix": 2
+    },
+    {
+      "abstract_subset_cases": 4,
+      "contiguous": 3,
+      "gap": 1,
+      "k": 2,
+      "raw_cases": 4,
+      "raw_gap": 1,
+      "raw_prefix": 3
+    },
+    {
+      "abstract_subset_cases": 16,
+      "contiguous": 5,
+      "gap": 11,
+      "k": 4,
+      "raw_cases": 16,
+      "raw_gap": 11,
+      "raw_prefix": 5
+    },
+    {
+      "abstract_subset_cases": 256,
+      "contiguous": 9,
+      "gap": 247,
+      "k": 8,
+      "raw_cases": 256,
+      "raw_gap": 247,
+      "raw_prefix": 9
+    },
+    {
+      "abstract_subset_cases": 65536,
+      "contiguous": 17,
+      "gap": 65519,
+      "k": 16,
+      "raw_cases": 143,
+      "raw_gap": 126,
+      "raw_prefix": 17
+    }
+  ],
+  "qualified": true,
+  "receipt": [
+    {
+      "actual_raw_ack_subset_cases": 2,
+      "deliver_once": true,
+      "error_subsets": 2,
+      "false_ack": 0,
+      "global_error_poisons_all": true,
+      "k": 1,
+      "late_duplicate_foreign_fence_denied": true,
+      "missing_own_coverage_denied": true,
+      "qualified_member_receipts": 1,
+      "replayed_attempt_denied": true
+    },
+    {
+      "actual_raw_ack_subset_cases": 4,
+      "deliver_once": true,
+      "error_subsets": 4,
+      "false_ack": 0,
+      "global_error_poisons_all": true,
+      "k": 2,
+      "late_duplicate_foreign_fence_denied": true,
+      "missing_own_coverage_denied": true,
+      "qualified_member_receipts": 4,
+      "replayed_attempt_denied": true
+    },
+    {
+      "actual_raw_ack_subset_cases": 16,
+      "deliver_once": true,
+      "error_subsets": 16,
+      "false_ack": 0,
+      "global_error_poisons_all": true,
+      "k": 4,
+      "late_duplicate_foreign_fence_denied": true,
+      "missing_own_coverage_denied": true,
+      "qualified_member_receipts": 32,
+      "replayed_attempt_denied": true
+    },
+    {
+      "actual_raw_ack_subset_cases": 10,
+      "deliver_once": true,
+      "error_subsets": 256,
+      "false_ack": 0,
+      "global_error_poisons_all": true,
+      "k": 8,
+      "late_duplicate_foreign_fence_denied": true,
+      "missing_own_coverage_denied": true,
+      "qualified_member_receipts": 1024,
+      "replayed_attempt_denied": true
+    },
+    {
+      "actual_raw_ack_subset_cases": 18,
+      "deliver_once": true,
+      "error_subsets": 65536,
+      "false_ack": 0,
+      "global_error_poisons_all": true,
+      "k": 16,
+      "late_duplicate_foreign_fence_denied": true,
+      "missing_own_coverage_denied": true,
+      "qualified_member_receipts": 524288,
+      "replayed_attempt_denied": true
+    }
+  ],
+  "scheduler": {
+    "boundary_batches": [
+      {
+        "ids": [
+          "r000"
+        ],
+        "start": 0
+      },
+      {
+        "ids": [
+          "r001",
+          "r002",
+          "r003",
+          "r004"
+        ],
+        "start": 2
+      },
+      {
+        "ids": [
+          "r005"
+        ],
+        "start": 4
+      }
+    ],
+    "conflict_gates": true,
+    "failed_data_not_member": true,
+    "late_not_appended": true,
+    "no_artificial_wait": true,
+    "ordered_same_cohort": true,
+    "shared_immutable_reads": true
+  },
+  "scope": "synthetic group membership/receipt/capacity/crash model; explicit unimplemented native active root and writer exclusion prerequisites",
+  "sector": {
+    "false_ack": 0,
+    "joint_corners": 256,
+    "native_pair_cut_masks": {
+      "BLOCKED_GAP": 12288,
+      "OLD": 36864,
+      "REPAIR": 16384
+    },
+    "native_unique_states": 16,
+    "per_member": [
+      {
+        "complete_masks": 2048,
+        "mask_cases": 65536,
+        "member": 0,
+        "partial_masks": 63488,
+        "unique_raw_states": 32
+      },
+      {
+        "complete_masks": 2048,
+        "mask_cases": 65536,
+        "member": 1,
+        "partial_masks": 63488,
+        "unique_raw_states": 32
+      }
+    ]
+  },
+  "wrap": [
+    {
+      "checkpoints": 3,
+      "concurrency": 1,
+      "full_stops": 3,
+      "groups": 12,
+      "ledger_slots": 4,
+      "ledger_wraps": 3,
+      "members": 12,
+      "native_slots": 4,
+      "native_wraps": 3,
+      "partial_batches": 0,
+      "protected_comparisons": 24,
+      "ready_remainders_completed": true
+    },
+    {
+      "checkpoints": 3,
+      "concurrency": 2,
+      "full_stops": 3,
+      "groups": 14,
+      "ledger_slots": 8,
+      "ledger_wraps": 3,
+      "members": 24,
+      "native_slots": 8,
+      "native_wraps": 3,
+      "partial_batches": 2,
+      "protected_comparisons": 52,
+      "ready_remainders_completed": true
+    },
+    {
+      "checkpoints": 7,
+      "concurrency": 2,
+      "full_stops": 7,
+      "groups": 16,
+      "ledger_slots": 8,
+      "ledger_wraps": 3,
+      "members": 24,
+      "native_slots": 4,
+      "native_wraps": 6,
+      "partial_batches": 4,
+      "protected_comparisons": 36,
+      "ready_remainders_completed": true
+    },
+    {
+      "checkpoints": 3,
+      "concurrency": 4,
+      "full_stops": 3,
+      "groups": 15,
+      "ledger_slots": 16,
+      "ledger_wraps": 3,
+      "members": 48,
+      "native_slots": 16,
+      "native_wraps": 3,
+      "partial_batches": 3,
+      "protected_comparisons": 114,
+      "ready_remainders_completed": true
+    },
+    {
+      "checkpoints": 3,
+      "concurrency": 8,
+      "full_stops": 3,
+      "groups": 15,
+      "ledger_slots": 32,
+      "ledger_wraps": 3,
+      "members": 96,
+      "native_slots": 32,
+      "native_wraps": 3,
+      "partial_batches": 3,
+      "protected_comparisons": 210,
+      "ready_remainders_completed": true
+    },
+    {
+      "checkpoints": 3,
+      "concurrency": 16,
+      "full_stops": 3,
+      "groups": 15,
+      "ledger_slots": 64,
+      "ledger_wraps": 3,
+      "members": 192,
+      "native_slots": 64,
+      "native_wraps": 3,
+      "partial_batches": 3,
+      "protected_comparisons": 402,
+      "ready_remainders_completed": true
+    }
+  ]
+}
