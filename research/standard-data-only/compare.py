@@ -26,6 +26,8 @@ def run(args):
     assert os.geteuid()!=0 and args.module.is_file()and not args.module.is_symlink() and args.trials>0
     assert not args.census_plan or args.candidate_module is not None
     assert not args.validation_mode or (args.census_plan and args.candidate_module is not None)
+    assert not args.control_mode or (args.validation_mode in ('scalar','transport') and args.census_plan and args.candidate_module is not None)
+    assert args.validation_mode!='scalar' or args.control_mode is not None
     ko=args.module.read_bytes();k=Path(os.environ['RK_SWAP_MODULES'])
     binaries={'standard':ko}
     if args.candidate_module is not None:
@@ -41,10 +43,16 @@ def run(args):
         start=source.index(' else module("/rust_ntfs.ko",');end=source.index(' int entropy=',start)
         base_opts='standard_data_only=1 joint_s_layout=2 extent_submit=1 borrow_folios=1 census_mode=2 s_window_pages=2048'
         if args.validation_mode:
-            extra={'transport':'standard_grouped=1','log':'standard_log_batch=1',
+            extra={'scalar':'','transport':'standard_grouped=1','log':'standard_log_batch=1',
                    'both':'standard_grouped=1 standard_log_batch=1',
                    'shadow':'standard_grouped=1 standard_log_batch=1 standard_validation_shadow=1'}[args.validation_mode]
-            source=source[:start]+f' else module("/rust_ntfs.ko",access("/validation_candidate",F_OK)==0?"{base_opts} {extra}":"{base_opts}");\n'+source[end:]
+            baseline_opts=base_opts
+            if args.control_mode:
+                # Only controls differ between the two identical module
+                # builds/options; keep selected MFT/log transport the same.
+                baseline_opts=(base_opts+' '+extra).strip()
+                extra=(extra+' standard_control_grouped=1'+(' standard_control_shadow=1'if args.control_mode=='shadow'else '')).strip()
+            source=source[:start]+f' else module("/rust_ntfs.ko",access("/validation_candidate",F_OK)==0?"{base_opts} {extra}":"{baseline_opts}");\n'+source[end:]
         else:
             source=source[:start]+f' else module("/rust_ntfs.ko","{base_opts}");\n'+source[end:]
         sub('stock?"iocharset=utf8":"experimental_overwrite"','stock?"iocharset=utf8":"standard_data_only"')
@@ -66,6 +74,9 @@ def run(args):
   str=msgs;''')
         if args.validation_mode:
             sub(anchor,anchor+'''\n  if((str=strstr(str,"STANDARD_VALIDATION "))!=NULL){char *e=strchr(str,'\\n');ck(e!=NULL,"validation summary");printf("MATCH_VALIDATION %.*s\\n",(int)(e-str),str);}
+  str=msgs;''')
+        if args.control_mode:
+            sub(anchor,anchor+'''\n  if((str=strstr(str,"STANDARD_CONTROL "))!=NULL){char *e=strchr(str,'\\n');ck(e!=NULL,"control summary");printf("MATCH_CONTROL %.*s\\n",(int)(e-str),str);}
   str=msgs;''')
         prefix,source=attach((rg.HERE/'range_bench_init.c').read_text().split('int main(void)')[0],source)
         exe=sm.cc(z,'guest',prefix+'\n'+source)
@@ -150,7 +161,7 @@ def run(args):
                         row['census_plan']=plan
                     if args.validation_mode:
                         found=re.findall(r'MATCH_VALIDATION STANDARD_VALIDATION ([^\r\n]+)',log)
-                        if mode=='candidate':
+                        if mode=='candidate' or (args.control_mode and mode=='standard'):
                             assert len(found)==1,found
                             vd={key:int(value)for key,value in re.findall(r'(\w+)=(\d+)',found[0])}
                             grouped=args.validation_mode in ('transport','both','shadow')
@@ -170,6 +181,20 @@ def run(args):
                                 assert vd['spans']%vd['calls']==0 and vd['spans']//vd['calls']<=row['census_plan']['spans']
                             else:assert vd['spans']==vd['pages']==vd['hot']==vd['fallback']==vd['batches']==0
                             row['validation']=vd
+                        else:assert not found
+                    if args.control_mode:
+                        found=re.findall(r'MATCH_CONTROL STANDARD_CONTROL ([^\r\n]+)',log)
+                        if mode!='ntfs3':
+                            assert len(found)==1,found
+                            cd={key:int(value)for key,value in re.findall(r'(\w+)=(\d+)',found[0])}
+                            grouped=mode=='candidate';shadow=grouped and args.control_mode=='shadow'
+                            assert cd['grouped']==int(grouped) and cd['shadow']==int(shadow)
+                            assert cd['ns']>0 and cd['calls']==counters['batches'] and cd['bytes']==cd['calls']*38*B
+                            assert cd['negative']==(2 if shadow else 0)
+                            if grouped:
+                                assert cd['spans']==cd['calls'] and cd['pages']==cd['calls']*38==cd['hot']+cd['fallback'] and cd['batches']>0
+                            else:assert cd['spans']==cd['pages']==cd['hot']==cd['fallback']==cd['batches']==0
+                            row['control']=cd
                         else:assert not found
                     if args.phase_profile and mode!='ntfs3':
                         def phase(kind,keys):
@@ -194,5 +219,6 @@ if __name__=='__main__':
     p.add_argument('--candidate-module',type=Path,help='Optional independently built Standard-only module; triple rotation on identical clone seed')
     p.add_argument('--phase-profile',action='store_true',help='Require diagnostic phase reports from separately instrumented Standard module(s)')
     p.add_argument('--census-plan',action='store_true',help='Require immutable census plan report from the candidate module')
-    p.add_argument('--validation-mode',choices=['transport','log','both','shadow'],help='Separately staged #74 coherent transport/log options on candidate only')
+    p.add_argument('--validation-mode',choices=['scalar','transport','log','both','shadow'],help='Separately staged #74 coherent transport/log options')
+    p.add_argument('--control-mode',choices=['grouped','shadow'],help='Isolate optional exact control transport vs scalar on both identically staged modules')
     print('STANDARD_CLEAN_PASS rows='+str(len(run(p.parse_args()))))
