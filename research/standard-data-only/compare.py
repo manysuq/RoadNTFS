@@ -22,6 +22,25 @@ def exact_image(seed,runs,want):
         done+=n
     return bytes(out)
 
+def native_mft_extent_counts(seed,ids):
+    # Independent host native mapping pairs from the ORIGINAL FILE 0.
+    # Canonical protected source groups are the target/reserve FILE groups
+    # and the $Volume primary guard. Every other logical group is read
+    # in the current scalar native census with its exact partial length.
+    mft_at=nt.get(seed,48,'Q')*B
+    mr=nt.rec_decode(seed[mft_at:mft_at+1024],512)
+    at,_,_,runs=nt.data(mr)
+    records=nt.get(mr,at+48,'Q')//1024
+    protected={nt.mapstart(runs,(n//4)*B,B,B)for n in (3,*ids[:2])}
+    assert len(protected)==3
+    lengths=[];seen=set()
+    for n in range(0,records,4):
+        disk=nt.mapstart(runs,n*1024,B,B)
+        assert disk not in seen;seen.add(disk)
+        if disk not in protected:lengths.append(min(records-n,4)*1024)
+    assert protected<=seen and lengths
+    return len(lengths),sum(lengths)
+
 def run(args):
     assert os.geteuid()!=0 and args.module.is_file()and not args.module.is_symlink() and args.trials>0
     assert not args.census_plan or args.candidate_module is not None
@@ -29,13 +48,15 @@ def run(args):
     assert not args.control_mode or (args.validation_mode in ('scalar','transport') and args.census_plan and args.candidate_module is not None)
     assert args.validation_mode!='scalar' or args.control_mode is not None
     assert not args.joint_best or (args.candidate_module is not None and args.census_plan and not args.control_mode and not args.validation_mode and not args.phase_profile)
-    assert not args.bitmap_mode or (args.joint_best and args.census_plan and args.candidate_module is not None)
+    isolated=args.bitmap_mode or args.mft_equality_mode
+    assert not (args.bitmap_mode and args.mft_equality_mode)
+    assert not isolated or (args.joint_best and args.census_plan and args.candidate_module is not None)
     ko=args.module.read_bytes();k=Path(os.environ['RK_SWAP_MODULES'])
     binaries={'standard':ko}
     if args.candidate_module is not None:
         assert args.candidate_module.is_file()and not args.candidate_module.is_symlink()
         binaries['candidate']=args.candidate_module.read_bytes()
-        if args.bitmap_mode:assert binaries['candidate']==ko,'compare the same compiled source; only bitmap flags differ'
+        if isolated:assert binaries['candidate']==ko,'compare the same compiled source; only exact proof flags differ'
     native_modules=[(Path(rel).name[:-4],0o100400,sp.check_output(['zstd','-dc',k/'kernel'/rel]),0,0)for rel in ('fs/nls/nls_utf8.ko.zst','fs/ntfs3/ntfs3.ko.zst')]
     with tempfile.TemporaryDirectory(prefix='rntfs-standard-clean-')as tmp:
         z=Path(tmp);native=sm.stock_init(z)
@@ -48,6 +69,10 @@ def run(args):
         if args.bitmap_mode:
             both=base_opts+' standard_log_batch=1 standard_control_grouped=1'
             extra=' standard_bitmap_plan=1'+(' standard_bitmap_shadow=1'if args.bitmap_mode=='shadow'else '')
+            source=source[:start]+f' else module("/rust_ntfs.ko",access("/validation_candidate",F_OK)==0?"{both}{extra}":"{both}");\n'+source[end:]
+        elif args.mft_equality_mode:
+            both=base_opts+' standard_log_batch=1 standard_control_grouped=1'
+            extra=' standard_mft_equality=1'+(' standard_mft_equality_shadow=1'if args.mft_equality_mode=='shadow'else '')
             source=source[:start]+f' else module("/rust_ntfs.ko",access("/validation_candidate",F_OK)==0?"{both}{extra}":"{both}");\n'+source[end:]
         elif args.joint_best:
             source=source[:start]+f' else module("/rust_ntfs.ko",access("/validation_candidate",F_OK)==0?"{base_opts} standard_log_batch=1 standard_control_grouped=1":"{base_opts}");\n'+source[end:]
@@ -89,6 +114,9 @@ def run(args):
   str=msgs;''')
         if args.bitmap_mode:
             sub(anchor,anchor+'''\n  if((str=strstr(str,"STANDARD_BITMAP "))!=NULL){char *e=strchr(str,'\\n');ck(e!=NULL,"bitmap plan summary");printf("MATCH_BITMAP %.*s\\n",(int)(e-str),str);}
+  str=msgs;''')
+        if args.mft_equality_mode:
+            sub(anchor,anchor+'''\n  if((str=strstr(str,"STANDARD_MFT_EQUALITY "))!=NULL){char *e=strchr(str,'\\n');ck(e!=NULL,"MFT equality summary");printf("MATCH_EQUALITY %.*s\\n",(int)(e-str),str);}
   str=msgs;''')
         prefix,source=attach((rg.HERE/'range_bench_init.c').read_text().split('int main(void)')[0],source)
         exe=sm.cc(z,'guest',prefix+'\n'+source)
@@ -163,7 +191,7 @@ def run(args):
                              seed_sha256=sm.sha(seed),module_sha256=sm.sha(native_modules[-1][2] if mode=='ntfs3'else binaries[mode]),
                              guest_sha256=sm.sha(exe),pwrite_ns=[j[1]for j in measured],fsync_ns=fs,
                              counters=counters,**io)
-                    if args.census_plan and (mode=='candidate' or ((args.validation_mode or args.bitmap_mode) and mode=='standard')):
+                    if args.census_plan and (mode=='candidate' or ((args.validation_mode or isolated) and mode=='standard')):
                         found=re.findall(r'MATCH_PLAN STANDARD_CENSUS_PLAN ([^\r\n]+)',log)
                         assert len(found)==1,found
                         plan={key:int(value)for key,value in re.findall(r'(\w+)=(\d+)',found[0])}
@@ -173,7 +201,7 @@ def run(args):
                         row['census_plan']=plan
                     if args.validation_mode or args.joint_best:
                         found=re.findall(r'MATCH_VALIDATION STANDARD_VALIDATION ([^\r\n]+)',log)
-                        if mode=='candidate' or ((args.control_mode or args.bitmap_mode) and mode=='standard'):
+                        if mode=='candidate' or ((args.control_mode or isolated) and mode=='standard'):
                             assert len(found)==1,found
                             vd={key:int(value)for key,value in re.findall(r'(\w+)=(\d+)',found[0])}
                             grouped=args.validation_mode in ('transport','both','shadow')
@@ -196,10 +224,10 @@ def run(args):
                         else:assert not found
                     if args.control_mode or args.joint_best:
                         found=re.findall(r'MATCH_CONTROL STANDARD_CONTROL ([^\r\n]+)',log)
-                        if mode=='candidate' or ((args.control_mode or args.bitmap_mode) and mode=='standard'):
+                        if mode=='candidate' or ((args.control_mode or isolated) and mode=='standard'):
                             assert len(found)==1,found
                             cd={key:int(value)for key,value in re.findall(r'(\w+)=(\d+)',found[0])}
-                            grouped=bool(args.bitmap_mode) or mode=='candidate';shadow=grouped and args.control_mode=='shadow'
+                            grouped=bool(isolated) or mode=='candidate';shadow=grouped and args.control_mode=='shadow'
                             assert cd['grouped']==int(grouped) and cd['shadow']==int(shadow)
                             assert cd['ns']>0 and cd['calls']==counters['batches'] and cd['bytes']==cd['calls']*38*B
                             assert cd['negative']==(2 if shadow else 0)
@@ -235,6 +263,24 @@ def run(args):
                             assert bd['independent']==(calls if shadow else 0)
                             row['bitmap_plan']=bd
                         else:assert not found
+                    if args.mft_equality_mode:
+                        found=re.findall(r'MATCH_EQUALITY STANDARD_MFT_EQUALITY ([^\r\n]+)',log)
+                        if mode!='ntfs3':
+                            assert len(found)==1,found
+                            ed={key:int(value)for key,value in re.findall(r'(\w+)=(\d+)',found[0])}
+                            assert set(ed)=={'enabled','shadow','blocks','bytes','fast','fallback','independent','negative'}
+                            enabled=mode=='candidate';shadow=enabled and args.mft_equality_mode=='shadow'
+                            assert ed['enabled']==int(enabled) and ed['shadow']==int(shadow)
+                            nb,nbytes=native_mft_extent_counts(seed,f['ids'])
+                            calls=counters['batches']
+                            assert nb*calls==row['validation']['native_blocks']
+                            assert ed['blocks']==(nb*calls if enabled else 0)
+                            assert ed['bytes']==(nbytes*calls if enabled else 0)
+                            assert ed['blocks']==ed['fast']+ed['fallback']
+                            assert ed['independent']==(ed['blocks'] if shadow else 0)
+                            assert ed['negative']==(2 if shadow and ed['fast'] else 0)
+                            row['mft_equality']=ed
+                        else:assert not found
                     row['cpu'],row['block_ms']=collect(log)
                     rows.append(row);print('STANDARD_ROW '+json.dumps(row),flush=True);im.unlink()
         return rows
@@ -249,4 +295,5 @@ if __name__=='__main__':
     p.add_argument('--control-mode',choices=['grouped','shadow'],help='Isolate optional exact control transport vs scalar on both identically staged modules')
     p.add_argument('--joint-best',action='store_true',help='Original Standard vs grouped+immutable plan+log/control exact transports (MFT scalar)')
     p.add_argument('--bitmap-mode',choices=['compiled','shadow'],help='Same joint-best module and options for both Road arms; vary only immutable bitmap/key hit proof')
+    p.add_argument('--mft-equality-mode',choices=['compiled','shadow'],help='Same joint-best module (no bitmap plan), vary only exact scalar MFT equality primitive')
     print('STANDARD_CLEAN_PASS rows='+str(len(run(p.parse_args()))))

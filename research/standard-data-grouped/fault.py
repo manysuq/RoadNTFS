@@ -33,7 +33,8 @@ def fields(log,tag):
     return {k:int(v)for k,v in re.findall(r'(\w+)=(-?\d+)',found[0])}
 def main(a):
     assert not (a.validation_both and a.validation_log)
-    assert not a.bitmap_plan or (a.validation_log and a.control_grouped and not a.validation_both)
+    assert not (a.bitmap_plan and a.mft_equality)
+    assert not (a.bitmap_plan or a.mft_equality) or (a.validation_log and a.control_grouped and not a.validation_both)
     assert os.geteuid()!=0 and a.module.is_file()and not a.module.is_symlink()
     k=Path(os.environ['RK_SWAP_MODULES']);ko=a.module.read_bytes()
     vs,rs=rg.payload();v=vs[0];r=rs[:2048*B]
@@ -43,10 +44,10 @@ def main(a):
         if a.validation_both or a.validation_log or a.control_grouped:
             text=source.read_text()
             old='s_window_pages=2048"';assert text.count(old)==1
-            extra=(' standard_grouped=1 standard_log_batch=1'if a.validation_both else ' standard_log_batch=1'if a.validation_log else '')+(' standard_control_grouped=1'if a.control_grouped else '')+(' standard_bitmap_plan=1'if a.bitmap_plan else '')
+            extra=(' standard_grouped=1 standard_log_batch=1'if a.validation_both else ' standard_log_batch=1'if a.validation_log else '')+(' standard_control_grouped=1'if a.control_grouped else '')+(' standard_bitmap_plan=1'if a.bitmap_plan else '')+(' standard_mft_equality=1'if a.mft_equality else '')
             text=text.replace(old,'s_window_pages=2048'+extra+'"')
             old='"STANDARD_SUMMARY ",'
-            tags='"STANDARD_SUMMARY ","STANDARD_VALIDATION ",'+('"STANDARD_CONTROL ",'if a.control_grouped else '')+('"STANDARD_BITMAP ",'if a.bitmap_plan else '')
+            tags='"STANDARD_SUMMARY ","STANDARD_VALIDATION ",'+('"STANDARD_CONTROL ",'if a.control_grouped else '')+('"STANDARD_BITMAP ",'if a.bitmap_plan else '')+('"STANDARD_MFT_EQUALITY ",'if a.mft_equality else '')
             assert text.count(old)==1;text=text.replace(old,tags)
             source=z/'fault-validation.c';source.write_text(text)
         subprocess.run(['cc','-static','-O2','-Wall','-Wextra','-Werror',str(source),'-o',str(exe)],check=True)
@@ -104,6 +105,13 @@ def main(a):
                     nr=nt.get(mr,nt.data(mr)[0]+48,'Q')//1024
                     assert bd==dict(compiled=1,shadow=0,calls=1,live_bytes=(nr+7)//8+(len(seed)//B+7)//8,key_bytes=4096,independent=0),bd
                     row['bitmap_plan']=bd
+                if a.mft_equality:
+                    ed=fields(log,'STANDARD_MFT_EQUALITY')
+                    nb,nbytes=c.native_mft_extent_counts(seed,f['ids'])
+                    assert ed['enabled']==1 and ed['shadow']==ed['independent']==ed['negative']==0
+                    assert ed['blocks']==nb==vd['native_blocks']==ed['fast']+ed['fallback']
+                    assert ed['bytes']==nbytes
+                    row['mft_equality']=ed
                 print('GROUP_FAULT_ROW '+json.dumps(row),flush=True)
     print('GROUP_FAULT_PASS',flush=True)
 if __name__=='__main__':
@@ -113,5 +121,6 @@ if __name__=='__main__':
     p.add_argument('--control-grouped',action='store_true',help='Use the separately tested exact immutable control-region transport')
     p.add_argument('--validation-log',action='store_true',help='Use only the exact batched native-log reader, MFT scalar')
     p.add_argument('--bitmap-plan',action='store_true',help='Use exact compiled bitmap/key proof with scalar MFT, batched log and grouped controls')
+    p.add_argument('--mft-equality',action='store_true',help='Use new exact scalar MFT page equality, batched log and grouped controls')
     main(p.parse_args())
 

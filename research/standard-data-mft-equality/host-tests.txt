@@ -1,0 +1,4 @@
+cc (GCC) 16.1.1 20260430
+EXACT_PAGE_EQUAL PASS positives=2320 negatives=1309136 alignment_pairs=64 guarded=1
+ASan+UBSan:
+EXACT_PAGE_EQUAL PASS positives=2320 negatives=1309136 alignment_pairs=64 guarded=1
