@@ -1,0 +1,146 @@
+{
+  "historical": {
+    "g1-dense": {
+      "actual_stock_flushes": 65,
+      "best_existing_road_warm_ms": 136.25299,
+      "serial_fsync_groups": 64,
+      "stock_median_warm_ms": 94.92754
+    },
+    "g1-sparse": {
+      "actual_stock_flushes": 65,
+      "best_existing_road_warm_ms": 125.26889,
+      "serial_fsync_groups": 64,
+      "stock_median_warm_ms": 85.44777
+    },
+    "g4-dense": {
+      "actual_stock_flushes": 17,
+      "best_existing_road_warm_ms": 67.66101,
+      "serial_fsync_groups": 16,
+      "stock_median_warm_ms": 50.24515
+    },
+    "g4-sparse": {
+      "actual_stock_flushes": 17,
+      "best_existing_road_warm_ms": 65.49346,
+      "serial_fsync_groups": 16,
+      "stock_median_warm_ms": 54.37089
+    }
+  },
+  "rows": [
+    {
+      "aggregate_phase_dependencies_per_member": 2.047619,
+      "assumed_ledger_and_native_slots_each": 64,
+      "ideal_aggregate_members_per_second_at_phase_ms": {
+        "0.1": 4883.721,
+        "0.35": 1395.349,
+        "1": 488.372
+      },
+      "idealized_concurrent_16_member_phase_count": 32,
+      "idealized_concurrent_64_member_phase_count": 131,
+      "individual_critical_dependencies": 2,
+      "live_current_cohorts": 1,
+      "members_per_checkpoint": 63,
+      "metadata_bytes_per_batch": 12288,
+      "metadata_bytes_per_member": 12548.063,
+      "minimum_single_batch_member_latency_ms_at_phase_ms": {
+        "0.1": 0.2,
+        "0.35": 0.7,
+        "1": 2
+      },
+      "simultaneous_ready_members": 1,
+      "whole_batches_per_checkpoint": 63
+    },
+    {
+      "aggregate_phase_dependencies_per_member": 1.048387,
+      "assumed_ledger_and_native_slots_each": 64,
+      "ideal_aggregate_members_per_second_at_phase_ms": {
+        "0.1": 9538.462,
+        "0.35": 2725.275,
+        "1": 953.846
+      },
+      "idealized_concurrent_16_member_phase_count": 16,
+      "idealized_concurrent_64_member_phase_count": 67,
+      "individual_critical_dependencies": 2,
+      "live_current_cohorts": 2,
+      "members_per_checkpoint": 62,
+      "metadata_bytes_per_batch": 24576,
+      "metadata_bytes_per_member": 12552.258,
+      "minimum_single_batch_member_latency_ms_at_phase_ms": {
+        "0.1": 0.2,
+        "0.35": 0.7,
+        "1": 2
+      },
+      "simultaneous_ready_members": 2,
+      "whole_batches_per_checkpoint": 31
+    },
+    {
+      "aggregate_phase_dependencies_per_member": 0.55,
+      "assumed_ledger_and_native_slots_each": 64,
+      "ideal_aggregate_members_per_second_at_phase_ms": {
+        "0.1": 18181.818,
+        "0.35": 5194.805,
+        "1": 1818.182
+      },
+      "idealized_concurrent_16_member_phase_count": 8,
+      "idealized_concurrent_64_member_phase_count": 35,
+      "individual_critical_dependencies": 2,
+      "live_current_cohorts": 4,
+      "members_per_checkpoint": 60,
+      "metadata_bytes_per_batch": 49152,
+      "metadata_bytes_per_member": 12561.067,
+      "minimum_single_batch_member_latency_ms_at_phase_ms": {
+        "0.1": 0.2,
+        "0.35": 0.7,
+        "1": 2
+      },
+      "simultaneous_ready_members": 4,
+      "whole_batches_per_checkpoint": 15
+    },
+    {
+      "aggregate_phase_dependencies_per_member": 0.303571,
+      "assumed_ledger_and_native_slots_each": 64,
+      "ideal_aggregate_members_per_second_at_phase_ms": {
+        "0.1": 32941.176,
+        "0.35": 9411.765,
+        "1": 3294.118
+      },
+      "idealized_concurrent_16_member_phase_count": 4,
+      "idealized_concurrent_64_member_phase_count": 19,
+      "individual_critical_dependencies": 2,
+      "live_current_cohorts": 8,
+      "members_per_checkpoint": 56,
+      "metadata_bytes_per_batch": 98304,
+      "metadata_bytes_per_member": 12580.571,
+      "minimum_single_batch_member_latency_ms_at_phase_ms": {
+        "0.1": 0.2,
+        "0.35": 0.7,
+        "1": 2
+      },
+      "simultaneous_ready_members": 8,
+      "whole_batches_per_checkpoint": 7
+    },
+    {
+      "aggregate_phase_dependencies_per_member": 0.1875,
+      "assumed_ledger_and_native_slots_each": 64,
+      "ideal_aggregate_members_per_second_at_phase_ms": {
+        "0.1": 53333.333,
+        "0.35": 15238.095,
+        "1": 5333.333
+      },
+      "idealized_concurrent_16_member_phase_count": 2,
+      "idealized_concurrent_64_member_phase_count": 11,
+      "individual_critical_dependencies": 2,
+      "live_current_cohorts": 16,
+      "members_per_checkpoint": 48,
+      "metadata_bytes_per_batch": 196608,
+      "metadata_bytes_per_member": 12629.333,
+      "minimum_single_batch_member_latency_ms_at_phase_ms": {
+        "0.1": 0.2,
+        "0.35": 0.7,
+        "1": 2
+      },
+      "simultaneous_ready_members": 16,
+      "whole_batches_per_checkpoint": 3
+    }
+  ],
+  "scope": "arithmetic only; serial historical comparator not concurrent benchmark; full ready independent batches and conditional native capacity"
+}
