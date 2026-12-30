@@ -1,0 +1,64 @@
+--- a/parser.rs
++++ b/parser.rs
+@@ -468,6 +468,13 @@
+         bytes(self.raw, off, n)
+     }
+     fn nonresident(self, geometry: Geometry, allow_sparse: bool) -> Res<(Runs, u64, u64)> {
++        let mut runs = Runs::empty([EMPTY_RUN; MAX_RUNS]);
++        let (size, initialized) = self.nonresident_into(geometry, allow_sparse, &mut runs)?;
++        Ok((runs, size, initialized))
++    }
++    // Same native mapping-pair decoder and validation; callers that already
++    // own a run buffer need not return and assemble another run array.
++    fn nonresident_into(self, geometry: Geometry, allow_sparse: bool, runs: &mut Runs) -> Res<(u64, u64)> {
+         if self.resident || self.flags & 0x4001 != 0 || u64_at(self.raw, 16)? != 0 {
+             return Err(EOPNOTSUPP);
+         }
+@@ -475,11 +482,11 @@
+         if run_offset < 64 {
+             return Err(EIO);
+         }
+-        let runs = Runs::decode(
+-            self.raw.get(run_offset..).ok_or(EIO)?,
+-            geometry,
+-            allow_sparse,
+-        )?;
++        runs.count = 0;
++        runs.covered = 0;
++        runs.values.fill(EMPTY_RUN);
++        runs.append_encoded(self.raw.get(run_offset..).ok_or(EIO)?,
++            geometry, allow_sparse, false, EOPNOTSUPP)?;
+         let size = u64_at(self.raw, 48)?;
+         let initialized = u64_at(self.raw, 56)?;
+         if initialized > size || size > i64::MAX as u64 || size > runs.covered {
+@@ -489,7 +496,7 @@
+         if clusters > 0 && u64_at(self.raw, 24)?.checked_add(1).ok_or(OVERFLOW)? != clusters {
+             return Err(EIO);
+         }
+-        Ok((runs, size, initialized))
++        Ok((size, initialized))
+     }
+     fn compressed_into<T: AsRef<[Run]> + AsMut<[Run]>>(
+         self,
+@@ -1700,8 +1707,9 @@
+                     if allocation.is_some() {
+                         return Err(EIO);
+                     }
+-                    let (runs, _, init) = a.nonresident(g, false)?;
+-                    allocation = Some((runs, init));
++                    let target = allocation.insert((Runs::empty([EMPTY_RUN; MAX_RUNS]), 0));
++                    let (_, init) = a.nonresident_into(g, false, &mut target.0)?;
++                    target.1 = init;
+                 }
+                 BITMAP => {
+                     if bitmap.is_some() {
+@@ -1718,7 +1726,8 @@
+             Some(a) if a.flags != 0 => return Err(EOPNOTSUPP),
+             Some(a) if a.resident => Some(a.value()?),
+             Some(a) => {
+-                let (runs, size, initialized) = a.nonresident(g, false)?;
++                let mut runs = Runs::empty([EMPTY_RUN; MAX_RUNS]);
++                let (size, initialized) = a.nonresident_into(g, false, &mut runs)?;
+                 if initialized != size || size > INDEX_VISITED as u64 {
+                     return Err(EOPNOTSUPP);
+                 }

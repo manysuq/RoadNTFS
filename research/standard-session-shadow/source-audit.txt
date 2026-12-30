@@ -1,0 +1,4 @@
+PASS exact old standard_kernel.h projection and pool_map.h sink projection byte-identical
+PASS prospective -> all live exact checks -> physical plan -> typed sink -> completion -> checked fence -> publication
+PASS explicit shadow-only dual opt-in, remount/mode mismatch rejection, strict/fast disabled, write-fail revocation
+PASS 49 original staged source files unchanged, only 3 original files augmented and 2 new headers

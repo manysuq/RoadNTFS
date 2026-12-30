@@ -1,0 +1,1128 @@
+{
+  "environment": {
+    "system": "Linux",
+    "release": "6.18.64",
+    "machine": "x86_64",
+    "python": "3.12.16"
+  },
+  "transport": "in-process wire bytes",
+  "test_cases": 22,
+  "checked_effect_publications": 7,
+  "source_identity_counterexamples": 1,
+  "result": "PASS",
+  "cases": [
+    {
+      "case": "success_and_exclusion",
+      "fault": null,
+      "acks": 1,
+      "sha256": "26ae9ff1db8f8ff1c05b545d80edc222951291c8584e0feef662a0a4dfcfec13",
+      "events": [
+        {
+          "seq": 0,
+          "kind": "qualify",
+          "generation": 0
+        },
+        {
+          "seq": 1,
+          "kind": "begin",
+          "generation": 0,
+          "sectors": 16
+        },
+        {
+          "seq": 2,
+          "kind": "bind",
+          "generation": 0
+        },
+        {
+          "seq": 3,
+          "kind": "external_reject",
+          "generation": 0,
+          "offset": 1048576
+        },
+        {
+          "seq": 4,
+          "kind": "empty_fsync_no_publication",
+          "generation": 0
+        },
+        {
+          "seq": 5,
+          "kind": "publication_reject",
+          "generation": 0
+        },
+        {
+          "seq": 6,
+          "kind": "owner_pwrite",
+          "generation": 0,
+          "offset": 1064960,
+          "length": 4096
+        },
+        {
+          "seq": 7,
+          "kind": "publication_reject",
+          "generation": 0
+        },
+        {
+          "seq": 8,
+          "kind": "external_reject",
+          "generation": 0,
+          "offset": 1048576
+        },
+        {
+          "seq": 9,
+          "kind": "owner_pwrite",
+          "generation": 0,
+          "offset": 1081344,
+          "length": 4096
+        },
+        {
+          "seq": 10,
+          "kind": "publication_reject",
+          "generation": 0
+        },
+        {
+          "seq": 11,
+          "kind": "owner_fsync_enter",
+          "generation": 0
+        },
+        {
+          "seq": 12,
+          "kind": "owner_fsync_complete",
+          "generation": 0
+        },
+        {
+          "seq": 13,
+          "kind": "external_reject",
+          "generation": 0,
+          "offset": 1048576
+        },
+        {
+          "seq": 14,
+          "kind": "publication_ack",
+          "generation": 0
+        },
+        {
+          "seq": 15,
+          "kind": "publication_reject",
+          "generation": 0
+        },
+        {
+          "seq": 16,
+          "kind": "stale_write_reject",
+          "generation": 0
+        },
+        {
+          "seq": 17,
+          "kind": "invalidate",
+          "generation": 1,
+          "reason": "external_before_pwrite"
+        },
+        {
+          "seq": 18,
+          "kind": "external_pwrite",
+          "generation": 1,
+          "offset": 1048576,
+          "length": 512
+        },
+        {
+          "seq": 19,
+          "kind": "qualify_reject",
+          "generation": 1
+        }
+      ]
+    },
+    {
+      "case": "external_submission_blocked_during_real_fsync",
+      "fault": null,
+      "acks": 1,
+      "sha256": "01d21f5499218f9d857b6c65716863f70167f87d561dfa305188258cf9d98a6f",
+      "events": [
+        {
+          "seq": 0,
+          "kind": "qualify",
+          "generation": 0
+        },
+        {
+          "seq": 1,
+          "kind": "begin",
+          "generation": 0,
+          "sectors": 16
+        },
+        {
+          "seq": 2,
+          "kind": "bind",
+          "generation": 0
+        },
+        {
+          "seq": 3,
+          "kind": "owner_pwrite",
+          "generation": 0,
+          "offset": 1064960,
+          "length": 4096
+        },
+        {
+          "seq": 4,
+          "kind": "owner_pwrite",
+          "generation": 0,
+          "offset": 1081344,
+          "length": 4096
+        },
+        {
+          "seq": 5,
+          "kind": "owner_fsync_enter",
+          "generation": 0
+        },
+        {
+          "seq": 6,
+          "kind": "owner_fsync_complete",
+          "generation": 0
+        },
+        {
+          "seq": 7,
+          "kind": "external_reject",
+          "generation": 0,
+          "offset": 1048576
+        },
+        {
+          "seq": 8,
+          "kind": "publication_ack",
+          "generation": 0
+        }
+      ]
+    },
+    {
+      "case": "pending_unknown_write_blocks_requalification",
+      "fault": null,
+      "acks": 0,
+      "sha256": "6956013af295e2fce1daed4ed5ea5b675bc9e8f33a4c90dc6eba3faadb8a6382",
+      "events": [
+        {
+          "seq": 0,
+          "kind": "qualify",
+          "generation": 0
+        },
+        {
+          "seq": 1,
+          "kind": "invalidate",
+          "generation": 1,
+          "reason": "external_before_pwrite"
+        },
+        {
+          "seq": 2,
+          "kind": "external_pwrite",
+          "generation": 1,
+          "offset": 1048576,
+          "length": 512
+        },
+        {
+          "seq": 3,
+          "kind": "qualify_reject",
+          "generation": 1
+        }
+      ]
+    },
+    {
+      "case": "idle_data_write_needs_new_certificate",
+      "fault": null,
+      "acks": 1,
+      "sha256": "01d21f5499218f9d857b6c65716863f70167f87d561dfa305188258cf9d98a6f",
+      "events": [
+        {
+          "seq": 0,
+          "kind": "qualify",
+          "generation": 0
+        },
+        {
+          "seq": 1,
+          "kind": "invalidate",
+          "generation": 1,
+          "reason": "external_before_pwrite"
+        },
+        {
+          "seq": 2,
+          "kind": "external_pwrite",
+          "generation": 1,
+          "offset": 1064960,
+          "length": 4096
+        },
+        {
+          "seq": 3,
+          "kind": "qualify",
+          "generation": 1
+        },
+        {
+          "seq": 4,
+          "kind": "begin",
+          "generation": 1,
+          "sectors": 16
+        },
+        {
+          "seq": 5,
+          "kind": "bind",
+          "generation": 1
+        },
+        {
+          "seq": 6,
+          "kind": "owner_pwrite",
+          "generation": 1,
+          "offset": 1064960,
+          "length": 4096
+        },
+        {
+          "seq": 7,
+          "kind": "owner_pwrite",
+          "generation": 1,
+          "offset": 1081344,
+          "length": 4096
+        },
+        {
+          "seq": 8,
+          "kind": "owner_fsync_enter",
+          "generation": 1
+        },
+        {
+          "seq": 9,
+          "kind": "owner_fsync_complete",
+          "generation": 1
+        },
+        {
+          "seq": 10,
+          "kind": "publication_ack",
+          "generation": 1
+        }
+      ]
+    },
+    {
+      "case": "wrong_payload",
+      "fault": null,
+      "acks": 0,
+      "sha256": "08e5c26b077e0d74ee00def33d1d42c4e0ece09a30e32e07aedf3141158d010d",
+      "events": [
+        {
+          "seq": 0,
+          "kind": "qualify",
+          "generation": 0
+        },
+        {
+          "seq": 1,
+          "kind": "begin",
+          "generation": 0,
+          "sectors": 16
+        },
+        {
+          "seq": 2,
+          "kind": "bind",
+          "generation": 0
+        },
+        {
+          "seq": 3,
+          "kind": "invalidate",
+          "generation": 1,
+          "reason": "owner_plan_mismatch_or_overlap"
+        },
+        {
+          "seq": 4,
+          "kind": "publication_reject",
+          "generation": 1
+        }
+      ]
+    },
+    {
+      "case": "protected_write",
+      "fault": null,
+      "acks": 0,
+      "sha256": "08e5c26b077e0d74ee00def33d1d42c4e0ece09a30e32e07aedf3141158d010d",
+      "events": [
+        {
+          "seq": 0,
+          "kind": "qualify",
+          "generation": 0
+        },
+        {
+          "seq": 1,
+          "kind": "begin",
+          "generation": 0,
+          "sectors": 16
+        },
+        {
+          "seq": 2,
+          "kind": "bind",
+          "generation": 0
+        },
+        {
+          "seq": 3,
+          "kind": "invalidate",
+          "generation": 1,
+          "reason": "owner_plan_mismatch_or_overlap"
+        },
+        {
+          "seq": 4,
+          "kind": "publication_reject",
+          "generation": 1
+        }
+      ]
+    },
+    {
+      "case": "valid_prefix_protected_suffix",
+      "fault": null,
+      "acks": 0,
+      "sha256": "08e5c26b077e0d74ee00def33d1d42c4e0ece09a30e32e07aedf3141158d010d",
+      "events": [
+        {
+          "seq": 0,
+          "kind": "qualify",
+          "generation": 0
+        },
+        {
+          "seq": 1,
+          "kind": "begin",
+          "generation": 0,
+          "sectors": 16
+        },
+        {
+          "seq": 2,
+          "kind": "bind",
+          "generation": 0
+        },
+        {
+          "seq": 3,
+          "kind": "invalidate",
+          "generation": 1,
+          "reason": "owner_plan_mismatch_or_overlap"
+        },
+        {
+          "seq": 4,
+          "kind": "publication_reject",
+          "generation": 1
+        }
+      ]
+    },
+    {
+      "case": "duplicate_sector",
+      "fault": null,
+      "acks": 0,
+      "sha256": "bfdf94ecbd7737723c401b96bcf407f9231f2afdd1a47bc72c4eff4f7f90fc06",
+      "events": [
+        {
+          "seq": 0,
+          "kind": "qualify",
+          "generation": 0
+        },
+        {
+          "seq": 1,
+          "kind": "begin",
+          "generation": 0,
+          "sectors": 16
+        },
+        {
+          "seq": 2,
+          "kind": "bind",
+          "generation": 0
+        },
+        {
+          "seq": 3,
+          "kind": "owner_pwrite",
+          "generation": 0,
+          "offset": 1064960,
+          "length": 4096
+        },
+        {
+          "seq": 4,
+          "kind": "invalidate",
+          "generation": 1,
+          "reason": "owner_plan_mismatch_or_overlap"
+        },
+        {
+          "seq": 5,
+          "kind": "publication_reject",
+          "generation": 1
+        }
+      ]
+    },
+    {
+      "case": "unaligned_write",
+      "fault": null,
+      "acks": 0,
+      "sha256": "08e5c26b077e0d74ee00def33d1d42c4e0ece09a30e32e07aedf3141158d010d",
+      "events": [
+        {
+          "seq": 0,
+          "kind": "qualify",
+          "generation": 0
+        },
+        {
+          "seq": 1,
+          "kind": "begin",
+          "generation": 0,
+          "sectors": 16
+        },
+        {
+          "seq": 2,
+          "kind": "bind",
+          "generation": 0
+        },
+        {
+          "seq": 3,
+          "kind": "invalidate",
+          "generation": 1,
+          "reason": "invalid_owner_write"
+        },
+        {
+          "seq": 4,
+          "kind": "publication_reject",
+          "generation": 1
+        }
+      ]
+    },
+    {
+      "case": "out_of_bounds",
+      "fault": null,
+      "acks": 0,
+      "sha256": "08e5c26b077e0d74ee00def33d1d42c4e0ece09a30e32e07aedf3141158d010d",
+      "events": [
+        {
+          "seq": 0,
+          "kind": "qualify",
+          "generation": 0
+        },
+        {
+          "seq": 1,
+          "kind": "begin",
+          "generation": 0,
+          "sectors": 16
+        },
+        {
+          "seq": 2,
+          "kind": "bind",
+          "generation": 0
+        },
+        {
+          "seq": 3,
+          "kind": "invalidate",
+          "generation": 1,
+          "reason": "invalid_owner_write"
+        },
+        {
+          "seq": 4,
+          "kind": "publication_reject",
+          "generation": 1
+        }
+      ]
+    },
+    {
+      "case": "unadvertised_FUA",
+      "fault": null,
+      "acks": 0,
+      "sha256": "08e5c26b077e0d74ee00def33d1d42c4e0ece09a30e32e07aedf3141158d010d",
+      "events": [
+        {
+          "seq": 0,
+          "kind": "qualify",
+          "generation": 0
+        },
+        {
+          "seq": 1,
+          "kind": "begin",
+          "generation": 0,
+          "sectors": 16
+        },
+        {
+          "seq": 2,
+          "kind": "bind",
+          "generation": 0
+        },
+        {
+          "seq": 3,
+          "kind": "invalidate",
+          "generation": 1,
+          "reason": "invalid_owner_write"
+        },
+        {
+          "seq": 4,
+          "kind": "publication_reject",
+          "generation": 1
+        }
+      ]
+    },
+    {
+      "case": "unadvertised_discard",
+      "fault": null,
+      "acks": 0,
+      "sha256": "08e5c26b077e0d74ee00def33d1d42c4e0ece09a30e32e07aedf3141158d010d",
+      "events": [
+        {
+          "seq": 0,
+          "kind": "qualify",
+          "generation": 0
+        },
+        {
+          "seq": 1,
+          "kind": "begin",
+          "generation": 0,
+          "sectors": 16
+        },
+        {
+          "seq": 2,
+          "kind": "bind",
+          "generation": 0
+        },
+        {
+          "seq": 3,
+          "kind": "invalidate",
+          "generation": 1,
+          "reason": "unsupported_owner_command"
+        },
+        {
+          "seq": 4,
+          "kind": "publication_reject",
+          "generation": 1
+        }
+      ]
+    },
+    {
+      "case": "unadvertised_write_zeroes",
+      "fault": null,
+      "acks": 0,
+      "sha256": "08e5c26b077e0d74ee00def33d1d42c4e0ece09a30e32e07aedf3141158d010d",
+      "events": [
+        {
+          "seq": 0,
+          "kind": "qualify",
+          "generation": 0
+        },
+        {
+          "seq": 1,
+          "kind": "begin",
+          "generation": 0,
+          "sectors": 16
+        },
+        {
+          "seq": 2,
+          "kind": "bind",
+          "generation": 0
+        },
+        {
+          "seq": 3,
+          "kind": "invalidate",
+          "generation": 1,
+          "reason": "unsupported_owner_command"
+        },
+        {
+          "seq": 4,
+          "kind": "publication_reject",
+          "generation": 1
+        }
+      ]
+    },
+    {
+      "case": "incomplete_flush",
+      "fault": null,
+      "acks": 0,
+      "sha256": "bfdf94ecbd7737723c401b96bcf407f9231f2afdd1a47bc72c4eff4f7f90fc06",
+      "events": [
+        {
+          "seq": 0,
+          "kind": "qualify",
+          "generation": 0
+        },
+        {
+          "seq": 1,
+          "kind": "begin",
+          "generation": 0,
+          "sectors": 16
+        },
+        {
+          "seq": 2,
+          "kind": "bind",
+          "generation": 0
+        },
+        {
+          "seq": 3,
+          "kind": "owner_pwrite",
+          "generation": 0,
+          "offset": 1064960,
+          "length": 4096
+        },
+        {
+          "seq": 4,
+          "kind": "invalidate",
+          "generation": 1,
+          "reason": "incomplete_owner_flush"
+        },
+        {
+          "seq": 5,
+          "kind": "publication_reject",
+          "generation": 1
+        }
+      ]
+    },
+    {
+      "case": "write_eio",
+      "fault": "write_eio",
+      "acks": 0,
+      "sha256": "08e5c26b077e0d74ee00def33d1d42c4e0ece09a30e32e07aedf3141158d010d",
+      "events": [
+        {
+          "seq": 0,
+          "kind": "qualify",
+          "generation": 0
+        },
+        {
+          "seq": 1,
+          "kind": "begin",
+          "generation": 0,
+          "sectors": 16
+        },
+        {
+          "seq": 2,
+          "kind": "bind",
+          "generation": 0
+        },
+        {
+          "seq": 3,
+          "kind": "invalidate",
+          "generation": 1,
+          "reason": "owner_pwrite_error"
+        },
+        {
+          "seq": 4,
+          "kind": "publication_reject",
+          "generation": 1
+        },
+        {
+          "seq": 5,
+          "kind": "stale_write_reject",
+          "generation": 1
+        }
+      ]
+    },
+    {
+      "case": "short_write",
+      "fault": "short_write",
+      "acks": 0,
+      "sha256": "c6822c7b12d6b5b66eac7cf74bdd7a93a61bad7b2a7151b2ff4e6ef1ddd7b52b",
+      "events": [
+        {
+          "seq": 0,
+          "kind": "qualify",
+          "generation": 0
+        },
+        {
+          "seq": 1,
+          "kind": "begin",
+          "generation": 0,
+          "sectors": 16
+        },
+        {
+          "seq": 2,
+          "kind": "bind",
+          "generation": 0
+        },
+        {
+          "seq": 3,
+          "kind": "invalidate",
+          "generation": 1,
+          "reason": "owner_pwrite_error"
+        },
+        {
+          "seq": 4,
+          "kind": "publication_reject",
+          "generation": 1
+        },
+        {
+          "seq": 5,
+          "kind": "stale_write_reject",
+          "generation": 1
+        }
+      ]
+    },
+    {
+      "case": "flush_eio",
+      "fault": "flush_eio",
+      "acks": 0,
+      "sha256": "01d21f5499218f9d857b6c65716863f70167f87d561dfa305188258cf9d98a6f",
+      "events": [
+        {
+          "seq": 0,
+          "kind": "qualify",
+          "generation": 0
+        },
+        {
+          "seq": 1,
+          "kind": "begin",
+          "generation": 0,
+          "sectors": 16
+        },
+        {
+          "seq": 2,
+          "kind": "bind",
+          "generation": 0
+        },
+        {
+          "seq": 3,
+          "kind": "owner_pwrite",
+          "generation": 0,
+          "offset": 1064960,
+          "length": 4096
+        },
+        {
+          "seq": 4,
+          "kind": "owner_pwrite",
+          "generation": 0,
+          "offset": 1081344,
+          "length": 4096
+        },
+        {
+          "seq": 5,
+          "kind": "owner_fsync_enter",
+          "generation": 0
+        },
+        {
+          "seq": 6,
+          "kind": "invalidate",
+          "generation": 1,
+          "reason": "owner_fsync_error"
+        },
+        {
+          "seq": 7,
+          "kind": "publication_reject",
+          "generation": 1
+        },
+        {
+          "seq": 8,
+          "kind": "stale_write_reject",
+          "generation": 1
+        }
+      ]
+    },
+    {
+      "case": "disconnect_partial",
+      "fault": null,
+      "acks": 0,
+      "sha256": "bfdf94ecbd7737723c401b96bcf407f9231f2afdd1a47bc72c4eff4f7f90fc06",
+      "events": [
+        {
+          "seq": 0,
+          "kind": "qualify",
+          "generation": 0
+        },
+        {
+          "seq": 1,
+          "kind": "begin",
+          "generation": 0,
+          "sectors": 16
+        },
+        {
+          "seq": 2,
+          "kind": "bind",
+          "generation": 0
+        },
+        {
+          "seq": 3,
+          "kind": "owner_pwrite",
+          "generation": 0,
+          "offset": 1064960,
+          "length": 4096
+        },
+        {
+          "seq": 4,
+          "kind": "invalidate",
+          "generation": 1,
+          "reason": "owner_disconnected"
+        },
+        {
+          "seq": 5,
+          "kind": "publication_reject",
+          "generation": 1
+        }
+      ]
+    },
+    {
+      "case": "disconnect_after_fence",
+      "fault": null,
+      "acks": 0,
+      "sha256": "01d21f5499218f9d857b6c65716863f70167f87d561dfa305188258cf9d98a6f",
+      "events": [
+        {
+          "seq": 0,
+          "kind": "qualify",
+          "generation": 0
+        },
+        {
+          "seq": 1,
+          "kind": "begin",
+          "generation": 0,
+          "sectors": 16
+        },
+        {
+          "seq": 2,
+          "kind": "bind",
+          "generation": 0
+        },
+        {
+          "seq": 3,
+          "kind": "owner_pwrite",
+          "generation": 0,
+          "offset": 1064960,
+          "length": 4096
+        },
+        {
+          "seq": 4,
+          "kind": "owner_pwrite",
+          "generation": 0,
+          "offset": 1081344,
+          "length": 4096
+        },
+        {
+          "seq": 5,
+          "kind": "owner_fsync_enter",
+          "generation": 0
+        },
+        {
+          "seq": 6,
+          "kind": "owner_fsync_complete",
+          "generation": 0
+        },
+        {
+          "seq": 7,
+          "kind": "invalidate",
+          "generation": 1,
+          "reason": "owner_disconnected"
+        },
+        {
+          "seq": 8,
+          "kind": "publication_reject",
+          "generation": 1
+        }
+      ]
+    },
+    {
+      "case": "fragmented_reordered_owner_requests",
+      "fault": null,
+      "acks": 1,
+      "sha256": "01d21f5499218f9d857b6c65716863f70167f87d561dfa305188258cf9d98a6f",
+      "events": [
+        {
+          "seq": 0,
+          "kind": "qualify",
+          "generation": 0
+        },
+        {
+          "seq": 1,
+          "kind": "begin",
+          "generation": 0,
+          "sectors": 16
+        },
+        {
+          "seq": 2,
+          "kind": "bind",
+          "generation": 0
+        },
+        {
+          "seq": 3,
+          "kind": "owner_pwrite",
+          "generation": 0,
+          "offset": 1083392,
+          "length": 2048
+        },
+        {
+          "seq": 4,
+          "kind": "owner_pwrite",
+          "generation": 0,
+          "offset": 1064960,
+          "length": 512
+        },
+        {
+          "seq": 5,
+          "kind": "owner_pwrite",
+          "generation": 0,
+          "offset": 1081344,
+          "length": 2048
+        },
+        {
+          "seq": 6,
+          "kind": "owner_pwrite",
+          "generation": 0,
+          "offset": 1065472,
+          "length": 3584
+        },
+        {
+          "seq": 7,
+          "kind": "owner_fsync_enter",
+          "generation": 0
+        },
+        {
+          "seq": 8,
+          "kind": "owner_fsync_complete",
+          "generation": 0
+        },
+        {
+          "seq": 9,
+          "kind": "publication_ack",
+          "generation": 0
+        }
+      ]
+    },
+    {
+      "case": "counterexample_shared_session_source_identity",
+      "fault": null,
+      "acks": 1,
+      "sha256": "01d21f5499218f9d857b6c65716863f70167f87d561dfa305188258cf9d98a6f",
+      "events": [
+        {
+          "seq": 0,
+          "kind": "qualify",
+          "generation": 0
+        },
+        {
+          "seq": 1,
+          "kind": "begin",
+          "generation": 0,
+          "sectors": 16
+        },
+        {
+          "seq": 2,
+          "kind": "bind",
+          "generation": 0
+        },
+        {
+          "seq": 3,
+          "kind": "owner_pwrite",
+          "generation": 0,
+          "offset": 1064960,
+          "length": 4096
+        },
+        {
+          "seq": 4,
+          "kind": "owner_pwrite",
+          "generation": 0,
+          "offset": 1081344,
+          "length": 4096
+        },
+        {
+          "seq": 5,
+          "kind": "owner_fsync_enter",
+          "generation": 0
+        },
+        {
+          "seq": 6,
+          "kind": "owner_fsync_complete",
+          "generation": 0
+        },
+        {
+          "seq": 7,
+          "kind": "publication_ack",
+          "generation": 0
+        },
+        {
+          "seq": 8,
+          "kind": "counterexample",
+          "generation": 0,
+          "conclusion": "source identity absent from shared stream"
+        }
+      ]
+    },
+    {
+      "case": "stale_session_cannot_use_new_lease",
+      "fault": null,
+      "acks": 2,
+      "sha256": "01d21f5499218f9d857b6c65716863f70167f87d561dfa305188258cf9d98a6f",
+      "events": [
+        {
+          "seq": 0,
+          "kind": "qualify",
+          "generation": 0
+        },
+        {
+          "seq": 1,
+          "kind": "begin",
+          "generation": 0,
+          "sectors": 16
+        },
+        {
+          "seq": 2,
+          "kind": "bind",
+          "generation": 0
+        },
+        {
+          "seq": 3,
+          "kind": "owner_pwrite",
+          "generation": 0,
+          "offset": 1064960,
+          "length": 4096
+        },
+        {
+          "seq": 4,
+          "kind": "owner_pwrite",
+          "generation": 0,
+          "offset": 1081344,
+          "length": 4096
+        },
+        {
+          "seq": 5,
+          "kind": "owner_fsync_enter",
+          "generation": 0
+        },
+        {
+          "seq": 6,
+          "kind": "owner_fsync_complete",
+          "generation": 0
+        },
+        {
+          "seq": 7,
+          "kind": "publication_ack",
+          "generation": 0
+        },
+        {
+          "seq": 8,
+          "kind": "begin",
+          "generation": 0,
+          "sectors": 16
+        },
+        {
+          "seq": 9,
+          "kind": "bind",
+          "generation": 0
+        },
+        {
+          "seq": 10,
+          "kind": "stale_write_reject",
+          "generation": 0
+        },
+        {
+          "seq": 11,
+          "kind": "publication_reject",
+          "generation": 0
+        },
+        {
+          "seq": 12,
+          "kind": "owner_pwrite",
+          "generation": 0,
+          "offset": 1064960,
+          "length": 4096
+        },
+        {
+          "seq": 13,
+          "kind": "owner_pwrite",
+          "generation": 0,
+          "offset": 1081344,
+          "length": 4096
+        },
+        {
+          "seq": 14,
+          "kind": "owner_fsync_enter",
+          "generation": 0
+        },
+        {
+          "seq": 15,
+          "kind": "owner_fsync_complete",
+          "generation": 0
+        },
+        {
+          "seq": 16,
+          "kind": "publication_ack",
+          "generation": 0
+        }
+      ]
+    }
+  ]
+}

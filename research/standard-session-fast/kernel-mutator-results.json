@@ -1,0 +1,286 @@
+[
+  {
+    "control": {
+      "batches": 4,
+      "bytes": 311296,
+      "calls": 2,
+      "fallback": 0,
+      "grouped": 1,
+      "hot": 76,
+      "negative": 0,
+      "ns": 1165692,
+      "pages": 76,
+      "shadow": 0,
+      "spans": 2
+    },
+    "denials": [
+      [
+        "create",
+        -1,
+        95
+      ],
+      [
+        "mkdir",
+        -1,
+        95
+      ],
+      [
+        "hardlink",
+        -1,
+        95
+      ],
+      [
+        "rename",
+        -1,
+        95
+      ],
+      [
+        "unlink",
+        -1,
+        95
+      ],
+      [
+        "open-trunc",
+        -1,
+        95
+      ],
+      [
+        "open-append",
+        -1,
+        95
+      ],
+      [
+        "open-direct",
+        -1,
+        95
+      ],
+      [
+        "truncate",
+        -1,
+        95
+      ],
+      [
+        "chmod",
+        -1,
+        95
+      ],
+      [
+        "utimens",
+        -1,
+        95
+      ],
+      [
+        "xattr",
+        -1,
+        95
+      ],
+      [
+        "fallocate",
+        -1,
+        95
+      ],
+      [
+        "mmap",
+        -1,
+        95
+      ],
+      [
+        "unaligned-write",
+        -1,
+        95
+      ]
+    ],
+    "density": "sparse",
+    "module_sha256": "552c05be320f453b997b6e3c5bf0cb365098e5d808b0432ae5ff9e77783b81d2",
+    "native_readonly": true,
+    "seed_sha256": "2b72f6be94b63bb7a39d28473cb2d0c9cdf37e6e79c7e7fba63af35bb5bd6c5a",
+    "session": {
+      "acknowledgements": 2,
+      "assumes_no_raw_metadata_writers": 1,
+      "full_census": 1,
+      "live_home_control": 1,
+      "map_pages": 4096,
+      "maps": 1,
+      "member_compares": 2,
+      "mismatches": 0,
+      "normal_fast": 1,
+      "observed_error": 0,
+      "omitted_census": 1,
+      "oracle_rejects": 0,
+      "pending": 0,
+      "prospective": 1,
+      "strict_terminal": 0
+    },
+    "summary": {
+      "batches": 2,
+      "errors": 0,
+      "fill_reads": 0,
+      "members": 2,
+      "pages": 8,
+      "rc": 0
+    },
+    "validation": {
+      "batches": 0,
+      "bytes": 87050,
+      "calls": 1,
+      "census_ns": 822913,
+      "context_bytes": 4096,
+      "fallback": 0,
+      "full": 0,
+      "grouped": 0,
+      "hits": 1,
+      "hot": 0,
+      "log_batch": 1,
+      "log_batches": 16,
+      "log_ns": 21903765,
+      "log_pages": 512,
+      "native_blocks": 17,
+      "pages": 0,
+      "shadow": 0,
+      "spans": 0
+    },
+    "whole_image_expected": true
+  },
+  {
+    "control": {
+      "batches": 4,
+      "bytes": 311296,
+      "calls": 2,
+      "fallback": 0,
+      "grouped": 1,
+      "hot": 76,
+      "negative": 0,
+      "ns": 801981,
+      "pages": 76,
+      "shadow": 0,
+      "spans": 2
+    },
+    "denials": [
+      [
+        "create",
+        -1,
+        95
+      ],
+      [
+        "mkdir",
+        -1,
+        95
+      ],
+      [
+        "hardlink",
+        -1,
+        95
+      ],
+      [
+        "rename",
+        -1,
+        95
+      ],
+      [
+        "unlink",
+        -1,
+        95
+      ],
+      [
+        "open-trunc",
+        -1,
+        95
+      ],
+      [
+        "open-append",
+        -1,
+        95
+      ],
+      [
+        "open-direct",
+        -1,
+        95
+      ],
+      [
+        "truncate",
+        -1,
+        95
+      ],
+      [
+        "chmod",
+        -1,
+        95
+      ],
+      [
+        "utimens",
+        -1,
+        95
+      ],
+      [
+        "xattr",
+        -1,
+        95
+      ],
+      [
+        "fallocate",
+        -1,
+        95
+      ],
+      [
+        "mmap",
+        -1,
+        95
+      ],
+      [
+        "unaligned-write",
+        -1,
+        95
+      ]
+    ],
+    "density": "dense",
+    "module_sha256": "552c05be320f453b997b6e3c5bf0cb365098e5d808b0432ae5ff9e77783b81d2",
+    "native_readonly": true,
+    "seed_sha256": "98b91164b9205ee5aa3867427a3a457d30c3d497067da25d69e5f92d03a8b75d",
+    "session": {
+      "acknowledgements": 2,
+      "assumes_no_raw_metadata_writers": 1,
+      "full_census": 1,
+      "live_home_control": 1,
+      "map_pages": 4096,
+      "maps": 1,
+      "member_compares": 2,
+      "mismatches": 0,
+      "normal_fast": 1,
+      "observed_error": 0,
+      "omitted_census": 1,
+      "oracle_rejects": 0,
+      "pending": 0,
+      "prospective": 1,
+      "strict_terminal": 0
+    },
+    "summary": {
+      "batches": 2,
+      "errors": 0,
+      "fill_reads": 0,
+      "members": 2,
+      "pages": 8,
+      "rc": 0
+    },
+    "validation": {
+      "batches": 0,
+      "bytes": 1135754,
+      "calls": 1,
+      "census_ns": 1670961,
+      "context_bytes": 4096,
+      "fallback": 0,
+      "full": 0,
+      "grouped": 0,
+      "hits": 1,
+      "hot": 0,
+      "log_batch": 1,
+      "log_batches": 16,
+      "log_ns": 17590196,
+      "log_pages": 512,
+      "native_blocks": 273,
+      "pages": 0,
+      "shadow": 0,
+      "spans": 0
+    },
+    "whole_image_expected": true
+  }
+]

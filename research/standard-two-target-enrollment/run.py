@@ -104,12 +104,21 @@ def main():
             shutil.copyfile(H.parent/'standard-two-target-rust'/'root_probe.rs',tree/'root_probe.rs')
             subprocess.run([rust,*flags,str(tree/'root_probe.rs'),'-o',str(tree/'root')],check=True)
             subprocess.run([rust,*flags,'--test',str(tree/'direct_native/lib.rs'),'-o',str(tree/'native_tests')],check=True)
-            assert '16 passed; 0 failed' in subprocess.check_output([tree/'native_tests','--test-threads=1'],text=True)
+            expected_tests=16 if tree==baseline else 17
+            assert f'{expected_tests} passed; 0 failed' in subprocess.check_output([tree/'native_tests','--test-threads=1'],text=True)
         make=d/'make_dirs';subprocess.run(['cc','-O2','-Wall','-Wextra','-Werror','-I'+str(inc),'-L'+str(lib),'-o',str(make),str(H.parent/'standard-concurrency-audit'/'make_dirs.c'),'-lntfs-3g'],check=True)
         obj=d/'adapter.o';subprocess.run(['cc','-O2','-Wall','-Wextra','-Werror','-DST2_HOST','-c',str(H/'adapter.c'),'-o',str(obj)],check=True)
         subprocess.run(['ar','rcs',str(d/'libst2adapter.a'),str(obj)],check=True)
         # Production-like typecheck without host lifecycle publication API.
         subprocess.run([rust,*flags,'--crate-type','rlib','--emit=metadata',str(s/'parser.rs'),'-o',str(d/'parser.rmeta')],check=True)
+        # Actual parser in a distinct report-only process. Source handle is
+        # closed after capture; the CPU phase has no old E2 owner symbols.
+        frozen_source=s/'snapshot_parser.rs'
+        frozen_source.write_text((s/'parser.rs').read_text()+'\n'+(H/'frozen_ro.rs').read_text())
+        frozen=d/'frozen-ro'
+        subprocess.run([rust,*flags,'--cfg','st2_snapshot',str(frozen_source),'-o',str(frozen)],check=True)
+        symbols={line.split()[-1] for line in subprocess.check_output(['nm','--defined-only',frozen],text=True).splitlines() if line.split()}
+        assert 'rntfs_st2_verify_ro' in symbols and not any('rntfs_st2_'+n in symbols for n in ('init','release','prepare','borrow','map','offer'))
         # Same actual parser, read-only host callbacks and pure C adapter.
         p=s/'parser.rs';p.write_text(p.read_text()+'\n'+(H/'host.rs').read_text())
         exe=d/'host';subprocess.run([rust,*flags,'--cfg','st2_host','-L','native='+str(d),'-l','static=st2adapter',str(p),'-o',str(exe)],check=True)
@@ -123,7 +132,24 @@ def main():
                 ri,ro=old.root_probe(v,reserve,roots,up);r=d/'root-input';r.write_bytes(ri)
                 assert subprocess.check_output([baseline/'root',r])==subprocess.check_output([s/'root',r])==ro
                 ref.write_bytes(oracle(v,ts,ls,pages,parents,up))
+            expected=dict(groups=len(ls),allocated=len(v.owned),
+                target=[v.file_group(t['ino'])for t in ts],parent=[v.file_group(t['parent'])for t in ts],
+                leaf=[t['leaf']for t in ts])
             del v
+            qf=subprocess.run([frozen,img,seed,pin,epin],capture_output=True,text=True)
+            if mode=='parents-first':
+                assert qf.returncode==0,qf.stderr
+                observed=json.loads(qf.stdout)
+                assert all(observed[k]==value for k,value in expected.items()),(observed,expected)
+                assert observed['verified_groups']==len(ls) and observed['captured_bytes']==len(ls)*P
+                assert not any(observed[x] for x in ('out_of_set','forbidden_callback','hash_unknown'))
+                result['frozen-readonly']=observed
+                wrong='0'*64 if pin!='0'*64 else '1'*64
+                denied=subprocess.run([frozen,img,seed,wrong,epin],capture_output=True,text=True)
+                assert denied.returncode==1 and 'seed pin or identity' in denied.stderr
+            else:
+                assert qf.returncode==1 and 'rc=-129' in qf.stderr and 'out_of_set=0 forbidden_callback=0 hash_unknown=0' in qf.stderr,qf.stderr
+            assert hashlib.sha256(img.read_bytes()).digest()==original
             o=subprocess.check_output([exe,img,seed,pin,epin,mode,ref],text=True);result[mode]=json.loads(o)
             assert hashlib.sha256(img.read_bytes()).digest()==original
             if mode=='parents-first':
@@ -144,5 +170,27 @@ def main():
                     seed.write_bytes(wire)
                     o=subprocess.check_output([exe,bi,seed,hashlib.sha256(wire).hexdigest(),hashlib.sha256(en2).hexdigest(),variant,ref],text=True)
                     result[variant]=json.loads(o);assert hashlib.sha256(bi.read_bytes()).digest()==before
-        print(json.dumps(dict(scope='actual native initial enrollment + actual Rust parser + off-stack FFI + pure C adapter, host-only private candidate, no writer or QEMU',rust=version,actual_native_tests_old_new=[16,16],single_target_root_exact_epochs=2,results=result),sort_keys=True,indent=2))
+        # Conventional, separately generated native directory with many
+        # INDX children. Not an E2-enrolled image or a write-path test.
+        maker=(H.parent/'standard-concurrency-audit'/'make_dirs.c').read_text()
+        assert maker.count('i<12')==1 and maker.count('entry-%02u-')==1
+        source=d/'make_wide.c';source.write_text(maker.replace('i<12','i<256').replace('entry-%02u-','entry-%04u-'))
+        wide_maker=d/'make_wide'
+        subprocess.run(['cc','-O2','-Wall','-Wextra','-Werror','-I'+str(inc),'-L'+str(lib),'-o',str(wide_maker),str(source),'-lntfs-3g'],check=True)
+        wide=d/'wide-readonly.ntfs'
+        with wide.open('xb') as x:x.truncate(128*1024*1024)
+        assert wide.is_file() and not wide.is_symlink() and wide.stat().st_nlink==1
+        f.tcmd(tools,env,'mkntfs','-F','-Q','-T','-c4096','-s512','-L','ROAD-WIDE-RO',wide)
+        subprocess.run([str(wide_maker),str(wide),'parents-first'],env=env,check=True)
+        rows=[]
+        for line in f.tcmd(tools,env,'ntfsls','-a','-i','-p','/cohort-A',wide).decode().splitlines():
+            ino,name=line.strip().split(maxsplit=1)
+            if int(ino)>=16 and name not in ('.','..'):rows.append((int(ino),name))
+        assert len(rows)==257
+        rows.sort(key=lambda x:x[1].casefold())
+        listing=d/'wide-listing';listing.write_text(''.join(f'{i}\t{name}\n' for i,name in rows))
+        before=hashlib.sha256(wide.read_bytes()).digest()
+        result['wide-readonly']=json.loads(subprocess.check_output([exe,wide,seed,'-','-','wide-readonly',listing],text=True))
+        assert hashlib.sha256(wide.read_bytes()).digest()==before
+        print(json.dumps(dict(scope='actual native initial enrollment + actual Rust parser + off-stack FFI + pure C adapter, host-only private candidate, no writer or QEMU',rust=version,actual_native_tests_old_new=[16,17],single_target_root_exact_epochs=2,results=result),sort_keys=True,indent=2))
 if __name__=='__main__':main()

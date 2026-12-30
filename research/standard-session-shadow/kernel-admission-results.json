@@ -1,0 +1,106 @@
+[
+  {
+    "denials": [
+      [
+        "strict-denied",
+        -1,
+        95,
+        95
+      ],
+      [
+        "fast-denied",
+        -1,
+        95,
+        95
+      ],
+      [
+        "malformed-flag",
+        -1,
+        22,
+        22
+      ],
+      [
+        "readonly-standard-denied",
+        -1,
+        95,
+        95
+      ],
+      [
+        "flag-alone-denied",
+        -1,
+        95,
+        95
+      ],
+      [
+        "remount-denied",
+        -1,
+        95,
+        95
+      ]
+    ],
+    "enabled": 0,
+    "module_sha256": "10da300474a1a385473ae0527b35ab88187e5d5db71863a8e5110c3ef15c6e36",
+    "seed_sha256": "789b73cd56ddfc7c150526f81759a7e495d779db8ba6b88e54d703892408154f",
+    "shadow_summary": [],
+    "whole_128MiB_unchanged": true
+  },
+  {
+    "denials": [
+      [
+        "strict-denied",
+        -1,
+        95,
+        95
+      ],
+      [
+        "fast-denied",
+        -1,
+        95,
+        95
+      ],
+      [
+        "malformed-flag",
+        -1,
+        22,
+        22
+      ],
+      [
+        "readonly-standard-denied",
+        -1,
+        95,
+        95
+      ],
+      [
+        "remount-denied",
+        -1,
+        95,
+        95
+      ],
+      [
+        "shared-baseline-to-shadow-denied",
+        -1,
+        16,
+        16
+      ],
+      [
+        "shared-shadow-to-baseline-denied",
+        -1,
+        16,
+        16
+      ],
+      [
+        "shadow-remount-denied",
+        -1,
+        95,
+        95
+      ]
+    ],
+    "enabled": 1,
+    "module_sha256": "10da300474a1a385473ae0527b35ab88187e5d5db71863a8e5110c3ef15c6e36",
+    "seed_sha256": "789b73cd56ddfc7c150526f81759a7e495d779db8ba6b88e54d703892408154f",
+    "shadow_summary": [
+      "normal_shadow=1 live_exact=1 strict_terminal=0 maps=0 map_pages=0 prospective=0 full_compares=0 acknowledgements=0 mismatches=0 oracle_rejects=0 pending=0"
+    ],
+    "whole_128MiB_unchanged": true
+  }
+]

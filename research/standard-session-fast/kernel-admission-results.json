@@ -1,0 +1,124 @@
+[
+  {
+    "denials": [
+      [
+        "strict-denied",
+        -1,
+        95,
+        95
+      ],
+      [
+        "fast-denied",
+        -1,
+        95,
+        95
+      ],
+      [
+        "malformed-flag",
+        -1,
+        22,
+        22
+      ],
+      [
+        "readonly-standard-denied",
+        -1,
+        95,
+        95
+      ],
+      [
+        "fast-strict-denied",
+        -1,
+        95,
+        95
+      ],
+      [
+        "flag-alone-denied",
+        -1,
+        95,
+        95
+      ],
+      [
+        "remount-denied",
+        -1,
+        95,
+        95
+      ]
+    ],
+    "enabled": 0,
+    "fast_summary": [],
+    "module_sha256": "552c05be320f453b997b6e3c5bf0cb365098e5d808b0432ae5ff9e77783b81d2",
+    "seed_sha256": "932698606d55fee6071a8f87d6357b2af90bec04c446406a35b1ccce21ddec2f",
+    "whole_128MiB_unchanged": true
+  },
+  {
+    "denials": [
+      [
+        "strict-denied",
+        -1,
+        95,
+        95
+      ],
+      [
+        "fast-denied",
+        -1,
+        95,
+        95
+      ],
+      [
+        "malformed-flag",
+        -1,
+        22,
+        22
+      ],
+      [
+        "readonly-standard-denied",
+        -1,
+        95,
+        95
+      ],
+      [
+        "fast-strict-denied",
+        -1,
+        95,
+        95
+      ],
+      [
+        "remount-denied",
+        -1,
+        95,
+        95
+      ],
+      [
+        "shared-baseline-to-fast-denied",
+        -1,
+        16,
+        16
+      ],
+      [
+        "mixed-modes-denied",
+        -1,
+        22,
+        22
+      ],
+      [
+        "shared-fast-to-baseline-denied",
+        -1,
+        16,
+        16
+      ],
+      [
+        "fast-remount-denied",
+        -1,
+        95,
+        95
+      ]
+    ],
+    "enabled": 1,
+    "fast_summary": [
+      "normal_fast=1 assumes_no_raw_metadata_writers=1 strict_terminal=0 live_home_control=1 maps=0 map_pages=0 prospective=0 member_compares=0 full_census=0 omitted_census=0 acknowledgements=0 mismatches=0 oracle_rejects=0 pending=0 observed_error=0"
+    ],
+    "module_sha256": "552c05be320f453b997b6e3c5bf0cb365098e5d808b0432ae5ff9e77783b81d2",
+    "seed_sha256": "932698606d55fee6071a8f87d6357b2af90bec04c446406a35b1ccce21ddec2f",
+    "whole_128MiB_unchanged": true
+  }
+]

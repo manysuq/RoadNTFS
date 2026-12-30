@@ -33,6 +33,11 @@ extern size_t rntfs_st2_slot_size(void);
 extern size_t rntfs_st2_bind_full_size(void);
 extern size_t rntfs_st2_stamp_size(void);
 extern size_t rntfs_st2_shadow_size(void);
+/* Read-only check, consumes no owner or stamp and returns no capability.
+ * The caller must hold the mount lifetime and write_lock throughout;
+ * report is defined only on a zero result. */
+extern int rntfs_st2_verify_ro(void *,const void *,const struct st2_input *,struct st2_mut,
+    struct st2_mut,struct st2_mut,struct st2_mut,struct st2_mut,struct st2_report *);
 extern int rntfs_st2_init(void *,const void *,const struct st2_input *,struct st2_mut,struct st2_mut,struct st2_mut,
     struct st2_mut,struct st2_mut,struct st2_mut,struct st2_mut,struct st2_mut,struct st2_report *);
 extern int rntfs_st2_workspace_ok(void *,size_t,const u8 *,size_t,size_t);

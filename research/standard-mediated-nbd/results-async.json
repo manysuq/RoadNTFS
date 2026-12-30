@@ -1,0 +1,95 @@
+[
+  {
+    "variant": "correct",
+    "states": 1307,
+    "transitions": 3275,
+    "terminal_acks": 117,
+    "max_acks": 2,
+    "event_counts": {
+      "begin_typed_owner_lease": 40,
+      "cancelled_flush_drained": 40,
+      "checked_flush_submit": 40,
+      "flush_complete_error": 40,
+      "flush_complete_ok": 40,
+      "owner_admit_1": 120,
+      "owner_admit_2": 120,
+      "owner_complete_error_1": 280,
+      "owner_complete_error_2": 280,
+      "owner_complete_ok_1": 280,
+      "owner_complete_ok_2": 280,
+      "publish_checked_ack": 40,
+      "qualification_start": 187,
+      "replace_terminal_backing": 187,
+      "revoke_or_disconnect": 440,
+      "scan_abort": 116,
+      "scan_complete": 116,
+      "unknown_admit_invalidate_before_lower_submit": 257,
+      "unknown_complete_data": 186,
+      "unknown_complete_protected": 186
+    },
+    "violation": null
+  },
+  {
+    "variant": "early_release",
+    "states": 57,
+    "transitions": 90,
+    "violation": "gate reopened before lower operations drained",
+    "witness": [
+      "qualification_start",
+      "scan_complete",
+      "begin_typed_owner_lease",
+      "owner_admit_1",
+      "revoke_or_disconnect"
+    ]
+  },
+  {
+    "variant": "late_invalidate",
+    "states": 12,
+    "transitions": 17,
+    "violation": "unknown admission/pending I/O overlaps certificate or non-idle gate",
+    "witness": [
+      "qualification_start",
+      "scan_complete",
+      "unknown_admit_without_invalidation"
+    ]
+  },
+  {
+    "variant": "scan_pending",
+    "states": 7,
+    "transitions": 7,
+    "violation": "unknown admission/pending I/O overlaps certificate or non-idle gate",
+    "witness": [
+      "unknown_admit_invalidate_before_lower_submit",
+      "qualification_start"
+    ]
+  },
+  {
+    "variant": "unknown_during_owner",
+    "states": 31,
+    "transitions": 45,
+    "violation": "unknown admission/pending I/O overlaps certificate or non-idle gate",
+    "witness": [
+      "qualification_start",
+      "scan_complete",
+      "begin_typed_owner_lease",
+      "unknown_admit_invalidate_before_lower_submit"
+    ]
+  },
+  {
+    "variant": "unchecked_flush",
+    "states": 282,
+    "transitions": 563,
+    "violation": "publication enabled without successful checked fence",
+    "witness": [
+      "qualification_start",
+      "scan_complete",
+      "begin_typed_owner_lease",
+      "owner_admit_1",
+      "owner_admit_2",
+      "owner_complete_ok_1",
+      "owner_complete_ok_2",
+      "checked_flush_submit",
+      "flush_complete_error_ignored"
+    ]
+  }
+]

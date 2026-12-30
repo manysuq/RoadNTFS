@@ -1,0 +1,2581 @@
+{
+  "verified_utc": "2026-12-30T13:04:37.576382+00:00",
+  "keyring": {
+    "package": "archlinux-keyring-20261204-1-any.pkg.tar.zst",
+    "primary_key": "02FD1C7A934E614545849F19A6234074498E9CEE",
+    "sha256": "adddf1ca7b3f89731c9821b6dad9f69c438a407bc977ff43c16f7d0cfc1d3303",
+    "signing_subkey": "0429897DE5F3BDAC537A30696D42BDD116E0068F"
+  },
+  "packages": [
+    {
+      "filename": "acl-2.4.0-1-x86_64.pkg.tar.zst",
+      "sha256": "dca9ec50cf51243b86a67367a55e78b1851d31240b1edaf9c011f8511765d999",
+      "bytes": 150821,
+      "validsig": [
+        "0429897DE5F3BDAC537A30696D42BDD116E0068F",
+        "2026-06-29",
+        "1782739096",
+        "0",
+        "4",
+        "0",
+        "22",
+        "10",
+        "00",
+        "02FD1C7A934E614545849F19A6234074498E9CEE"
+      ]
+    },
+    {
+      "filename": "attr-2.6.0-1-x86_64.pkg.tar.zst",
+      "sha256": "0db32b421f67000950f7b55b531291ce8c13985c5444425b22dce94d485daed1",
+      "bytes": 74207,
+      "validsig": [
+        "0429897DE5F3BDAC537A30696D42BDD116E0068F",
+        "2026-06-29",
+        "1782739085",
+        "0",
+        "4",
+        "0",
+        "22",
+        "10",
+        "00",
+        "02FD1C7A934E614545849F19A6234074498E9CEE"
+      ]
+    },
+    {
+      "filename": "audit-4.2.2-1-x86_64.pkg.tar.zst",
+      "sha256": "139966b68255f8b47a8b4d6a1c26da8ccae8ad3fc0851ea25c12a93c28fdda51",
+      "bytes": 425554,
+      "validsig": [
+        "62CC73F884E52957B2FDD8839B7A287D9A2EC608",
+        "2026-12-03",
+        "1796323001",
+        "0",
+        "4",
+        "0",
+        "22",
+        "10",
+        "00",
+        "991F6E3F0765CF6295888586139B09DA5BF0D338"
+      ]
+    },
+    {
+      "filename": "bash-5.3.20-1-x86_64.pkg.tar.zst",
+      "sha256": "73a67dc509ed4a6dd64e4c7eca2895643f48083940f49431782ce78c4d4619e1",
+      "bytes": 2001850,
+      "validsig": [
+        "5B7E3FB71B7F10329A1C03AB771DF6627EDF681F",
+        "2026-09-15",
+        "1789501893",
+        "0",
+        "4",
+        "0",
+        "1",
+        "10",
+        "00",
+        "5B7E3FB71B7F10329A1C03AB771DF6627EDF681F"
+      ]
+    },
+    {
+      "filename": "binutils-2.47-4-x86_64.pkg.tar.zst",
+      "sha256": "d9508ad848fd6c31473ac0925cf8c3ec0d2a71bbbb5c7e39274186338a285660",
+      "bytes": 8594742,
+      "validsig": [
+        "2E36D8620221482FC45CB7F2A91764759326B440",
+        "2026-08-11",
+        "1786462802",
+        "0",
+        "4",
+        "0",
+        "1",
+        "10",
+        "00",
+        "2E36D8620221482FC45CB7F2A91764759326B440"
+      ]
+    },
+    {
+      "filename": "brotli-1.2.1-1-x86_64.pkg.tar.zst",
+      "sha256": "dff80818057da76e93c90045f7d9eef0469c35caa03b153cae02ba47bd3c4db2",
+      "bytes": 414192,
+      "validsig": [
+        "B5971F2C5C10A9A08C60030F786C63F330D7CB92",
+        "2026-10-22",
+        "1792659706",
+        "0",
+        "4",
+        "0",
+        "1",
+        "10",
+        "00",
+        "B5971F2C5C10A9A08C60030F786C63F330D7CB92"
+      ]
+    },
+    {
+      "filename": "bzip2-1.0.8-6-x86_64.pkg.tar.zst",
+      "sha256": "8779003d659c441b952095c19907603a738c1366f25cc51be3fd139fa4e95748",
+      "bytes": 59786,
+      "validsig": [
+        "0429897DE5F3BDAC537A30696D42BDD116E0068F",
+        "2024-03-17",
+        "1710714591",
+        "0",
+        "4",
+        "0",
+        "22",
+        "10",
+        "00",
+        "02FD1C7A934E614545849F19A6234074498E9CEE"
+      ]
+    },
+    {
+      "filename": "ca-certificates-20240618-1-any.pkg.tar.zst",
+      "sha256": "982005bd5ecc998c05f561b57bb58b4457407779727e3c3d59e926d34a8b0712",
+      "bytes": 2135,
+      "validsig": [
+        "83BC8889351B5DEBBB68416EB8AC08600F108CDF",
+        "2024-06-18",
+        "1718735852",
+        "0",
+        "4",
+        "0",
+        "22",
+        "10",
+        "00",
+        "83BC8889351B5DEBBB68416EB8AC08600F108CDF"
+      ]
+    },
+    {
+      "filename": "ca-certificates-mozilla-3.135-1-x86_64.pkg.tar.zst",
+      "sha256": "6855410cb54b00984cf9bc99778193cb503cc0f6f1364c74fa25c841c3d75911",
+      "bytes": 380460,
+      "validsig": [
+        "83BC8889351B5DEBBB68416EB8AC08600F108CDF",
+        "2026-12-04",
+        "1796414166",
+        "0",
+        "4",
+        "0",
+        "22",
+        "10",
+        "00",
+        "83BC8889351B5DEBBB68416EB8AC08600F108CDF"
+      ]
+    },
+    {
+      "filename": "ca-certificates-utils-20240618-1-any.pkg.tar.zst",
+      "sha256": "aabd5b2b7030716ccdd465d607e734e851fe4a01adf8293a3968fe22eb89ce9b",
+      "bytes": 11071,
+      "validsig": [
+        "83BC8889351B5DEBBB68416EB8AC08600F108CDF",
+        "2024-06-18",
+        "1718735851",
+        "0",
+        "4",
+        "0",
+        "22",
+        "10",
+        "00",
+        "83BC8889351B5DEBBB68416EB8AC08600F108CDF"
+      ]
+    },
+    {
+      "filename": "capstone-5.0.9-1-x86_64.pkg.tar.zst",
+      "sha256": "76fc16318206289010c1be7977c94d3ee0b48408d5fe3e558c05615a703aa1f5",
+      "bytes": 998897,
+      "validsig": [
+        "E240B57E2C4630BA768E2F26FC1B547C8D8172C8",
+        "2026-06-05",
+        "1780700728",
+        "0",
+        "4",
+        "0",
+        "1",
+        "10",
+        "00",
+        "E240B57E2C4630BA768E2F26FC1B547C8D8172C8"
+      ]
+    },
+    {
+      "filename": "compiler-rt-23.1.5-1-x86_64.pkg.tar.zst",
+      "sha256": "5c4e83cdf921a3a51e59f733bd304480644a09cdfaafd88eabb7565b044dbcd0",
+      "bytes": 4123095,
+      "validsig": [
+        "2191B89431BAC0A8B96DE93D244740D17C7FD0EC",
+        "2026-11-09",
+        "1794247733",
+        "0",
+        "4",
+        "0",
+        "22",
+        "10",
+        "00",
+        "2191B89431BAC0A8B96DE93D244740D17C7FD0EC"
+      ]
+    },
+    {
+      "filename": "coreutils-9.12-3-x86_64.pkg.tar.zst",
+      "sha256": "cc26997b36bff4a8e175f7daaf060551b74cc6332e034fa1e4267f988b934ed3",
+      "bytes": 3074275,
+      "validsig": [
+        "3E80CA1A8B89F69CBA57D98A76A5EF9054449A5C",
+        "2026-10-24",
+        "1792848621",
+        "0",
+        "4",
+        "0",
+        "22",
+        "10",
+        "00",
+        "3E80CA1A8B89F69CBA57D98A76A5EF9054449A5C"
+      ]
+    },
+    {
+      "filename": "curl-8.23.0-2-x86_64.pkg.tar.zst",
+      "sha256": "4d2bbf66b26c6dc7236e505c9d80644d3da6a28473c690365324edf276a68775",
+      "bytes": 1371761,
+      "validsig": [
+        "3E80CA1A8B89F69CBA57D98A76A5EF9054449A5C",
+        "2026-10-24",
+        "1792847131",
+        "0",
+        "4",
+        "0",
+        "22",
+        "10",
+        "00",
+        "3E80CA1A8B89F69CBA57D98A76A5EF9054449A5C"
+      ]
+    },
+    {
+      "filename": "db5.3-5.3.28-7-x86_64.pkg.tar.zst",
+      "sha256": "abac3474e766fa8a36fcae945f5e8c8e818665fc41a56daff92db81cd176d389",
+      "bytes": 1320537,
+      "validsig": [
+        "05C7775A9E8B977407FE08E69D4C5AA15426DA0A",
+        "2026-02-15",
+        "1771184626",
+        "0",
+        "4",
+        "0",
+        "22",
+        "10",
+        "00",
+        "05C7775A9E8B977407FE08E69D4C5AA15426DA0A"
+      ]
+    },
+    {
+      "filename": "dbus-1.16.4-1-x86_64.pkg.tar.zst",
+      "sha256": "04917312c828d336d78269cb1ccefa508a2dc4bca6de611c3988734b752337d4",
+      "bytes": 369185,
+      "validsig": [
+        "83BC8889351B5DEBBB68416EB8AC08600F108CDF",
+        "2026-11-12",
+        "1794511449",
+        "0",
+        "4",
+        "0",
+        "22",
+        "10",
+        "00",
+        "83BC8889351B5DEBBB68416EB8AC08600F108CDF"
+      ]
+    },
+    {
+      "filename": "dtc-1:1.8.1-1-x86_64.pkg.tar.zst",
+      "sha256": "c377d325b42c4250102615e779cdeb67816a176cd0c55c018f7c81920057eb43",
+      "bytes": 164326,
+      "validsig": [
+        "E75CD4814A77AD943C7AB5A3E0959FEA8B550539",
+        "2026-07-03",
+        "1783037604",
+        "0",
+        "4",
+        "0",
+        "22",
+        "10",
+        "00",
+        "034D823DA2055BEE6A6BF0BB25EA6900D9EA5EBC"
+      ]
+    },
+    {
+      "filename": "e2fsprogs-1.47.4-1-x86_64.pkg.tar.zst",
+      "sha256": "a78971bbbe0ae89d15a0cbbc952e64462edc5a6f991c1bb9cefd0539ca548bd4",
+      "bytes": 1296838,
+      "validsig": [
+        "0429897DE5F3BDAC537A30696D42BDD116E0068F",
+        "2026-03-07",
+        "1772899629",
+        "0",
+        "4",
+        "0",
+        "22",
+        "10",
+        "00",
+        "02FD1C7A934E614545849F19A6234074498E9CEE"
+      ]
+    },
+    {
+      "filename": "edk2-ovmf-202611-1-any.pkg.tar.zst",
+      "sha256": "dd49c4a4e9369b6f32ec28f70dcbb22203e8d507b323dbacec0974c4de57ec58",
+      "bytes": 5575975,
+      "validsig": [
+        "62CC73F884E52957B2FDD8839B7A287D9A2EC608",
+        "2026-12-02",
+        "1796221604",
+        "0",
+        "4",
+        "0",
+        "22",
+        "10",
+        "00",
+        "991F6E3F0765CF6295888586139B09DA5BF0D338"
+      ]
+    },
+    {
+      "filename": "expat-2.11.0-1-x86_64.pkg.tar.zst",
+      "sha256": "56376e57f46331bf7ebee2e0ccf2773a0683e3fff6fbd92c36613e665f4ca715",
+      "bytes": 146132,
+      "validsig": [
+        "B5971F2C5C10A9A08C60030F786C63F330D7CB92",
+        "2026-11-23",
+        "1795458265",
+        "0",
+        "4",
+        "0",
+        "1",
+        "10",
+        "00",
+        "B5971F2C5C10A9A08C60030F786C63F330D7CB92"
+      ]
+    },
+    {
+      "filename": "filesystem-2025.10.12-1-any.pkg.tar.zst",
+      "sha256": "6b6c3fee7432204840d3b6afc9bc1a68c28f591a47fb220071715c40cca956df",
+      "bytes": 15479,
+      "validsig": [
+        "62CC73F884E52957B2FDD8839B7A287D9A2EC608",
+        "2025-10-12",
+        "1760286385",
+        "0",
+        "4",
+        "0",
+        "22",
+        "10",
+        "00",
+        "991F6E3F0765CF6295888586139B09DA5BF0D338"
+      ]
+    },
+    {
+      "filename": "findutils-4.11.0-1-x86_64.pkg.tar.zst",
+      "sha256": "76ac56a7f03039d163306701e5c02777b9b7170ad5388e66e46c363dd2792edf",
+      "bytes": 539114,
+      "validsig": [
+        "5B7E3FB71B7F10329A1C03AB771DF6627EDF681F",
+        "2026-07-12",
+        "1783887275",
+        "0",
+        "4",
+        "0",
+        "1",
+        "10",
+        "00",
+        "5B7E3FB71B7F10329A1C03AB771DF6627EDF681F"
+      ]
+    },
+    {
+      "filename": "fuse-common-3.18.3-1-x86_64.pkg.tar.zst",
+      "sha256": "6948976906ea830ab210401402ab849e8b5211dd34952e82a92e28a9db3a7389",
+      "bytes": 2837,
+      "validsig": [
+        "62CC73F884E52957B2FDD8839B7A287D9A2EC608",
+        "2026-09-09",
+        "1788949846",
+        "0",
+        "4",
+        "0",
+        "22",
+        "10",
+        "00",
+        "991F6E3F0765CF6295888586139B09DA5BF0D338"
+      ]
+    },
+    {
+      "filename": "fuse2-2.9.9-6-x86_64.pkg.tar.zst",
+      "sha256": "9da48ac65195c414973c6e171e19d890784a739e28288cbaa44c54472bbe0c1d",
+      "bytes": 123373,
+      "validsig": [
+        "262A58EC6C51F7EA395B2E2DFDC3040B92ACA748",
+        "2026-08-18",
+        "1787077750",
+        "0",
+        "4",
+        "0",
+        "1",
+        "10",
+        "00",
+        "262A58EC6C51F7EA395B2E2DFDC3040B92ACA748"
+      ]
+    },
+    {
+      "filename": "fuse3-3.18.3-1-x86_64.pkg.tar.zst",
+      "sha256": "7171289bad5b88b01b2a2737ecc2a4b0a334a2fc045b6d74c9af57aa863c9547",
+      "bytes": 146742,
+      "validsig": [
+        "62CC73F884E52957B2FDD8839B7A287D9A2EC608",
+        "2026-09-09",
+        "1788949847",
+        "0",
+        "4",
+        "0",
+        "22",
+        "10",
+        "00",
+        "991F6E3F0765CF6295888586139B09DA5BF0D338"
+      ]
+    },
+    {
+      "filename": "gawk-5.4.1-1-x86_64.pkg.tar.zst",
+      "sha256": "875761229b80b29078cd1fafc35a07add9ac4c2dbb9a429bd0b72ddcc14a31bd",
+      "bytes": 1553071,
+      "validsig": [
+        "5B7E3FB71B7F10329A1C03AB771DF6627EDF681F",
+        "2026-07-10",
+        "1783700220",
+        "0",
+        "4",
+        "0",
+        "1",
+        "10",
+        "00",
+        "5B7E3FB71B7F10329A1C03AB771DF6627EDF681F"
+      ]
+    },
+    {
+      "filename": "gc-8.2.12-1-x86_64.pkg.tar.zst",
+      "sha256": "f81f6053b8986150529ad125827f00cc8f7652f827cea34fe3f0e97ce078434e",
+      "bytes": 241204,
+      "validsig": [
+        "05C7775A9E8B977407FE08E69D4C5AA15426DA0A",
+        "2026-02-05",
+        "1770311980",
+        "0",
+        "4",
+        "0",
+        "22",
+        "10",
+        "00",
+        "05C7775A9E8B977407FE08E69D4C5AA15426DA0A"
+      ]
+    },
+    {
+      "filename": "gcc-16.2.1+r23+gd564253eb6c8-1-x86_64.pkg.tar.zst",
+      "sha256": "1d79371ccf3138e3c172dd83b51560687b65ab824c1ad7e9cb41b7857ed9c55f",
+      "bytes": 60743018,
+      "validsig": [
+        "05C7775A9E8B977407FE08E69D4C5AA15426DA0A",
+        "2026-08-10",
+        "1786397276",
+        "0",
+        "4",
+        "0",
+        "22",
+        "10",
+        "00",
+        "05C7775A9E8B977407FE08E69D4C5AA15426DA0A"
+      ]
+    },
+    {
+      "filename": "gcc-libs-16.2.1+r23+gd564253eb6c8-1-x86_64.pkg.tar.zst",
+      "sha256": "dbeca7c4844e3112de98ba95f7c2b2618f4dd2b9c693c34076b7ba51ddf4611e",
+      "bytes": 2730,
+      "validsig": [
+        "05C7775A9E8B977407FE08E69D4C5AA15426DA0A",
+        "2026-08-10",
+        "1786397278",
+        "0",
+        "4",
+        "0",
+        "22",
+        "10",
+        "00",
+        "05C7775A9E8B977407FE08E69D4C5AA15426DA0A"
+      ]
+    },
+    {
+      "filename": "gdbm-1.26-2-x86_64.pkg.tar.zst",
+      "sha256": "7bb8768fc7f617c580ae4c7902aed5413984a8374915da42beeecbb085c2a29e",
+      "bytes": 260430,
+      "validsig": [
+        "62CC73F884E52957B2FDD8839B7A287D9A2EC608",
+        "2026-01-08",
+        "1767864990",
+        "0",
+        "4",
+        "0",
+        "22",
+        "10",
+        "00",
+        "991F6E3F0765CF6295888586139B09DA5BF0D338"
+      ]
+    },
+    {
+      "filename": "glib2-2.90.2-1-x86_64.pkg.tar.zst",
+      "sha256": "b395f016a950c9f35a3bc149a2b0828d7c7584ca0d07478fe6fa29eb33a9eba5",
+      "bytes": 5367648,
+      "validsig": [
+        "83BC8889351B5DEBBB68416EB8AC08600F108CDF",
+        "2026-11-25",
+        "1795618942",
+        "0",
+        "4",
+        "0",
+        "22",
+        "10",
+        "00",
+        "83BC8889351B5DEBBB68416EB8AC08600F108CDF"
+      ]
+    },
+    {
+      "filename": "glibc-2.44+r78+gfcfb867c58ab-1-x86_64.pkg.tar.zst",
+      "sha256": "b6db2293b5c5dde6e0fe2c7e1f916b01a2dd3775f089640d8f8aa7c891057ae0",
+      "bytes": 10882312,
+      "validsig": [
+        "05C7775A9E8B977407FE08E69D4C5AA15426DA0A",
+        "2026-11-15",
+        "1794772563",
+        "0",
+        "4",
+        "0",
+        "22",
+        "10",
+        "00",
+        "05C7775A9E8B977407FE08E69D4C5AA15426DA0A"
+      ]
+    },
+    {
+      "filename": "gmp-6.3.0-3-x86_64.pkg.tar.zst",
+      "sha256": "2969061e117d2a8c19d89427b0b88e1c956a6269bc0602087d41aecd15097064",
+      "bytes": 453294,
+      "validsig": [
+        "5B7E3FB71B7F10329A1C03AB771DF6627EDF681F",
+        "2026-02-16",
+        "1771229958",
+        "0",
+        "4",
+        "0",
+        "1",
+        "10",
+        "00",
+        "5B7E3FB71B7F10329A1C03AB771DF6627EDF681F"
+      ]
+    },
+    {
+      "filename": "gnutls-3.8.14-1-x86_64.pkg.tar.zst",
+      "sha256": "2afa42b2de696940f51663982ffb77e45e5a9297ef1f426f737bcc12d015766b",
+      "bytes": 1936953,
+      "validsig": [
+        "ADC8A1FCC15E01D45310419E94657AB20F2A092B",
+        "2026-11-19",
+        "1795107924",
+        "0",
+        "4",
+        "0",
+        "1",
+        "10",
+        "00",
+        "ADC8A1FCC15E01D45310419E94657AB20F2A092B"
+      ]
+    },
+    {
+      "filename": "grep-3.12-2-x86_64.pkg.tar.zst",
+      "sha256": "9dd8a5dad99e8d388b1fb1406919de218d30c7e49924f615a12d3f2deaaecfe2",
+      "bytes": 241270,
+      "validsig": [
+        "0429897DE5F3BDAC537A30696D42BDD116E0068F",
+        "2025-04-23",
+        "1745396784",
+        "0",
+        "4",
+        "0",
+        "22",
+        "10",
+        "00",
+        "02FD1C7A934E614545849F19A6234074498E9CEE"
+      ]
+    },
+    {
+      "filename": "guile-3.0.12-1-x86_64.pkg.tar.zst",
+      "sha256": "e97bf2ab63df92f91a4b3d34a4f25fa5f504573430647586e1e37fa3ed1f4f8d",
+      "bytes": 8969021,
+      "validsig": [
+        "05C7775A9E8B977407FE08E69D4C5AA15426DA0A",
+        "2026-12-01",
+        "1796163909",
+        "0",
+        "4",
+        "0",
+        "22",
+        "10",
+        "00",
+        "05C7775A9E8B977407FE08E69D4C5AA15426DA0A"
+      ]
+    },
+    {
+      "filename": "hicolor-icon-theme-0.18-1-any.pkg.tar.zst",
+      "sha256": "22ec69012b9a55e276b5891f916366f692541dce3793bff3e85a28a10b91990a",
+      "bytes": 13337,
+      "validsig": [
+        "83BC8889351B5DEBBB68416EB8AC08600F108CDF",
+        "2024-05-24",
+        "1716514229",
+        "0",
+        "4",
+        "0",
+        "22",
+        "10",
+        "00",
+        "83BC8889351B5DEBBB68416EB8AC08600F108CDF"
+      ]
+    },
+    {
+      "filename": "iana-etc-20260617-1-any.pkg.tar.zst",
+      "sha256": "f451da19de46e77177d959239e03b6ee837c93966ac72ca0b80a1e9a32abeb67",
+      "bytes": 411435,
+      "validsig": [
+        "E499C79F53C96A54E572FEE1C06086337C50773E",
+        "2026-06-21",
+        "1782052849",
+        "0",
+        "4",
+        "0",
+        "1",
+        "10",
+        "00",
+        "E499C79F53C96A54E572FEE1C06086337C50773E"
+      ]
+    },
+    {
+      "filename": "icu-78.3-1-x86_64.pkg.tar.zst",
+      "sha256": "118fe41efa6c550f3fe67893946dcea2c6cbb5272299a6ddf4160fb17f3e4bb0",
+      "bytes": 12272670,
+      "validsig": [
+        "ADC8A1FCC15E01D45310419E94657AB20F2A092B",
+        "2026-03-17",
+        "1773780833",
+        "0",
+        "4",
+        "0",
+        "1",
+        "10",
+        "00",
+        "ADC8A1FCC15E01D45310419E94657AB20F2A092B"
+      ]
+    },
+    {
+      "filename": "iniparser-4.3.2-1-x86_64.pkg.tar.zst",
+      "sha256": "acf01506dd701104121c3aef82f326184428654a8fd43e8f115675fa1023ba5b",
+      "bytes": 19614,
+      "validsig": [
+        "0429897DE5F3BDAC537A30696D42BDD116E0068F",
+        "2026-10-04",
+        "1791101632",
+        "0",
+        "4",
+        "0",
+        "22",
+        "10",
+        "00",
+        "02FD1C7A934E614545849F19A6234074498E9CEE"
+      ]
+    },
+    {
+      "filename": "jansson-2.15.1-1-x86_64.pkg.tar.zst",
+      "sha256": "ff1ff9da9ec0520b30cc4add6160ba5a171d9a478408863a2d99b61f5bb9866b",
+      "bytes": 94532,
+      "validsig": [
+        "05C7775A9E8B977407FE08E69D4C5AA15426DA0A",
+        "2026-07-01",
+        "1782932159",
+        "0",
+        "4",
+        "0",
+        "22",
+        "10",
+        "00",
+        "05C7775A9E8B977407FE08E69D4C5AA15426DA0A"
+      ]
+    },
+    {
+      "filename": "json-c-0.19-1-x86_64.pkg.tar.zst",
+      "sha256": "a2ebb9395bfc18a29abd21b6dd756519114e4e6241d6321588ada285ded4d63f",
+      "bytes": 64992,
+      "validsig": [
+        "83BC8889351B5DEBBB68416EB8AC08600F108CDF",
+        "2026-06-27",
+        "1782585151",
+        "0",
+        "4",
+        "0",
+        "22",
+        "10",
+        "00",
+        "83BC8889351B5DEBBB68416EB8AC08600F108CDF"
+      ]
+    },
+    {
+      "filename": "keyutils-1.6.3-4-x86_64.pkg.tar.zst",
+      "sha256": "e3e5d4226bb7d213a6baddb997bf679a2b1106d95b5c2845b79bf8df1c3ef5fe",
+      "bytes": 104718,
+      "validsig": [
+        "0429897DE5F3BDAC537A30696D42BDD116E0068F",
+        "2026-04-12",
+        "1776025575",
+        "0",
+        "4",
+        "0",
+        "22",
+        "10",
+        "00",
+        "02FD1C7A934E614545849F19A6234074498E9CEE"
+      ]
+    },
+    {
+      "filename": "kmod-34.4-1-x86_64.pkg.tar.zst",
+      "sha256": "f1d909a336480a198b679733c83a59d2aebcfe29e6b4c91687caa50e11a894f7",
+      "bytes": 139377,
+      "validsig": [
+        "0429897DE5F3BDAC537A30696D42BDD116E0068F",
+        "2026-11-23",
+        "1795461291",
+        "0",
+        "4",
+        "0",
+        "22",
+        "10",
+        "00",
+        "02FD1C7A934E614545849F19A6234074498E9CEE"
+      ]
+    },
+    {
+      "filename": "krb5-1.22.2-2-x86_64.pkg.tar.zst",
+      "sha256": "a546d2cc6a223de9ff1d06793c68c183844df54fc8cf5ef46babdc1bc47c7a9f",
+      "bytes": 1405248,
+      "validsig": [
+        "3E80CA1A8B89F69CBA57D98A76A5EF9054449A5C",
+        "2026-10-24",
+        "1792851094",
+        "0",
+        "4",
+        "0",
+        "22",
+        "10",
+        "00",
+        "3E80CA1A8B89F69CBA57D98A76A5EF9054449A5C"
+      ]
+    },
+    {
+      "filename": "leancrypto-1.9.1-1-x86_64.pkg.tar.zst",
+      "sha256": "0494b72775287ab8a9f87dbb9a579cdde1e39fbb855e9040cf7bae793f04339f",
+      "bytes": 1607376,
+      "validsig": [
+        "2E36D8620221482FC45CB7F2A91764759326B440",
+        "2026-09-28",
+        "1790609046",
+        "0",
+        "4",
+        "0",
+        "1",
+        "10",
+        "00",
+        "2E36D8620221482FC45CB7F2A91764759326B440"
+      ]
+    },
+    {
+      "filename": "libaio-0.3.113-5-x86_64.pkg.tar.zst",
+      "sha256": "e746fdedefa9987ad06e918af78976917aba780be8ac51d22dcb9ded324a84ab",
+      "bytes": 23948,
+      "validsig": [
+        "62CC73F884E52957B2FDD8839B7A287D9A2EC608",
+        "2026-08-25",
+        "1787693207",
+        "0",
+        "4",
+        "0",
+        "22",
+        "10",
+        "00",
+        "991F6E3F0765CF6295888586139B09DA5BF0D338"
+      ]
+    },
+    {
+      "filename": "libasan-16.2.1+r23+gd564253eb6c8-1-x86_64.pkg.tar.zst",
+      "sha256": "7f6c602ea97c01b67cf8261b87afa1a47c1eb383ded769aaef71475e781defdc",
+      "bytes": 533471,
+      "validsig": [
+        "05C7775A9E8B977407FE08E69D4C5AA15426DA0A",
+        "2026-08-10",
+        "1786397279",
+        "0",
+        "4",
+        "0",
+        "22",
+        "10",
+        "00",
+        "05C7775A9E8B977407FE08E69D4C5AA15426DA0A"
+      ]
+    },
+    {
+      "filename": "libatomic-16.2.1+r23+gd564253eb6c8-1-x86_64.pkg.tar.zst",
+      "sha256": "920cfea3dcac82e3d7c8ebbf64dfe341821c1118277d55b6c1e96035cd943656",
+      "bytes": 14372,
+      "validsig": [
+        "05C7775A9E8B977407FE08E69D4C5AA15426DA0A",
+        "2026-08-10",
+        "1786397279",
+        "0",
+        "4",
+        "0",
+        "22",
+        "10",
+        "00",
+        "05C7775A9E8B977407FE08E69D4C5AA15426DA0A"
+      ]
+    },
+    {
+      "filename": "libbpf-1.8.0-1-x86_64.pkg.tar.zst",
+      "sha256": "3f14dc1512ca84ceffdf73f5019313c3c0afc462ed6cc4a150d06963509bad4c",
+      "bytes": 298057,
+      "validsig": [
+        "E240B57E2C4630BA768E2F26FC1B547C8D8172C8",
+        "2026-10-11",
+        "1791726482",
+        "0",
+        "4",
+        "0",
+        "1",
+        "10",
+        "00",
+        "E240B57E2C4630BA768E2F26FC1B547C8D8172C8"
+      ]
+    },
+    {
+      "filename": "libcap-2.78-1-x86_64.pkg.tar.zst",
+      "sha256": "3e984fe1d323b1c5a5fc60fef005776a4882fbca913d6fe3c41ad11128929ed1",
+      "bytes": 854184,
+      "validsig": [
+        "B5971F2C5C10A9A08C60030F786C63F330D7CB92",
+        "2026-04-06",
+        "1775495254",
+        "0",
+        "4",
+        "0",
+        "1",
+        "10",
+        "00",
+        "B5971F2C5C10A9A08C60030F786C63F330D7CB92"
+      ]
+    },
+    {
+      "filename": "libcap-ng-1.0-1-x86_64.pkg.tar.zst",
+      "sha256": "df8b527046626a5d7365c63d02d5183ac6ed8ea6d190f7a3ab65c624e29a2d35",
+      "bytes": 78490,
+      "validsig": [
+        "62CC73F884E52957B2FDD8839B7A287D9A2EC608",
+        "2026-12-02",
+        "1796207220",
+        "0",
+        "4",
+        "0",
+        "22",
+        "10",
+        "00",
+        "991F6E3F0765CF6295888586139B09DA5BF0D338"
+      ]
+    },
+    {
+      "filename": "libcbor-0.14.0-1-x86_64.pkg.tar.zst",
+      "sha256": "c6178320776e798dbd9d558cd5891ab2462a10c96c3dbc2dd3624c86ee59cc7e",
+      "bytes": 50302,
+      "validsig": [
+        "EB3D764FF5D87E0818A3E0E5F05E8C12131AEB5E",
+        "2026-04-07",
+        "1775600972",
+        "0",
+        "4",
+        "0",
+        "22",
+        "10",
+        "00",
+        "69F8E5E5E85F771020A0777C3D309011083BA25E"
+      ]
+    },
+    {
+      "filename": "libedit-20260512_3.1-1-x86_64.pkg.tar.zst",
+      "sha256": "70cb736e4fdee330cd0dfab45875f6ea378ae819958dd15748c300b8d7285b42",
+      "bytes": 120327,
+      "validsig": [
+        "E240B57E2C4630BA768E2F26FC1B547C8D8172C8",
+        "2026-05-16",
+        "1778972602",
+        "0",
+        "4",
+        "0",
+        "1",
+        "10",
+        "00",
+        "E240B57E2C4630BA768E2F26FC1B547C8D8172C8"
+      ]
+    },
+    {
+      "filename": "libelf-0.197-1-x86_64.pkg.tar.zst",
+      "sha256": "f8341a1e281ffd294d81891c95dfcd7cbcf9b5527b160d4b54848ec79a19abc1",
+      "bytes": 734261,
+      "validsig": [
+        "2E36D8620221482FC45CB7F2A91764759326B440",
+        "2026-10-20",
+        "1792462101",
+        "0",
+        "4",
+        "0",
+        "1",
+        "10",
+        "00",
+        "2E36D8620221482FC45CB7F2A91764759326B440"
+      ]
+    },
+    {
+      "filename": "libevent-2.1.13-3-x86_64.pkg.tar.zst",
+      "sha256": "23d4c0165431fd26ae4b58f0799c1ae184e8cbac12407aee060256f49d2ded3c",
+      "bytes": 298454,
+      "validsig": [
+        "3E80CA1A8B89F69CBA57D98A76A5EF9054449A5C",
+        "2026-10-24",
+        "1792845202",
+        "0",
+        "4",
+        "0",
+        "22",
+        "10",
+        "00",
+        "3E80CA1A8B89F69CBA57D98A76A5EF9054449A5C"
+      ]
+    },
+    {
+      "filename": "libffi-3.8.3-1-x86_64.pkg.tar.zst",
+      "sha256": "d6711cc887a99b09f6d925f38a22290c44d3742bc897a8c1f2102c4d8025bc40",
+      "bytes": 63038,
+      "validsig": [
+        "62CC73F884E52957B2FDD8839B7A287D9A2EC608",
+        "2026-12-04",
+        "1796399421",
+        "0",
+        "4",
+        "0",
+        "22",
+        "10",
+        "00",
+        "991F6E3F0765CF6295888586139B09DA5BF0D338"
+      ]
+    },
+    {
+      "filename": "libgcc-16.2.1+r23+gd564253eb6c8-1-x86_64.pkg.tar.zst",
+      "sha256": "7367dad49fc3229bde804816d412ab77306d433b1f92e4126b8b3ba3502c67d6",
+      "bytes": 81949,
+      "validsig": [
+        "05C7775A9E8B977407FE08E69D4C5AA15426DA0A",
+        "2026-08-10",
+        "1786397279",
+        "0",
+        "4",
+        "0",
+        "22",
+        "10",
+        "00",
+        "05C7775A9E8B977407FE08E69D4C5AA15426DA0A"
+      ]
+    },
+    {
+      "filename": "libgcrypt-1.12.4-1-x86_64.pkg.tar.zst",
+      "sha256": "25ca27f53e0862e706b325d05893e43585be2bb0a0a4a750b8faa6e0e253e136",
+      "bytes": 770063,
+      "validsig": [
+        "ADC8A1FCC15E01D45310419E94657AB20F2A092B",
+        "2026-09-11",
+        "1789152652",
+        "0",
+        "4",
+        "0",
+        "1",
+        "10",
+        "00",
+        "ADC8A1FCC15E01D45310419E94657AB20F2A092B"
+      ]
+    },
+    {
+      "filename": "libgfortran-16.2.1+r23+gd564253eb6c8-1-x86_64.pkg.tar.zst",
+      "sha256": "0b40387c87793ed7b72fc3138c6877630ed66d8b5f841e436f4372a6405663e6",
+      "bytes": 948773,
+      "validsig": [
+        "05C7775A9E8B977407FE08E69D4C5AA15426DA0A",
+        "2026-08-10",
+        "1786397279",
+        "0",
+        "4",
+        "0",
+        "22",
+        "10",
+        "00",
+        "05C7775A9E8B977407FE08E69D4C5AA15426DA0A"
+      ]
+    },
+    {
+      "filename": "libgit2-1:1.9.7-2-x86_64.pkg.tar.zst",
+      "sha256": "24f4792756a139075750df9395c0d0486f4755fc8b434fcf8f4b99bb79b13634",
+      "bytes": 1042519,
+      "validsig": [
+        "1519D5ABA65BF6FC2B73C7567A4E76095D8A52E4",
+        "2026-10-24",
+        "1792864032",
+        "0",
+        "4",
+        "0",
+        "1",
+        "10",
+        "00",
+        "9D74DF6F91B7BDABD5815CA84AC5588F941C2A25"
+      ]
+    },
+    {
+      "filename": "libgomp-16.2.1+r23+gd564253eb6c8-1-x86_64.pkg.tar.zst",
+      "sha256": "ffad807ed2ea36a29fe6da70dd77a6c476f1a1d5357cbec0b2481dbc84f303f4",
+      "bytes": 236404,
+      "validsig": [
+        "05C7775A9E8B977407FE08E69D4C5AA15426DA0A",
+        "2026-08-10",
+        "1786397280",
+        "0",
+        "4",
+        "0",
+        "22",
+        "10",
+        "00",
+        "05C7775A9E8B977407FE08E69D4C5AA15426DA0A"
+      ]
+    },
+    {
+      "filename": "libgpg-error-1.61-1-x86_64.pkg.tar.zst",
+      "sha256": "7d5a5b39f588b275558f5e13bd792bff84cf89abb6d48e3e494d6c30e8ea9ca4",
+      "bytes": 282578,
+      "validsig": [
+        "ADC8A1FCC15E01D45310419E94657AB20F2A092B",
+        "2026-05-07",
+        "1778168425",
+        "0",
+        "4",
+        "0",
+        "1",
+        "10",
+        "00",
+        "ADC8A1FCC15E01D45310419E94657AB20F2A092B"
+      ]
+    },
+    {
+      "filename": "libhwasan-16.2.1+r23+gd564253eb6c8-1-x86_64.pkg.tar.zst",
+      "sha256": "299ad02f954643c8b0fb919b0d545ebba34816f0facc673399f79252b33ec018",
+      "bytes": 281695,
+      "validsig": [
+        "05C7775A9E8B977407FE08E69D4C5AA15426DA0A",
+        "2026-08-10",
+        "1786397280",
+        "0",
+        "4",
+        "0",
+        "22",
+        "10",
+        "00",
+        "05C7775A9E8B977407FE08E69D4C5AA15426DA0A"
+      ]
+    },
+    {
+      "filename": "libidn2-2.3.8-1-x86_64.pkg.tar.zst",
+      "sha256": "1749bdd4c395913df18c57fdd42820d3de88738b7163b7aa254d13e3da7b1d9d",
+      "bytes": 135360,
+      "validsig": [
+        "0429897DE5F3BDAC537A30696D42BDD116E0068F",
+        "2025-12-08",
+        "1765190204",
+        "0",
+        "4",
+        "0",
+        "22",
+        "10",
+        "00",
+        "02FD1C7A934E614545849F19A6234074498E9CEE"
+      ]
+    },
+    {
+      "filename": "libisl-0.28-1-x86_64.pkg.tar.zst",
+      "sha256": "e72fd1165d674f440ff9882b514c999423098a5852ea41fa692db65f391c98c1",
+      "bytes": 980886,
+      "validsig": [
+        "05C7775A9E8B977407FE08E69D4C5AA15426DA0A",
+        "2026-07-05",
+        "1783280826",
+        "0",
+        "4",
+        "0",
+        "22",
+        "10",
+        "00",
+        "05C7775A9E8B977407FE08E69D4C5AA15426DA0A"
+      ]
+    },
+    {
+      "filename": "libjpeg-turbo-3.2.1-1-x86_64.pkg.tar.zst",
+      "sha256": "b0e3dc653a4457257633ded3f06267469c89d0b82aa14aa59fa01a0a38554b88",
+      "bytes": 617802,
+      "validsig": [
+        "62CC73F884E52957B2FDD8839B7A287D9A2EC608",
+        "2026-10-28",
+        "1793179516",
+        "0",
+        "4",
+        "0",
+        "22",
+        "10",
+        "00",
+        "991F6E3F0765CF6295888586139B09DA5BF0D338"
+      ]
+    },
+    {
+      "filename": "libldap-2.7.2-3-x86_64.pkg.tar.zst",
+      "sha256": "645c593527caeb6cb5b3505c9a62f6b1725f250d7dec5f9db105b02dfcf0c899",
+      "bytes": 294997,
+      "validsig": [
+        "3E80CA1A8B89F69CBA57D98A76A5EF9054449A5C",
+        "2026-10-24",
+        "1792846805",
+        "0",
+        "4",
+        "0",
+        "22",
+        "10",
+        "00",
+        "3E80CA1A8B89F69CBA57D98A76A5EF9054449A5C"
+      ]
+    },
+    {
+      "filename": "liblsan-16.2.1+r23+gd564253eb6c8-1-x86_64.pkg.tar.zst",
+      "sha256": "11b69f544a6f3d1c58d5612ebc336837e76567f2413b96900a6eb33d5de06e21",
+      "bytes": 233817,
+      "validsig": [
+        "05C7775A9E8B977407FE08E69D4C5AA15426DA0A",
+        "2026-08-10",
+        "1786397280",
+        "0",
+        "4",
+        "0",
+        "22",
+        "10",
+        "00",
+        "05C7775A9E8B977407FE08E69D4C5AA15426DA0A"
+      ]
+    },
+    {
+      "filename": "libmpc-1.4.1-1-x86_64.pkg.tar.zst",
+      "sha256": "880bdba957ebe5136449c7b61821e92628d7bdd43f370e5a0818d229372d3851",
+      "bytes": 94077,
+      "validsig": [
+        "1519D5ABA65BF6FC2B73C7567A4E76095D8A52E4",
+        "2026-04-16",
+        "1776353883",
+        "0",
+        "4",
+        "0",
+        "1",
+        "10",
+        "00",
+        "9D74DF6F91B7BDABD5815CA84AC5588F941C2A25"
+      ]
+    },
+    {
+      "filename": "libnghttp2-1.71.0-1-x86_64.pkg.tar.zst",
+      "sha256": "7eb61dcea3be052396ad596f546ff036802a62471e9b940f99764cae1acf31bd",
+      "bytes": 101948,
+      "validsig": [
+        "0429897DE5F3BDAC537A30696D42BDD116E0068F",
+        "2026-11-02",
+        "1793625667",
+        "0",
+        "4",
+        "0",
+        "22",
+        "10",
+        "00",
+        "02FD1C7A934E614545849F19A6234074498E9CEE"
+      ]
+    },
+    {
+      "filename": "libnghttp3-1.19.0-1-x86_64.pkg.tar.zst",
+      "sha256": "76f4c2d5059ee5f39ffa737108207b1156ab49d57d9c7e567d0a02d7dd9c2978",
+      "bytes": 85316,
+      "validsig": [
+        "0429897DE5F3BDAC537A30696D42BDD116E0068F",
+        "2026-11-02",
+        "1793625673",
+        "0",
+        "4",
+        "0",
+        "22",
+        "10",
+        "00",
+        "02FD1C7A934E614545849F19A6234074498E9CEE"
+      ]
+    },
+    {
+      "filename": "libngtcp2-1.26.0-2-x86_64.pkg.tar.zst",
+      "sha256": "6edf5055a2b8cd8229c5a9179e222986e5f515a56a029d9660ac4ceff062e4c5",
+      "bytes": 229840,
+      "validsig": [
+        "0429897DE5F3BDAC537A30696D42BDD116E0068F",
+        "2026-11-02",
+        "1793625737",
+        "0",
+        "4",
+        "0",
+        "22",
+        "10",
+        "00",
+        "02FD1C7A934E614545849F19A6234074498E9CEE"
+      ]
+    },
+    {
+      "filename": "libnl-3.12.0-1-x86_64.pkg.tar.zst",
+      "sha256": "531827dac4f6d3de9a7e4c8c31f3243bf484b39c41648178c18dc027566b1bb4",
+      "bytes": 434678,
+      "validsig": [
+        "0429897DE5F3BDAC537A30696D42BDD116E0068F",
+        "2025-12-05",
+        "1764929485",
+        "0",
+        "4",
+        "0",
+        "22",
+        "10",
+        "00",
+        "02FD1C7A934E614545849F19A6234074498E9CEE"
+      ]
+    },
+    {
+      "filename": "libnsl-2.0.1-2-x86_64.pkg.tar.zst",
+      "sha256": "4ba7b85b42fbda5a1f07e15b8f91c60faa4c5f9168cc27d49fcd20e3a3be8bd8",
+      "bytes": 22606,
+      "validsig": [
+        "62CC73F884E52957B2FDD8839B7A287D9A2EC608",
+        "2026-05-13",
+        "1778706309",
+        "0",
+        "4",
+        "0",
+        "22",
+        "10",
+        "00",
+        "991F6E3F0765CF6295888586139B09DA5BF0D338"
+      ]
+    },
+    {
+      "filename": "libntfs-3g-2026.11.30-1-x86_64.pkg.tar.zst",
+      "sha256": "df00514ef97fc732412fdb5d77bffbb7b989153b7f53fe1032aa5797768c663e",
+      "bytes": 233891,
+      "validsig": [
+        "2E36D8620221482FC45CB7F2A91764759326B440",
+        "2026-11-30",
+        "1796063701",
+        "0",
+        "4",
+        "0",
+        "1",
+        "10",
+        "00",
+        "2E36D8620221482FC45CB7F2A91764759326B440"
+      ]
+    },
+    {
+      "filename": "libobjc-16.2.1+r23+gd564253eb6c8-1-x86_64.pkg.tar.zst",
+      "sha256": "b56770fbd0167ed14159744e3f18e220684f5acf65241b5110808ec49bdbffd6",
+      "bytes": 38476,
+      "validsig": [
+        "05C7775A9E8B977407FE08E69D4C5AA15426DA0A",
+        "2026-08-10",
+        "1786397280",
+        "0",
+        "4",
+        "0",
+        "22",
+        "10",
+        "00",
+        "05C7775A9E8B977407FE08E69D4C5AA15426DA0A"
+      ]
+    },
+    {
+      "filename": "libp11-kit-0.26.6-1-x86_64.pkg.tar.zst",
+      "sha256": "d7aeee5e9f20e0af6d682c853ab9cf8fdc60f1140b222e23dc03be8e26e70669",
+      "bytes": 538734,
+      "validsig": [
+        "83BC8889351B5DEBBB68416EB8AC08600F108CDF",
+        "2026-11-12",
+        "1794503505",
+        "0",
+        "4",
+        "0",
+        "22",
+        "10",
+        "00",
+        "83BC8889351B5DEBBB68416EB8AC08600F108CDF"
+      ]
+    },
+    {
+      "filename": "libpcap-1.11.1-1-x86_64.pkg.tar.zst",
+      "sha256": "70482ef1b1a33f0b465f7eba7b7aea3fc7fdd0f3f5b3ef3f442fdbbbfda763dd",
+      "bytes": 321220,
+      "validsig": [
+        "62CC73F884E52957B2FDD8839B7A287D9A2EC608",
+        "2026-12-02",
+        "1796208586",
+        "0",
+        "4",
+        "0",
+        "22",
+        "10",
+        "00",
+        "991F6E3F0765CF6295888586139B09DA5BF0D338"
+      ]
+    },
+    {
+      "filename": "libpng-1.6.59-1-x86_64.pkg.tar.zst",
+      "sha256": "c25e3f039aa598e65d01ee4404cb4a83b383b53b483a7b8627e391cc2c036de1",
+      "bytes": 265171,
+      "validsig": [
+        "0429897DE5F3BDAC537A30696D42BDD116E0068F",
+        "2026-09-29",
+        "1790657165",
+        "0",
+        "4",
+        "0",
+        "22",
+        "10",
+        "00",
+        "02FD1C7A934E614545849F19A6234074498E9CEE"
+      ]
+    },
+    {
+      "filename": "libpsl-0.21.5-2-x86_64.pkg.tar.zst",
+      "sha256": "e07925c2487bd7deffdd57808b19561e80a4cb25a33e51dbd94efb673bc81944",
+      "bytes": 88860,
+      "validsig": [
+        "E240B57E2C4630BA768E2F26FC1B547C8D8172C8",
+        "2024-05-06",
+        "1715019670",
+        "0",
+        "4",
+        "0",
+        "1",
+        "10",
+        "00",
+        "E240B57E2C4630BA768E2F26FC1B547C8D8172C8"
+      ]
+    },
+    {
+      "filename": "libquadmath-16.2.1+r23+gd564253eb6c8-1-x86_64.pkg.tar.zst",
+      "sha256": "c6db8f6c787601f17fa812f2270f4e53fad1426fa9e372ab2e1a881c1368cee3",
+      "bytes": 170466,
+      "validsig": [
+        "05C7775A9E8B977407FE08E69D4C5AA15426DA0A",
+        "2026-08-10",
+        "1786397281",
+        "0",
+        "4",
+        "0",
+        "22",
+        "10",
+        "00",
+        "05C7775A9E8B977407FE08E69D4C5AA15426DA0A"
+      ]
+    },
+    {
+      "filename": "libsasl-2.1.28-6-x86_64.pkg.tar.zst",
+      "sha256": "9b75f4798f35f6fb41a581a0903df8d275953ad8be417495ca2fa21f83dff1af",
+      "bytes": 156379,
+      "validsig": [
+        "3E80CA1A8B89F69CBA57D98A76A5EF9054449A5C",
+        "2026-10-24",
+        "1792845491",
+        "0",
+        "4",
+        "0",
+        "22",
+        "10",
+        "00",
+        "3E80CA1A8B89F69CBA57D98A76A5EF9054449A5C"
+      ]
+    },
+    {
+      "filename": "libseccomp-2.6.2-1-x86_64.pkg.tar.zst",
+      "sha256": "c9d02d05cdb05cf10096dda3ebaabcf0c7a63bef360886a50427e7fea9ecb3e8",
+      "bytes": 100508,
+      "validsig": [
+        "62CC73F884E52957B2FDD8839B7A287D9A2EC608",
+        "2026-11-22",
+        "1795346140",
+        "0",
+        "4",
+        "0",
+        "22",
+        "10",
+        "00",
+        "991F6E3F0765CF6295888586139B09DA5BF0D338"
+      ]
+    },
+    {
+      "filename": "libslirp-4.9.8-1-x86_64.pkg.tar.zst",
+      "sha256": "e8f13a0180a4e26965ecdb5416a9a4f259b1c7d9cfe66e98b11c41dd764c3289",
+      "bytes": 74696,
+      "validsig": [
+        "05C7775A9E8B977407FE08E69D4C5AA15426DA0A",
+        "2026-12-03",
+        "1796332667",
+        "0",
+        "4",
+        "0",
+        "22",
+        "10",
+        "00",
+        "05C7775A9E8B977407FE08E69D4C5AA15426DA0A"
+      ]
+    },
+    {
+      "filename": "libssh2-1.11.1-8-x86_64.pkg.tar.zst",
+      "sha256": "bffde249160fa014b6adb2ee46babb1978d3188d51e24a4de0d83689d7c1887f",
+      "bytes": 265858,
+      "validsig": [
+        "3E80CA1A8B89F69CBA57D98A76A5EF9054449A5C",
+        "2026-10-24",
+        "1792845379",
+        "0",
+        "4",
+        "0",
+        "22",
+        "10",
+        "00",
+        "3E80CA1A8B89F69CBA57D98A76A5EF9054449A5C"
+      ]
+    },
+    {
+      "filename": "libstdc++-16.2.1+r23+gd564253eb6c8-1-x86_64.pkg.tar.zst",
+      "sha256": "15dc6bd2f3a2ee17fcd79a14325e9e0037722a592b2bdc55e1665d92112eaa51",
+      "bytes": 883125,
+      "validsig": [
+        "05C7775A9E8B977407FE08E69D4C5AA15426DA0A",
+        "2026-08-10",
+        "1786397281",
+        "0",
+        "4",
+        "0",
+        "22",
+        "10",
+        "00",
+        "05C7775A9E8B977407FE08E69D4C5AA15426DA0A"
+      ]
+    },
+    {
+      "filename": "libsysprof-capture-51.0-1-x86_64.pkg.tar.zst",
+      "sha256": "4076158a6db4137615c241a7019309f8be3ceab9e5f91291385c4fb41a7c2921",
+      "bytes": 54925,
+      "validsig": [
+        "5E6D49448958B384301F1F22498EF247F340C1E0",
+        "2026-09-15",
+        "1789504249",
+        "0",
+        "4",
+        "0",
+        "22",
+        "10",
+        "00",
+        "5E6D49448958B384301F1F22498EF247F340C1E0"
+      ]
+    },
+    {
+      "filename": "libtasn1-4.21.0-1-x86_64.pkg.tar.zst",
+      "sha256": "00e50489d3c00951380d578cf89ebd7d7a38d97269e7ca9ccc9cde146f1e21da",
+      "bytes": 136141,
+      "validsig": [
+        "ADC8A1FCC15E01D45310419E94657AB20F2A092B",
+        "2026-01-08",
+        "1767908388",
+        "0",
+        "4",
+        "0",
+        "1",
+        "10",
+        "00",
+        "ADC8A1FCC15E01D45310419E94657AB20F2A092B"
+      ]
+    },
+    {
+      "filename": "libtirpc-1.3.8-1-x86_64.pkg.tar.zst",
+      "sha256": "4861eac60e6daffdf02366a09fc559ffe456e987410362793cd7faf91be22b30",
+      "bytes": 181209,
+      "validsig": [
+        "ADC8A1FCC15E01D45310419E94657AB20F2A092B",
+        "2026-09-13",
+        "1789322902",
+        "0",
+        "4",
+        "0",
+        "1",
+        "10",
+        "00",
+        "ADC8A1FCC15E01D45310419E94657AB20F2A092B"
+      ]
+    },
+    {
+      "filename": "libtraceevent-1:1.9.1-1-x86_64.pkg.tar.zst",
+      "sha256": "9afaf9c4224e92022ad058f62f540e4599f4075e27788aae0e881a7e76c35602",
+      "bytes": 179000,
+      "validsig": [
+        "62CC73F884E52957B2FDD8839B7A287D9A2EC608",
+        "2026-10-21",
+        "1792612992",
+        "0",
+        "4",
+        "0",
+        "22",
+        "10",
+        "00",
+        "991F6E3F0765CF6295888586139B09DA5BF0D338"
+      ]
+    },
+    {
+      "filename": "libtracefs-1.8.4-1-x86_64.pkg.tar.zst",
+      "sha256": "40ba696d72adb08859d1be34318bde2e4d4a219ec4c0c8d5b937b426a3eba540",
+      "bytes": 238303,
+      "validsig": [
+        "62CC73F884E52957B2FDD8839B7A287D9A2EC608",
+        "2026-10-21",
+        "1792613116",
+        "0",
+        "4",
+        "0",
+        "22",
+        "10",
+        "00",
+        "991F6E3F0765CF6295888586139B09DA5BF0D338"
+      ]
+    },
+    {
+      "filename": "libtsan-16.2.1+r23+gd564253eb6c8-1-x86_64.pkg.tar.zst",
+      "sha256": "8dd48336bb11dd0d15b9f5d0560166838802b21e3d279db25d6da96df19e0437",
+      "bytes": 472183,
+      "validsig": [
+        "05C7775A9E8B977407FE08E69D4C5AA15426DA0A",
+        "2026-08-10",
+        "1786397281",
+        "0",
+        "4",
+        "0",
+        "22",
+        "10",
+        "00",
+        "05C7775A9E8B977407FE08E69D4C5AA15426DA0A"
+      ]
+    },
+    {
+      "filename": "libubsan-16.2.1+r23+gd564253eb6c8-1-x86_64.pkg.tar.zst",
+      "sha256": "eba85316fdf63265285624baa22724fbb93e15901696f99d2c2cbde2162ad71d",
+      "bytes": 211475,
+      "validsig": [
+        "05C7775A9E8B977407FE08E69D4C5AA15426DA0A",
+        "2026-08-10",
+        "1786397281",
+        "0",
+        "4",
+        "0",
+        "22",
+        "10",
+        "00",
+        "05C7775A9E8B977407FE08E69D4C5AA15426DA0A"
+      ]
+    },
+    {
+      "filename": "libunistring-1.5-1-x86_64.pkg.tar.zst",
+      "sha256": "9c3d80e025bad5e7ae89df3d6af60296768ba62fb132c720aa5dfe677feae663",
+      "bytes": 755296,
+      "validsig": [
+        "B5971F2C5C10A9A08C60030F786C63F330D7CB92",
+        "2026-11-18",
+        "1795013486",
+        "0",
+        "4",
+        "0",
+        "1",
+        "10",
+        "00",
+        "B5971F2C5C10A9A08C60030F786C63F330D7CB92"
+      ]
+    },
+    {
+      "filename": "liburing-2.15-1-x86_64.pkg.tar.zst",
+      "sha256": "ceaf9e41bcd5cb06efcffbc90a39628b7a5cae5490c5e6db810a792450070ad2",
+      "bytes": 272523,
+      "validsig": [
+        "62CC73F884E52957B2FDD8839B7A287D9A2EC608",
+        "2026-07-01",
+        "1782886147",
+        "0",
+        "4",
+        "0",
+        "22",
+        "10",
+        "00",
+        "991F6E3F0765CF6295888586139B09DA5BF0D338"
+      ]
+    },
+    {
+      "filename": "libverto-0.3.2-6-x86_64.pkg.tar.zst",
+      "sha256": "d0965b1b256e330e300c2bc3c699afa24f2d800dc476541039d452b606309496",
+      "bytes": 19195,
+      "validsig": [
+        "ADC8A1FCC15E01D45310419E94657AB20F2A092B",
+        "2026-04-11",
+        "1775928017",
+        "0",
+        "4",
+        "0",
+        "1",
+        "10",
+        "00",
+        "ADC8A1FCC15E01D45310419E94657AB20F2A092B"
+      ]
+    },
+    {
+      "filename": "libxcrypt-4.5.2-1-x86_64.pkg.tar.zst",
+      "sha256": "7d324b88963786491391468203701efd2c812798a9c3fbcc4ff8a4ddb2d9f276",
+      "bytes": 94258,
+      "validsig": [
+        "0429897DE5F3BDAC537A30696D42BDD116E0068F",
+        "2025-11-10",
+        "1762808948",
+        "0",
+        "4",
+        "0",
+        "22",
+        "10",
+        "00",
+        "02FD1C7A934E614545849F19A6234074498E9CEE"
+      ]
+    },
+    {
+      "filename": "libxdp-1.6.3-2-x86_64.pkg.tar.zst",
+      "sha256": "4146de33b9b12531064de40cb671537407c2267e4304159f407be92f2c8758a4",
+      "bytes": 104033,
+      "validsig": [
+        "F00B96D15228013FFC9C9D0393B11DAA4C197E3D",
+        "2026-08-10",
+        "1786371190",
+        "0",
+        "4",
+        "0",
+        "1",
+        "10",
+        "00",
+        "F00B96D15228013FFC9C9D0393B11DAA4C197E3D"
+      ]
+    },
+    {
+      "filename": "libxml2-2.15.4-1-x86_64.pkg.tar.zst",
+      "sha256": "a6b5c30f51a7ca7c85348de8e83280e6825a8f3e193cc6916ecd8e695d4a24bb",
+      "bytes": 822191,
+      "validsig": [
+        "83BC8889351B5DEBBB68416EB8AC08600F108CDF",
+        "2026-09-04",
+        "1788543056",
+        "0",
+        "4",
+        "0",
+        "22",
+        "10",
+        "00",
+        "83BC8889351B5DEBBB68416EB8AC08600F108CDF"
+      ]
+    },
+    {
+      "filename": "libyaml-0.2.5-3-x86_64.pkg.tar.zst",
+      "sha256": "cd2385982a050dfce2ef0ac435b36e9574ece347bdf4ad016ee5ea78e30b4940",
+      "bytes": 59249,
+      "validsig": [
+        "54C1FD273361EA514A237793F296BDE50368C6CE",
+        "2024-07-12",
+        "1720819978",
+        "0",
+        "4",
+        "0",
+        "22",
+        "10",
+        "00",
+        "54C1FD273361EA514A237793F296BDE50368C6CE"
+      ]
+    },
+    {
+      "filename": "linux-7.3.8.arch1-1-x86_64.pkg.tar.zst",
+      "sha256": "2c9f4ee952d896612d1ed42837e388028339443666916f5dc0c3574c5683c121",
+      "bytes": 158709478,
+      "validsig": [
+        "83BC8889351B5DEBBB68416EB8AC08600F108CDF",
+        "2026-12-06",
+        "1796561813",
+        "0",
+        "4",
+        "0",
+        "22",
+        "10",
+        "00",
+        "83BC8889351B5DEBBB68416EB8AC08600F108CDF"
+      ]
+    },
+    {
+      "filename": "linux-api-headers-7.3-1-x86_64.pkg.tar.zst",
+      "sha256": "a5a6f5fc8922ef454c54e65e321906183e6606acaadaf416896dcbc44f2194ed",
+      "bytes": 1599600,
+      "validsig": [
+        "05C7775A9E8B977407FE08E69D4C5AA15426DA0A",
+        "2026-10-19",
+        "1792398085",
+        "0",
+        "4",
+        "0",
+        "22",
+        "10",
+        "00",
+        "05C7775A9E8B977407FE08E69D4C5AA15426DA0A"
+      ]
+    },
+    {
+      "filename": "linux-headers-7.3.8.arch1-1-x86_64.pkg.tar.zst",
+      "sha256": "ce4b2badf4a0a22e5b807170e55bf7d1e8a16c2992ad1854e83afcb627d1156d",
+      "bytes": 72972024,
+      "validsig": [
+        "83BC8889351B5DEBBB68416EB8AC08600F108CDF",
+        "2026-12-06",
+        "1796561813",
+        "0",
+        "4",
+        "0",
+        "22",
+        "10",
+        "00",
+        "83BC8889351B5DEBBB68416EB8AC08600F108CDF"
+      ]
+    },
+    {
+      "filename": "lld-23.1.5-1-x86_64.pkg.tar.zst",
+      "sha256": "48f8e5b8c14b30bfb8a22a67303b1fa4204535f0793a386432a57227d3d2ecb2",
+      "bytes": 2237216,
+      "validsig": [
+        "2191B89431BAC0A8B96DE93D244740D17C7FD0EC",
+        "2026-11-09",
+        "1794247733",
+        "0",
+        "4",
+        "0",
+        "22",
+        "10",
+        "00",
+        "2191B89431BAC0A8B96DE93D244740D17C7FD0EC"
+      ]
+    },
+    {
+      "filename": "llhttp-9.3.1-1-x86_64.pkg.tar.zst",
+      "sha256": "e93332a577aacebdef11d0626df9a4f45dd6468187309693ccaa8de1547dc71c",
+      "bytes": 31498,
+      "validsig": [
+        "B0D65295476606B71F0C6F82A85E811EB4CA2E08",
+        "2026-02-14",
+        "1771097728",
+        "0",
+        "4",
+        "0",
+        "1",
+        "10",
+        "00",
+        "CCB34EBBB9541EF3F7B366C1D4A753468A5A5B67"
+      ]
+    },
+    {
+      "filename": "llvm-23.1.5-1-x86_64.pkg.tar.zst",
+      "sha256": "0fd7df891e40b2c09f82e9bbce742ba984580da70ec5a4aa467e3349f1c4feea",
+      "bytes": 16884148,
+      "validsig": [
+        "2191B89431BAC0A8B96DE93D244740D17C7FD0EC",
+        "2026-11-09",
+        "1794247733",
+        "0",
+        "4",
+        "0",
+        "22",
+        "10",
+        "00",
+        "2191B89431BAC0A8B96DE93D244740D17C7FD0EC"
+      ]
+    },
+    {
+      "filename": "llvm-libs-23.1.5-1-x86_64.pkg.tar.zst",
+      "sha256": "5c9613f1d807d4f5b0d9ae9d70163026732ce12934b9d891d28922036ccebdcb",
+      "bytes": 43458836,
+      "validsig": [
+        "2191B89431BAC0A8B96DE93D244740D17C7FD0EC",
+        "2026-11-09",
+        "1794247733",
+        "0",
+        "4",
+        "0",
+        "22",
+        "10",
+        "00",
+        "2191B89431BAC0A8B96DE93D244740D17C7FD0EC"
+      ]
+    },
+    {
+      "filename": "llvm-lit-23.1.5-1-x86_64.pkg.tar.zst",
+      "sha256": "19cf93b2ad8d16589cdb18fdbfd02971ab2020bf881efc0b27282406ddf57ea2",
+      "bytes": 240530,
+      "validsig": [
+        "2191B89431BAC0A8B96DE93D244740D17C7FD0EC",
+        "2026-11-09",
+        "1794247733",
+        "0",
+        "4",
+        "0",
+        "22",
+        "10",
+        "00",
+        "2191B89431BAC0A8B96DE93D244740D17C7FD0EC"
+      ]
+    },
+    {
+      "filename": "lmdb-0.9.35-1-x86_64.pkg.tar.zst",
+      "sha256": "50ae8083860e1ffadf4fab3c173a043fd97be41f5ceda7d2e77c528cd84d2386",
+      "bytes": 115659,
+      "validsig": [
+        "B5971F2C5C10A9A08C60030F786C63F330D7CB92",
+        "2026-03-08",
+        "1772990845",
+        "0",
+        "4",
+        "0",
+        "1",
+        "10",
+        "00",
+        "B5971F2C5C10A9A08C60030F786C63F330D7CB92"
+      ]
+    },
+    {
+      "filename": "lz4-1:1.11.1-1-x86_64.pkg.tar.zst",
+      "sha256": "38ba71e406d8aae5bf90423959163e7a60933a0c0a540e84f32fdee02ca769e3",
+      "bytes": 204201,
+      "validsig": [
+        "05C7775A9E8B977407FE08E69D4C5AA15426DA0A",
+        "2026-11-10",
+        "1794305547",
+        "0",
+        "4",
+        "0",
+        "22",
+        "10",
+        "00",
+        "05C7775A9E8B977407FE08E69D4C5AA15426DA0A"
+      ]
+    },
+    {
+      "filename": "lzo-2.10-5-x86_64.pkg.tar.zst",
+      "sha256": "dd5ec871aea5ddfd38d4a25539e966dc05e75d6969ebc31917c8d25b97ccd69e",
+      "bytes": 89912,
+      "validsig": [
+        "B5971F2C5C10A9A08C60030F786C63F330D7CB92",
+        "2022-12-27",
+        "1672147312",
+        "0",
+        "4",
+        "0",
+        "1",
+        "8",
+        "00",
+        "B5971F2C5C10A9A08C60030F786C63F330D7CB92"
+      ]
+    },
+    {
+      "filename": "make-4.4.1-3-x86_64.pkg.tar.zst",
+      "sha256": "b03efac9175b986a5f29302336fb1271874464644de3191e6a40079eb8cc5276",
+      "bytes": 529562,
+      "validsig": [
+        "2E36D8620221482FC45CB7F2A91764759326B440",
+        "2026-04-11",
+        "1775912217",
+        "0",
+        "4",
+        "0",
+        "1",
+        "10",
+        "00",
+        "2E36D8620221482FC45CB7F2A91764759326B440"
+      ]
+    },
+    {
+      "filename": "mpdecimal-4.0.1-3-x86_64.pkg.tar.zst",
+      "sha256": "8679f71ed9a982c91883adfaaf0f87a1b74d92d4060283180c4a105a6c7afb19",
+      "bytes": 105687,
+      "validsig": [
+        "E499C79F53C96A54E572FEE1C06086337C50773E",
+        "2026-03-14",
+        "1773507256",
+        "0",
+        "4",
+        "0",
+        "1",
+        "10",
+        "00",
+        "E499C79F53C96A54E572FEE1C06086337C50773E"
+      ]
+    },
+    {
+      "filename": "mpfr-4.2.2-1-x86_64.pkg.tar.zst",
+      "sha256": "e765082b2c3260550887ccf34f6f0d24289fc5ca8c0949eb5c2e9937272ea80f",
+      "bytes": 447319,
+      "validsig": [
+        "1519D5ABA65BF6FC2B73C7567A4E76095D8A52E4",
+        "2025-03-20",
+        "1742488365",
+        "0",
+        "4",
+        "0",
+        "1",
+        "8",
+        "00",
+        "9D74DF6F91B7BDABD5815CA84AC5588F941C2A25"
+      ]
+    },
+    {
+      "filename": "ncurses-6.6-2-x86_64.pkg.tar.zst",
+      "sha256": "9b80390fd681121443a45a51b74e2e2ade245ce22af8769915d63165b727e27c",
+      "bytes": 1226662,
+      "validsig": [
+        "62CC73F884E52957B2FDD8839B7A287D9A2EC608",
+        "2026-03-22",
+        "1774173751",
+        "0",
+        "4",
+        "0",
+        "22",
+        "10",
+        "00",
+        "991F6E3F0765CF6295888586139B09DA5BF0D338"
+      ]
+    },
+    {
+      "filename": "ndctl-85-1-x86_64.pkg.tar.zst",
+      "sha256": "8473584f486f93fecefd62240ef1e83194e562c9ff899c1491036edae9e41443",
+      "bytes": 406306,
+      "validsig": [
+        "B5971F2C5C10A9A08C60030F786C63F330D7CB92",
+        "2026-06-30",
+        "1782815933",
+        "0",
+        "4",
+        "0",
+        "1",
+        "10",
+        "00",
+        "B5971F2C5C10A9A08C60030F786C63F330D7CB92"
+      ]
+    },
+    {
+      "filename": "nettle-4.0-1-x86_64.pkg.tar.zst",
+      "sha256": "679138a8405ca383aba7836d54fdc282db9394b7dc23c097b8965f70119adf13",
+      "bytes": 468859,
+      "validsig": [
+        "ADC8A1FCC15E01D45310419E94657AB20F2A092B",
+        "2026-04-29",
+        "1777490464",
+        "0",
+        "4",
+        "0",
+        "1",
+        "10",
+        "00",
+        "ADC8A1FCC15E01D45310419E94657AB20F2A092B"
+      ]
+    },
+    {
+      "filename": "ntfs-3g-2026.11.30-1-x86_64.pkg.tar.zst",
+      "sha256": "d9ccc01e66607a00a8351ebcbb6c15d4e886fe1cf2762f575426bc03854264cd",
+      "bytes": 65018,
+      "validsig": [
+        "2E36D8620221482FC45CB7F2A91764759326B440",
+        "2026-11-30",
+        "1796063688",
+        "0",
+        "4",
+        "0",
+        "1",
+        "10",
+        "00",
+        "2E36D8620221482FC45CB7F2A91764759326B440"
+      ]
+    },
+    {
+      "filename": "ntfsprogs-2026.11.30-1-x86_64.pkg.tar.zst",
+      "sha256": "997e560a34c517813eeb23e27396a5eb1255d8bdc495c25a36bbfc78b35966e7",
+      "bytes": 299604,
+      "validsig": [
+        "2E36D8620221482FC45CB7F2A91764759326B440",
+        "2026-11-30",
+        "1796063694",
+        "0",
+        "4",
+        "0",
+        "1",
+        "10",
+        "00",
+        "2E36D8620221482FC45CB7F2A91764759326B440"
+      ]
+    },
+    {
+      "filename": "numactl-2.0.19-1-x86_64.pkg.tar.zst",
+      "sha256": "699bce74daee11fa49de93999ba4e023f132bc51a7768dec845b2979d54f367d",
+      "bytes": 84828,
+      "validsig": [
+        "62CC73F884E52957B2FDD8839B7A287D9A2EC608",
+        "2024-10-29",
+        "1730193881",
+        "0",
+        "4",
+        "0",
+        "22",
+        "10",
+        "00",
+        "991F6E3F0765CF6295888586139B09DA5BF0D338"
+      ]
+    },
+    {
+      "filename": "openssl-3-3.5.10-1-x86_64.pkg.tar.zst",
+      "sha256": "7a8b11b3bebb6ede03ec08b48ea15a954fc46b1f825bba9181adc1f4b82b7ca5",
+      "bytes": 2604344,
+      "validsig": [
+        "3E80CA1A8B89F69CBA57D98A76A5EF9054449A5C",
+        "2026-12-01",
+        "1796139876",
+        "0",
+        "4",
+        "0",
+        "22",
+        "10",
+        "00",
+        "3E80CA1A8B89F69CBA57D98A76A5EF9054449A5C"
+      ]
+    },
+    {
+      "filename": "openssl-4.1.1-1-x86_64.pkg.tar.zst",
+      "sha256": "bcacca8db9a301e33791efa8405daddec9de78c3b046b9633d5d1516b1aa0dd1",
+      "bytes": 5928550,
+      "validsig": [
+        "3E80CA1A8B89F69CBA57D98A76A5EF9054449A5C",
+        "2026-12-01",
+        "1796139767",
+        "0",
+        "4",
+        "0",
+        "22",
+        "10",
+        "00",
+        "3E80CA1A8B89F69CBA57D98A76A5EF9054449A5C"
+      ]
+    },
+    {
+      "filename": "p11-kit-0.26.6-1-x86_64.pkg.tar.zst",
+      "sha256": "64c16ca1b6eba940050eb774f9a69baaa739bb034d31b083bf1472e299b3081e",
+      "bytes": 272999,
+      "validsig": [
+        "83BC8889351B5DEBBB68416EB8AC08600F108CDF",
+        "2026-11-12",
+        "1794503505",
+        "0",
+        "4",
+        "0",
+        "22",
+        "10",
+        "00",
+        "83BC8889351B5DEBBB68416EB8AC08600F108CDF"
+      ]
+    },
+    {
+      "filename": "pahole-1:1.32-1-x86_64.pkg.tar.zst",
+      "sha256": "3107fa7ceb378a05bd964a66a44b3350bb2cc8c9735fd01453c83c987794520a",
+      "bytes": 375076,
+      "validsig": [
+        "83BC8889351B5DEBBB68416EB8AC08600F108CDF",
+        "2026-09-13",
+        "1789290874",
+        "0",
+        "4",
+        "0",
+        "22",
+        "10",
+        "00",
+        "83BC8889351B5DEBBB68416EB8AC08600F108CDF"
+      ]
+    },
+    {
+      "filename": "pam-1.7.3-1-x86_64.pkg.tar.zst",
+      "sha256": "78edd987656671b1995412b60ac1a1ae92f7110a14ea3722c2ef3a81e928d7fb",
+      "bytes": 621467,
+      "validsig": [
+        "5B7E3FB71B7F10329A1C03AB771DF6627EDF681F",
+        "2026-09-27",
+        "1790490334",
+        "0",
+        "4",
+        "0",
+        "1",
+        "10",
+        "00",
+        "5B7E3FB71B7F10329A1C03AB771DF6627EDF681F"
+      ]
+    },
+    {
+      "filename": "pambase-20260616-1-any.pkg.tar.zst",
+      "sha256": "306265b486e3f7d2854d583202409cdd90f131368c92aa56f845822a5d2bbf65",
+      "bytes": 3386,
+      "validsig": [
+        "5B7E3FB71B7F10329A1C03AB771DF6627EDF681F",
+        "2026-06-16",
+        "1781584849",
+        "0",
+        "4",
+        "0",
+        "1",
+        "10",
+        "00",
+        "5B7E3FB71B7F10329A1C03AB771DF6627EDF681F"
+      ]
+    },
+    {
+      "filename": "pcre2-10.49-1-x86_64.pkg.tar.zst",
+      "sha256": "e37f4152ff869a6ba050ad08307d7b6b474f4d48cbe0c6ccc01ce9118a774dbf",
+      "bytes": 1781740,
+      "validsig": [
+        "62CC73F884E52957B2FDD8839B7A287D9A2EC608",
+        "2026-09-28",
+        "1790608830",
+        "0",
+        "4",
+        "0",
+        "22",
+        "10",
+        "00",
+        "991F6E3F0765CF6295888586139B09DA5BF0D338"
+      ]
+    },
+    {
+      "filename": "perl-5.44.0-1-x86_64.pkg.tar.zst",
+      "sha256": "f7170b9ac09dfc4d46decd5e953888a379215af0207e361bbd426efa53968c70",
+      "bytes": 22001771,
+      "validsig": [
+        "1519D5ABA65BF6FC2B73C7567A4E76095D8A52E4",
+        "2026-10-17",
+        "1792255144",
+        "0",
+        "4",
+        "0",
+        "1",
+        "10",
+        "00",
+        "9D74DF6F91B7BDABD5815CA84AC5588F941C2A25"
+      ]
+    },
+    {
+      "filename": "pixman-0.46.4-1-x86_64.pkg.tar.zst",
+      "sha256": "e87e665d25a2230a178d8490202e1d677fde5908f68ebedf7d987308fc26fcb6",
+      "bytes": 291455,
+      "validsig": [
+        "ADC8A1FCC15E01D45310419E94657AB20F2A092B",
+        "2025-07-20",
+        "1753030528",
+        "0",
+        "4",
+        "0",
+        "1",
+        "10",
+        "00",
+        "ADC8A1FCC15E01D45310419E94657AB20F2A092B"
+      ]
+    },
+    {
+      "filename": "pkgconf-3.0.11-1-x86_64.pkg.tar.zst",
+      "sha256": "da534ddab613748216815fbe9b2dfe7cebe8fec913cbc2da90033e84cf7d7d54",
+      "bytes": 125199,
+      "validsig": [
+        "83BC8889351B5DEBBB68416EB8AC08600F108CDF",
+        "2026-11-14",
+        "1794700667",
+        "0",
+        "4",
+        "0",
+        "22",
+        "10",
+        "00",
+        "83BC8889351B5DEBBB68416EB8AC08600F108CDF"
+      ]
+    },
+    {
+      "filename": "python-3.14.10-1-x86_64.pkg.tar.zst",
+      "sha256": "1e40927a3a91c0684e2dfe390eea5368d02cbc43371d6ac220e18dafbf6ec2a6",
+      "bytes": 14256813,
+      "validsig": [
+        "E499C79F53C96A54E572FEE1C06086337C50773E",
+        "2026-11-04",
+        "1793817284",
+        "0",
+        "4",
+        "0",
+        "1",
+        "10",
+        "00",
+        "E499C79F53C96A54E572FEE1C06086337C50773E"
+      ]
+    },
+    {
+      "filename": "qemu-common-11.1.4-1-x86_64.pkg.tar.zst",
+      "sha256": "fe1d1d52d76555add7802657e4af566b8a29c55fa650614b25fb9d31a89cc667",
+      "bytes": 1989751,
+      "validsig": [
+        "62CC73F884E52957B2FDD8839B7A287D9A2EC608",
+        "2026-12-02",
+        "1796209364",
+        "0",
+        "4",
+        "0",
+        "22",
+        "10",
+        "00",
+        "991F6E3F0765CF6295888586139B09DA5BF0D338"
+      ]
+    },
+    {
+      "filename": "qemu-system-x86-11.1.4-1-x86_64.pkg.tar.zst",
+      "sha256": "d3b28376293adab40bf1493abbdd4fbba80944b9b443fe6edb6b562b27cbac4d",
+      "bytes": 6747148,
+      "validsig": [
+        "62CC73F884E52957B2FDD8839B7A287D9A2EC608",
+        "2026-12-02",
+        "1796209422",
+        "0",
+        "4",
+        "0",
+        "22",
+        "10",
+        "00",
+        "991F6E3F0765CF6295888586139B09DA5BF0D338"
+      ]
+    },
+    {
+      "filename": "qemu-system-x86-firmware-11.1.4-1-x86_64.pkg.tar.zst",
+      "sha256": "6221b36b2ba8b488e2c15b28044017c3796f1681cc457c465d67de705402172e",
+      "bytes": 25930,
+      "validsig": [
+        "62CC73F884E52957B2FDD8839B7A287D9A2EC608",
+        "2026-12-02",
+        "1796209433",
+        "0",
+        "4",
+        "0",
+        "22",
+        "10",
+        "00",
+        "991F6E3F0765CF6295888586139B09DA5BF0D338"
+      ]
+    },
+    {
+      "filename": "rdma-core-66.0-1-x86_64.pkg.tar.zst",
+      "sha256": "b6725b8e8664789b76581f5491773ac1690a10a6a4e5ee91cbe02ea60976f748",
+      "bytes": 2939279,
+      "validsig": [
+        "109415E692007609CA7EBFE4001CF4810BE8D911",
+        "2026-11-16",
+        "1794840450",
+        "0",
+        "4",
+        "0",
+        "22",
+        "10",
+        "00",
+        "109415E692007609CA7EBFE4001CF4810BE8D911"
+      ]
+    },
+    {
+      "filename": "readline-8.3.6-1-x86_64.pkg.tar.zst",
+      "sha256": "016b2aeebfbe9dfb89283c52bb49487d95ea23a875d477da42d000a793613020",
+      "bytes": 424891,
+      "validsig": [
+        "5B7E3FB71B7F10329A1C03AB771DF6627EDF681F",
+        "2026-09-15",
+        "1789501769",
+        "0",
+        "4",
+        "0",
+        "1",
+        "10",
+        "00",
+        "5B7E3FB71B7F10329A1C03AB771DF6627EDF681F"
+      ]
+    },
+    {
+      "filename": "rust-1:1.100.1-1-x86_64.pkg.tar.zst",
+      "sha256": "0ad611a0d46937ef2e602da5821147b39b2db35047824cf4ddcbf72c75e4156b",
+      "bytes": 106471887,
+      "validsig": [
+        "83BC8889351B5DEBBB68416EB8AC08600F108CDF",
+        "2026-11-28",
+        "1795893817",
+        "0",
+        "4",
+        "0",
+        "22",
+        "10",
+        "00",
+        "83BC8889351B5DEBBB68416EB8AC08600F108CDF"
+      ]
+    },
+    {
+      "filename": "seabios-1.17.0-2-any.pkg.tar.zst",
+      "sha256": "edf543abcff088f94779fa1ec81096867fe5bff06b835da8e45c9c5b0e4d5269",
+      "bytes": 173675,
+      "validsig": [
+        "62CC73F884E52957B2FDD8839B7A287D9A2EC608",
+        "2025-10-12",
+        "1760289009",
+        "0",
+        "4",
+        "0",
+        "22",
+        "10",
+        "00",
+        "991F6E3F0765CF6295888586139B09DA5BF0D338"
+      ]
+    },
+    {
+      "filename": "sed-4.10-2-x86_64.pkg.tar.zst",
+      "sha256": "90733f34fe5791b554b935998df858350bcea53061257dba06829ce3533f8e01",
+      "bytes": 220815,
+      "validsig": [
+        "2E36D8620221482FC45CB7F2A91764759326B440",
+        "2026-08-09",
+        "1786293830",
+        "0",
+        "4",
+        "0",
+        "1",
+        "10",
+        "00",
+        "2E36D8620221482FC45CB7F2A91764759326B440"
+      ]
+    },
+    {
+      "filename": "snappy-1.3.1-1-x86_64.pkg.tar.zst",
+      "sha256": "f9660c6253000eeb98e0fbe960f1b1784a5a26966450c5ece013e8c977cd9e5b",
+      "bytes": 40127,
+      "validsig": [
+        "EB3D764FF5D87E0818A3E0E5F05E8C12131AEB5E",
+        "2026-10-04",
+        "1791120360",
+        "0",
+        "4",
+        "0",
+        "22",
+        "10",
+        "00",
+        "69F8E5E5E85F771020A0777C3D309011083BA25E"
+      ]
+    },
+    {
+      "filename": "sqlite-3.54.1-1-x86_64.pkg.tar.zst",
+      "sha256": "d2584b4d8455bffe0f6acee34837f416248e624578ead28fe5b24d7ce94d1073",
+      "bytes": 2499115,
+      "validsig": [
+        "ADC8A1FCC15E01D45310419E94657AB20F2A092B",
+        "2026-10-31",
+        "1793478021",
+        "0",
+        "4",
+        "0",
+        "1",
+        "10",
+        "00",
+        "ADC8A1FCC15E01D45310419E94657AB20F2A092B"
+      ]
+    },
+    {
+      "filename": "systemd-libs-262.2-1-x86_64.pkg.tar.zst",
+      "sha256": "82c6dd9412435fd1df971419554fd1c156cf0dca541cf1d34a7b0017cbf264d3",
+      "bytes": 1507466,
+      "validsig": [
+        "0429897DE5F3BDAC537A30696D42BDD116E0068F",
+        "2026-11-05",
+        "1793886037",
+        "0",
+        "4",
+        "0",
+        "22",
+        "10",
+        "00",
+        "02FD1C7A934E614545849F19A6234074498E9CEE"
+      ]
+    },
+    {
+      "filename": "tzdata-2026f-1-x86_64.pkg.tar.zst",
+      "sha256": "01436856cacfbac7eb539a25a91570f6c6a806d3bd2bfb2bcdf79e8bc49af5f4",
+      "bytes": 312795,
+      "validsig": [
+        "ADC8A1FCC15E01D45310419E94657AB20F2A092B",
+        "2026-10-31",
+        "1793477624",
+        "0",
+        "4",
+        "0",
+        "1",
+        "10",
+        "00",
+        "ADC8A1FCC15E01D45310419E94657AB20F2A092B"
+      ]
+    },
+    {
+      "filename": "util-linux-libs-2.42.4-1-x86_64.pkg.tar.zst",
+      "sha256": "56075bc7da9be4470da36a040195f98aac0afbc1edcc7e4f27e6d267dcaf9f37",
+      "bytes": 542399,
+      "validsig": [
+        "0429897DE5F3BDAC537A30696D42BDD116E0068F",
+        "2026-09-21",
+        "1789991925",
+        "0",
+        "4",
+        "0",
+        "22",
+        "10",
+        "00",
+        "02FD1C7A934E614545849F19A6234074498E9CEE"
+      ]
+    },
+    {
+      "filename": "vde2-2.3.3-10-x86_64.pkg.tar.zst",
+      "sha256": "deb9c99fc2334c9410ccf7ac8af68ffb1846df9eb6c02f523c15403052ef1f37",
+      "bytes": 219827,
+      "validsig": [
+        "62CC73F884E52957B2FDD8839B7A287D9A2EC608",
+        "2026-09-28",
+        "1790585611",
+        "0",
+        "4",
+        "0",
+        "22",
+        "10",
+        "00",
+        "991F6E3F0765CF6295888586139B09DA5BF0D338"
+      ]
+    },
+    {
+      "filename": "wolfssl-5.9.4-1-x86_64.pkg.tar.zst",
+      "sha256": "fb71ad533b615c9e58772a05a65490c7ff1288c9109f9a03c2c191bfeadf69e4",
+      "bytes": 1270947,
+      "validsig": [
+        "62CC73F884E52957B2FDD8839B7A287D9A2EC608",
+        "2026-09-28",
+        "1790585479",
+        "0",
+        "4",
+        "0",
+        "22",
+        "10",
+        "00",
+        "991F6E3F0765CF6295888586139B09DA5BF0D338"
+      ]
+    },
+    {
+      "filename": "xxhash-0.8.4-1-x86_64.pkg.tar.zst",
+      "sha256": "ef60bad0552de3eb8a0e1e2a07eb1bcaceaa771a5f36401a2cf0de135ffcc72b",
+      "bytes": 108215,
+      "validsig": [
+        "0429897DE5F3BDAC537A30696D42BDD116E0068F",
+        "2026-09-19",
+        "1789806190",
+        "0",
+        "4",
+        "0",
+        "22",
+        "10",
+        "00",
+        "02FD1C7A934E614545849F19A6234074498E9CEE"
+      ]
+    },
+    {
+      "filename": "xz-5.8.5-1-x86_64.pkg.tar.zst",
+      "sha256": "e2f16d6e1e8d9d72851f81b5a8a1e7c10a6340f6370227729384a6a569265228",
+      "bytes": 965169,
+      "validsig": [
+        "0429897DE5F3BDAC537A30696D42BDD116E0068F",
+        "2026-12-03",
+        "1796329042",
+        "0",
+        "4",
+        "0",
+        "22",
+        "10",
+        "00",
+        "02FD1C7A934E614545849F19A6234074498E9CEE"
+      ]
+    },
+    {
+      "filename": "zlib-1:1.4-1-x86_64.pkg.tar.zst",
+      "sha256": "a56796509f9b9e953e31b2fbeef5ae6bb61bff7e3e84cde3f4184581e9eb810c",
+      "bytes": 87496,
+      "validsig": [
+        "62CC73F884E52957B2FDD8839B7A287D9A2EC608",
+        "2026-11-06",
+        "1793966163",
+        "0",
+        "4",
+        "0",
+        "22",
+        "10",
+        "00",
+        "991F6E3F0765CF6295888586139B09DA5BF0D338"
+      ]
+    },
+    {
+      "filename": "zstd-1.6.0-1-x86_64.pkg.tar.zst",
+      "sha256": "db992d0d45957537d9839328060eea985cb30981622f3f9f71b70092ec203b7e",
+      "bytes": 469522,
+      "validsig": [
+        "E240B57E2C4630BA768E2F26FC1B547C8D8172C8",
+        "2026-11-25",
+        "1795566417",
+        "0",
+        "4",
+        "0",
+        "1",
+        "10",
+        "00",
+        "E240B57E2C4630BA768E2F26FC1B547C8D8172C8"
+      ]
+    }
+  ],
+  "count": 151,
+  "total_bytes": 630305412,
+  "missing": []
+}

@@ -1,0 +1,51 @@
+{
+  "explicit_counterexamples": {
+    "completion_without_flush": "crash_can_lose_unacknowledged_data",
+    "mount_generation_reuse": "refused_by_incarnation",
+    "partial_completion_and_unproved_backend_and_generation_exhaustion": "refused",
+    "post_generation_check_only": {
+      "late_ack_refusal_not_repair": true,
+      "stale_BIO_target_is_protected": true
+    },
+    "qualification_during_pending_mutation": "refused",
+    "revocation_while_in_flight_or_unproved_replacement": "refused_or_no_fast_authority",
+    "unmediated_or_late_invalidation": {
+      "actual_new_target": 3,
+      "old_target_page": 0,
+      "same_gen": true,
+      "stale_page_now": "protected"
+    }
+  },
+  "proved_mediated_model": {
+    "acknowledged": 2808,
+    "admissions": 2808,
+    "backend_revocations": 9999,
+    "complete": true,
+    "crash_transitions": 290665,
+    "depth": 29,
+    "invariant_violations": 0,
+    "mediated": true,
+    "ordinary_errors": 14040,
+    "states": 80615,
+    "submissions": 7488,
+    "transitions": 574713,
+    "unknown_mutations": 49210,
+    "unproved_replacements": 36860
+  },
+  "unproved_backend_model": {
+    "acknowledged": 0,
+    "admissions": 0,
+    "backend_revocations": 0,
+    "complete": true,
+    "crash_transitions": 1551,
+    "depth": 9,
+    "invariant_violations": 0,
+    "mediated": false,
+    "ordinary_errors": 0,
+    "states": 730,
+    "submissions": 0,
+    "transitions": 3563,
+    "unknown_mutations": 546,
+    "unproved_replacements": 0
+  }
+}

@@ -7,6 +7,8 @@ use super::direct_native::{self as d,authority::*,parent::{Binding,Block,Candida
 extern "C"{
     fn rntfs_direct_locked_read(ctx:*mut c_void,off:u64,out:*mut u8,len:usize)->i32;
     fn rntfs_direct_sha(data:*const u8,len:usize,out:*mut u8);
+    fn rntfs_st2_ro_context(ctx:*mut c_void)->i32;
+    fn rntfs_st2_ro_compare(ctx:*mut c_void,off:u64,expected:*const u8,count:usize)->i32;
 }
 const ACTIVE:u64=0x5354324f574e4552;
 const RELEASED:u64=0x53543252454c5344;
@@ -25,11 +27,12 @@ pub struct Input{
     pub ids:[u64;18],pub raw:Bytes,pub fields:[Bytes;8],pub index:[Blocks;3],
     pub lcns:*const u64,pub count:usize,pub wire:Bytes,pub pin_seed:[u8;32],pub pin_en:[u8;32],
 }
+#[derive(Clone,Copy)]
 #[repr(C)]
 pub struct MutBytes{pub p:*mut u8,pub n:usize}
 struct BindWs{
     nodes:[[MaybeUninit<Block<'static>>;128];3],spans:[Span;V2_NSPAN],
-    scratch:[u8;1024],seen:[u8;4096],plan:[u64;V2_NGROUP],authority:Workspace
+    scratch:[u8;1024],seen:[u8;4096],authority:Workspace,origins:[Origin;3]
 }
 struct Slot{magic:u64,borrow:u64,token:u64,live:*mut u8,n:usize,protect:*const Protected,parser:*const c_void,value:MaybeUninit<V2Owner<'static,'static>>}
 #[repr(C)]
@@ -69,8 +72,11 @@ impl TrustedSha256 for ShaMatch<'_>{
     }
 }
 fn hash(b:&[u8])->[u8;32]{let mut h=[0;32];unsafe{rntfs_direct_sha(b.as_ptr(),b.len(),h.as_mut_ptr())};h}
+#[cfg(not(st2_snapshot))]
 #[no_mangle] pub extern "C" fn rntfs_st2_slot_size()->usize{size_of::<Slot>()}
+#[cfg(not(st2_snapshot))]
 #[no_mangle] pub extern "C" fn rntfs_st2_stamp_size()->usize{size_of::<StampWork>()}
+#[cfg(not(st2_snapshot))]
 #[no_mangle] pub extern "C" fn rntfs_st2_shadow_size()->usize{size_of::<CandidateSlots>()}
 unsafe fn lookup_control(ctx:*mut c_void,parser:*const c_void,l:V2Layout,up:&[u8],
     dir:*mut u8,file:*mut u8,work:*mut u8,wn:usize,en:&mut[u8])->d::Result<()>{
@@ -89,9 +95,21 @@ unsafe fn lookup_control(ctx:*mut c_void,parser:*const c_void,l:V2Layout,up:&[u8
     let root=unsafe{root.assume_init()};
     if root.directory==0||root.sequence!=l.root_seq{return Err(d::Error::Identity)}
     let mut ino=0;let mut info=MaybeUninit::<super::FileInfo>::uninit();let name=b"lab-control.bin";
-    let rc=unsafe{super::rntfs_index_lookup(ctx,parser,5,root.sequence,up.as_ptr(),name.as_ptr(),name.len(),dir,file,work,wn,&mut ino,info.as_mut_ptr())};
+    let rc=unsafe{super::ffi_index_lookup::<true>(ctx,parser,5,root.sequence,up.as_ptr(),name.as_ptr(),name.len(),dir,file,work,wn,&mut ino,info.as_mut_ptr())};
     if rc!=1{return Err(d::Error::Identity)}
     let info=unsafe{info.assume_init()};
+    #[cfg(st2_host)]
+    {
+        // The general C ABI resolves the same live control from the same
+        // native reader independently. Compare all metadata, not just inode.
+        let mut other_ino=0;let mut other=MaybeUninit::<super::FileInfo>::uninit();
+        let rc=unsafe{super::rntfs_index_lookup(ctx,parser,5,root.sequence,up.as_ptr(),name.as_ptr(),
+            name.len(),dir,file,work,wn,&mut other_ino,other.as_mut_ptr())};
+        if rc!=1{return Err(d::Error::Identity)}
+        let o=unsafe{other.assume_init()};
+        if other_ino!=ino||(o.size,o.sequence,o.directory,o.reserved,o.nlink,o.times)!=
+            (info.size,info.sequence,info.directory,info.reserved,info.nlink,info.times){return Err(d::Error::Changed)}
+    }
     if ino!=u64::from(l.control)||info.sequence!=l.control_seq||info.directory!=0||info.nlink!=1||info.reserved[0]!=0||info.size!=(EN_PAGES*4096)as u64{return Err(d::Error::Identity)}
     for (i,b) in en.chunks_mut(4096).enumerate(){
         let rc=unsafe{super::rntfs_file_read(ctx,parser,ino,info.sequence,(EN_SLOT+i*4096)as u64,b.as_mut_ptr(),b.len(),file,4096)};
@@ -109,8 +127,13 @@ impl Protected{
 struct BindFull{work:BindWs,protect:Protected}
 #[no_mangle] pub extern "C" fn rntfs_st2_bind_full_size()->usize{size_of::<BindFull>()}
 fn req(b:bool,e:d::Error)->d::Result<()>{if b{Ok(())}else{Err(e)}}
-unsafe fn init_inner(ctx:*mut c_void,parser:*const c_void,input:*const Input,slot:MutBytes,bind:MutBytes,stamp:MutBytes,
-    live:MutBytes,dir:MutBytes,file:MutBytes,index:MutBytes,en:MutBytes,report:*mut InitReport)->d::Result<()>{
+// A fresh idle slot cannot be used by any other operation. Preserve that
+// invariant while separating checked pointer setup, independent native
+// resolution and authority publication into sequential call frames.
+struct Prepared { snapshot: V2Snapshot<'static>, layout: V2Layout }
+#[inline(never)]
+unsafe fn preflight(ctx:*mut c_void,parser:*const c_void,input:*const Input,slot:MutBytes,bind:MutBytes,stamp:MutBytes,
+    live:MutBytes,dir:MutBytes,file:MutBytes,index:MutBytes,en:MutBytes,report:*mut InitReport)->d::Result<Prepared>{
     let invalid=d::Error::Shape;
     req(!ctx.is_null()&&range(parser.cast(),super::rntfs_state_size(),align_of::<u64>()).is_some(),invalid)?;
     let sl=mrange(&slot,size_of::<Slot>(),align_of::<Slot>()).ok_or(invalid)?;
@@ -123,31 +146,40 @@ unsafe fn init_inner(ctx:*mut c_void,parser:*const c_void,input:*const Input,slo
     let re=range(report.cast(),size_of::<InitReport>(),align_of::<InitReport>()).ok_or(invalid)?;
     let mutables=[sl,bw,st,lv,dr,fr,ix,er,re];
     for(i,&m)in mutables.iter().enumerate(){req(!mutables[..i].iter().any(|&r|overlaps(m,r)),invalid)?;}
-    req(good(input.cast(),size_of::<Input>(),align_of::<Input>(),&mutables)&&
-        good(parser.cast(),super::rntfs_state_size(),align_of::<u64>(),&mutables),invalid)?;
+    unsafe{prepare(parser,input,bind,&mutables,&[sl,bw,lv],Some(live.n),Some(slot.p.cast::<Slot>()))}
+}
+
+#[inline(never)]
+unsafe fn prepare(parser:*const c_void,input:*const Input,bind:MutBytes,mutables:&[(usize,usize)],
+    retained:&[(usize,usize)],live_len:Option<usize>,slot:Option<*const Slot>)->d::Result<Prepared>{
+    let invalid=d::Error::Shape;
+    req(good(input.cast(),size_of::<Input>(),align_of::<Input>(),mutables)&&
+        good(parser.cast(),super::rntfs_state_size(),align_of::<u64>(),mutables),invalid)?;
     req(unsafe{super::rntfs_requires_ro(parser)}==0,invalid)?;
-    let i=unsafe{&*input};let slotp=slot.p.cast::<Slot>();
-    // Caller gives fresh zeroed allocation. Read scalar header only.
-    req(unsafe{ptr::addr_of!((*slotp).magic).read()}==0,d::Error::State)?;
-    req(i.count>0&&i.count<=V2_NGROUP&&i.wire.n==i.count*4096&&live.n==i.wire.n&&
-        i.raw.n<=MAX_INPUT&&good(i.raw.p,i.raw.n,1,&mutables)&&
-        good(i.wire.p,i.wire.n,1,&mutables)&&good(i.lcns.cast(),i.count*8,align_of::<u64>(),&mutables),invalid)?;
+    let i=unsafe{&*input};
+    // Only the old owner hand-off has a slot. The report-only operation
+    // neither constructs nor makes an owner address available.
+    if let Some(p)=slot {req(unsafe{ptr::addr_of!((*p).magic).read()}==0,d::Error::State)?;}
+    req(i.count>0&&i.count<=V2_NGROUP&&i.wire.n==i.count*4096&&live_len.is_none_or(|n|n==i.wire.n)&&
+        i.raw.n<=MAX_INPUT&&good(i.raw.p,i.raw.n,1,mutables)&&
+        good(i.wire.p,i.wire.n,1,mutables)&&good(i.lcns.cast(),i.count*8,align_of::<u64>(),mutables),invalid)?;
     let bp=bind.p.cast::<BindFull>();let pro=unsafe{&mut *ptr::addr_of_mut!((*bp).protect)};
     // Protected is integers only and allocation is zeroed.
     pro.n=0;
-    for r in [sl,bw,lv,range(input.cast(),size_of::<Input>(),align_of::<Input>()).ok_or(invalid)?,
+    for &r in retained {pro.push(r).ok_or(invalid)?;}
+    for r in [range(input.cast(),size_of::<Input>(),align_of::<Input>()).ok_or(invalid)?,
         range(i.raw.p,i.raw.n,1).ok_or(invalid)?,range(i.wire.p,i.wire.n,1).ok_or(invalid)?,
         range(i.lcns.cast(),i.count*8,align_of::<u64>()).ok_or(invalid)?,range(parser.cast(),super::rntfs_state_size(),align_of::<u64>()).ok_or(invalid)?] {pro.push(r).ok_or(invalid)?;}
     for b in i.fields{
-        req(b.n<=MAX_INPUT&&good(b.p,b.n,1,&mutables),invalid)?;
+        req(b.n<=MAX_INPUT&&good(b.p,b.n,1,mutables),invalid)?;
         pro.push(range(b.p,b.n,1).ok_or(invalid)?).ok_or(invalid)?;
     }
     for (j,b) in i.index.iter().enumerate(){
-        req(b.n>0&&b.n<=128&&good(b.p.cast(),b.n*size_of::<BlockDesc>(),align_of::<BlockDesc>(),&mutables),invalid)?;
+        req(b.n>0&&b.n<=128&&good(b.p.cast(),b.n*size_of::<BlockDesc>(),align_of::<BlockDesc>(),mutables),invalid)?;
         pro.push(range(b.p.cast(),b.n*size_of::<BlockDesc>(),align_of::<BlockDesc>()).ok_or(invalid)?).ok_or(invalid)?;
         let entries=unsafe{slice::from_raw_parts(b.p,b.n)};
         for(k,&x) in entries.iter().enumerate(){
-            req(x.data.n==4096&&good(x.data.p,x.data.n,1,&mutables),invalid)?;
+            req(x.data.n==4096&&good(x.data.p,x.data.n,1,mutables),invalid)?;
             pro.push(range(x.data.p,x.data.n,1).ok_or(invalid)?).ok_or(invalid)?;
             let bytes=unsafe{raw(x.data)}.try_into().map_err(|_|invalid)?;
             unsafe{ptr::addr_of_mut!((*bp).work.nodes[j][k]).write(MaybeUninit::new(Block{lcn:x.lcn,bytes}));}
@@ -164,17 +196,42 @@ unsafe fn init_inner(ctx:*mut c_void,parser:*const c_void,input:*const Input,slo
     // pinned canonical seed BEFORE using the layout for native lookup.
     let mut pinned=ShaMatch{bytes,at:0};v2_seed_chunks(snapshot,l,|x|pinned.update(x))?;
     req(pinned.finish()?==i.pin_seed&&fields[5].len()==131072,invalid)?;
+    Ok(Prepared{snapshot,layout:l})
+}
+#[inline(never)]
+unsafe fn native_control(ctx:*mut c_void,parser:*const c_void,state:&Prepared,dir:&MutBytes,file:&MutBytes,
+    index:&MutBytes,en:&MutBytes,pin:[u8;32])->d::Result<()> {
     let native=unsafe{slice::from_raw_parts_mut(en.p,en.n)};
-    unsafe{lookup_control(ctx,parser,l,fields[5],dir.p,file.p,index.p,index.n,native)}?;
-    req(hash(native)==i.pin_en,d::Error::Identity)?;
+    unsafe{lookup_control(ctx,parser,state.layout,state.snapshot.base.upcase,dir.p,file.p,index.p,index.n,native)}?;
+    req(hash(native)==pin,d::Error::Identity)
+}
+#[inline(never)]
+unsafe fn validate_authority(input:*const Input,bind:MutBytes,en:MutBytes,state:&Prepared)->d::Result<V2Validated<'static>>{
+    let i=unsafe{&*input};let bp=bind.p.cast::<BindFull>();
+    let snapshot=state.snapshot;let l=state.layout;
+    let bytes=unsafe{raw(i.raw)};let native=unsafe{slice::from_raw_parts(en.p,en.n)};
     // Initialize off-stack scratch fields. No array-bearing BindFull local.
     let w=unsafe{ptr::addr_of_mut!((*bp).work)};
     unsafe{
         for j in 0..V2_NSPAN{ptr::addr_of_mut!((*w).spans[j]).write(Span::EMPTY);}
         ptr::addr_of_mut!((*w).authority).write(Workspace::EMPTY);
+        // All Origin fields are integers. This storage is retained and
+        // protected by BindFull until the unique owner is released.
+        ptr::write_bytes(ptr::addr_of_mut!((*w).origins).cast::<Origin>(),0,3);
     }
-    let validated=unsafe{validate_enrolled(snapshot,l,i.pin_seed,ShaMatch{bytes,at:0},native,i.pin_en,ShaMatch{bytes:native,at:0},
-        &mut (*w).spans,&mut (*w).scratch,&mut (*w).seen,&mut (*w).plan,&mut (*w).authority)}?;
+    unsafe{validate_enrolled(snapshot,l,i.pin_seed,ShaMatch{bytes,at:0},native,i.pin_en,ShaMatch{bytes:native,at:0},
+        &mut (*w).spans,&mut (*w).scratch,&mut (*w).seen,&mut (*w).authority,&mut (*w).origins)}
+}
+
+#[inline(never)]
+unsafe fn finish_init(ctx:*mut c_void,parser:*const c_void,input:*const Input,slot:MutBytes,bind:MutBytes,stamp:MutBytes,
+    live:MutBytes,en:MutBytes,report:*mut InitReport,state:&Prepared)->d::Result<()> {
+    // All pointers below were checked by preflight under the caller's single
+    // serialized init. Prepared is private and cannot be supplied by C.
+    let i=unsafe{&*input};let bp=bind.p.cast::<BindFull>();let slotp=slot.p.cast::<Slot>();
+    let pro=unsafe{ptr::addr_of!((*bp).protect)};
+    let snapshot=state.snapshot;
+    let validated=unsafe{validate_authority(input,bind,en,state)}?;
     let facts=validated.coords();
     unsafe{report.write(InitReport{validated:1,groups:i.count as u64,allocated:0,target:facts.map(|c|c.target),parent:facts.map(|c|c.parent),leaf:facts.map(|c|c.leaf)});}
     let r=validated.admit()?;let coords=r.coords();let allocated=r.allocated();
@@ -194,10 +251,58 @@ unsafe fn init_inner(ctx:*mut c_void,parser:*const c_void,input:*const Input,slo
         report.write(InitReport{validated:1,groups:i.count as u64,allocated,target:coords.map(|c|c.target),parent:coords.map(|c|c.parent),leaf:coords.map(|c|c.leaf)});
     }Ok(())
 }
+#[cfg(not(st2_snapshot))]
 #[no_mangle]
 pub unsafe extern "C" fn rntfs_st2_init(ctx:*mut c_void,parser:*const c_void,input:*const Input,slot:MutBytes,bind:MutBytes,stamp:MutBytes,
     live:MutBytes,dir:MutBytes,file:MutBytes,index:MutBytes,en:MutBytes,report:*mut InitReport)->i32{
-    match unsafe{init_inner(ctx,parser,input,slot,bind,stamp,live,dir,file,index,en,report)}{Ok(())=>0,Err(e)=>err(e)}
+    let state=match unsafe{preflight(ctx,parser,input,slot,bind,stamp,live,dir,file,index,en,report)}{
+        Ok(v)=>v,Err(e)=>return err(e)
+    };
+    if let Err(e)=unsafe{native_control(ctx,parser,&state,&dir,&file,&index,&en,(*input).pin_en)}{return err(e)}
+    match unsafe{finish_init(ctx,parser,input,slot,bind,stamp,live,en,report,&state)}{Ok(())=>0,Err(e)=>err(e)}
+}
+/// Report-only operation. No slot, owner, stamp, live transfer, token or
+/// writable callback. Does not publish partial results; C consumes the
+/// report only after return 0. C owns all ranges and keeps the read-only
+/// mount and its exclusive serialization live throughout the call.
+#[no_mangle]
+pub unsafe extern "C" fn rntfs_st2_verify_ro(ctx:*mut c_void,parser:*const c_void,input:*const Input,
+    bind:MutBytes,dir:MutBytes,file:MutBytes,index:MutBytes,en:MutBytes,report:*mut InitReport)->i32{
+    let state=match unsafe{prepare_ro(ctx,parser,input,bind,dir,file,index,en,report)}{
+        Ok(v)=>v,Err(e)=>return err(e)
+    };
+    if let Err(e)=unsafe{native_control(ctx,parser,&state,&dir,&file,&index,&en,(*input).pin_en)}{return err(e)}
+    match unsafe{finish_ro(ctx,input,bind,en,report,&state)}{Ok(())=>0,Err(e)=>err(e)}
+}
+#[inline(never)]
+unsafe fn prepare_ro(ctx:*mut c_void,parser:*const c_void,input:*const Input,
+    bind:MutBytes,dir:MutBytes,file:MutBytes,index:MutBytes,en:MutBytes,report:*mut InitReport)->d::Result<Prepared>{
+    let invalid=d::Error::Shape;
+    req(!ctx.is_null()&&unsafe{rntfs_st2_ro_context(ctx)}==1,invalid)?;
+    let bw=mrange(&bind,size_of::<BindFull>(),align_of::<BindFull>()).ok_or(invalid)?;
+    let dr=mrange(&dir,4096,1).ok_or(invalid)?;let fr=mrange(&file,4096,1).ok_or(invalid)?;
+    let ix=mrange(&index,super::rntfs_index_workspace_size(),align_of::<u64>()).ok_or(invalid)?;
+    let er=mrange(&en,EN_LEN,1).ok_or(invalid)?;
+    let re=range(report.cast(),size_of::<InitReport>(),align_of::<InitReport>()).ok_or(invalid)?;
+    let mutables=[bw,dr,fr,ix,er,re];
+    for(i,&m)in mutables.iter().enumerate(){req(!mutables[..i].iter().any(|&r|overlaps(m,r)),invalid)?;}
+    unsafe{prepare(parser,input,bind,&mutables,&[bw],None,None)}
+}
+#[inline(never)]
+unsafe fn finish_ro(ctx:*mut c_void,input:*const Input,bind:MutBytes,en:MutBytes,
+    report:*mut InitReport,state:&Prepared)->d::Result<()>{
+    let validated=unsafe{validate_authority(input,bind,en,state)}?;
+    let coords=validated.coords();
+    // Check exactly the same physical role exclusions, but extract only
+    // the scalar count. Never call admit() or construct an owner.
+    let allocated=validated.checked_count()?;
+    for(&lcn,expected)in state.snapshot.wire.lcns.iter().zip(state.snapshot.wire.bytes.chunks_exact(4096)){
+        req(unsafe{rntfs_st2_ro_compare(ctx,lcn*4096,expected.as_ptr(),4096)}==1,d::Error::Changed)?;
+    }
+    req(unsafe{rntfs_st2_ro_context(ctx)}==1,d::Error::Changed)?;
+    unsafe{report.write(InitReport{validated:1,groups:state.snapshot.wire.lcns.len() as u64,allocated,
+        target:coords.map(|c|c.target),parent:coords.map(|c|c.parent),leaf:coords.map(|c|c.leaf)});}
+    Ok(())
 }
 unsafe fn slot_ptr(p:*mut c_void,n:usize)->d::Result<*mut Slot>{
     req(n==size_of::<Slot>()&&range(p.cast(),n,align_of::<Slot>()).is_some(),d::Error::Shape)?;
@@ -213,6 +318,7 @@ unsafe fn get<'a>(p:*mut c_void,n:usize)->d::Result<&'a mut Slot>{
 fn protected(s:&Slot,p:*const u8,n:usize,a:usize)->d::Result<()>{
     req(unsafe{&*s.protect}.check(p,n,a),d::Error::Shape)
 }
+#[cfg(not(st2_snapshot))]
 #[no_mangle]
 pub unsafe extern "C" fn rntfs_st2_origin(p:*mut c_void,n:usize,t:usize,out:*mut Origin)->i32{
     let f=(||->d::Result<()>{let s=unsafe{get(p,n)}?;
@@ -221,6 +327,7 @@ pub unsafe extern "C" fn rntfs_st2_origin(p:*mut c_void,n:usize,t:usize,out:*mut
         unsafe{out.write(*o)};Ok(())})();
     f.map(|_|0).unwrap_or_else(err)
 }
+#[cfg(not(st2_snapshot))]
 #[no_mangle]
 pub unsafe extern "C" fn rntfs_st2_map(p:*mut c_void,n:usize,t:usize,parser:*const c_void,cached:*const c_void,cache_len:usize,
     ino:u64,seq:u16,off:u64,physical:*mut u64,remaining:*mut u64)->i32{
@@ -246,6 +353,7 @@ fn action(phase:u32,target:usize,rank:u64,ticks:u64)->d::Result<V2Action>{
         _=>Err(d::Error::Shape)
     }
 }
+#[cfg(not(st2_snapshot))]
 #[no_mangle]
 pub unsafe extern "C" fn rntfs_st2_offer(p:*mut c_void,n:usize,target:usize,rank:u64,ticks:u64)->i32{
     let f=(||->d::Result<()>{let s=unsafe{get(p,n)}?;
@@ -253,6 +361,7 @@ pub unsafe extern "C" fn rntfs_st2_offer(p:*mut c_void,n:usize,target:usize,rank
         unsafe{s.value.assume_init_mut()}.offer(target,rank,d::Times{mtime:ticks,ctime:ticks})})();
     f.map(|_|0).unwrap_or_else(err)
 }
+#[cfg(not(st2_snapshot))]
 #[no_mangle]
 pub unsafe extern "C" fn rntfs_st2_prepare(p:*mut c_void,n:usize,phase:u32,target:usize,rank:u64,ticks:u64,
     observed:Bytes,stamp:MutBytes,shadow:MutBytes,token:*mut u64)->i32{
@@ -270,6 +379,7 @@ pub unsafe extern "C" fn rntfs_st2_prepare(p:*mut c_void,n:usize,phase:u32,targe
         s.token=t;unsafe{token.write(t)};Ok(())})();
     f.map(|_|0).unwrap_or_else(err)
 }
+#[cfg(not(st2_snapshot))]
 #[no_mangle]
 pub unsafe extern "C" fn rntfs_st2_borrow(p:*mut c_void,n:usize,token:u64,out:*mut View)->i32{
     let f=(||->d::Result<()>{let s=unsafe{get(p,n)}?;
@@ -282,6 +392,7 @@ pub unsafe extern "C" fn rntfs_st2_borrow(p:*mut c_void,n:usize,token:u64,out:*m
     f.map(|_|0).unwrap_or_else(err)
 }
 /// No published-ACK ABI. Abandon a const view under the same serializer.
+#[cfg(not(st2_snapshot))]
 #[no_mangle]
 pub unsafe extern "C" fn rntfs_st2_abandon(p:*mut c_void,n:usize,token:u64)->i32{
     let f=(||->d::Result<()>{let q=unsafe{slot_ptr(p,n)}?;
@@ -292,6 +403,7 @@ pub unsafe extern "C" fn rntfs_st2_abandon(p:*mut c_void,n:usize,token:u64)->i32
         let s=unsafe{get(p,n)}?;s.token=0;unsafe{s.value.assume_init_mut()}.poison();Ok(())})();
     f.map(|_|0).unwrap_or_else(err)
 }
+#[cfg(not(st2_snapshot))]
 #[no_mangle]
 pub unsafe extern "C" fn rntfs_st2_release(p:*mut c_void,n:usize)->*mut u8{
     let Ok(s)=(unsafe{get(p,n)})else{return ptr::null_mut()};
@@ -315,6 +427,7 @@ pub unsafe fn publish_host(p:*mut c_void,n:usize,phase:u32,target:usize,rank:u64
     })();f.map(|_|0).unwrap_or_else(err)
 }
 
+#[cfg(not(st2_snapshot))]
 #[no_mangle]
 pub unsafe extern "C" fn rntfs_st2_workspace_ok(p:*mut c_void,n:usize,buf:*const u8,len:usize,alignment:usize)->i32{
     let f=(||->d::Result<()>{let s=unsafe{get(p,n)}?;req(alignment.is_power_of_two(),d::Error::Shape)?;protected(s,buf,len,alignment)})();

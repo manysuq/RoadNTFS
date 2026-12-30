@@ -1,0 +1,8 @@
+2026-12-30 UTC; Pi development host (synthetic regular-file host tests only)
+cc (GCC) 16.1.1 20260430
+Linux 6.18.32-1-rpi aarch64
+cc -std=c17 -O2 -g -Wall -Wextra -Wpedantic -Werror -Wconversion -Wshadow -pthread gate.c test_gate.c -o <private tmp>/test_gate
+SUMMARY cases=22 effect_ack=265 expected_contract_counterexamples=1
+Pi native transcript byte-identical to retained cloud evidence (cmp exit 0)
+SHA256 4d875d8aa317207760ff64dbc078b4da89472ad9ac5eafac0a2cba43fbc8f6ca
+Exact source SHA256 matched the saved durable checkpoint before build.

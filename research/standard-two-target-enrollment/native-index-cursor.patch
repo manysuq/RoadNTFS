@@ -1,0 +1,240 @@
+--- a/parser.rs
++++ b/parser.rs
+@@ -1832,13 +1832,20 @@
+     search: Option<(&'a [u8], &'a [u16])>,
+     include_dos: bool,
+ }
++#[derive(Clone,Copy)]
++struct IndexCursor {
++    at: usize,
++    used: usize,
++    flags: u8,
++    past_wanted: bool,
++    resumed: bool,
++    done: bool,
++}
++impl IndexCursor {
++    const EMPTY: Self = Self { at: 0, used: 0, flags: 0, past_wanted: false, resumed: false, done: false };
++}
+ impl IndexWalk<'_> {
+-    fn child(
+-        &mut self,
+-        vcn: u64,
+-        work: &mut [u8],
+-        visitor: &mut impl FnMut(u64, &[u8], u32, u8) -> Res<bool>,
+-    ) -> Res<bool> {
++    fn read_child(&mut self, vcn: u64, work: &mut [u8]) -> Res<()> {
+         let (runs, initialized) = self.tree.allocation.as_ref().ok_or(EIO)?;
+         let offset = vcn.checked_mul(self.tree.vcn_unit).ok_or(OVERFLOW)?;
+         let block_size = self.tree.block as u64;
+@@ -1862,22 +1869,16 @@
+         if work.len() < self.tree.block {
+             return Err(EOPNOTSUPP); // strict depth cap reached, not a retry
+         }
+-        let (node, rest) = work.split_at_mut(self.tree.block);
++        let (node, _) = work.split_at_mut(self.tree.block);
+         runs.read(self.ctx, self.volume.geometry, offset, node)?;
+         fixup_indx(node)?;
+         if u64_at(node, 16)? != vcn {
+             return Err(EIO);
+         }
+-        self.node(node, 24, rest, visitor)
++        Ok(())
+     }
+ 
+-    fn node(
+-        &mut self,
+-        node: &[u8],
+-        header: usize,
+-        work: &mut [u8],
+-        visitor: &mut impl FnMut(u64, &[u8], u32, u8) -> Res<bool>,
+-    ) -> Res<bool> {
++    fn cursor(node: &[u8], header: usize) -> Res<IndexCursor> {
+         let h = node.get(header..).ok_or(EIO)?;
+         let first = u32_at(h, 0)? as usize;
+         let used = u32_at(h, 4)? as usize;
+@@ -1892,83 +1893,118 @@
+         {
+             return Err(EIO);
+         }
+-        let entries = h.get(..used).ok_or(EIO)?;
+-        let mut at = first;
+-        let mut past_wanted = false;
++        Ok(IndexCursor { at: first, used, flags, past_wanted: false, resumed: false, done: false })
++    }
++
++    fn node(
++        &mut self,
++        root: &[u8],
++        header: usize,
++        work: &mut [u8],
++        visitor: &mut impl FnMut(u64, &[u8], u32, u8) -> Res<bool>,
++    ) -> Res<bool> {
++        // A single cursor per bounded depth. Each child has its own
++        // caller-owned block; descending cannot overwrite its ancestors.
++        // Revisit a separator once after its child, before emitting the key.
++        let mut frames = [IndexCursor::EMPTY; INDEX_DEPTH + 1];
++        frames[0] = Self::cursor(root, header)?;
++        let block = self.tree.block;
++        let mut depth = 0usize;
+         loop {
+-            let reference = u64_at(entries, at)?;
+-            let len = u16_at(entries, at.checked_add(8).ok_or(OVERFLOW)?)? as usize;
+-            let key_len = u16_at(entries, at.checked_add(10).ok_or(OVERFLOW)?)? as usize;
+-            let eflags = u16_at(entries, at.checked_add(12).ok_or(OVERFLOW)?)?;
+-            let child = eflags & 1 != 0;
+-            let terminal = eflags & 2 != 0;
+-            if eflags & !3 != 0 || len < 16 || len % 8 != 0 || (child && flags & 1 == 0) {
+-                return Err(EIO);
+-            }
+-            let entry = bytes(entries, at, len)?;
+-            let key_end = 16usize.checked_add(key_len).ok_or(OVERFLOW)?;
+-            if key_end > len.checked_sub(if child { 8 } else { 0 }).ok_or(EIO)? {
+-                return Err(EIO);
+-            }
+-            if terminal {
+-                if key_len != 0 || at.checked_add(len).ok_or(OVERFLOW)? != used {
++            let frame = &mut frames[depth];
++            if frame.done {
++                if depth == 0 { return Ok(true); }
++                depth -= 1;
++                continue;
++            }
++            let h = if depth == 0 { root.get(header..).ok_or(EIO)? }
++                    else { work.get((depth-1)*block..depth*block).ok_or(EIO)?.get(24..).ok_or(EIO)? };
++            let entries = h.get(..frame.used).ok_or(EIO)?;
++            let at = frame.at;
++            let used = frame.used;
++            let flags = frame.flags;
++            let next_child = 'entry: {
++                let reference = u64_at(entries, at)?;
++                let len = u16_at(entries, at.checked_add(8).ok_or(OVERFLOW)?)? as usize;
++                let key_len = u16_at(entries, at.checked_add(10).ok_or(OVERFLOW)?)? as usize;
++                let eflags = u16_at(entries, at.checked_add(12).ok_or(OVERFLOW)?)?;
++                let child = eflags & 1 != 0;
++                let terminal = eflags & 2 != 0;
++                if eflags & !3 != 0 || len < 16 || len % 8 != 0 || (child && flags & 1 == 0) {
+                     return Err(EIO);
+                 }
+-                if child && !past_wanted {
+-                    let vcn = u64_at(entry, len - 8)?;
+-                    return self.child(vcn, work, visitor);
+-                }
+-                return Ok(true);
+-            }
+-            let key = bytes(entry, 16, key_len)?;
+-            let name_len = *key.get(64).ok_or(EIO)? as usize;
+-            let namespace = *key.get(65).ok_or(EIO)?;
+-            if namespace > 3 || name_len == 0 {
+-                return Err(EIO);
+-            }
+-            let name = bytes(key, 66, name_len * 2)?;
+-            let ordering = if let Some((table, wanted)) = self.search {
+-                // Both DOS aliases and system entries delimit child ranges.
+-                // Compare NTFS UTF-16 code units through the volume's $UpCase.
+-                let current = compare_index_name(table, name, wanted)?;
+-                if past_wanted && current != core::cmp::Ordering::Greater {
++                let entry = bytes(entries, at, len)?;
++                let key_end = 16usize.checked_add(key_len).ok_or(OVERFLOW)?;
++                if key_end > len.checked_sub(if child { 8 } else { 0 }).ok_or(EIO)? {
+                     return Err(EIO);
+                 }
+-                current
+-            } else {
+-                core::cmp::Ordering::Equal
+-            };
+-            // The subtree preceding this separator may contain names <= key.
+-            // Equal separators are all visited so folded-name collisions
+-            // cannot be silently resolved to an arbitrary live entry.
+-            if child && !past_wanted && ordering != core::cmp::Ordering::Less {
+-                let vcn = u64_at(entry, len - 8)?;
+-                if !self.child(vcn, work, visitor)? {
+-                    return Ok(false);
+-                }
+-            }
+-            past_wanted |= ordering == core::cmp::Ordering::Greater;
+-            let num = reference & REF_MASK;
+-            let seq = (reference >> 48) as u16;
+-            if num >= 16 {
+-                if seq == 0 || num >= self.volume.records {
+-                    return Err(EIO);
++                if terminal {
++                    if key_len != 0 || at.checked_add(len).ok_or(OVERFLOW)? != used {
++                        return Err(EIO);
++                    }
++                    frame.done = true;
++                    break 'entry if child && !frame.past_wanted { Some(u64_at(entry, len - 8)?) } else { None };
+                 }
+-                let parent_ref = u64_at(key, 0)?;
+-                if parent_ref & REF_MASK != self.parent || (parent_ref >> 48) as u16 != self.seq {
++                let key = bytes(entry, 16, key_len)?;
++                let name_len = *key.get(64).ok_or(EIO)? as usize;
++                let namespace = *key.get(65).ok_or(EIO)?;
++                if namespace > 3 || name_len == 0 {
+                     return Err(EIO);
+                 }
+-                // The key carries the FILE_NAME and directory attribute; no
+-                // target MFT read during readdir. Lookup subsequently checks
+-                // sequence, type and the corresponding live FILE_NAME.
+-                if (namespace != 2 || self.include_dos || self.search.is_some()) && ordering == core::cmp::Ordering::Equal {
+-                    let attributes = u32_at(key, 56)?;
+-                    if !visitor(reference, name, attributes, namespace)? {
+-                        return Ok(false);
++                let name = bytes(key, 66, name_len * 2)?;
++                let ordering = if let Some((table, wanted)) = self.search {
++                    // Both DOS aliases and system entries delimit child ranges.
++                    // Compare NTFS UTF-16 code units through the volume's $UpCase.
++                    let current = compare_index_name(table, name, wanted)?;
++                    if frame.past_wanted && current != core::cmp::Ordering::Greater {
++                        return Err(EIO);
++                    }
++                    current
++                } else {
++                    core::cmp::Ordering::Equal
++                };
++                // The subtree preceding this separator may contain names <= key.
++                // Equal separators are all visited so folded-name collisions
++                // cannot be silently resolved to an arbitrary live entry.
++                if child && !frame.past_wanted && ordering != core::cmp::Ordering::Less && !frame.resumed {
++                    frame.resumed = true;
++                    break 'entry Some(u64_at(entry, len - 8)?);
++                }
++                frame.resumed = false;
++                frame.past_wanted |= ordering == core::cmp::Ordering::Greater;
++                let num = reference & REF_MASK;
++                let seq = (reference >> 48) as u16;
++                if num >= 16 {
++                    if seq == 0 || num >= self.volume.records {
++                        return Err(EIO);
++                    }
++                    let parent_ref = u64_at(key, 0)?;
++                    if parent_ref & REF_MASK != self.parent || (parent_ref >> 48) as u16 != self.seq {
++                        return Err(EIO);
++                    }
++                    // The key carries the FILE_NAME and directory attribute; no
++                    // target MFT read during readdir. Lookup subsequently checks
++                    // sequence, type and the corresponding live FILE_NAME.
++                    if (namespace != 2 || self.include_dos || self.search.is_some()) && ordering == core::cmp::Ordering::Equal {
++                        let attributes = u32_at(key, 56)?;
++                        if !visitor(reference, name, attributes, namespace)? {
++                            return Ok(false);
++                        }
+                     }
+                 }
++                frame.at = at.checked_add(len).ok_or(OVERFLOW)?;
++                None
++            };
++            if let Some(vcn) = next_child {
++                // read_child makes the original bitmap/cycle/depth checks,
++                // including the empty remaining-work case at maximum depth.
++                let start = depth.checked_mul(block).ok_or(OVERFLOW)?;
++                let rest = work.get_mut(start..).ok_or(EOPNOTSUPP)?;
++                self.read_child(vcn, rest)?;
++                depth += 1;
++                let child = rest.get(..block).ok_or(EOPNOTSUPP)?;
++                *frames.get_mut(depth).ok_or(EOPNOTSUPP)? = Self::cursor(child, 24)?;
+             }
+-            at = at.checked_add(len).ok_or(OVERFLOW)?;
+         }
+     }
+ }

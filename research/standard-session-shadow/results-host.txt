@@ -1,0 +1,4 @@
+random transitions=262144 accepted_publications=4122 rejected_publications=22209
+map pages=8192 exact=8192 per-slot-negative=32768 duplicate-negative=8191
+PASS portable prospective gate (128 repeated publications; no false ACK on failure, revoke, stale/reopen/wrap)
+PASS host-shaped adapter: baseline/no opt-in, 128 shadow publications (1 map/127 predictions/128 oracle comparisons), full-map duplicate/mismatch, IO/fence/revoke, legacy rejection, changed live plan; cases=8

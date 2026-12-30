@@ -1,0 +1,142 @@
+Exact signed Arch 7.3.8 generic memcmp:
+
+roadntfs-lab-restore/archroot/usr/lib/modules/7.3.8-arch1-1/build/vmlinux:     file format elf64-x86-64
+
+
+Disassembly of section .text:
+
+ffffffff825d07b0 <memcmp>:
+ffffffff825d07b0:	f3 0f 1e fa          	endbr64
+ffffffff825d07b4:	eb 1e                	jmp    ffffffff825d07d4 <memcmp+0x24>
+ffffffff825d07b6:	66 2e 0f 1f 84 00 00 	cs nopw 0x0(%rax,%rax,1)
+ffffffff825d07bd:	00 00 00
+ffffffff825d07c0:	48 8b 06             	mov    (%rsi),%rax
+ffffffff825d07c3:	48 39 07             	cmp    %rax,(%rdi)
+ffffffff825d07c6:	75 17                	jne    ffffffff825d07df <memcmp+0x2f>
+ffffffff825d07c8:	48 83 c7 08          	add    $0x8,%rdi
+ffffffff825d07cc:	48 83 c6 08          	add    $0x8,%rsi
+ffffffff825d07d0:	48 83 ea 08          	sub    $0x8,%rdx
+ffffffff825d07d4:	48 83 fa 07          	cmp    $0x7,%rdx
+ffffffff825d07d8:	77 e6                	ja     ffffffff825d07c0 <memcmp+0x10>
+ffffffff825d07da:	48 85 d2             	test   %rdx,%rdx
+ffffffff825d07dd:	74 42                	je     ffffffff825d0821 <memcmp+0x71>
+ffffffff825d07df:	31 c9                	xor    %ecx,%ecx
+ffffffff825d07e1:	eb 26                	jmp    ffffffff825d0809 <memcmp+0x59>
+ffffffff825d07e3:	0f 1f 80 00 00 00 00 	nopl   0x0(%rax)
+ffffffff825d07ea:	66 66 2e 0f 1f 84 00 	data16 cs nopw 0x0(%rax,%rax,1)
+ffffffff825d07f1:	00 00 00 00
+ffffffff825d07f5:	66 66 2e 0f 1f 84 00 	data16 cs nopw 0x0(%rax,%rax,1)
+ffffffff825d07fc:	00 00 00 00
+ffffffff825d0800:	48 83 c1 01          	add    $0x1,%rcx
+ffffffff825d0804:	48 39 ca             	cmp    %rcx,%rdx
+ffffffff825d0807:	74 13                	je     ffffffff825d081c <memcmp+0x6c>
+ffffffff825d0809:	0f b6 04 0f          	movzbl (%rdi,%rcx,1),%eax
+ffffffff825d080d:	44 0f b6 04 0e       	movzbl (%rsi,%rcx,1),%r8d
+ffffffff825d0812:	44 29 c0             	sub    %r8d,%eax
+ffffffff825d0815:	74 e9                	je     ffffffff825d0800 <memcmp+0x50>
+ffffffff825d0817:	e9 94 f0 02 00       	jmp    ffffffff825ff8b0 <__pi___x86_return_thunk>
+ffffffff825d081c:	e9 8f f0 02 00       	jmp    ffffffff825ff8b0 <__pi___x86_return_thunk>
+ffffffff825d0821:	31 c0                	xor    %eax,%eax
+ffffffff825d0823:	e9 88 f0 02 00       	jmp    ffffffff825ff8b0 <__pi___x86_return_thunk>
+
+Disassembly of section .data:
+
+Disassembly of section .init.text:
+
+Disassembly of section .altinstr_aux:
+
+Disassembly of section .altinstr_replacement:
+
+Disassembly of section .exit.text:
+
+Actual candidate kernel object scalar group equality:
+
+roadntfs-lab-restore/mft-eq-v2/vfs.o:     file format elf64-x86-64
+
+
+Disassembly of section .text:
+
+0000000000000210 <rntfs_exact_page_equal>:
+     210:	e8 00 00 00 00       	call   215 <rntfs_exact_page_equal+0x5>
+			211: R_X86_64_PLT32	__fentry__-0x4
+     215:	c6 01 00             	movb   $0x0,(%rcx)
+     218:	48 85 d2             	test   %rdx,%rdx
+     21b:	0f 84 a4 00 00 00    	je     2c5 <rntfs_exact_page_equal+0xb5>
+     221:	48 85 ff             	test   %rdi,%rdi
+     224:	41 0f 94 c0          	sete   %r8b
+     228:	48 85 f6             	test   %rsi,%rsi
+     22b:	0f 94 c0             	sete   %al
+     22e:	41 08 c0             	or     %al,%r8b
+     231:	0f 85 9c 00 00 00    	jne    2d3 <rntfs_exact_page_equal+0xc3>
+     237:	48 81 fa 00 10 00 00 	cmp    $0x1000,%rdx
+     23e:	0f 87 9a 00 00 00    	ja     2de <rntfs_exact_page_equal+0xce>
+     244:	48 89 f0             	mov    %rsi,%rax
+     247:	49 89 d1             	mov    %rdx,%r9
+     24a:	48 09 f8             	or     %rdi,%rax
+     24d:	41 83 e1 3f          	and    $0x3f,%r9d
+     251:	83 e0 07             	and    $0x7,%eax
+     254:	4c 09 c8             	or     %r9,%rax
+     257:	0f 85 81 00 00 00    	jne    2de <rntfs_exact_page_equal+0xce>
+     25d:	c6 01 01             	movb   $0x1,(%rcx)
+     260:	48 01 fa             	add    %rdi,%rdx
+     263:	48 8b 06             	mov    (%rsi),%rax
+     266:	48 8b 4e 08          	mov    0x8(%rsi),%rcx
+     26a:	48 33 07             	xor    (%rdi),%rax
+     26d:	48 33 4f 08          	xor    0x8(%rdi),%rcx
+     271:	48 09 c8             	or     %rcx,%rax
+     274:	48 8b 4e 10          	mov    0x10(%rsi),%rcx
+     278:	48 33 4f 10          	xor    0x10(%rdi),%rcx
+     27c:	48 09 c8             	or     %rcx,%rax
+     27f:	48 8b 4e 18          	mov    0x18(%rsi),%rcx
+     283:	48 33 4f 18          	xor    0x18(%rdi),%rcx
+     287:	48 09 c8             	or     %rcx,%rax
+     28a:	48 8b 4e 20          	mov    0x20(%rsi),%rcx
+     28e:	48 33 4f 20          	xor    0x20(%rdi),%rcx
+     292:	48 09 c8             	or     %rcx,%rax
+     295:	48 8b 4f 28          	mov    0x28(%rdi),%rcx
+     299:	48 33 4e 28          	xor    0x28(%rsi),%rcx
+     29d:	48 09 c8             	or     %rcx,%rax
+     2a0:	48 8b 4f 30          	mov    0x30(%rdi),%rcx
+     2a4:	48 33 4e 30          	xor    0x30(%rsi),%rcx
+     2a8:	48 09 c8             	or     %rcx,%rax
+     2ab:	48 8b 4f 38          	mov    0x38(%rdi),%rcx
+     2af:	48 33 4e 38          	xor    0x38(%rsi),%rcx
+     2b3:	48 09 c8             	or     %rcx,%rax
+     2b6:	75 1e                	jne    2d6 <rntfs_exact_page_equal+0xc6>
+     2b8:	48 83 c7 40          	add    $0x40,%rdi
+     2bc:	48 83 c6 40          	add    $0x40,%rsi
+     2c0:	48 39 d7             	cmp    %rdx,%rdi
+     2c3:	75 9e                	jne    263 <rntfs_exact_page_equal+0x53>
+     2c5:	41 b8 01 00 00 00    	mov    $0x1,%r8d
+     2cb:	44 89 c0             	mov    %r8d,%eax
+     2ce:	e9 00 00 00 00       	jmp    2d3 <rntfs_exact_page_equal+0xc3>
+			2cf: R_X86_64_PLT32	__x86_return_thunk-0x4
+     2d3:	45 31 c0             	xor    %r8d,%r8d
+     2d6:	44 89 c0             	mov    %r8d,%eax
+     2d9:	e9 00 00 00 00       	jmp    2de <rntfs_exact_page_equal+0xce>
+			2da: R_X86_64_PLT32	__x86_return_thunk-0x4
+     2de:	e8 00 00 00 00       	call   2e3 <rntfs_exact_page_equal+0xd3>
+			2df: R_X86_64_PLT32	memcmp-0x4
+     2e3:	85 c0                	test   %eax,%eax
+     2e5:	41 0f 94 c0          	sete   %r8b
+     2e9:	44 89 c0             	mov    %r8d,%eax
+     2ec:	e9 00 00 00 00       	jmp    2f1 <rntfs_exact_page_equal+0xe1>
+			2ed: R_X86_64_PLT32	__x86_return_thunk-0x4
+
+Disassembly of section .text.unlikely:
+
+Disassembly of section .init.text:
+
+Disassembly of section .exit.text:
+
+Candidate local C frame reservations (not total VFS/kernel proof):
+rntfs_compare_native_block_mode:      5e5:	48 83 ec 40          	sub    $0x40,%rsp
+standard_mft_eq_finish:      315:	48 81 ec 90 00 00 00 	sub    $0x90,%rsp
+rntfs_compare_native_extent:    12242:	48 83 ec 38          	sub    $0x38,%rsp
+
+BTF and inherited objtool warning:
+  [43] .modinfo          PROGBITS         0000000000000000  005ca922
+  [74] .BTF              PROGBITS         0000000000000000  005efb0c
+  [75] .BTF.base         PROGBITS         0000000000000000  005f46a5
+rust_ntfs.o: warning: objtool: _RINvMNtCskknuNapUEHv_4core5sliceSh11copy_withinINtNtNtB5_3ops5range5RangejEECs1IDnpT8R0n5_6parser() falls through to next function _RINvMs0_NtCs1IDnpT8R0n5_6parser7journalNtB6_7Journal12transact_twoNtB8_15KernelJournalIoEB8_()
+d4029d362d31b3a674df820a289e0e3297052d8e7be5e1418eb7f6472e1407e2  roadntfs-lab-restore/mft-eq-v2/rust_ntfs.ko

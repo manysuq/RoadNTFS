@@ -1,0 +1,5 @@
+PASS 48 old files unchanged; legacy standard+sink reverse projection and Rust append-only byte exact
+PASS full mount and first warm admission, exact per-member/sink plan, all completions, checked fence before ack and folio release, old typed mutators refuse
+PASS parser-level read integrity failures observed before existing serialized unlock; lower bulk read failures terminal
+PASS old raw/alternate write sinks refuse; namespace/resize require absent journal; actual write_iter only typed fixed DATA; no journal mount parameter
+PASS explicit dual opt-in, exact session binding/owner/epoch, full independent map, checked prior publish, latched read errors, no strict/default admission; FFI bounds before dereference
