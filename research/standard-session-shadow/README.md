@@ -203,3 +203,7 @@ Exact host transcript SHA-256 (optimized cloud+Pi and cloud ASan/UBSan):
 17e9d954902f58d79b6d552b3256e85272f6418a6157b3204e76fa444755e7fb.
 See [results-host.txt](results-host.txt), [source-audit.txt](source-audit.txt).
 No benchmark, real Kbuild, kernel runtime or durable recovery claim.
+
+## Follow-up kernel verification (30 December 2026)
+
+The later [actual Kbuild and disposable QEMU checkpoint](KERNEL-RESULTS.md) supersedes the earlier infrastructure blocker only: exact signed Linux 7.3.8 toolchain restored, both modules built, 36/36 ordinary parity rows, 4/4 ordinary EIO and 2/2 no-write admission guests passed. No implementation/default changes, no fast or strict-terminal authority, no real medium. See the checkpoint and raw evidence for scope.
