@@ -299,3 +299,66 @@ from the kernel I/O stack entirely by crossing the normal userspace
 file-read boundary before the parser runs. It is not a substitute
 for proving a future kernel/VFS qualification and writer caller.
 A report is never authority for a later writable mount.
+
+## Real stock-kernel QEMU round trip of the isolated process
+
+The research guest executable is a distinct compile-time build
+(`st2_snapshot` and `st2_qemu_guest`), not the ordinary regular-file
+host executable. Only the guest build can open the sole designated
+`/dev/vda`, with the initramfs marker, virtio-blk driver, actual
+BLKROGET=1, 128 MiB capacity, 512-byte logical and 4096-byte physical
+blocks checked before and after the capture. The default process
+continues to reject every block device. The guest init verifies the
+same block state, makes the device node read-only, and drops the
+verifier child to UID/GID 65534. No experimental NTFS module is in
+the initramfs. The only module loaded subsequently is the original
+distribution ntfs3, for an independent read-only reopen.
+
+Reproducible commands use already verified package artifacts:
+
+```sh
+python3 research/standard-two-target-enrollment/frozen_guest_fixture.py \
+  --out "$FIXTURE" --tools "$TOOLS" --lib "$LIB" --include "$INCLUDE"
+python3 research/standard-two-target-enrollment/frozen_guest.py \
+  --out "$GUEST" --fixture "$FIXTURE" --kernel "$STOCK_KERNEL" \
+  --ntfs3 "$STOCK_NTFS3_MODULE" --rustc "$RUSTC" --qemu "$QEMU" \
+  --qemu-data "$QEMU_DATA" --bios "$BIOS" --busybox "$BUSYBOX_STATIC" \
+  --cpio "$CPIO" --qemu-libs "$QEMU_LIB_DIR"
+```
+
+The runner accepts only a separately generated single regular
+synthetic image, verifies its SHA-256 and seed against the manifest,
+builds the report-only static guest process and checks that old E2
+owner symbols are absent. It starts QEMU TCG with no network or VGA,
+sets the only synthetic drive to `readonly=on`, and compares the
+entire image hash after shutdown even if the guest test fails.
+
+Observed twice (the direct harness and the final reproducible runner):
+QEMU 10.0.13 TCG, official signed Arch Linux 7.3.8-arch1-1,
+upstream Rust 1.100.1 (20ddd0171), static BusyBox from Debian.
+All 616 groups, 9 capture extent requests, 87 frozen parser reads
+and every scalar report field match the independent fixture decoder.
+No out-of-set, forbidden or unknown SHA callback occurred. The stock
+kernel's ntfs3 independently remounted read-only and compared the
+first and last 4 KiB of both 16 MiB targets and the 8 MiB reserve
+(24,576 bytes across three files). The SHA-256 of the entire synthetic
+128 MiB image is identical before and after both boots. See
+[frozen_guest_results.json](frozen_guest_results.json).
+
+The expensive verification executes on a userspace stack; its Rust
+frames cannot compose with the kernel's VFS/block I/O stack. Capture
+uses only ordinary read-only userspace I/O, before the verifier thread,
+and the kernel's code is unmodified. This establishes that separation
+for the tested **process** architecture, not a transitive stack
+bound for the inactive in-kernel E2 API. There is still no qualified
+experimental VFS caller, writer, or real crash-recovery result.
+A successful clean native reopen is not recovery of a dirty volume.
+
+The final source was also rebuilt offline as a complete experimental
+`rust_ntfs.ko` with the original exact Arch Kbuild, GCC, distro Rust,
+objtool and BTF pipeline. Its three original frames remain
+632/824/520 bytes and the report-only direct Rust subtotal remains
+6,320. Neither this artifact nor any experimental kernel code was
+loaded. Final optimized and checked real native host runs pass
+16 + 17 tests, the 616-group frozen report, the original 10,240-page
+and seven-successor checks, and 257-entry ordinary directory control.

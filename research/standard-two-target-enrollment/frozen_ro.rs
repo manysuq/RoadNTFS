@@ -41,8 +41,52 @@ fn fixture_open(path:&Path,size:Option<u64>)->R<(File,Metadata)>{
     Ok((f,m))
 }
 fn same(a:&Metadata,b:&Metadata)->bool{
-    a.dev()==b.dev()&&a.ino()==b.ino()&&a.nlink()==b.nlink()&&a.len()==b.len()&&
+    a.dev()==b.dev()&&a.ino()==b.ino()&&a.rdev()==b.rdev()&&a.nlink()==b.nlink()&&a.len()==b.len()&&
     a.mtime()==b.mtime()&&a.mtime_nsec()==b.mtime_nsec()&&a.ctime()==b.ctime()&&a.ctime_nsec()==b.ctime_nsec()
+}
+#[cfg(not(st2_qemu_guest))]
+fn capture_open(path:&Path)->R<(File,Metadata)>{fixture_open(path,Some(VOLUME))}
+#[cfg(not(st2_qemu_guest))]
+fn capture_gate(_:&File)->R<()>{Ok(())}
+
+// This build is for the disposable QEMU initramfs only. The ordinary
+// process rejects ALL block devices. A specific guest marker, virtio-blk
+// geometry/identity and actual BLKROGET are required for every capture.
+#[cfg(st2_qemu_guest)]
+fn capture_gate(f:&File)->R<()>{
+    use std::os::raw::{c_int,c_ulong};
+    extern "C"{fn ioctl(fd:c_int,request:c_ulong,...)->c_int;}
+    const BLKROGET:c_ulong=0x125e;
+    const BLKGETSIZE64:c_ulong=0x80081272;
+    const BLKSSZGET:c_ulong=0x1268;
+    const BLKPBSZGET:c_ulong=0x127b;
+    let (mut ro,mut logical,mut physical)=(0i32,0i32,0i32);
+    let mut bytes=0u64;let fd=f.as_raw_fd();
+    if unsafe{ioctl(fd,BLKROGET,&mut ro as *mut i32)}!=0||ro!=1||
+       unsafe{ioctl(fd,BLKGETSIZE64,&mut bytes as *mut u64)}!=0||bytes!=VOLUME||
+       unsafe{ioctl(fd,BLKSSZGET,&mut logical as *mut i32)}!=0||logical!=512||
+       unsafe{ioctl(fd,BLKPBSZGET,&mut physical as *mut i32)}!=0||physical!=PAGE as i32{
+        return Err("guest read-only block geometry".into())
+    }
+    let marker=fs::read_to_string("/proc/cmdline").map_err(|e|e.to_string())?;
+    let driver=fs::read_link("/sys/block/vda/device/driver").map_err(|e|e.to_string())?;
+    let sys_ro=fs::read_to_string("/sys/block/vda/ro").map_err(|e|e.to_string())?;
+    if !marker.split_whitespace().any(|x|x=="roadntfs_frozen_ro=1")||
+        driver.file_name().and_then(|s|s.to_str())!=Some("virtio_blk")||sys_ro.trim()!="1"{
+        return Err("guest context".into())
+    }
+    Ok(())
+}
+#[cfg(st2_qemu_guest)]
+fn capture_open(path:&Path)->R<(File,Metadata)>{
+    use std::os::unix::fs::FileTypeExt;
+    if path!=Path::new("/dev/vda"){return Err("only designated read-only guest vda".into())}
+    let before=fs::symlink_metadata(path).map_err(|e|e.to_string())?;
+    if !before.file_type().is_block_device(){return Err("guest block fixture required".into())}
+    let f=OpenOptions::new().read(true).custom_flags(O_NOFOLLOW).open(path).map_err(|e|e.to_string())?;
+    let m=f.metadata().map_err(|e|e.to_string())?;
+    if !same(&before,&m)||!m.file_type().is_block_device(){return Err("guest fixture identity".into())}
+    capture_gate(&f)?;Ok((f,m))
 }
 fn load_pins(path:&Path,seed:[u8;32],en:[u8;32])->R<Pins>{
     let (mut f,m)=fixture_open(path,None)?;
@@ -71,7 +115,7 @@ impl Frozen{
             lcns.windows(2).any(|p|p[0]>=p[1])||lcns.last().is_none_or(|&b|b>=VOLUME/PAGE as u64){
             return Err("capture plan".into())
         }
-        let (f,meta)=fixture_open(path,Some(VOLUME))?;
+        let (f,meta)=capture_open(path)?;
         let mut bytes=vec![0;lcns.len().checked_mul(PAGE).ok_or("capture size")?];
         let mut extent_reads=0;let mut start=0;
         while start<lcns.len(){
@@ -84,6 +128,7 @@ impl Frozen{
             !same(&meta,&fs::symlink_metadata(path).map_err(|e|e.to_string())?){
             return Err("source changed during capture".into())
         }
+        capture_gate(&f)?;
         drop(f); // No fd crosses into the CPU-only verifier.
         Ok(Self{lcns:lcns.to_vec(),bytes,extent_reads,parser_reads:Cell::new(0),compares:Cell::new(0),outside:Cell::new(0)})
     }

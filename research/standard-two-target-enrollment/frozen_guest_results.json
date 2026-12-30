@@ -1,0 +1,69 @@
+{
+  "enrollment_sha": "bc51ff3712124364985cc1d99a1c8b9d5250411cb74100fd41fae814fe2c1e7d",
+  "experimental_module_loaded": false,
+  "final_host_native_runs": {
+    "cached_map_pages": 10240,
+    "checked": true,
+    "native_tests": [
+      16,
+      17
+    ],
+    "optimized": true,
+    "ordinary_directory_entries": 257,
+    "successor_comparisons": 7
+  },
+  "final_offline_kbuild": {
+    "individual_frames": [
+      632,
+      824,
+      520
+    ],
+    "kernel": "7.3.8-arch1-1",
+    "linked": true,
+    "module_sha256": "8148b32732926aa69a99947ccd51f87ad7a16464cfe9ec4e3aadb3919141e0f3",
+    "ro_direct_internal_frames": 6320,
+    "whole_call_proven": false
+  },
+  "fixture_image_sha_after": "6151c6ab2ae4150c200aa4ffdc8ea28013c49f1fd8b9e772fbdb23fe9a63dce5",
+  "fixture_image_sha_before": "6151c6ab2ae4150c200aa4ffdc8ea28013c49f1fd8b9e772fbdb23fe9a63dce5",
+  "guest_rust": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+  "kernel": "7.3.8-arch1-1",
+  "logical_sector_bytes": 512,
+  "physical_block_bytes": 4096,
+  "qemu": "10.0.13 TCG",
+  "read_only_device": true,
+  "report": {
+    "allocated": 10925,
+    "capture_extent_reads": 9,
+    "captured_bytes": 2523136,
+    "forbidden_callback": 0,
+    "frozen_parser_reads": 87,
+    "groups": 616,
+    "hash_unknown": 0,
+    "leaf": [
+      16896,
+      20992
+    ],
+    "out_of_set": 0,
+    "parent": [
+      20,
+      20
+    ],
+    "target": [
+      23,
+      26
+    ],
+    "verified_groups": 616,
+    "verifier_requested_stack": 1048576
+  },
+  "scope": "stock-kernel QEMU synthetic physically read-only device; unprivileged isolated report process; stock ntfs3 clean read-only reopen, not crash recovery",
+  "seed_sha": "cc3ec75d5122f77a612aaf6cb8f76d34e6225becbfb1313f04f3515e6e50845a",
+  "stock_ntfs3_ro_reopen": {
+    "compared_payload_bytes": 24576,
+    "files": 3
+  },
+  "successful_guest_runs": 2,
+  "volume_bytes": 134217728,
+  "whole_experimental_kernel_stack_proven": false,
+  "write_performance_measured": false
+}
