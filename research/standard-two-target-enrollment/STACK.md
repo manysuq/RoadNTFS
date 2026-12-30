@@ -146,3 +146,32 @@ symbol in its own text section. No codegen switches are changed merely
 to enable symbol lookup. Both the Kbuild and comparison-object
 baselines fail the sentinel check (exit 1); both new objects pass
 (exit 0). In all four outputs `whole_call_proven` remains false.
+
+## Complete module link and remaining read-only boundary
+
+The same cloud build also linked `rust_ntfs.ko` for 7.3.8-arch1-1,
+including objtool, modpost, ORC, BTF and BTF.base. C used GCC 16.2.1
+20260810, GNU binutils 2.47 and pahole 1.32 matching the distribution
+build. The result was 10,701,096 bytes with debug information; size is
+not resident memory use. Existing warnings remain. Neither the .ko nor
+any experimental mount was loaded on a host or guest.
+
+The native capture callback currently delegates to `direct_lab_rw`,
+which explicitly requires **both** a writable mount and a writable block
+device. An adjacent old comment saying the mount is physically read-only
+does not describe that predicate. A true read-only E2 qualification must
+not flip those checks, fake a writable device, use the host-only publication
+bridge, or enable any write, receipt, ACK or recovery path. The default VFS
+still has no E2 caller. The required next boundary is a separate **read-only
+verification** operation with no writable owner hand-off: externally pinned
+inputs, a read-only mount and block device, checked reads and scratch ownership,
+a result report and release. A later writable enrollment continues to use all
+original admission predicates and independently validates its state. Guest
+qualification requires the complete C/Rust depth and kernel headroom review
+first. Do not equate the stock control, passing host FFI, or a full module
+link with a successful enrolled guest mount.
+
+GCC's static frame records for the C bridge on this build report 56 bytes
+for `rntfs_read_disk`, 40 for `rntfs_read_disk_bulk`, 88 for
+`rntfs_direct_locked_read` and 8 for `rntfs_direct_sha`. These exclude
+kernel callees such as the buffer cache and are not their transitive bound.
