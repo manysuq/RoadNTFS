@@ -1,0 +1,233 @@
+{
+  "boundaries": {
+    "mixed_nonfull_no_admission": true,
+    "monotone_u64_generation_and_epoch_overflow_refused": true,
+    "native_provider_default_refusal": true,
+    "old_reservation_refused": true,
+    "orphan_after_gap_refusal": true,
+    "unqualified_pin_refused": true
+  },
+  "cut_tests": [
+    {
+      "checkpoint": {
+        "dependency_bank_cut_masks": 65536,
+        "full_ring_checkpoint_reserve_preserved": true,
+        "missing_provider_refused": true,
+        "premature_reuse": 0,
+        "root_a_masks": {
+          "MIXED": 64,
+          "OLD": 64,
+          "REFUSE": 128
+        },
+        "root_b_masks": {
+          "MIXED": 64,
+          "REFUSE": 128,
+          "RETIRED": 64
+        },
+        "torn_root_refusal_is_not_recovery": true,
+        "unique_dependency_states": 16,
+        "valid_mixed_root_resume_cases": 64
+      },
+      "checkpoint_head": 2,
+      "ledger_slots": 2,
+      "native_slots": 2,
+      "transaction": {
+        "false_ack": 0,
+        "home_ledger_masks": {
+          "NEW": 2048,
+          "REPAIR": 63488
+        },
+        "no_referenced_overwrite": true,
+        "qualifying_ack_mask_combinations": 2048,
+        "receipt_mask_combinations": 8388608,
+        "repeat_each_dimension_pairwise_or_masks": 65536,
+        "repeat_unique_repairs": 31,
+        "tail_masks": {
+          "DECIDED_REPAIR": 64,
+          "OLD_OR_TORN": 192
+        },
+        "unique_receipt_evaluations": 4096
+      },
+      "wrap_head": 1
+    },
+    {
+      "checkpoint": {
+        "dependency_bank_cut_masks": 65536,
+        "full_ring_checkpoint_reserve_preserved": true,
+        "missing_provider_refused": true,
+        "premature_reuse": 0,
+        "root_a_masks": {
+          "MIXED": 64,
+          "OLD": 64,
+          "REFUSE": 128
+        },
+        "root_b_masks": {
+          "MIXED": 64,
+          "REFUSE": 128,
+          "RETIRED": 64
+        },
+        "torn_root_refusal_is_not_recovery": true,
+        "unique_dependency_states": 16,
+        "valid_mixed_root_resume_cases": 64
+      },
+      "checkpoint_head": 8,
+      "ledger_slots": 8,
+      "native_slots": 4,
+      "transaction": {
+        "false_ack": 0,
+        "home_ledger_masks": {
+          "NEW": 2048,
+          "REPAIR": 63488
+        },
+        "no_referenced_overwrite": true,
+        "qualifying_ack_mask_combinations": 2048,
+        "receipt_mask_combinations": 8388608,
+        "repeat_each_dimension_pairwise_or_masks": 65536,
+        "repeat_unique_repairs": 31,
+        "tail_masks": {
+          "DECIDED_REPAIR": 64,
+          "OLD_OR_TORN": 192
+        },
+        "unique_receipt_evaluations": 4096
+      },
+      "wrap_head": 7
+    },
+    {
+      "checkpoint": {
+        "dependency_bank_cut_masks": 65536,
+        "full_ring_checkpoint_reserve_preserved": true,
+        "missing_provider_refused": true,
+        "premature_reuse": 0,
+        "root_a_masks": {
+          "MIXED": 64,
+          "OLD": 64,
+          "REFUSE": 128
+        },
+        "root_b_masks": {
+          "MIXED": 64,
+          "REFUSE": 128,
+          "RETIRED": 64
+        },
+        "torn_root_refusal_is_not_recovery": true,
+        "unique_dependency_states": 16,
+        "valid_mixed_root_resume_cases": 64
+      },
+      "checkpoint_head": 8,
+      "ledger_slots": 4,
+      "native_slots": 8,
+      "transaction": {
+        "false_ack": 0,
+        "home_ledger_masks": {
+          "NEW": 2048,
+          "REPAIR": 63488
+        },
+        "no_referenced_overwrite": true,
+        "qualifying_ack_mask_combinations": 2048,
+        "receipt_mask_combinations": 8388608,
+        "repeat_each_dimension_pairwise_or_masks": 65536,
+        "repeat_unique_repairs": 31,
+        "tail_masks": {
+          "DECIDED_REPAIR": 64,
+          "OLD_OR_TORN": 192
+        },
+        "unique_receipt_evaluations": 4096
+      },
+      "wrap_head": 7
+    }
+  ],
+  "qualified": true,
+  "runs": [
+    {
+      "acknowledged": 11,
+      "checkpoints": 11,
+      "full_stops": 10,
+      "ledger_slots": 2,
+      "ledger_wraps": 5,
+      "native_slots": 2,
+      "native_wraps": 5,
+      "old_live_refs_preserved": 11,
+      "pin_still_full": 1,
+      "pinned_checkpoints": 1,
+      "stale_rejections": 1
+    },
+    {
+      "acknowledged": 17,
+      "checkpoints": 5,
+      "full_stops": 5,
+      "ledger_slots": 4,
+      "ledger_wraps": 4,
+      "native_slots": 4,
+      "native_wraps": 4,
+      "old_live_refs_preserved": 35,
+      "pin_still_full": 0,
+      "pinned_checkpoints": 1,
+      "stale_rejections": 1
+    },
+    {
+      "acknowledged": 29,
+      "checkpoints": 9,
+      "full_stops": 9,
+      "ledger_slots": 8,
+      "ledger_wraps": 3,
+      "native_slots": 4,
+      "native_wraps": 7,
+      "old_live_refs_preserved": 59,
+      "pin_still_full": 0,
+      "pinned_checkpoints": 1,
+      "stale_rejections": 1
+    },
+    {
+      "acknowledged": 29,
+      "checkpoints": 9,
+      "full_stops": 9,
+      "ledger_slots": 4,
+      "ledger_wraps": 7,
+      "native_slots": 8,
+      "native_wraps": 3,
+      "old_live_refs_preserved": 59,
+      "pin_still_full": 0,
+      "pinned_checkpoints": 1,
+      "stale_rejections": 1
+    },
+    {
+      "acknowledged": 29,
+      "checkpoints": 4,
+      "full_stops": 4,
+      "ledger_slots": 8,
+      "ledger_wraps": 3,
+      "native_slots": 8,
+      "native_wraps": 3,
+      "old_live_refs_preserved": 114,
+      "pin_still_full": 0,
+      "pinned_checkpoints": 1,
+      "stale_rejections": 1
+    },
+    {
+      "acknowledged": 53,
+      "checkpoints": 7,
+      "full_stops": 7,
+      "ledger_slots": 16,
+      "ledger_wraps": 3,
+      "native_slots": 8,
+      "native_wraps": 6,
+      "old_live_refs_preserved": 210,
+      "pin_still_full": 0,
+      "pinned_checkpoints": 1,
+      "stale_rejections": 1
+    },
+    {
+      "acknowledged": 53,
+      "checkpoints": 3,
+      "full_stops": 3,
+      "ledger_slots": 16,
+      "ledger_wraps": 3,
+      "native_slots": 16,
+      "native_wraps": 3,
+      "old_live_refs_preserved": 404,
+      "pin_still_full": 0,
+      "pinned_checkpoints": 1,
+      "stale_rejections": 1
+    }
+  ],
+  "scope": "abstract ledger and native-evidence rings, explicit native-provider and external ownership prerequisites, not native restart records or hardware cuts"
+}
