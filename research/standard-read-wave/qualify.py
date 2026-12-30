@@ -13,6 +13,8 @@ def fields(log,tag):
     return {k:int(v)for k,v in re.findall(r'(\w+)=(-?\d+)',found[0])}
 a=argparse.ArgumentParser(description=__doc__);a.add_argument('--module',type=Path,required=True)
 a.add_argument('--density',choices=['sparse','dense'],nargs='+',default=['sparse','dense'])
+a.add_argument('--case',choices=['admission','nofast','nomodule','refault','concurrent','raw-open-refault','raw-cache-refault'],nargs='+',
+               default=['admission','nofast','nomodule','refault','concurrent','raw-open-refault','raw-cache-refault'])
 a=a.parse_args();assert os.geteuid()!=0 and a.module.is_file()and not a.module.is_symlink()
 k=Path(os.environ['RK_SWAP_MODULES']);ko=a.module.read_bytes();vs,rs=rg.payload();v=vs[0];r=rs[:2048*B]
 with tempfile.TemporaryDirectory(prefix='rntfs-read-wave-coherence-')as tmp:
@@ -22,9 +24,11 @@ with tempfile.TemporaryDirectory(prefix='rntfs-read-wave-coherence-')as tmp:
     seed=f['image'].read_bytes();assert len(seed)==128<<20
     before=sm.native_records(seed,f['ids']);runs=before[0][0];assert c.exact_image(seed,runs,v)==seed
     bitmap=nt.cli('ntfscat',str(f['image']),'/$Bitmap')
+    physical=nt.mapstart(runs,64*B,B,B);assert seed[physical:physical+B]==v[64*B:65*B]
     entries=[('dev',0o40755,b'',0,0),('dev/console',0o20600,b'',5,1),('mnt',0o40755,b'',0,0),('proc',0o40755,b'',0,0),('init',0o100755,exe,0,0),
-             ('rust_ntfs.ko',0o100400,ko,0,0),('roadntfs-test-pin',0o100400,f['regpin'],0,0),('child-expected',0o100400,v[3000*B:3032*B],0,0)]
-    for mode in ('admission','nofast','nomodule','refault','concurrent'):
+             ('rust_ntfs.ko',0o100400,ko,0,0),('roadntfs-test-pin',0o100400,f['regpin'],0,0),('child-expected',0o100400,v[3000*B:3032*B],0,0),
+             ('physical',0o100400,str(physical).encode(),0,0),('old-page',0o100400,v[64*B:65*B],0,0)]
+    for mode in a.case:
         w=d/mode;w.mkdir();im=w/'disk.img';im.write_bytes(seed)
         rd=w/'guest.gz';rd.write_bytes(rg.typed.newc(entries+[(mode,0o100400,b'1',0,0)]))
         with open(os.environ['POOL_TIMING_LOCK'],'a')as lk:
@@ -50,7 +54,12 @@ with tempfile.TemporaryDirectory(prefix='rntfs-read-wave-coherence-')as tmp:
             ss=fields(log,'STANDARD_SUMMARY');sv=fields(log,'STANDARD_FAST_SUMMARY');ds=fields(log,'STANDARD_DIRECT_SUMMARY');wa=fields(log,'STANDARD_READ_WAVE')
             assert ss['rc']==ss['errors']==0 and ss['batches']==8 and ss['pages']==256 and ss['fill_reads']>=256,ss
             assert sv['acknowledgements']==8 and sv['full_census']==1 and sv['omitted_census']==7 and sv['pending']==sv['observed_error']==0,sv
-            assert ds['attempts']==ds['selected']==ds['drained']==8 and ds['pages']==256 and all(ds[k]==0 for k in ('fail','post_fail','cache','lock','openers','topology')),ds
+            if mode in ('raw-open-refault','raw-cache-refault'):
+                assert ds['attempts']==8 and 0<ds['selected']==ds['drained']<8 and ds['pages']==32*ds['selected'],ds
+                assert ds['selected']+ds['openers']+ds['cache']==8 and ds['fail']==ds['post_fail']==ds['lock']==ds['topology']==0,ds
+                assert ds['openers']>=1 if mode=='raw-open-refault' else ds['cache']>=1 and ds['openers']==0
+            else:
+                assert ds['attempts']==ds['selected']==ds['drained']==8 and ds['pages']==256 and all(ds[k]==0 for k in ('fail','post_fail','cache','lock','openers','topology')),ds
             assert wa['submitted']==wa['drained'] and wa['pages']>=256 and wa['bios']>0 and wa['fail']==0 and 0<wa['max']<=32,wa
             assert wa['submitted']+wa['fallback']==wa['attempts'],wa
             if mode=='concurrent':

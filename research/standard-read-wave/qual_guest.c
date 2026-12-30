@@ -44,7 +44,8 @@ int main(void){
  if(getpid()!=1)return 125;
  setbuf(stdout,NULL);
  int nofast=access("/nofast",F_OK)==0,nomodule=access("/nomodule",F_OK)==0,
-     admission=access("/admission",F_OK)==0,concurrent=access("/concurrent",F_OK)==0;
+     admission=access("/admission",F_OK)==0,concurrent=access("/concurrent",F_OK)==0,
+     held=access("/raw-open-refault",F_OK)==0,cached=access("/raw-cache-refault",F_OK)==0;
  ck(!mount("devtmpfs","/dev","devtmpfs",0,NULL)||errno==EBUSY,"dev");
  ck(!mount("proc","/proc","proc",0,NULL),"proc");
  ctl("/proc/sys/kernel/printk","3\n");
@@ -62,6 +63,14 @@ int main(void){
  int f=open("/mnt/stream.bin",O_RDWR);ck(f>=0,"target");struct stat st;
  ck(!fstat(f,&st)&&st.st_size==16777216,"target size");
  int go[2],result[2];pid_t child=-1;uint64_t begin,end;
+ int raw=-1;unsigned long long physical=0;
+ if(held||cached){
+    FILE *map=fopen("/physical","r");ck(map!=NULL,"independent native host offset");
+    ck(fscanf(map,"%llu",&physical)==1&&physical%B==0&&physical+B<=128ull*1024*1024,"native host offset");fclose(map);
+    int e=open("/old-page",O_RDONLY);ck(e>=0&&read(e,expected,B)==B&&!close(e),"old raw page oracle");
+    raw=open("/dev/vda",O_RDONLY);ck(raw>=0&&pread(raw,got,B,(off_t)physical)==B&&!memcmp(got,expected,B),"preload old raw cache");
+    if(cached){ck(!close(raw),"drop extra opener retain raw cache");raw=-1;}
+ }
  if(concurrent){
     int e=open("/child-expected",O_RDONLY);ck(e>=0&&read(e,expected,W)==W&&!close(e),"child exact oracle");
     ck(!pipe(go)&&!pipe(result),"pipes");
@@ -82,7 +91,12 @@ int main(void){
  begin=ns();
  if(concurrent){ck(write(go[1],"g",1)==1&&!close(go[1]),"child go");}
  for(unsigned i=0;i<N;i++){
-    memset(data,0x21+i,W);ck(pwrite(f,data,W,pos(i))==W&&!fsync(f),"direct pwrite and checked fence");
+    memset(data,0x21+i,W);ck(pwrite(f,data,W,pos(i))==W&&!fsync(f),"ordinary pwrite and checked fence");
+    if(i==0&&(held||cached)){
+        if(raw<0)raw=open("/dev/vda",O_RDONLY);
+        ck(raw>=0&&pread(raw,got,B,(off_t)physical)==B&&!memcmp(got,data,B),"new raw cache bytes after checked coherent fallback");
+        ck(!close(raw),"raw close");raw=-1;
+    }
  }
  end=ns();
  if(concurrent){
