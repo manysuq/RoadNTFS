@@ -37,6 +37,9 @@ def run(args):
 '''+source[end:]
         sub('stock?"iocharset=utf8":"experimental_overwrite"','stock?"iocharset=utf8":"standard_data_only"')
         sub('stock?"ntfs3":"rustntfs"','stock?"ntfs3":"rntfsstdlab"')
+        # Only the app's acknowledgement boundary changes, identically in
+        # both arms. No writer option, guard or module source is changed.
+        sub('step=small?1:per?8:128;','step=small?(access("/group4",F_OK)==0?4:1):per?8:128;')
         sub('int f=open("/mnt/stream.bin",O_RDWR);','if(access("/verify",F_OK)==0){ck(!umount("/mnt"),"clean verify close");puts("STANDARD_REOPEN=PASS");stop(1);return 0;}\n int f=open("/mnt/stream.bin",O_RDWR);')
         anchor='char *str=msgs;'
         sub(anchor,anchor+'''\n  if((str=strstr(str,"STANDARD_SUMMARY "))!=NULL){char *e=strchr(str,'\\n');ck(e!=NULL,"standard summary");printf("%.*s\\n",(int)(e-str),str);}
@@ -67,6 +70,7 @@ def run(args):
                         fp.write(seed);fp.flush();os.fsync(fp.fileno())
                     entries=[('dev',0o40755,b'',0,0),('dev/console',0o20600,b'',5,1),('mnt',0o40755,b'',0,0),('proc',0o40755,b'',0,0),('init',0o100755,exe,0,0)]
                     for flag in ('small','revisit','entropy'):entries.append((flag,0o100400,b'1',0,0))
+                    if args.fsync_group==4:entries.append(('group4',0o100400,b'1',0,0))
                     entries+=native_modules if mode=='ntfs3'else [('rust_ntfs.ko',0o100400,ko,0,0),('roadntfs-test-pin',0o100400,f['regpin'],0,0)]
                     rd=w/'writer.gz';rd.write_bytes(rg.typed.newc(entries))
                     with open(os.environ['POOL_TIMING_LOCK'],'a')as lk:
@@ -74,14 +78,20 @@ def run(args):
                     io={key:int(value)for key,value in re.findall(r'(\w+)=(\d+)',re.search(r'MATCH_RESULT ([^\r\n]+)',log)[1])}
                     measured=[tuple(map(int,m))for m in re.findall(r'MATCH_PW (\d+) (\d+) (\d+) (\d+)',log)]
                     fs=[int(t)for _,t in re.findall(r'MATCH_FS (\d+) (\d+)',log)]
-                    assert [x[0]for x in measured]==list(range(64))and len(fs)==64
+                    groups=64//args.fsync_group
+                    assert [x[0]for x in measured]==list(range(64))and len(fs)==groups
                     raw=im.read_bytes();now=sm.native_records(raw,f['ids'])
                     assert tuple(now[0][1][1:3])==tuple(measured[-1][2:4])and now[1][1]==before[1][1]
                     counters=None
                     if mode=='standard':
                         matches=re.findall(r'STANDARD_SUMMARY ([^\r\n]+)',log);assert len(matches)==1
                         counters={key:int(value)for key,value in re.findall(r'(\w+)=(\d+)',matches[0])}
-                        assert counters['rc']==counters['errors']==0 and counters['batches']==64 and counters['pages']==256
+                        assert counters['rc']==counters['errors']==0 and counters['pages']==256
+                        # Each nonoverlapping fsync group must have native
+                        # DATA completions; internal split batches are real
+                        # overhead and are reported, not optimized away.
+                        assert groups<=counters['batches']<=64
+                        if args.fsync_group==1:assert counters['batches']==64
                         assert now==before and all(tuple(x[2:4])==before[0][1][1:3] for x in measured)
                         if raw!=expected:
                             off=next(i for i,(a,b) in enumerate(zip(raw,expected)) if a!=b)
@@ -97,6 +107,7 @@ def run(args):
                         assert 'STANDARD_REOPEN=PASS' in rg.base.runvm(k,im,verify)
                         assert im.read_bytes()==raw
                     row=dict(case=density,trial=trial+1,mode=mode,order=order,source_bytes=64*4*B,
+                             fsync_group=args.fsync_group,acknowledged_groups=groups,
                              exact_image=mode=='standard',native_readonly=True,standard_reopen=mode=='standard',
                              seed_sha256=sm.sha(seed),module_sha256=sm.sha(native_modules[-1][2] if mode=='ntfs3'else ko),
                              guest_sha256=sm.sha(exe),pwrite_ns=[j[1]for j in measured],fsync_ns=fs,
@@ -107,4 +118,5 @@ def run(args):
 if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__);p.add_argument('--module',type=Path,required=True)
     p.add_argument('--density',choices=['dense','sparse'],nargs='+',default=['sparse','dense']);p.add_argument('--trials',type=int,default=3)
+    p.add_argument('--fsync-group',type=int,choices=[1,4],default=1)
     print('STANDARD_CLEAN_PASS rows='+str(len(run(p.parse_args()))))
