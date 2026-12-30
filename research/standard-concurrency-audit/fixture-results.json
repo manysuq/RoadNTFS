@@ -1,0 +1,329 @@
+{
+  "results": {
+    "interleaved": {
+      "allocated_records": 47,
+      "cross": {
+        "A_write_B_read": [
+          23
+        ],
+        "B_write_A_read": [],
+        "write_write": []
+      },
+      "disjoint": false,
+      "guard_lcns": [
+        4,
+        16383
+      ],
+      "mft_records": 92,
+      "native_independent_oracle": true,
+      "owned_clusters": 8835,
+      "projected_scope_pages_per_target": [
+        43,
+        43
+      ],
+      "projected_scope_shared_pages": 41,
+      "projected_scope_union_pages": 45,
+      "targets": [
+        {
+          "bytes": 16777216,
+          "data_clusters": 4096,
+          "data_runs": [
+            [
+              0,
+              4201,
+              4096
+            ]
+          ],
+          "file_group": 23,
+          "ino": 77,
+          "leaf": 16896,
+          "metadata_writes": [
+            23,
+            16896
+          ],
+          "parent": 64,
+          "parent_group": 20,
+          "parent_seq": 1,
+          "read_groups": [
+            0,
+            2,
+            4,
+            5,
+            6,
+            20,
+            23,
+            4101,
+            4103,
+            4169,
+            4170,
+            4171,
+            4172,
+            4173,
+            4174,
+            4175,
+            4176,
+            4177,
+            4178,
+            4179,
+            4180,
+            4181,
+            4182,
+            4183,
+            4184,
+            4185,
+            4186,
+            4187,
+            4188,
+            4189,
+            4190,
+            4191,
+            4192,
+            4193,
+            4194,
+            4195,
+            4196,
+            4197,
+            4198,
+            4199,
+            4200,
+            16383,
+            16896
+          ],
+          "root_leaf": 4101,
+          "seq": 1
+        },
+        {
+          "bytes": 16777216,
+          "data_clusters": 4096,
+          "data_runs": [
+            [
+              0,
+              20993,
+              4096
+            ]
+          ],
+          "file_group": 26,
+          "ino": 91,
+          "leaf": 20992,
+          "metadata_writes": [
+            26,
+            20992
+          ],
+          "parent": 78,
+          "parent_group": 23,
+          "parent_seq": 1,
+          "read_groups": [
+            0,
+            2,
+            4,
+            5,
+            6,
+            23,
+            26,
+            4101,
+            4103,
+            4169,
+            4170,
+            4171,
+            4172,
+            4173,
+            4174,
+            4175,
+            4176,
+            4177,
+            4178,
+            4179,
+            4180,
+            4181,
+            4182,
+            4183,
+            4184,
+            4185,
+            4186,
+            4187,
+            4188,
+            4189,
+            4190,
+            4191,
+            4192,
+            4193,
+            4194,
+            4195,
+            4196,
+            4197,
+            4198,
+            4199,
+            4200,
+            16383,
+            20992
+          ],
+          "root_leaf": 4101,
+          "seq": 1
+        }
+      ],
+      "volume_clusters": 32767
+    },
+    "parents-first": {
+      "allocated_records": 47,
+      "cross": {
+        "A_write_B_read": [],
+        "B_write_A_read": [],
+        "write_write": []
+      },
+      "disjoint": true,
+      "guard_lcns": [
+        4,
+        16383
+      ],
+      "mft_records": 92,
+      "native_independent_oracle": true,
+      "owned_clusters": 8835,
+      "projected_scope_pages_per_target": [
+        43,
+        43
+      ],
+      "projected_scope_shared_pages": 41,
+      "projected_scope_union_pages": 45,
+      "targets": [
+        {
+          "bytes": 16777216,
+          "data_clusters": 4096,
+          "data_runs": [
+            [
+              0,
+              4201,
+              4096
+            ]
+          ],
+          "file_group": 23,
+          "ino": 78,
+          "leaf": 16896,
+          "metadata_writes": [
+            23,
+            16896
+          ],
+          "parent": 64,
+          "parent_group": 20,
+          "parent_seq": 1,
+          "read_groups": [
+            0,
+            2,
+            4,
+            5,
+            6,
+            20,
+            23,
+            4101,
+            4103,
+            4169,
+            4170,
+            4171,
+            4172,
+            4173,
+            4174,
+            4175,
+            4176,
+            4177,
+            4178,
+            4179,
+            4180,
+            4181,
+            4182,
+            4183,
+            4184,
+            4185,
+            4186,
+            4187,
+            4188,
+            4189,
+            4190,
+            4191,
+            4192,
+            4193,
+            4194,
+            4195,
+            4196,
+            4197,
+            4198,
+            4199,
+            4200,
+            16383,
+            16896
+          ],
+          "root_leaf": 4101,
+          "seq": 1
+        },
+        {
+          "bytes": 16777216,
+          "data_clusters": 4096,
+          "data_runs": [
+            [
+              0,
+              20993,
+              4096
+            ]
+          ],
+          "file_group": 26,
+          "ino": 91,
+          "leaf": 20992,
+          "metadata_writes": [
+            26,
+            20992
+          ],
+          "parent": 65,
+          "parent_group": 20,
+          "parent_seq": 1,
+          "read_groups": [
+            0,
+            2,
+            4,
+            5,
+            6,
+            20,
+            26,
+            4101,
+            4103,
+            4169,
+            4170,
+            4171,
+            4172,
+            4173,
+            4174,
+            4175,
+            4176,
+            4177,
+            4178,
+            4179,
+            4180,
+            4181,
+            4182,
+            4183,
+            4184,
+            4185,
+            4186,
+            4187,
+            4188,
+            4189,
+            4190,
+            4191,
+            4192,
+            4193,
+            4194,
+            4195,
+            4196,
+            4197,
+            4198,
+            4199,
+            4200,
+            16383,
+            20992
+          ],
+          "root_leaf": 4101,
+          "seq": 1
+        }
+      ],
+      "volume_clusters": 32767
+    }
+  },
+  "scope": "actual generated file allocation and disjoint physical footprint feasibility only; no Standard multi-target grant, runtime mount or benchmark"
+}

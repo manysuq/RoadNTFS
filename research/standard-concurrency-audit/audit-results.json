@@ -1,0 +1,671 @@
+{
+  "profile": {
+    "best_observed": [
+      {
+        "case": "sparse",
+        "checked_flushes": 66,
+        "group": 1,
+        "locked_only_over_stock_warm": 1.122658,
+        "locked_over_paired_stock_trials": 3,
+        "locked_per_epoch_us": 1498.884992,
+        "locked_share_percent": 77.21133,
+        "locked_successful_publish_ms": 95.92864,
+        "mode": "ordinary-scatter-compiled-wave",
+        "phase_ms": {
+          "data": 28.127897,
+          "guard": 8.343519,
+          "map": 0.296154,
+          "scope": 11.151791,
+          "stamp": 4.327183,
+          "times": 43.159705
+        },
+        "serial_fsync_p50_ms": 1.259425,
+        "serial_fsync_p95_ms": 1.76686,
+        "stock_flushes": 65,
+        "stock_serial_fsync_p50_ms": 0.903633,
+        "stock_serial_fsync_p95_ms": 1.368304,
+        "stock_warm_ms": 85.447768,
+        "trials": 4,
+        "warm_ms": 125.268887
+      },
+      {
+        "case": "dense",
+        "checked_flushes": 66,
+        "group": 1,
+        "locked_only_over_stock_warm": 1.103686,
+        "locked_over_paired_stock_trials": 2,
+        "locked_per_epoch_us": 1637.034695,
+        "locked_share_percent": 76.290696,
+        "locked_successful_publish_ms": 104.77022,
+        "mode": "ordinary-scatter-compiled-wave-typed-owned",
+        "phase_ms": {
+          "data": 30.024223,
+          "guard": 8.122355,
+          "map": 0.302107,
+          "scope": 11.269926,
+          "stamp": 4.867448,
+          "times": 49.935783
+        },
+        "serial_fsync_p50_ms": 1.344236,
+        "serial_fsync_p95_ms": 2.986137,
+        "stock_flushes": 65,
+        "stock_serial_fsync_p50_ms": 0.962552,
+        "stock_serial_fsync_p95_ms": 1.784091,
+        "stock_warm_ms": 94.927545,
+        "trials": 4,
+        "warm_ms": 136.252987
+      },
+      {
+        "case": "sparse",
+        "checked_flushes": 18,
+        "group": 4,
+        "locked_only_over_stock_warm": 0.731529,
+        "locked_over_paired_stock_trials": 1,
+        "locked_per_epoch_us": 2485.869406,
+        "locked_share_percent": 60.70971,
+        "locked_successful_publish_ms": 39.77391,
+        "mode": "ordinary-scatter-compiled-wave",
+        "phase_ms": {
+          "data": 12.558777,
+          "guard": 8.11405,
+          "map": 0.258416,
+          "scope": 3.656878,
+          "stamp": 2.625163,
+          "times": 12.510614
+        },
+        "serial_fsync_p50_ms": 1.703598,
+        "serial_fsync_p95_ms": 17.490684,
+        "stock_flushes": 17,
+        "stock_serial_fsync_p50_ms": 1.40651,
+        "stock_serial_fsync_p95_ms": 11.755327,
+        "stock_warm_ms": 54.370894,
+        "trials": 4,
+        "warm_ms": 65.493458
+      },
+      {
+        "case": "dense",
+        "checked_flushes": 18,
+        "group": 4,
+        "locked_only_over_stock_warm": 0.837302,
+        "locked_over_paired_stock_trials": 0,
+        "locked_per_epoch_us": 2629.397,
+        "locked_share_percent": 62.179321,
+        "locked_successful_publish_ms": 42.070352,
+        "mode": "ordinary-scatter-compiled-wave-typed-owned",
+        "phase_ms": {
+          "data": 12.733918,
+          "guard": 8.643825,
+          "map": 0.239784,
+          "scope": 3.509369,
+          "stamp": 2.781173,
+          "times": 13.279798
+        },
+        "serial_fsync_p50_ms": 1.650938,
+        "serial_fsync_p95_ms": 18.932631,
+        "stock_flushes": 17,
+        "stock_serial_fsync_p50_ms": 1.323042,
+        "stock_serial_fsync_p95_ms": 12.187512,
+        "stock_warm_ms": 50.245146,
+        "trials": 4,
+        "warm_ms": 67.661014
+      }
+    ],
+    "matched_stock_arms": 16,
+    "pinned_matrix_sha": {
+      "1": "e7ae5d01ed3bd54b12440ce078062227ad2f974ae9087c0bb0f7c3c52aa112a4",
+      "4": "8c483dd8a686cd0b68511d31106edc6ab09b5d1484c84dd44144412ff95cfd6d"
+    },
+    "rows": [
+      {
+        "case": "sparse",
+        "checked_flushes": 66,
+        "group": 1,
+        "locked_only_over_stock_warm": 1.122658,
+        "locked_over_paired_stock_trials": 3,
+        "locked_per_epoch_us": 1498.884992,
+        "locked_share_percent": 77.21133,
+        "locked_successful_publish_ms": 95.92864,
+        "mode": "ordinary-scatter-compiled-wave",
+        "phase_ms": {
+          "data": 28.127897,
+          "guard": 8.343519,
+          "map": 0.296154,
+          "scope": 11.151791,
+          "stamp": 4.327183,
+          "times": 43.159705
+        },
+        "serial_fsync_p50_ms": 1.259425,
+        "serial_fsync_p95_ms": 1.76686,
+        "stock_flushes": 65,
+        "stock_serial_fsync_p50_ms": 0.903633,
+        "stock_serial_fsync_p95_ms": 1.368304,
+        "stock_warm_ms": 85.447768,
+        "trials": 4,
+        "warm_ms": 125.268887
+      },
+      {
+        "case": "sparse",
+        "checked_flushes": 66,
+        "group": 1,
+        "locked_only_over_stock_warm": 1.277378,
+        "locked_over_paired_stock_trials": 2,
+        "locked_per_epoch_us": 1705.454781,
+        "locked_share_percent": 78.432249,
+        "locked_successful_publish_ms": 109.149106,
+        "mode": "ordinary-scatter-compiled-wave-typed",
+        "phase_ms": {
+          "data": 26.754149,
+          "guard": 7.673893,
+          "map": 0.346378,
+          "scope": 11.369709,
+          "stamp": 4.981124,
+          "times": 53.776893
+        },
+        "serial_fsync_p50_ms": 1.2678,
+        "serial_fsync_p95_ms": 3.175771,
+        "stock_flushes": 65,
+        "stock_serial_fsync_p50_ms": 0.903633,
+        "stock_serial_fsync_p95_ms": 1.368304,
+        "stock_warm_ms": 85.447768,
+        "trials": 4,
+        "warm_ms": 139.408848
+      },
+      {
+        "case": "sparse",
+        "checked_flushes": 66,
+        "group": 1,
+        "locked_only_over_stock_warm": 1.325974,
+        "locked_over_paired_stock_trials": 3,
+        "locked_per_epoch_us": 1770.336664,
+        "locked_share_percent": 78.496699,
+        "locked_successful_publish_ms": 113.301547,
+        "mode": "ordinary-scatter-compiled-wave-typed-owned",
+        "phase_ms": {
+          "data": 30.476428,
+          "guard": 8.993688,
+          "map": 0.358219,
+          "scope": 12.710643,
+          "stamp": 8.300781,
+          "times": 51.751093
+        },
+        "serial_fsync_p50_ms": 1.407476,
+        "serial_fsync_p95_ms": 3.043026,
+        "stock_flushes": 65,
+        "stock_serial_fsync_p50_ms": 0.903633,
+        "stock_serial_fsync_p95_ms": 1.368304,
+        "stock_warm_ms": 85.447768,
+        "trials": 4,
+        "warm_ms": 144.019188
+      },
+      {
+        "case": "dense",
+        "checked_flushes": 66,
+        "group": 1,
+        "locked_only_over_stock_warm": 1.323781,
+        "locked_over_paired_stock_trials": 3,
+        "locked_per_epoch_us": 1963.489391,
+        "locked_share_percent": 77.477281,
+        "locked_successful_publish_ms": 125.663321,
+        "mode": "ordinary-scatter-compiled-wave",
+        "phase_ms": {
+          "data": 36.709657,
+          "guard": 8.54343,
+          "map": 0.34145,
+          "scope": 13.837637,
+          "stamp": 5.400085,
+          "times": 61.397582
+        },
+        "serial_fsync_p50_ms": 1.573462,
+        "serial_fsync_p95_ms": 3.983593,
+        "stock_flushes": 65,
+        "stock_serial_fsync_p50_ms": 0.962552,
+        "stock_serial_fsync_p95_ms": 1.784091,
+        "stock_warm_ms": 94.927545,
+        "trials": 4,
+        "warm_ms": 162.391121
+      },
+      {
+        "case": "dense",
+        "checked_flushes": 66,
+        "group": 1,
+        "locked_only_over_stock_warm": 1.277752,
+        "locked_over_paired_stock_trials": 3,
+        "locked_per_epoch_us": 1895.216906,
+        "locked_share_percent": 77.559705,
+        "locked_successful_publish_ms": 121.293882,
+        "mode": "ordinary-scatter-compiled-wave-typed",
+        "phase_ms": {
+          "data": 32.871429,
+          "guard": 10.213993,
+          "map": 0.310754,
+          "scope": 12.220399,
+          "stamp": 5.874899,
+          "times": 57.26618
+        },
+        "serial_fsync_p50_ms": 1.479422,
+        "serial_fsync_p95_ms": 3.481126,
+        "stock_flushes": 65,
+        "stock_serial_fsync_p50_ms": 0.962552,
+        "stock_serial_fsync_p95_ms": 1.784091,
+        "stock_warm_ms": 94.927545,
+        "trials": 4,
+        "warm_ms": 154.97025
+      },
+      {
+        "case": "dense",
+        "checked_flushes": 66,
+        "group": 1,
+        "locked_only_over_stock_warm": 1.103686,
+        "locked_over_paired_stock_trials": 2,
+        "locked_per_epoch_us": 1637.034695,
+        "locked_share_percent": 76.290696,
+        "locked_successful_publish_ms": 104.77022,
+        "mode": "ordinary-scatter-compiled-wave-typed-owned",
+        "phase_ms": {
+          "data": 30.024223,
+          "guard": 8.122355,
+          "map": 0.302107,
+          "scope": 11.269926,
+          "stamp": 4.867448,
+          "times": 49.935783
+        },
+        "serial_fsync_p50_ms": 1.344236,
+        "serial_fsync_p95_ms": 2.986137,
+        "stock_flushes": 65,
+        "stock_serial_fsync_p50_ms": 0.962552,
+        "stock_serial_fsync_p95_ms": 1.784091,
+        "stock_warm_ms": 94.927545,
+        "trials": 4,
+        "warm_ms": 136.252987
+      },
+      {
+        "case": "sparse",
+        "checked_flushes": 18,
+        "group": 4,
+        "locked_only_over_stock_warm": 0.731529,
+        "locked_over_paired_stock_trials": 1,
+        "locked_per_epoch_us": 2485.869406,
+        "locked_share_percent": 60.70971,
+        "locked_successful_publish_ms": 39.77391,
+        "mode": "ordinary-scatter-compiled-wave",
+        "phase_ms": {
+          "data": 12.558777,
+          "guard": 8.11405,
+          "map": 0.258416,
+          "scope": 3.656878,
+          "stamp": 2.625163,
+          "times": 12.510614
+        },
+        "serial_fsync_p50_ms": 1.703598,
+        "serial_fsync_p95_ms": 17.490684,
+        "stock_flushes": 17,
+        "stock_serial_fsync_p50_ms": 1.40651,
+        "stock_serial_fsync_p95_ms": 11.755327,
+        "stock_warm_ms": 54.370894,
+        "trials": 4,
+        "warm_ms": 65.493458
+      },
+      {
+        "case": "sparse",
+        "checked_flushes": 18,
+        "group": 4,
+        "locked_only_over_stock_warm": 0.77858,
+        "locked_over_paired_stock_trials": 1,
+        "locked_per_epoch_us": 2645.756781,
+        "locked_share_percent": 61.230884,
+        "locked_successful_publish_ms": 42.332108,
+        "mode": "ordinary-scatter-compiled-wave-typed",
+        "phase_ms": {
+          "data": 13.128201,
+          "guard": 8.572793,
+          "map": 0.272561,
+          "scope": 3.756435,
+          "stamp": 2.900721,
+          "times": 14.279027
+        },
+        "serial_fsync_p50_ms": 1.812382,
+        "serial_fsync_p95_ms": 18.651392,
+        "stock_flushes": 17,
+        "stock_serial_fsync_p50_ms": 1.40651,
+        "stock_serial_fsync_p95_ms": 11.755327,
+        "stock_warm_ms": 54.370894,
+        "trials": 4,
+        "warm_ms": 69.488619
+      },
+      {
+        "case": "sparse",
+        "checked_flushes": 18,
+        "group": 4,
+        "locked_only_over_stock_warm": 0.844396,
+        "locked_over_paired_stock_trials": 1,
+        "locked_per_epoch_us": 2869.4105,
+        "locked_share_percent": 59.695558,
+        "locked_successful_publish_ms": 45.910568,
+        "mode": "ordinary-scatter-compiled-wave-typed-owned",
+        "phase_ms": {
+          "data": 14.418526,
+          "guard": 8.717854,
+          "map": 0.245605,
+          "scope": 3.819624,
+          "stamp": 2.692627,
+          "times": 14.74038
+        },
+        "serial_fsync_p50_ms": 1.705996,
+        "serial_fsync_p95_ms": 19.088456,
+        "stock_flushes": 17,
+        "stock_serial_fsync_p50_ms": 1.40651,
+        "stock_serial_fsync_p95_ms": 11.755327,
+        "stock_warm_ms": 54.370894,
+        "trials": 4,
+        "warm_ms": 74.505575
+      },
+      {
+        "case": "dense",
+        "checked_flushes": 18,
+        "group": 4,
+        "locked_only_over_stock_warm": 0.902996,
+        "locked_over_paired_stock_trials": 1,
+        "locked_per_epoch_us": 2835.699312,
+        "locked_share_percent": 60.172811,
+        "locked_successful_publish_ms": 45.371189,
+        "mode": "ordinary-scatter-compiled-wave",
+        "phase_ms": {
+          "data": 12.683177,
+          "guard": 11.100725,
+          "map": 0.195287,
+          "scope": 3.469745,
+          "stamp": 2.273944,
+          "times": 13.408521
+        },
+        "serial_fsync_p50_ms": 1.74002,
+        "serial_fsync_p95_ms": 22.033596,
+        "stock_flushes": 17,
+        "stock_serial_fsync_p50_ms": 1.323042,
+        "stock_serial_fsync_p95_ms": 12.187512,
+        "stock_warm_ms": 50.245146,
+        "trials": 4,
+        "warm_ms": 72.904735
+      },
+      {
+        "case": "dense",
+        "checked_flushes": 18,
+        "group": 4,
+        "locked_only_over_stock_warm": 0.971797,
+        "locked_over_paired_stock_trials": 1,
+        "locked_per_epoch_us": 3051.754531,
+        "locked_share_percent": 62.982255,
+        "locked_successful_publish_ms": 48.828072,
+        "mode": "ordinary-scatter-compiled-wave-typed",
+        "phase_ms": {
+          "data": 16.807195,
+          "guard": 8.783824,
+          "map": 0.254631,
+          "scope": 4.097005,
+          "stamp": 2.467827,
+          "times": 15.423969
+        },
+        "serial_fsync_p50_ms": 1.807626,
+        "serial_fsync_p95_ms": 19.526879,
+        "stock_flushes": 17,
+        "stock_serial_fsync_p50_ms": 1.323042,
+        "stock_serial_fsync_p95_ms": 12.187512,
+        "stock_warm_ms": 50.245146,
+        "trials": 4,
+        "warm_ms": 77.51295
+      },
+      {
+        "case": "dense",
+        "checked_flushes": 18,
+        "group": 4,
+        "locked_only_over_stock_warm": 0.837302,
+        "locked_over_paired_stock_trials": 0,
+        "locked_per_epoch_us": 2629.397,
+        "locked_share_percent": 62.179321,
+        "locked_successful_publish_ms": 42.070352,
+        "mode": "ordinary-scatter-compiled-wave-typed-owned",
+        "phase_ms": {
+          "data": 12.733918,
+          "guard": 8.643825,
+          "map": 0.239784,
+          "scope": 3.509369,
+          "stamp": 2.781173,
+          "times": 13.279798
+        },
+        "serial_fsync_p50_ms": 1.650938,
+        "serial_fsync_p95_ms": 18.932631,
+        "stock_flushes": 17,
+        "stock_serial_fsync_p50_ms": 1.323042,
+        "stock_serial_fsync_p95_ms": 12.187512,
+        "stock_warm_ms": 50.245146,
+        "trials": 4,
+        "warm_ms": 67.661014
+      }
+    ],
+    "scope": "actual historical serial successful lock-held publish occupancy, not measured wait/contention or new concurrency benchmark",
+    "verified_road_arms": 48
+  },
+  "scope": "auditable existing checked Standard admission and historical measured timings; no new runtime change",
+  "source": {
+    "admitted_disjoint_inode_pair_capacity": 0,
+    "borrowed_WB_array_lower_bytes": 98304,
+    "distinct_writable_target_capacity": 1,
+    "notice": "source exact structural blocker; no new module or concurrency run",
+    "per_16MiB_dirty_stamp_bytes": 65536,
+    "source_checks": {
+      "actual_flush_return": {
+        "anchors": [
+          "return blkdev_issue_flush(sb->s_bdev);"
+        ],
+        "file": "guest_swap_kernel.h",
+        "line": 68,
+        "ordered": []
+      },
+      "close_checked_guard": {
+        "anchors": [
+          "sync_filesystem(sb)",
+          "mutex_lock(&mnt->write_lock)",
+          "WRITE_ONCE(mnt->redo_closing,true)",
+          "if(mnt->write_failed)rc=-EIO;",
+          "direct_prepare(sb,DIRECT_CLEAN,0)",
+          "direct_apply(sb,DIRECT_CLEAN)",
+          "rntfs_latch_write_failed_locked(mnt)"
+        ],
+        "file": "standard_kernel.h",
+        "line": 207,
+        "ordered": []
+      },
+      "commit_same_inode_under_mount_lock": {
+        "anchors": [
+          "mnt->typed_pin!=inode",
+          "m->file_state!=d->parser||m->owner!=inode->i_ino||m->sequence!=inode->i_generation",
+          "f->mapping!=mapping",
+          "if(rc)rntfs_buffered_error_locked(mnt,mapping,rc)"
+        ],
+        "file": "guest_swap_kernel.h",
+        "line": 854,
+        "ordered": [
+          "lockdep_assert_held(&mnt->buffered_wb_lock);",
+          "mutex_lock(&mnt->write_lock);",
+          "mnt->typed_pin!=inode",
+          "rc=standard_publish_locked(inode,b);",
+          "if(rc)rntfs_buffered_error_locked",
+          "mutex_unlock(&mnt->write_lock);rntfs_buffered_release_batch(b);"
+        ]
+      },
+      "exact_metadata_completion_flush_and_readback": {
+        "anchors": [
+          "lockdep_assert_held(&mnt->write_lock)",
+          "!d->prepared",
+          "d->pair[0].physical==d->pair[1].physical",
+          "filemap_check_wb_err(sb->s_bdev->bd_mapping,d->pair_wb_err)",
+          "if(rc)direct_native_meta_abort(d);"
+        ],
+        "file": "direct_writer_kernel.h",
+        "line": 894,
+        "ordered": [
+          "rc=direct_scalar_equal(sb,p->physical,old,B,d->scratch,&st);",
+          "rc=direct_wave_try(sb,d,&fallback);",
+          "rc=fence(sb);",
+          "if(rc)goto out;",
+          "rc=direct_scalar_equal(sb,p->physical,p->after,B,d->scratch,&st);",
+          "rc=filemap_check_wb_err",
+          "rc=direct_native_meta_publish(d,phase);"
+        ]
+      },
+      "exact_target_and_sequence": {
+        "anchors": [
+          "inode->i_ino!=SWAP_TARGET||inode->i_generation!=SWAP_TARGET_SEQ",
+          "inode->i_nlink!=1",
+          "i_size_read(inode)!=mnt->profile->logical[0]",
+          "data->typed_epoch!=epoch||mnt->typed_epoch!=epoch",
+          "lockdep_assert_held(&mnt->write_lock)"
+        ],
+        "file": "guest_swap_kernel.h",
+        "line": 332,
+        "ordered": []
+      },
+      "mount_global_error_latch": {
+        "anchors": [
+          "lockdep_assert_held(&mnt->write_lock)",
+          "rntfs_latch_write_failed_locked(mnt);",
+          "mapping_set_error(mapping,rc);",
+          "errseq_set(&mapping->host->i_sb->s_wb_err,rc);"
+        ],
+        "file": "vfs.c",
+        "line": 4793,
+        "ordered": []
+      },
+      "mount_shared_workspaces": {
+        "anchors": [
+          "mnt->buffered_work=kvzalloc",
+          "mnt->extent_io=kvzalloc",
+          "mnt->time_folio=kvcalloc(PS_N,sizeof(*mnt->time_folio)",
+          "mnt->typed_ready=true;mnt->redo_buffered=true"
+        ],
+        "file": "standard_kernel.h",
+        "line": 140,
+        "ordered": []
+      },
+      "mount_single_origin": {
+        "anchors": [
+          "rntfs_native_origin_derive(mnt->parser,SWAP_TARGET,SWAP_TARGET_SEQ,SWAP_RESERVED,SWAP_RESERVED_SEQ",
+          "rc=standard_empty_log(sb,w)",
+          "rc=direct_mount_capture(sb,w)",
+          "rc=origin_audit(sb,w)",
+          "synthetic_only=1 ordinary_no_external_writer=1"
+        ],
+        "file": "standard_kernel.h",
+        "line": 104,
+        "ordered": []
+      },
+      "one_mount_batch_and_wb_mutex": {
+        "anchors": [
+          "struct rntfs_buffered_batch *b=mnt->buffered_work",
+          "mutex_lock(&mnt->buffered_wb_lock)",
+          "writeback_iter(mapping,wbc,folio,&error)",
+          "rntfs_buffered_commit(mapping,b)",
+          "mutex_unlock(&mnt->buffered_wb_lock)"
+        ],
+        "file": "vfs.c",
+        "line": 4957,
+        "ordered": [
+          "mutex_lock(&mnt->buffered_wb_lock)",
+          "writeback_iter(mapping,wbc,folio,&error)",
+          "rntfs_buffered_commit(mapping,b)",
+          "mutex_unlock(&mnt->buffered_wb_lock)"
+        ]
+      },
+      "one_prepared_candidate": {
+        "anchors": [
+          "lockdep_assert_held(&mnt->write_lock)",
+          "!d||d->prepared",
+          "direct_native_meta_prepare(d,phase,ticks)"
+        ],
+        "file": "direct_writer_kernel.h",
+        "line": 475,
+        "ordered": []
+      },
+      "one_standard_publish_guard_prepared_pair": {
+        "anchors": [
+          "lockdep_assert_held(&mnt->write_lock);",
+          "mnt->standard_admitted",
+          "d->published_rank",
+          "direct_projection_data_preserves(d,p)",
+          "direct_native_meta_abort(d);return rc;"
+        ],
+        "file": "standard_kernel.h",
+        "line": 157,
+        "ordered": [
+          "rc=direct_ordinary_admission(sb,sw);",
+          "if(!d->dirty)",
+          "rc=direct_prepare(sb,DIRECT_DIRTY,0);",
+          "rc=direct_apply(sb,DIRECT_DIRTY);",
+          "rc=direct_prepare(sb,DIRECT_TIMES,ticks);",
+          "mnt->standard_admitted=batch;",
+          "rc=wf_data(sb,mnt->range_side,batch);",
+          "mnt->standard_admitted=NULL;",
+          "rc=direct_apply(sb,DIRECT_TIMES);",
+          "d->cost_epochs++;d->cost_total+=ktime_get_ns()-start;"
+        ]
+      },
+      "only_one_writable_target": {
+        "anchors": [
+          "inode->i_ino!=SWAP_TARGET",
+          "ssize_t rc=-EOPNOTSUPP",
+          "if(!mnt->typed_pin)",
+          "if(mnt->typed_pin!=inode)",
+          "generic_perform_write(iocb,from)"
+        ],
+        "file": "guest_swap_kernel.h",
+        "line": 472,
+        "ordered": [
+          "inode->i_ino!=SWAP_TARGET",
+          "return rc;",
+          "inode_lock(inode);mutex_lock(&mnt->write_lock);",
+          "rc=typed_map",
+          "if(!mnt->typed_pin)",
+          "if(mnt->typed_pin!=inode)",
+          "WRITE_ONCE(data->write_verified,true)",
+          "generic_perform_write"
+        ]
+      },
+      "reachable_route": {
+        "anchors": [
+          "return typed_buffered_write_iter(iocb,from);"
+        ],
+        "file": "vfs.c",
+        "line": 4408,
+        "ordered": [
+          "return typed_buffered_write_iter(iocb,from);",
+          "if (mnt->redo_buffered)"
+        ]
+      },
+      "same_inode_fsync_serial": {
+        "anchors": [
+          "if (mnt->redo_buffered)",
+          "inode_lock(inode);",
+          "file_write_and_wait_range(file,start,end)",
+          "if (!rc && (mnt->write_failed || mnt->redo_closing)) rc=-EIO;",
+          "inode_unlock(inode);"
+        ],
+        "file": "vfs.c",
+        "line": 4517,
+        "ordered": [
+          "inode_lock(inode);",
+          "file_write_and_wait_range(file,start,end)",
+          "mutex_lock(&mnt->write_lock);",
+          "if (!rc && (mnt->write_failed || mnt->redo_closing)) rc=-EIO;",
+          "mutex_unlock(&mnt->write_lock);",
+          "inode_unlock(inode);"
+        ]
+      }
+    },
+    "staged_hashes": {
+      "direct_writer_kernel.h": "6e7f4737d0f29966b570e449a9da94be193d8b28ab9803976fe95a8305f675b9",
+      "guest_swap_kernel.h": "628f34d3bea3f6b95dff42356a904ad3cda3b5bb537540782ba9d97c6a66cd43",
+      "ordinary_kernel.h": "c880b7001d9b90bdcd93f07a34070100c8a41b4484cf99cf0109d4be2a3e5776",
+      "standard_kernel.h": "6240fc741177c8750edac23b0fd1e85d196619bc99c68e2394d62303089b73f9",
+      "vfs.c": "2bea6051dbf8f7d660bbe3a408f4b6026c4bba2dcb9cb7f86027bfcde5292984"
+    }
+  }
+}
