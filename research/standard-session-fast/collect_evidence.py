@@ -26,6 +26,13 @@ def main(a):
         assert r['session']['observed_error']==int(r['mode']=='read')
         assert r['session']['omitted_census']==int(r['qualified'] and r['mode']!='read')
         assert all(v==5 for v in r['errors'].values())
+    mutate=load(d/'fast-mutators.log','MUTATOR_ROW','MUTATOR_MATRIX_PASS',2)
+    assert {r['density'] for r in mutate}=={'sparse','dense'}
+    for r in mutate:
+        assert r['whole_image_expected'] and r['native_readonly'] and r['module_sha256']==mods['fast']
+        assert len(r['denials'])==15 and all(rc==-1 and err==95 for _,rc,err in r['denials'])
+        assert r['session']['acknowledgements']==2 and r['session']['full_census']==1 and r['session']['omitted_census']==1
+        assert r['summary']['rc']==r['summary']['errors']==0 and r['summary']['pages']==8 and r['session']['pending']==0
     smoke=load(d/'fast-smoke.log','STANDARD_FAST_ROW','STANDARD_FAST_MATRIX_PASS rows=4',4)
     for r in smoke:
         if r['mode']!='ntfs3':assert r['module_sha256']==mods[r['mode']]
@@ -77,8 +84,8 @@ def main(a):
         fast_per_batch_comparisons=sum(r['session']['member_compares']for r in fast),
         fast_ack=sum(r['session']['acknowledgements']for r in fast),fast_actual_checked_flushes=sum(r['warm_flush']for r in fast),
         shadow_checked_flushes=sum(r['warm_flush']for r in allrows if r['mode']=='shadow'),baseline_checked_flushes=sum(r['warm_flush']for r in allrows if r['mode']=='baseline'),
-        ordinary_eio_cases=len(faults),admissions=len(adm),admission_denials=sum(len(r['denials'])for r in adm),cohorts=cohorts)
-    for n,r in [('kernel-smoke-results',smoke),('kernel-eio-results',faults),('kernel-admission-results',adm),('kernel-summary',summary)]:
+        stock_observed_flushes=sum(r['warm_flush']for r in allrows if r['mode']=='ntfs3'),ordinary_eio_cases=len(faults),qualified_mutator_guests=len(mutate),qualified_mutator_denials=sum(len(r['denials'])for r in mutate),admissions=len(adm),admission_denials=sum(len(r['denials'])for r in adm),cohorts=cohorts)
+    for n,r in [('kernel-smoke-results',smoke),('kernel-eio-results',faults),('kernel-admission-results',adm),('kernel-mutator-results',mutate),('kernel-summary',summary)]:
         (o/(n+'.json')).write_text(json.dumps(r,indent=2,sort_keys=True)+'\n')
     print(json.dumps(summary,indent=2,sort_keys=True))
 if __name__=='__main__':

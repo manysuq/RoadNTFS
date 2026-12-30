@@ -1,4 +1,4 @@
-# Conditional NORMAL fast checkpoint (matrix pending)
+# Actual conditional NORMAL fast Kbuild + matched 64-run matrix
 
 Source starting commit `82bd7bafaace8510afa005cfc2728108f1f8d039`.
 Separate opt-in, synthetic stage only; see [README](README.md).
@@ -49,7 +49,7 @@ were not changed for this test compile. Actual staged parser SHA
 `b737e5cc6be1ac8733b054f2dd97be7ba8501969cafb65de755337ea50f3b299`
 equal to the host-test parser.
 
-## Verified actual synthetic results so far
+## Verified actual synthetic controls
 
 Final module: admission **2/2** guests, **17** expected mount/refusal
 checks, module-only flag has no effect, two fresh regular-file 128 MiB
@@ -76,5 +76,124 @@ latches all actual lower bulk-read failures; re-Kbuild, retest admission,
 EIO and smoke all PASS. The old partial matrix was explicitly cancelled
 and excluded; [preliminary-excluded.json](preliminary-excluded.json) preserves
 those rows separately. There is no claim of equal performance, speed or
-production suitability until the final counterbalanced matrix and its
-independent verification finish.
+production suitability from those preliminary rows; the final counterbalanced results below are
+the only speed comparison used.
+
+
+## Actual qualified writer mutation refusals
+
+Two further synthetic guests (sparse/dense), already qualified by one
+successful fixed-DATA pwrite/fsync, tried 15 ordinary VFS mutations each:
+create, mkdir, hardlink, rename, unlink, open-truncate/append/direct,
+truncate, chmod, timestamps, xattr, fallocate, writable mmap and unaligned
+write. **30/30** refused EOPNOTSUPP. The second aligned DATA batch then
+completed with ordinary checked fsync, no error/extra acknowledgement,
+one live full warm census and one omitted census per guest. Whole images
+exactly equal the independent expected two DATA batches; native named-file,
+reserve/bitmap/LogFile and stock readonly actual-byte verification pass.
+No raw/privileged external mutation was attempted (explicit contract
+excludes it). A trailing empty line cleaned from the fault guest before
+commit was separately confirmed compiled-byte identical with same path
+and options (SHA `f09bfc5b3a4772f56d3f324b65c175ad2e0d211c40c48041eb780f77523be252`).
+
+## Matched final comparison
+
+Four arms in four full cyclic order rotations per density/group, identical
+fresh 128 MiB regular-file NTFS native seed clones within each cohort. Same
+guest executable and ordinary aligned 64×16 KiB revisiting pwrite workload
+(1 MiB source DATA per run), fstat per call, g1 = fsync each call, g4 = fsync
+each 4 calls, ordinary close/drain. All Road arms use the joint-best exact
+batched empty native log and grouped exact control transport, scalar MFT
+validation; only separate gated fast arm conditionally omits repeated native
+census. `warm_ns` includes app pwrite/fstat/fsync/drain after mount/open;
+`cold_ns` includes mount/open plus warm; neither includes VM boot. These
+are synthetic workload latencies, not raw sequential disk-bandwidth tests.
+Stock writes native metadata/timestamps, and in this test performs one extra
+flush per run; stock is contextual, not a fully equal durability contract.
+
+**64/64** final ordinary rows (excluding smoke), **48/48** whole-image
+independent native mapping oracle matches on Road, **64/64** independent
+native ntfsprogs named-file/reserve/bitmap + stock native readonly validation,
+**48/48** ordinary fresh Road reopens byte-identical. Fast reopen contains
+zero prior certificate/acks/scans; full mount admission still performed.
+On 16 fast runs: 16 independent full maps (65,536 pages), 16 first warm
+full native census, **624 actual omitted warm census** of 640 potential
+(97.5%); 640 independent exact per-batch member plan comparisons
+(4,096 submitted DATA pages total), 640 checked actual BIO-completion +
+flush publications/ACK, zero mismatches/rejections/observed errors/pending.
+Baseline and shadow each still perform 640 exact warm audits and 640
+device flushes. Stock observed 656 flushes across its 16 runs. The full
+cold admission, home/guard/control checks (all 38 pages per batch) and
+checked fence stay intact.
+
+Warm medians, milliseconds (lower is better):
+
+| cohort | baseline | live shadow | fast NORMAL | stock ntfs3 |
+|---|---:|---:|---:|---:|
+| sparse g1 | 98.597 | 99.373 | 121.207 | 98.763 |
+| dense g1 | 161.715 | 146.574 | **103.699** | 92.994 |
+| sparse g4 | 43.118 | 56.856 | 51.449 | 44.883 |
+| dense g4 | 65.238 | 72.713 | **55.983** | 48.226 |
+
+Cold medians:
+
+| cohort | baseline | live shadow | fast NORMAL | stock ntfs3 |
+|---|---:|---:|---:|---:|
+| sparse g1 | 174.864 | 175.074 | 204.707 | 144.184 |
+| dense g1 | 306.466 | 324.305 | 261.544 | 130.377 |
+| sparse g4 | 116.082 | 144.917 | 139.974 | 84.018 |
+| dense g4 | 251.075 | 230.448 | 199.444 | 84.356 |
+
+Mount/open separately:
+
+| cohort | baseline | live shadow | fast NORMAL | stock ntfs3 |
+|---|---:|---:|---:|---:|
+| sparse g1 | 78.073 | 79.655 | 83.283 | 40.519 |
+| dense g1 | 148.158 | 176.366 | 160.097 | 35.560 |
+| sparse g4 | 75.213 | 84.365 | 84.218 | 39.603 |
+| dense g4 | 186.222 | 164.053 | 143.461 | 36.130 |
+
+Actual warm native census phase elapsed-time median, baseline → fast:
+sparse g1 7.491→0.752 ms; dense g1 52.639→1.509; sparse g4 2.396→0.642;
+dense g4 14.421→1.419. Whole warm guest CPU dense g1 100.744→53.353 ms,
+dense g4 44.529→35.116; sparse g1 48.111→55.645, sparse g4 27.927→34.172.
+Dense g1 warm median latency improves 35.9% and g4 14.2% vs baseline,
+fast wins all **8/8** dense paired trials vs both baseline and live shadow.
+Sparse medians regress 22.9%/19.3% vs baseline (fast wins 1/8 paired);
+no general speed claim. Stock remains ahead in **14/16** matched warm
+pairs; fast warm median latency is 11.5–22.7% worse depending on cohort,
+and all cold paired stock timings are faster. This is a real improvement
+for dense regular data, **not parity**. See per-call pwrite/fsync/drain/
+block timing and paired ratios in the retained JSON.
+
+## Next measurement-driven architectural boundary
+
+The normal contract's major dense cost (repeating full immutable native
+ownership census) is removed, with checked admission and flush preserved.
+Sparse only saved ~2–7 ms of native census per 1 MiB test; first full 4,096
+page map and repeated per-member/identity work plus guest/block scheduling
+can overwhelm that reduction. Measure these phases independently before
+changing them. A bounded extent/range equality resolver could validate
+each complete immutable run and still compare every intended physical
+member against both independent mappings, rather than repeating same Rust
+run lookup for each neighboring page. Preserve exact checks and map/epoch/
+owner binding; do not promote or remove checked flush/home/control proofs.
+Separately profile cold native mount/empty-log/derivation/census and
+retain complete cold admission. These are hypotheses; none was promoted
+or benchmarked in this checkpoint.
+
+## Reproduction and evidence
+
+Use existing pinned signed lab root, exact stage manifests, private TMPDIR,
+`RK_SWAP_MODULES`, `RK_SWAP_QEMU_L`, `RK_SWAP_BIOS`, `POOL_TIMING_LOCK`;
+host nonroot; QEMU TCG no monitoring socket/network, attached disc only
+a fresh 128 MiB regular-file clone. Run `stage.py`, `source_audit.py`,
+the three independent Kbuilds, `admission_guest.py --module FAST`,
+`fault_fast.py --module FAST`, `compare_fast.py --baseline BASELINE
+--shadow SHADOW --fast FAST --density sparse dense --trials 4
+--fsync-group 1` then g4; `mutator_guest.py --module FAST`.
+`collect_evidence.py` checks complete rows, module hashes, full paired
+order/seed consistency and all observed checked counters. See
+`kernel-g1-results.json`, `kernel-g4-results.json`, `kernel-summary.json`,
+`kernel-admission-results.json`, `kernel-eio-results.json`, and
+`kernel-mutator-results.json`. No claims outside this synthetic contract.

@@ -1,0 +1,396 @@
+{
+  "admission_denials": 17,
+  "admissions": 2,
+  "baseline_checked_flushes": 640,
+  "cohorts": [
+    {
+      "density": "sparse",
+      "group": 1,
+      "medians": {
+        "baseline": {
+          "MiB_s_workload": 10.14227754284685,
+          "cold_ms": 174.8641495,
+          "cpu_warm_ms": 48.110925,
+          "drain_ms": 10.2285055,
+          "fsync_total_ms": 80.0036665,
+          "mount_ms": 78.073257,
+          "pwrite_total_ms": 8.071771,
+          "warm_ms": 98.5971835,
+          "warm_ms_all": [
+            85.962691,
+            111.231676,
+            147.182238,
+            81.944344
+          ]
+        },
+        "fast": {
+          "MiB_s_workload": 8.250370937708656,
+          "cold_ms": 204.706891,
+          "cpu_warm_ms": 55.6454035,
+          "drain_ms": 10.914757,
+          "fsync_total_ms": 98.4693385,
+          "mount_ms": 83.2831645,
+          "pwrite_total_ms": 10.3276315,
+          "warm_ms": 121.2066715,
+          "warm_ms_all": [
+            143.184497,
+            143.618607,
+            89.42415,
+            99.228846
+          ]
+        },
+        "ntfs3": {
+          "MiB_s_workload": 10.125286036799219,
+          "cold_ms": 144.183805,
+          "cpu_warm_ms": 35.340407,
+          "drain_ms": 6.979496,
+          "fsync_total_ms": 80.5721605,
+          "mount_ms": 40.518762,
+          "pwrite_total_ms": 10.021637,
+          "warm_ms": 98.762642,
+          "warm_ms_all": [
+            97.959699,
+            99.565585,
+            109.370387,
+            90.562784
+          ]
+        },
+        "shadow": {
+          "MiB_s_workload": 10.063128115928121,
+          "cold_ms": 175.0743235,
+          "cpu_warm_ms": 51.412278,
+          "drain_ms": 9.0070925,
+          "fsync_total_ms": 80.3023425,
+          "mount_ms": 79.6553445,
+          "pwrite_total_ms": 8.0885485,
+          "warm_ms": 99.372679,
+          "warm_ms_all": [
+            92.399674,
+            112.538038,
+            84.492274,
+            106.345684
+          ]
+        }
+      },
+      "paired": {
+        "baseline": {
+          "cold_ratio": 1.1788615356355332,
+          "cold_wins": 1,
+          "warm_ratio": 1.2510481067189039,
+          "warm_wins": 1
+        },
+        "ntfs3": {
+          "cold_ratio": 1.4260075690571665,
+          "cold_wins": 0,
+          "warm_ratio": 1.2690717524690478,
+          "warm_wins": 1
+        },
+        "shadow": {
+          "cold_ratio": 1.0622901148554607,
+          "cold_wins": 1,
+          "warm_ratio": 1.1672745388249917,
+          "warm_wins": 1
+        }
+      },
+      "trials": 4
+    },
+    {
+      "density": "dense",
+      "group": 1,
+      "medians": {
+        "baseline": {
+          "MiB_s_workload": 6.183724560014162,
+          "cold_ms": 306.465658,
+          "cpu_warm_ms": 100.744127,
+          "drain_ms": 10.530805,
+          "fsync_total_ms": 140.4089875,
+          "mount_ms": 148.158288,
+          "pwrite_total_ms": 8.8473595,
+          "warm_ms": 161.7148355,
+          "warm_ms_all": [
+            141.468712,
+            174.561992,
+            148.867679,
+            178.855422
+          ]
+        },
+        "fast": {
+          "MiB_s_workload": 9.643260360291013,
+          "cold_ms": 261.5438885,
+          "cpu_warm_ms": 53.3529795,
+          "drain_ms": 10.4594445,
+          "fsync_total_ms": 82.0528195,
+          "mount_ms": 160.0972505,
+          "pwrite_total_ms": 10.947094,
+          "warm_ms": 103.6993675,
+          "warm_ms_all": [
+            111.443662,
+            95.955073,
+            119.248404,
+            91.315269
+          ]
+        },
+        "ntfs3": {
+          "MiB_s_workload": 10.753416224572668,
+          "cold_ms": 130.3766915,
+          "cpu_warm_ms": 32.623949,
+          "drain_ms": 6.664606,
+          "fsync_total_ms": 77.1591925,
+          "mount_ms": 35.559575,
+          "pwrite_total_ms": 8.4070475,
+          "warm_ms": 92.9937035,
+          "warm_ms_all": [
+            103.283006,
+            91.385675,
+            94.601732,
+            77.561152
+          ]
+        },
+        "shadow": {
+          "MiB_s_workload": 6.822487296093722,
+          "cold_ms": 324.3045165,
+          "cpu_warm_ms": 90.31621,
+          "drain_ms": 9.8758435,
+          "fsync_total_ms": 128.553875,
+          "mount_ms": 176.366265,
+          "pwrite_total_ms": 7.8009385,
+          "warm_ms": 146.5741095,
+          "warm_ms_all": [
+            204.069597,
+            136.558591,
+            144.460458,
+            148.687761
+          ]
+        }
+      },
+      "paired": {
+        "baseline": {
+          "cold_ratio": 0.8595119506014265,
+          "cold_wins": 3,
+          "warm_ratio": 0.6687262146984356,
+          "warm_wins": 4
+        },
+        "ntfs3": {
+          "cold_ratio": 2.084873749667365,
+          "cold_wins": 0,
+          "warm_ratio": 1.1281725621216223,
+          "warm_wins": 0
+        },
+        "shadow": {
+          "cold_ratio": 0.7587460267382791,
+          "cold_wins": 4,
+          "warm_ratio": 0.6584035415089079,
+          "warm_wins": 4
+        }
+      },
+      "trials": 4
+    },
+    {
+      "density": "sparse",
+      "group": 4,
+      "medians": {
+        "baseline": {
+          "MiB_s_workload": 23.19233168745086,
+          "cold_ms": 116.082309,
+          "cpu_warm_ms": 27.9274145,
+          "drain_ms": 8.193279,
+          "fsync_total_ms": 29.078326,
+          "mount_ms": 75.2132065,
+          "pwrite_total_ms": 5.853,
+          "warm_ms": 43.1177,
+          "warm_ms_all": [
+            41.979802,
+            44.255598,
+            49.046525,
+            39.758403
+          ]
+        },
+        "fast": {
+          "MiB_s_workload": 19.436817815071933,
+          "cold_ms": 139.9736325,
+          "cpu_warm_ms": 34.172067,
+          "drain_ms": 8.5574805,
+          "fsync_total_ms": 33.853442,
+          "mount_ms": 84.2182005,
+          "pwrite_total_ms": 8.6068,
+          "warm_ms": 51.448751,
+          "warm_ms_all": [
+            59.359737,
+            50.746375,
+            52.151127,
+            42.980677
+          ]
+        },
+        "ntfs3": {
+          "MiB_s_workload": 22.280208445163733,
+          "cold_ms": 84.0179375,
+          "cpu_warm_ms": 22.6708585,
+          "drain_ms": 6.7699895,
+          "fsync_total_ms": 28.8937785,
+          "mount_ms": 39.602788,
+          "pwrite_total_ms": 8.1374155,
+          "warm_ms": 44.8828835,
+          "warm_ms_all": [
+            53.900665,
+            43.820172,
+            45.945595,
+            40.960167
+          ]
+        },
+        "shadow": {
+          "MiB_s_workload": 17.588351389652125,
+          "cold_ms": 144.9168345,
+          "cpu_warm_ms": 36.459563,
+          "drain_ms": 9.570515,
+          "fsync_total_ms": 37.539797,
+          "mount_ms": 84.36454,
+          "pwrite_total_ms": 8.905271,
+          "warm_ms": 56.855812,
+          "warm_ms_all": [
+            53.273027,
+            67.432132,
+            50.055176,
+            60.438597
+          ]
+        }
+      },
+      "paired": {
+        "baseline": {
+          "cold_ratio": 1.1191498863461744,
+          "cold_wins": 1,
+          "warm_ratio": 1.1138560177490808,
+          "warm_wins": 0
+        },
+        "ntfs3": {
+          "cold_ratio": 1.4971747988352664,
+          "cold_wins": 0,
+          "warm_ratio": 1.1181714225661232,
+          "warm_wins": 0
+        },
+        "shadow": {
+          "cold_ratio": 1.027813179511181,
+          "cold_wins": 2,
+          "warm_ratio": 0.8972138091425828,
+          "warm_wins": 2
+        }
+      },
+      "trials": 4
+    },
+    {
+      "density": "dense",
+      "group": 4,
+      "medians": {
+        "baseline": {
+          "MiB_s_workload": 15.328564131627452,
+          "cold_ms": 251.074972,
+          "cpu_warm_ms": 44.5289505,
+          "drain_ms": 10.1371535,
+          "fsync_total_ms": 46.5697895,
+          "mount_ms": 186.222102,
+          "pwrite_total_ms": 7.1708385,
+          "warm_ms": 65.2376825,
+          "warm_ms_all": [
+            59.549454,
+            58.779829,
+            87.177637,
+            70.925911
+          ]
+        },
+        "fast": {
+          "MiB_s_workload": 17.862577705897177,
+          "cold_ms": 199.443877,
+          "cpu_warm_ms": 35.1162685,
+          "drain_ms": 9.8585285,
+          "fsync_total_ms": 35.004122,
+          "mount_ms": 143.4609155,
+          "pwrite_total_ms": 8.7348685,
+          "warm_ms": 55.9829615,
+          "warm_ms_all": [
+            46.455372,
+            56.592056,
+            58.411967,
+            55.373867
+          ]
+        },
+        "ntfs3": {
+          "MiB_s_workload": 20.735828714755804,
+          "cold_ms": 84.355577,
+          "cpu_warm_ms": 25.6582145,
+          "drain_ms": 7.0707775,
+          "fsync_total_ms": 32.2667185,
+          "mount_ms": 36.12987,
+          "pwrite_total_ms": 8.4913835,
+          "warm_ms": 48.225707,
+          "warm_ms_all": [
+            76.280903,
+            49.76101,
+            42.224404,
+            46.690404
+          ]
+        },
+        "shadow": {
+          "MiB_s_workload": 13.752726770327662,
+          "cold_ms": 230.4484395,
+          "cpu_warm_ms": 47.4047615,
+          "drain_ms": 13.228929,
+          "fsync_total_ms": 47.120364,
+          "mount_ms": 164.0528025,
+          "pwrite_total_ms": 6.7697455,
+          "warm_ms": 72.712853,
+          "warm_ms_all": [
+            61.006922,
+            71.784352,
+            77.098814,
+            73.641354
+          ]
+        }
+      },
+      "paired": {
+        "baseline": {
+          "cold_ratio": 0.8251980084313418,
+          "cold_wins": 4,
+          "warm_ratio": 0.7804212352080776,
+          "warm_wins": 4
+        },
+        "ntfs3": {
+          "cold_ratio": 2.3625533478139014,
+          "cold_wins": 0,
+          "warm_ratio": 1.1616283421298488,
+          "warm_wins": 1
+        },
+        "shadow": {
+          "cold_ratio": 0.8714522653252355,
+          "cold_wins": 4,
+          "warm_ratio": 0.7595508908502526,
+          "warm_wins": 4
+        }
+      },
+      "trials": 4
+    }
+  ],
+  "fast_ack": 640,
+  "fast_actual_checked_flushes": 640,
+  "fast_full_warm_census": 16,
+  "fast_map_pages": 65536,
+  "fast_maps": 16,
+  "fast_omitted_warm_census": 624,
+  "fast_per_batch_comparisons": 640,
+  "fast_rows": 16,
+  "final_module_sha256": {
+    "baseline": "74eb5a245442568adf4af1195e55dc3a700658b7aaea5e8a14496b4e92f62322",
+    "fast": "552c05be320f453b997b6e3c5bf0cb365098e5d808b0432ae5ff9e77783b81d2",
+    "shadow": "e12a2d50766d56af442719274def93ed8d63e3bc329e1257a65b3abdd8513e4b"
+  },
+  "native_readonly": 64,
+  "ordinary_eio_cases": 10,
+  "qualified_mutator_denials": 30,
+  "qualified_mutator_guests": 2,
+  "road_full_image": 48,
+  "road_reopens": 48,
+  "rows": 64,
+  "shadow_checked_flushes": 640,
+  "signed_package_bytes": 630305412,
+  "signed_packages": 151,
+  "stage_manifest_sha256": "88ba21c0c978947121e71534e45d624bbe020a03230cb541cb788ef1f4531ada",
+  "stock_observed_flushes": 656
+}

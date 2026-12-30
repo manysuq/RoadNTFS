@@ -71,7 +71,9 @@ All QEMU tests accept only fresh enclosed regular-file clones using the
 signed pinned lab. `admission_guest.py` checks refusal and no-data-write
 activation with identical whole images; `fault_fast.py` checks real ordinary
 completion/fence errors before and after qualification and an observed read
-error afterwards; `compare_fast.py` uses identical independent native
+error afterwards; `mutator_guest.py` additionally runs real VFS metadata/resize/
+allocation/mmap/unaligned-write refusals between two qualified DATA
+publications with whole-image verification; `compare_fast.py` uses identical independent native
 prepared clones, four counterbalanced arms and actual grouped fsync with
 full raw Road image equality, native ntfsprogs + stock read-only verification
 and fresh Road reopens. Stock NTFS3 may change timestamps/native metadata:
