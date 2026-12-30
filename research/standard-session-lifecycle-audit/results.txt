@@ -1,0 +1,53 @@
+PASS exact pinned shadow staged source manifest: 54 files
+PASS explicit synthetic Standard/shadow flags, strict and fast rejected: vfs.c:6739
+PASS normal mount creates parser before complete native checks and setup: vfs.c:6353
+PASS no journal or redo in qualified synthetic mount: standard_kernel.h:150
+PASS nonjournal setup refuses recovery marker rather than attaching: vfs.c:6172
+PASS new inode binds exact parser allocation/epoch and frees failed init: vfs.c:897
+PASS existing inode sequence checks; no writable large-folio mapping: vfs.c:993
+PASS Rust cache construction owns supplied bounded allocation: parser.rs:5243
+PASS Rust cached resolver borrows raw header; C allocation length is a prerequisite: parser.rs:5168
+PASS Rust per-page cached allocator has no live disk IO or caller length: parser.rs:7920
+PASS Rust ordinary native audit rejects lists/reparse points in writer records: parser.rs:603
+PASS reader-only list can enter cached reader creation: parser.rs:2887
+PASS cached run lookup is binary search, not full fresh native record: parser.rs:325
+PASS native origin constructed from fixed MFT roots and exact bounded basis: guest_swap_rust.rs:674
+PASS full Rust audit protects target/reserve/control/bitmap/MFT and all used records: guest_swap_rust.rs:290
+PASS live Rust exact census invalidates first and checks full context/current bytes: guest_swap_rust.rs:611
+PASS live exact cache hit requires full live MFT and both current bitmap bytes: guest_swap_rust.rs:530
+PASS C Standard rejects replacement census rather than resurrecting authority: guest_swap_kernel.h:146
+PASS target typed mapping binds inode, sequence, parser byte size and epoch: guest_swap_kernel.h:340
+PASS VFS write and WB dispatch only to Standard typed routes: vfs.c:4447
+PASS write admission pins target inode, releases mount lock before dirty folio waits: guest_swap_kernel.h:480
+PASS no writable mmap or splice path: vfs.c:5802
+PASS file operations lack splice_write/fallocate/ioctl/direct_write: vfs.c:5809
+PASS namespace mutation requires absent journal rntfs_create_entry: vfs.c:5096
+PASS namespace mutation requires absent journal rntfs_namespace_edit: vfs.c:5236
+PASS namespace mutation requires absent journal rntfs_hardlink_edit: vfs.c:5394
+PASS setattr/resize/time mutation requires absent journal: vfs.c:4632
+PASS write_begin waits for borrowed source WB while folio locked: vfs.c:4735
+PASS Standard freezes native SI; generic pagecache dirtying remains volatile: vfs.c:4783
+PASS read/refill cannot mutate borrowed writeback folio: vfs.c:4667
+PASS writepages retains parser identity and folio WB ref under shared batch lock: vfs.c:4996
+PASS WB commit dispatch no legacy redo even after typed_ready clears: vfs.c:4890
+PASS typed commit checks owner, captured parser, folio WB, clean and exact current batch: guest_swap_kernel.h:859
+PASS old/live audit still dominates every shadow submit: standard_kernel.h:197
+PASS expected complete shadow page map uses two independent range resolvers: session_kernel.h:58
+PASS lower sink pins coherent buffers, copies borrowed source, drains all BIOs: pool_map.h:112
+PASS borrowed source WB refs end only after commit outcome: vfs.c:4823
+PASS checked application fsync waits range and observes mount failure: vfs.c:4556
+PASS writeback failure invalidates shadow and records mapping+super errseq: vfs.c:4832
+PASS mount failure latch revokes prospective gate before failed bit: vfs.c:2994
+PASS shutdown syncs, then revokes gate, closes admission, drops pin: standard_kernel.h:243
+PASS freeze rejects live typed writer: vfs.c:6055
+PASS reconfigure rejects: vfs.c:6699
+PASS inode eviction final pagecache teardown before parser free: vfs.c:5961
+PASS alternate lower sink denied rntfs_write_block: vfs.c:1615
+PASS alternate lower sink denied rntfs_write_disk_raw: vfs.c:1652
+PASS alternate lower sink denied rntfs_write_disk_batch: vfs.c:1668
+PASS alternate lower sink denied rntfs_write_redo_record: vfs.c:1924
+PASS alternate lower sink denied rntfs_write_redo_spans: vfs.c:1956
+PASS alternate lower sink denied rntfs_write_redo_marker_fua: vfs.c:2074
+PASS retained non-Standard mutator changes parser IN PLACE without pointer change (unreachable in typed Standard dispatcher): guest_swap_kernel.h:623
+OBSERVED direct write_failed setters in retained vfs.c (not proven all reachable): 2254,2321,2387,2455,2523,2583,2647,2713,2771,2816,2859,2955,2963,2997,3531,3542,4621,5180,5189,5197,5367,5421
+PASS source-only lifecycle anchors; no kernel build/runtime or fast-path proof
