@@ -166,3 +166,133 @@ with EOPNOTSUPP. The new refault test asserts this refusal and unchanged
 readback before constructing an explicit full-page replacement; no
 expanded write authority is intended. Preserve the failed harness logs
 with final evidence.
+
+## Final synthetic qualification, same exact module
+
+* 18,432 shared range checks **each** Pi arm64 and lab x86-64 with UBSAN.
+  Exact signed Arch 7.3.8 Kbuild, source manifest and module above;
+  no new direct frame diagnostics. No lockdep kernel or physical-device
+  runtime claim.
+* **12/12** actual sparse/dense admission and data/cache coherence
+  cases. No-write admission + invalid fast mount opt-in + missing fast
+  module opt-in per density left all 128MiB unchanged. In each density,
+  file refault after direct write and repeat (3 actual fill_reads),
+  unaligned 73-byte write is refused unchanged, then explicit full page
+  replacement correct. Actual held raw O_RDONLY opener caused exactly
+  one `openers` fallback; separately a raw buffered read then closed FD
+  left pagecache with only the mount opener and caused exactly one
+  `cache` fallback. Both used the existing coherent sink, checked
+  fsync, raw buffered pread after ACK saw new exact bytes, file refault,
+  independent whole-image oracle, native RO + Standard reopen passed.
+  Across six data cases: eight direct and four exact fallback batches;
+  no postcondition/failure; unchanged metadata. No broad partition,
+  hotplug, dynamic lock contention or malicious-kernel qualification.
+* **10/10** actual direct-route ordinary EIO cases (write/flush before
+  first ACK and after prior qualified ACK, plus read after qualification,
+  both densities). All 14 selected direct batches drained; selected
+  88 pages. Four injected write errors fail direct completion; four
+  injected checked flush errors occur after successful DATA completions
+  but never ACK failed group. Later read EIO immediately latches.
+  Every failed fsync and next write returns EIO; independent exact
+  allowed DATA subset and native RO verify unchanged allocation and
+  metadata. Successful prior groups survive. NOT a cut/crash or atomic
+  guarantee.
+* **13/13** repeated actual cold scalar/wave/shadow admission, deliberate
+  scratch-only byte mismatch, incompatible flags, and targeted cold
+  MFT read EIO on this same direct-enabled binary. Whole 128MiB image
+  unchanged in every case; zero direct submissions/ACKs on admissions.
+* Two initial smoke rows plus 72 final matrix rows, 12 coherence,
+  10 EIO and 13 cold = **109 verified synthetic rows** overall.
+  The two original harness expectation/refusal logs are also retained;
+  the module/guards were never changed to satisfy those tests.
+
+## Same-stage counterbalanced performance matrix (72/72)
+
+The coherent/direct arms use the **same compiled module**, flags differ
+ONLY by `standard_direct_folio=1`; same cold wave, fixed DATA NORMAL
+contract and exact checked guards. Stock is contextual (ordinary native
+metadata/timestamps differ). Three rotating triples per density and
+workload, same independent raw seed per tested triple, no excluded
+outliers. Exact 48 Road whole-image/native/RO/reopen and 24 stock
+native/read-only checks; all checked fence/device flush counters. TCG
+2 vCPU/512MiB synthetic VM. Warm wall time includes all ordinary pwrite,
+application fsync and final drain; cold adds mount. These are aggregate
+workloads, not device latency or a physical SSD benchmark.
+
+| Work (bytes / app fsync interval) | Density | Coherent warm ms | Direct warm ms | Stock warm ms | Direct wins vs coherent / stock |
+|---|---|---:|---:|---:|---:|
+| 16MiB / 1MiB (g8) | sparse | 272.271 | 196.966 | 152.923 | 3/3 / 0/3 |
+| 16MiB / 1MiB (g8) | dense | 252.460 | 194.044 | 145.575 | 2/3 / 1/3 |
+| 16MiB / 16MiB (g128) | sparse | 229.721 | 139.504 | 90.896 | 3/3 / 0/3 |
+| 16MiB / 16MiB (g128) | dense | 216.347 | 133.167 | 91.829 | 3/3 / 0/3 |
+| 1MiB / 16KiB (g1) | sparse | 73.014 | 80.706 | 72.024 | 1/3 / 1/3 |
+| 1MiB / 16KiB (g1) | dense | 95.216 | 81.964 | 121.140 | 2/3 / 2/3 |
+| 1MiB / 64KiB (g4) | sparse | 45.196 | 42.317 | 50.462 | 3/3 / 3/3 |
+| 1MiB / 64KiB (g4) | dense | 55.773 | 55.175 | 44.650 | 1/3 / 0/3 |
+
+| Work | Density | Coherent cold ms | Direct cold ms | Stock cold ms | Coherent fsync total ms | Direct fsync total ms |
+|---|---|---:|---:|---:|---:|---:|
+| g8 | sparse | 358.611 | 297.594 | 195.914 | 170.888 | 57.211 |
+| g8 | dense | 340.566 | 284.126 | 184.034 | 153.878 | 62.077 |
+| g128 | sparse | 293.891 | 202.180 | 120.416 | 93.219 | 28.812 |
+| g128 | dense | 293.586 | 207.370 | 122.512 | 90.058 | 29.103 |
+| g1 | sparse | 134.965 | 155.575 | 105.183 | 56.821 | 58.364 |
+| g1 | dense | 193.523 | 168.750 | 169.410 | 75.578 | 63.670 |
+| g4 | sparse | 112.355 | 109.858 | 82.996 | 28.897 | 26.649 |
+| g4 | dense | 168.005 | 177.410 | 77.736 | 34.678 | 33.814 |
+
+All columns are independent medians; phase medians need not sum to
+median wall time. Full per-row mount, pwrite, fsync, drain, CPU and
+actual block counters in compact JSON, full individual syscall timings
+and serial output in archive. Large workload 128 x 128KiB ordinary
+writes, small workload 64 x 16KiB nonadjacent/revisit ordinary writes;
+no compare across different fsync contracts. All direct rows actual
+**588/588 selected and drained, 52,224 pages, 840 BIOs, 588 actual
+checked device flushes and gate ACKs**, zero fallback/fail/post_fail.
+The g128 one app fsync has two 2,048-page internal batches and two
+checked flushes; never claim it was just one hardware flush. No change
+to the original source WB refs/fence/publication. No route merely
+measured a fake/dry-run or a cache-only acknowledgement.
+
+### Interpretation and decision
+
+* Large fixed DATA warm median **−23.1–39.3%** vs coherent on the same
+  module, direct won **11/12** large paired comparisons. The prior
+  large cache-copy pathology independently recurred: g128 coherent
+  787.47 / 790.00 ms, of which app fsync 652.79 / 655.32 ms, while
+  corresponding direct 104.79 / 104.29 ms. All six g128 direct app
+  fsync times 28.58–30.10ms without removing either checked flush.
+  The isolated dense g8 direct 505.66ms row (pwrite 386.64ms, not this
+  removed cache-copy phase) is retained; no selective exclusions.
+* Direct is NOT generally faster than ntfs3. Across all 24 paired
+  comparison points direct beat coherent 18/24 and stock 7/24. Large
+  direct remains ~29–53% slower than stock median. Small sparse g4
+  does beat stock all 3 paired warm trials; small g1 sparse is slower
+  than coherent and stock, small dense g1 stock has very high variance
+  (64.16/121.14/283.18ms), dense g4 near old coherent and stock ahead.
+  Do not call this parity. Stock also differs in mount/timestamp
+  semantics; no inference to a real NVMe or Windows NTFS.
+* Preserve this separate opt-in candidate and reversible old coherent
+  route. **Do not promote to default** or characterize as strict/full
+  protection. Existing NORMAL no-outside-raw/metadata-writers
+  assumption, fixed allocated DATA contract and checked durability
+  fences are still exactly what was tested. No power-loss recovery,
+  physical-device support or lockdep claim. No superficial threshold
+  guess for small groups: mixed evidence. Remaining g128 pwrite
+  aggregate CPU/wall overhead is material (direct 90.87–99.32ms
+  medians, stock 59.59–61.59ms); direct's current gain principally
+  eliminates bdev refs/copy/failing slow path, not all VFS/user-copy
+  overhead. Next independently measure Standard cold/warm reads; only
+  pursue a bounded synchronous read wave if that profile warrants it.
+
+## Durable artifacts
+
+* `results.json` (237262 bytes), exact Pi/lab SHA-256
+  `415a7fee26483b62d18d7fc1c043c733e58e9c28657cdd6336b67dbb2b2cd436`.
+* Raw evidence archive `RoadNTFS-107-direct-folio-evidence.tar.zst`
+  (218168 bytes), SHA-256
+  `df5ba5aa1a53d4e84279b43dd3eb9b9b6f37d4b413799e7e248750e4a1ce37a7`,
+  Library ID `libfile_fde3_f-f725ff1b77388191937ee390f71685a4_7fcb90b2e6a8819190102869daee5a3b`.
+  Includes all raw serial/syscall data, both earlier harness expectation
+  correction logs, Kbuild output, exact stage manifest, signed lab
+  manifest and authored harnesses. No private device data.
