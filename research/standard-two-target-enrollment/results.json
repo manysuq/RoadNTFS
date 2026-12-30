@@ -1,0 +1,36 @@
+{
+  "actual_native_tests_old_new": [
+    16,
+    16
+  ],
+  "results": {
+    "bad-control": {
+      "separately_pinned_noncanonical_refused": true,
+      "write_callbacks": 0
+    },
+    "bad-enrollment": {
+      "separately_pinned_noncanonical_refused": true,
+      "write_callbacks": 0
+    },
+    "interleaved": {
+      "collision_lcn": 23,
+      "full_enrolled_facts_passed": true,
+      "refused": true,
+      "write_callbacks": 0
+    },
+    "parents-first": {
+      "actual_cached_map_pages": 10240,
+      "actual_parser_origin_pairs": 2,
+      "alias_current_adapter_and_cancel_refusals": true,
+      "allocated_clusters": 10925,
+      "bad_external_pins": 2,
+      "native_seed_groups": 616,
+      "native_successors_compared": 7,
+      "private_const_lifecycle": true,
+      "write_callbacks": 0
+    }
+  },
+  "rust": "rustc 1.90.0 (1159e78c4 2025-09-14)",
+  "scope": "actual native initial enrollment + actual Rust parser + off-stack FFI + pure C adapter, host-only private candidate, no writer or QEMU",
+  "single_target_root_exact_epochs": 2
+}
