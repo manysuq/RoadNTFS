@@ -25,6 +25,7 @@ def exact_image(seed,runs,want):
 def run(args):
     assert os.geteuid()!=0 and args.module.is_file()and not args.module.is_symlink() and args.trials>0
     assert not args.census_plan or args.candidate_module is not None
+    assert not args.validation_mode or (args.census_plan and args.candidate_module is not None)
     ko=args.module.read_bytes();k=Path(os.environ['RK_SWAP_MODULES'])
     binaries={'standard':ko}
     if args.candidate_module is not None:
@@ -38,8 +39,14 @@ def run(args):
             nonlocal source
             assert source.count(a)==1,(a,source.count(a));source=source.replace(a,b)
         start=source.index(' else module("/rust_ntfs.ko",');end=source.index(' int entropy=',start)
-        source=source[:start]+''' else module("/rust_ntfs.ko","standard_data_only=1 joint_s_layout=2 extent_submit=1 borrow_folios=1 census_mode=2 s_window_pages=2048");
-'''+source[end:]
+        base_opts='standard_data_only=1 joint_s_layout=2 extent_submit=1 borrow_folios=1 census_mode=2 s_window_pages=2048'
+        if args.validation_mode:
+            extra={'transport':'standard_grouped=1','log':'standard_log_batch=1',
+                   'both':'standard_grouped=1 standard_log_batch=1',
+                   'shadow':'standard_grouped=1 standard_log_batch=1 standard_validation_shadow=1'}[args.validation_mode]
+            source=source[:start]+f' else module("/rust_ntfs.ko",access("/validation_candidate",F_OK)==0?"{base_opts} {extra}":"{base_opts}");\n'+source[end:]
+        else:
+            source=source[:start]+f' else module("/rust_ntfs.ko","{base_opts}");\n'+source[end:]
         sub('stock?"iocharset=utf8":"experimental_overwrite"','stock?"iocharset=utf8":"standard_data_only"')
         sub('stock?"ntfs3":"rustntfs"','stock?"ntfs3":"rntfsstdlab"')
         # Only the app's acknowledgement boundary changes, identically in
@@ -56,6 +63,9 @@ def run(args):
   str=msgs;''')
         if args.census_plan:
             sub(anchor,anchor+'''\n  if((str=strstr(str,"STANDARD_CENSUS_PLAN "))!=NULL){char *e=strchr(str,'\\n');ck(e!=NULL,"census plan");printf("MATCH_PLAN %.*s\\n",(int)(e-str),str);}
+  str=msgs;''')
+        if args.validation_mode:
+            sub(anchor,anchor+'''\n  if((str=strstr(str,"STANDARD_VALIDATION "))!=NULL){char *e=strchr(str,'\\n');ck(e!=NULL,"validation summary");printf("MATCH_VALIDATION %.*s\\n",(int)(e-str),str);}
   str=msgs;''')
         prefix,source=attach((rg.HERE/'range_bench_init.c').read_text().split('int main(void)')[0],source)
         exe=sm.cc(z,'guest',prefix+'\n'+source)
@@ -88,6 +98,7 @@ def run(args):
                     entries=[('dev',0o40755,b'',0,0),('dev/console',0o20600,b'',5,1),('mnt',0o40755,b'',0,0),('proc',0o40755,b'',0,0),('init',0o100755,exe,0,0)]
                     for flag in ('small','revisit','entropy'):entries.append((flag,0o100400,b'1',0,0))
                     if args.fsync_group==4:entries.append(('group4',0o100400,b'1',0,0))
+                    if args.validation_mode and mode=='candidate':entries.append(('validation_candidate',0o100400,b'1',0,0))
                     entries+=native_modules if mode=='ntfs3'else [('rust_ntfs.ko',0o100400,binaries[mode],0,0),('roadntfs-test-pin',0o100400,f['regpin'],0,0)]
                     rd=w/'writer.gz';rd.write_bytes(rg.typed.newc(entries))
                     with open(os.environ['POOL_TIMING_LOCK'],'a')as lk:
@@ -129,7 +140,7 @@ def run(args):
                              seed_sha256=sm.sha(seed),module_sha256=sm.sha(native_modules[-1][2] if mode=='ntfs3'else binaries[mode]),
                              guest_sha256=sm.sha(exe),pwrite_ns=[j[1]for j in measured],fsync_ns=fs,
                              counters=counters,**io)
-                    if args.census_plan and mode=='candidate':
+                    if args.census_plan and (mode=='candidate' or (args.validation_mode and mode=='standard')):
                         found=re.findall(r'MATCH_PLAN STANDARD_CENSUS_PLAN ([^\r\n]+)',log)
                         assert len(found)==1,found
                         plan={key:int(value)for key,value in re.findall(r'(\w+)=(\d+)',found[0])}
@@ -137,6 +148,29 @@ def run(args):
                         assert plan['groups']==(plan['records']+3)//4 and 0<plan['spans']<=plan['groups']<=1024
                         assert plan['bytes']==4096+16+1024*24
                         row['census_plan']=plan
+                    if args.validation_mode:
+                        found=re.findall(r'MATCH_VALIDATION STANDARD_VALIDATION ([^\r\n]+)',log)
+                        if mode=='candidate':
+                            assert len(found)==1,found
+                            vd={key:int(value)for key,value in re.findall(r'(\w+)=(\d+)',found[0])}
+                            grouped=args.validation_mode in ('transport','both','shadow')
+                            logbatch=args.validation_mode in ('log','both','shadow')
+                            assert vd['grouped']==int(grouped) and vd['log_batch']==int(logbatch) and vd['shadow']==int(args.validation_mode=='shadow')
+                            assert vd['log_ns']>0 and vd['census_ns']>0
+                            if logbatch:assert vd['log_pages']==len(base_log)//B and vd['log_batches']==len(base_log)//(32*B)==16
+                            else:assert vd['log_pages']==vd['log_batches']==0
+                            assert vd['calls']==vd['hits']==counters['batches'] and vd['full']==0
+                            mft_at=nt.get(seed,48,'Q')*B;mr=nt.rec_decode(seed[mft_at:mft_at+1024],512)
+                            records=nt.get(mr,nt.data(mr)[0]+48,'Q')//1024
+                            assert records==row['census_plan']['records']
+                            assert vd['bytes']==(records*1024+4096+(records+7)//8+(len(seed)//B+7)//8)*vd['calls']
+                            assert vd['context_bytes']==4096*vd['hits']
+                            if grouped:
+                                assert vd['spans'] and vd['batches'] and vd['pages']==vd['native_blocks']==vd['hot']+vd['fallback']
+                                assert vd['spans']%vd['calls']==0 and vd['spans']//vd['calls']<=row['census_plan']['spans']
+                            else:assert vd['spans']==vd['pages']==vd['hot']==vd['fallback']==vd['batches']==0
+                            row['validation']=vd
+                        else:assert not found
                     if args.phase_profile and mode!='ntfs3':
                         def phase(kind,keys):
                             match=re.findall(r'MATCH_PHASE STANDARD_PHASE_'+kind+r' ([^\r\n]+)',log)
@@ -160,4 +194,5 @@ if __name__=='__main__':
     p.add_argument('--candidate-module',type=Path,help='Optional independently built Standard-only module; triple rotation on identical clone seed')
     p.add_argument('--phase-profile',action='store_true',help='Require diagnostic phase reports from separately instrumented Standard module(s)')
     p.add_argument('--census-plan',action='store_true',help='Require immutable census plan report from the candidate module')
+    p.add_argument('--validation-mode',choices=['transport','log','both','shadow'],help='Separately staged #74 coherent transport/log options on candidate only')
     print('STANDARD_CLEAN_PASS rows='+str(len(run(p.parse_args()))))

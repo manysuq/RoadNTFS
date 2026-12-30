@@ -37,7 +37,15 @@ def main(a):
     vs,rs=rg.payload();v=vs[0];r=rs[:2048*B]
     with tempfile.TemporaryDirectory(prefix='rntfs-grouped-eio-')as tmp:
         z=Path(tmp);native=sm.stock_init(z);exe=z/'pid1'
-        subprocess.run(['cc','-static','-O2','-Wall','-Wextra','-Werror',str(H/'fault_guest.c'),'-o',str(exe)],check=True)
+        source=H/'fault_guest.c'
+        if a.validation_both:
+            text=source.read_text()
+            old='s_window_pages=2048"';assert text.count(old)==1
+            text=text.replace(old,'s_window_pages=2048 standard_grouped=1 standard_log_batch=1"')
+            old='"STANDARD_SUMMARY ",'
+            assert text.count(old)==1;text=text.replace(old,'"STANDARD_SUMMARY ","STANDARD_VALIDATION ",')
+            source=z/'fault-validation.c';source.write_text(text)
+        subprocess.run(['cc','-static','-O2','-Wall','-Wextra','-Werror',str(source),'-o',str(exe)],check=True)
         for density in a.density:
             d=z/density;d.mkdir();f=sm.gate.prep(d,True,[v]*3,r,0,bystanders=1024 if density=='dense'else 0)
             img=f['image'];seed=img.read_bytes();assert len(seed)==128<<20
@@ -72,10 +80,18 @@ def main(a):
                     assert nt.cli('ntfscat',str(im),'/'+name)==val
                 native_rd=rg.typed.native_init(w,k,native,[bytes(actual),r]);rg.base.runvm(k,im,native_rd,readonly=True)
                 assert im.read_bytes()==raw
-                print('GROUP_FAULT_ROW '+json.dumps(dict(density=density,mode=mode,errors=result,summary=ss,changed=changes,only_intended_data=True,native_readonly=True)),flush=True)
+                row=dict(density=density,mode=mode,errors=result,summary=ss,changed=changes,only_intended_data=True,native_readonly=True)
+                if a.validation_both:
+                    vd=fields(log,'STANDARD_VALIDATION')
+                    assert vd['grouped']==vd['log_batch']==1 and vd['shadow']==0
+                    assert vd['log_pages']==512 and vd['log_batches']==16 and vd['calls']==vd['hits']==1 and vd['full']==0
+                    assert vd['context_bytes']==4096 and vd['pages']==vd['native_blocks']==vd['hot']+vd['fallback'] and vd['spans']>0
+                    row['validation']=vd;row['module_sha256']=hashlib.sha256(ko).hexdigest()
+                print('GROUP_FAULT_ROW '+json.dumps(row),flush=True)
     print('GROUP_FAULT_PASS',flush=True)
 if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__);p.add_argument('--module',type=Path,required=True)
     p.add_argument('--density',choices=['sparse','dense'],nargs='+',default=['sparse','dense'])
+    p.add_argument('--validation-both',action='store_true',help='Use both the independently tested exact census transport and empty-log verification flags')
     main(p.parse_args())
 
