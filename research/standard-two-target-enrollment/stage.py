@@ -166,6 +166,8 @@ def stage(out):
     # Explicit bounded cursor replaces recursive native I30 traversal.
     subprocess.run(['patch','--batch','--forward','--fuzz=0','-s','-p1','-i',str(H/'native-index-cursor.patch')],cwd=out,check=True)
     assert hashlib.sha256(parser.read_bytes()).hexdigest()=='2449423ce2317f45c719df39c9700bce3fba50293bced6dacabee5548652ec47'
+    parser.write_text(parser.read_text()+'\n#[cfg(any(st2_host,st2_snapshot))] mod st2_seed_input;\n')
+    (out/'st2_seed_input.rs').write_text((H/'seed_input.rs').read_text())
     vfs=out/'vfs.c'
     text=vfs.read_text()
     include='#include "guest_swap_kernel.h"'

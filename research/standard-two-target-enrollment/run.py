@@ -111,6 +111,14 @@ def main():
         subprocess.run(['ar','rcs',str(d/'libst2adapter.a'),str(obj)],check=True)
         # Production-like typecheck without host lifecycle publication API.
         subprocess.run([rust,*flags,'--crate-type','rlib','--emit=metadata',str(s/'parser.rs'),'-o',str(d/'parser.rmeta')],check=True)
+        # Actual parser in a distinct report-only process. Source handle is
+        # closed after capture; the CPU phase has no old E2 owner symbols.
+        frozen_source=s/'snapshot_parser.rs'
+        frozen_source.write_text((s/'parser.rs').read_text()+'\n'+(H/'frozen_ro.rs').read_text())
+        frozen=d/'frozen-ro'
+        subprocess.run([rust,*flags,'--cfg','st2_snapshot',str(frozen_source),'-o',str(frozen)],check=True)
+        symbols={line.split()[-1] for line in subprocess.check_output(['nm','--defined-only',frozen],text=True).splitlines() if line.split()}
+        assert 'rntfs_st2_verify_ro' in symbols and not any('rntfs_st2_'+n in symbols for n in ('init','release','prepare','borrow','map','offer'))
         # Same actual parser, read-only host callbacks and pure C adapter.
         p=s/'parser.rs';p.write_text(p.read_text()+'\n'+(H/'host.rs').read_text())
         exe=d/'host';subprocess.run([rust,*flags,'--cfg','st2_host','-L','native='+str(d),'-l','static=st2adapter',str(p),'-o',str(exe)],check=True)
@@ -124,7 +132,24 @@ def main():
                 ri,ro=old.root_probe(v,reserve,roots,up);r=d/'root-input';r.write_bytes(ri)
                 assert subprocess.check_output([baseline/'root',r])==subprocess.check_output([s/'root',r])==ro
                 ref.write_bytes(oracle(v,ts,ls,pages,parents,up))
+            expected=dict(groups=len(ls),allocated=len(v.owned),
+                target=[v.file_group(t['ino'])for t in ts],parent=[v.file_group(t['parent'])for t in ts],
+                leaf=[t['leaf']for t in ts])
             del v
+            qf=subprocess.run([frozen,img,seed,pin,epin],capture_output=True,text=True)
+            if mode=='parents-first':
+                assert qf.returncode==0,qf.stderr
+                observed=json.loads(qf.stdout)
+                assert all(observed[k]==value for k,value in expected.items()),(observed,expected)
+                assert observed['verified_groups']==len(ls) and observed['captured_bytes']==len(ls)*P
+                assert not any(observed[x] for x in ('out_of_set','forbidden_callback','hash_unknown'))
+                result['frozen-readonly']=observed
+                wrong='0'*64 if pin!='0'*64 else '1'*64
+                denied=subprocess.run([frozen,img,seed,wrong,epin],capture_output=True,text=True)
+                assert denied.returncode==1 and 'seed pin or identity' in denied.stderr
+            else:
+                assert qf.returncode==1 and 'rc=-129' in qf.stderr and 'out_of_set=0 forbidden_callback=0 hash_unknown=0' in qf.stderr,qf.stderr
+            assert hashlib.sha256(img.read_bytes()).digest()==original
             o=subprocess.check_output([exe,img,seed,pin,epin,mode,ref],text=True);result[mode]=json.loads(o)
             assert hashlib.sha256(img.read_bytes()).digest()==original
             if mode=='parents-first':

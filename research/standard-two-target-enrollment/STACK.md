@@ -239,3 +239,63 @@ object. A true enrolled guest requires a complete caller/callee budget
 or an architecture isolating those phases into a bounded-stack
 read-only verifier. No experimental module was loaded and no storage
 write or recovery benchmark is claimed.
+
+## Split qualification into I/O and an isolated process
+
+A generic Linux kernel's transitive buffer-cache, block-device,
+scheduler and I/O stack is not established by the direct Rust
+function graph. Increasing a local limit or claiming that the missing
+kernel depth is zero would not establish a safe kernel entry. An
+alternative initial report-only route now exists in `frozen_ro.rs`:
+
+1. Parse the bounded canonical seed in ordinary userspace, verify
+   both independent SHA-256 pins, and validate the metadata-group
+   proposal as a strictly ordered, unique bounded set. The proposal
+   specifies a read-only capture, not evidence of ownership.
+2. On a freshly generated private regular image, coalesce consecutive
+   physical groups into exact reads. The observed read-only snapshot
+   contains only that group set. Reject size, file identity, ordering
+   or observed source changes. The test runner excludes external
+   writers and checks the full image hash before and after.
+3. Close the source file. Start a verifier thread with an explicitly
+   requested 1 MiB userspace stack. Invoke the actual staged Rust
+   parser/open and `rntfs_st2_verify_ro` on a memory-only context.
+   Reads cannot fall back to a file or device. A hole in the frozen
+   physical set rejects the report. Exact SHA-256 digests are computed
+   beforehand and are reusable only on exact byte-equal inputs; any
+   other digest request refuses the report. Every original owner and
+   native authority check is retained. The E2 owner FFI is omitted in
+   this special executable, and generic write/flush bridges fail closed.
+4. Return only scalar report fields and read counts. No kernel module
+   or VFS mount, no owner or transfer of permission to write.
+
+The coalesced reader is bounded by the existing 8,192-group and
+32 MiB seed caps. Its range lookup uses the strict integer ordering:
+if first and last group positions differ by precisely the cluster
+distance, the entire range is present. The callback has no file
+descriptor and cannot trigger a nested block-layer read. Native
+root lookup, upcase, control and the complete native allocation
+census still run on the actual observed bytes. The separately
+provided seed is checked against those bytes, not substituted for
+them. This is an initial synthetic-fixture verifier and not a
+general tool for live mutable devices.
+
+Both optimized and checked runs on fresh 128 MiB regular fixtures:
+616 groups, exactly 2,523,136 bytes captured (1.88% of the image),
+9 adjacent-extent read requests and 87 subsequent parser read
+calls satisfied from memory, 616 exact group comparisons, zero
+out-of-set reads, forbidden callbacks or unknown digest inputs.
+All six physical coordinates and the group/allocated counts match
+the independent native decoder. The role-conflicting layout and
+wrong external seed pin are rejected. The prior 10,240 mapped-page,
+seven successor and 257-entry ordinary directory tests remain
+unchanged. All image hashes are unchanged; no disk writes.
+
+This is not a kernel performance result: coalesced read requests
+are not necessarily one operating-system syscall each, and a
+requested userspace stack size is not a proved kernel stack budget.
+The process design *does* remove the Rust qualification call frames
+from the kernel I/O stack entirely by crossing the normal userspace
+file-read boundary before the parser runs. It is not a substitute
+for proving a future kernel/VFS qualification and writer caller.
+A report is never authority for a later writable mount.

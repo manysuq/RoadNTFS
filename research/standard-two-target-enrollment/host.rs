@@ -67,29 +67,7 @@ impl Mem{fn new(n:usize)->Self{Self{v:vec![0;(n+7)/8],n}}
     fn as_bytes(&self)->&[u8]{unsafe{slice::from_raw_parts(self.v.as_ptr().cast(),self.n)}}
     fn m(&mut self)->e::MutBytes{e::MutBytes{p:self.p().cast(),n:self.n}}
 }
-struct Cur<'a>{x:&'a[u8],i:usize}
-impl<'a> Cur<'a>{
-    fn take(&mut self,n:usize)->&'a[u8]{let a=self.i;self.i+=n;&self.x[a..self.i]}
-    fn q(&mut self)->u64{u64::from_le_bytes(self.take(8).try_into().unwrap())}
-    fn field(&mut self,i:u64)->&'a[u8]{assert_eq!(self.q(),i);let n=self.q()as usize;self.take(n)}
-    fn indexes(&mut self,i:u64)->Vec<e::BlockDesc>{assert_eq!(self.q(),i);let n=self.q();(0..n).map(|_|e::BlockDesc{lcn:self.q(),data:b(self.field(i+1))}).collect()}
-}
-struct Data<'a>{ids:[u64;18],raw:&'a[u8],field:[e::Bytes;8],index:[Vec<e::BlockDesc>;3],lcns:Vec<u64>,wire:Vec<u8>}
-impl<'a> Data<'a>{
-    fn parse(raw:&'a[u8])->Self{
-        let mut c=Cur{x:raw,i:0};assert_eq!(c.take(a::V2_DOMAIN.len()),a::V2_DOMAIN);
-        let ids=core::array::from_fn(|_|c.q());let field=core::array::from_fn(|i|b(c.field(i as u64+1)));
-        let index=[c.indexes(9),c.indexes(11),c.indexes(13)];
-        assert_eq!(c.q(),15);let n=c.q();let mut lcns=vec![];let mut wire=vec![];
-        for _ in 0..n{lcns.push(c.q());let x=c.field(16);assert_eq!(x.len(),4096);wire.extend_from_slice(x);}
-        assert_eq!(c.i,raw.len());Self{ids,raw,field,index,lcns,wire}
-    }
-    fn input(&self,s:[u8;32],en:[u8;32])->e::Input{
-        e::Input{ids:self.ids,raw:b(self.raw),fields:self.field,
-            index:core::array::from_fn(|i|e::Blocks{p:self.index[i].as_ptr(),n:self.index[i].len()}),
-            lcns:self.lcns.as_ptr(),count:self.lcns.len(),wire:b(&self.wire),pin_seed:s,pin_en:en}
-    }
-}
+use super::st2_seed_input::Data;
 const EMPTY_REPORT:e::InitReport=e::InitReport{validated:0,groups:0,allocated:0,target:[0;2],parent:[0;2],leaf:[0;2]};
 fn fields(r:&e::InitReport)->(u64,u64,u64,[u64;2],[u64;2],[u64;2]){
     (r.validated,r.groups,r.allocated,r.target,r.parent,r.leaf)
@@ -223,7 +201,7 @@ fn native_wide(ctx:*mut c_void,image_len:usize,reference:&str){
 pub fn run(){
     let args:Vec<_>=env::args().collect();let image=fs::read(&args[1]).unwrap();let ctx=(&image as *const Vec<u8>).cast_mut().cast();
     if args[5]=="wide-readonly"{native_wide(ctx,image.len(),&args[6]);return;}
-    let raw=fs::read(&args[2]).unwrap();let data=Data::parse(&raw);
+    let raw=fs::read(&args[2]).unwrap();let data=Data::parse(&raw).expect("canonical seed");
     let input=data.input(hex(&args[3]),hex(&args[4]));let mut parser=Mem::new(rntfs_state_size());let mut scratch=[0u8;4096];let pp=parser.p();
     assert_eq!(unsafe{rntfs_open(ctx,pp,image.len()as u64,scratch.as_mut_ptr(),4096)},0);
     RO_ALLOWED.store(0,Ordering::SeqCst);

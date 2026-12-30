@@ -72,8 +72,11 @@ impl TrustedSha256 for ShaMatch<'_>{
     }
 }
 fn hash(b:&[u8])->[u8;32]{let mut h=[0;32];unsafe{rntfs_direct_sha(b.as_ptr(),b.len(),h.as_mut_ptr())};h}
+#[cfg(not(st2_snapshot))]
 #[no_mangle] pub extern "C" fn rntfs_st2_slot_size()->usize{size_of::<Slot>()}
+#[cfg(not(st2_snapshot))]
 #[no_mangle] pub extern "C" fn rntfs_st2_stamp_size()->usize{size_of::<StampWork>()}
+#[cfg(not(st2_snapshot))]
 #[no_mangle] pub extern "C" fn rntfs_st2_shadow_size()->usize{size_of::<CandidateSlots>()}
 unsafe fn lookup_control(ctx:*mut c_void,parser:*const c_void,l:V2Layout,up:&[u8],
     dir:*mut u8,file:*mut u8,work:*mut u8,wn:usize,en:&mut[u8])->d::Result<()>{
@@ -248,6 +251,7 @@ unsafe fn finish_init(ctx:*mut c_void,parser:*const c_void,input:*const Input,sl
         report.write(InitReport{validated:1,groups:i.count as u64,allocated,target:coords.map(|c|c.target),parent:coords.map(|c|c.parent),leaf:coords.map(|c|c.leaf)});
     }Ok(())
 }
+#[cfg(not(st2_snapshot))]
 #[no_mangle]
 pub unsafe extern "C" fn rntfs_st2_init(ctx:*mut c_void,parser:*const c_void,input:*const Input,slot:MutBytes,bind:MutBytes,stamp:MutBytes,
     live:MutBytes,dir:MutBytes,file:MutBytes,index:MutBytes,en:MutBytes,report:*mut InitReport)->i32{
@@ -314,6 +318,7 @@ unsafe fn get<'a>(p:*mut c_void,n:usize)->d::Result<&'a mut Slot>{
 fn protected(s:&Slot,p:*const u8,n:usize,a:usize)->d::Result<()>{
     req(unsafe{&*s.protect}.check(p,n,a),d::Error::Shape)
 }
+#[cfg(not(st2_snapshot))]
 #[no_mangle]
 pub unsafe extern "C" fn rntfs_st2_origin(p:*mut c_void,n:usize,t:usize,out:*mut Origin)->i32{
     let f=(||->d::Result<()>{let s=unsafe{get(p,n)}?;
@@ -322,6 +327,7 @@ pub unsafe extern "C" fn rntfs_st2_origin(p:*mut c_void,n:usize,t:usize,out:*mut
         unsafe{out.write(*o)};Ok(())})();
     f.map(|_|0).unwrap_or_else(err)
 }
+#[cfg(not(st2_snapshot))]
 #[no_mangle]
 pub unsafe extern "C" fn rntfs_st2_map(p:*mut c_void,n:usize,t:usize,parser:*const c_void,cached:*const c_void,cache_len:usize,
     ino:u64,seq:u16,off:u64,physical:*mut u64,remaining:*mut u64)->i32{
@@ -347,6 +353,7 @@ fn action(phase:u32,target:usize,rank:u64,ticks:u64)->d::Result<V2Action>{
         _=>Err(d::Error::Shape)
     }
 }
+#[cfg(not(st2_snapshot))]
 #[no_mangle]
 pub unsafe extern "C" fn rntfs_st2_offer(p:*mut c_void,n:usize,target:usize,rank:u64,ticks:u64)->i32{
     let f=(||->d::Result<()>{let s=unsafe{get(p,n)}?;
@@ -354,6 +361,7 @@ pub unsafe extern "C" fn rntfs_st2_offer(p:*mut c_void,n:usize,target:usize,rank
         unsafe{s.value.assume_init_mut()}.offer(target,rank,d::Times{mtime:ticks,ctime:ticks})})();
     f.map(|_|0).unwrap_or_else(err)
 }
+#[cfg(not(st2_snapshot))]
 #[no_mangle]
 pub unsafe extern "C" fn rntfs_st2_prepare(p:*mut c_void,n:usize,phase:u32,target:usize,rank:u64,ticks:u64,
     observed:Bytes,stamp:MutBytes,shadow:MutBytes,token:*mut u64)->i32{
@@ -371,6 +379,7 @@ pub unsafe extern "C" fn rntfs_st2_prepare(p:*mut c_void,n:usize,phase:u32,targe
         s.token=t;unsafe{token.write(t)};Ok(())})();
     f.map(|_|0).unwrap_or_else(err)
 }
+#[cfg(not(st2_snapshot))]
 #[no_mangle]
 pub unsafe extern "C" fn rntfs_st2_borrow(p:*mut c_void,n:usize,token:u64,out:*mut View)->i32{
     let f=(||->d::Result<()>{let s=unsafe{get(p,n)}?;
@@ -383,6 +392,7 @@ pub unsafe extern "C" fn rntfs_st2_borrow(p:*mut c_void,n:usize,token:u64,out:*m
     f.map(|_|0).unwrap_or_else(err)
 }
 /// No published-ACK ABI. Abandon a const view under the same serializer.
+#[cfg(not(st2_snapshot))]
 #[no_mangle]
 pub unsafe extern "C" fn rntfs_st2_abandon(p:*mut c_void,n:usize,token:u64)->i32{
     let f=(||->d::Result<()>{let q=unsafe{slot_ptr(p,n)}?;
@@ -393,6 +403,7 @@ pub unsafe extern "C" fn rntfs_st2_abandon(p:*mut c_void,n:usize,token:u64)->i32
         let s=unsafe{get(p,n)}?;s.token=0;unsafe{s.value.assume_init_mut()}.poison();Ok(())})();
     f.map(|_|0).unwrap_or_else(err)
 }
+#[cfg(not(st2_snapshot))]
 #[no_mangle]
 pub unsafe extern "C" fn rntfs_st2_release(p:*mut c_void,n:usize)->*mut u8{
     let Ok(s)=(unsafe{get(p,n)})else{return ptr::null_mut()};
@@ -416,6 +427,7 @@ pub unsafe fn publish_host(p:*mut c_void,n:usize,phase:u32,target:usize,rank:u64
     })();f.map(|_|0).unwrap_or_else(err)
 }
 
+#[cfg(not(st2_snapshot))]
 #[no_mangle]
 pub unsafe extern "C" fn rntfs_st2_workspace_ok(p:*mut c_void,n:usize,buf:*const u8,len:usize,alignment:usize)->i32{
     let f=(||->d::Result<()>{let s=unsafe{get(p,n)}?;req(alignment.is_power_of_two(),d::Error::Shape)?;protected(s,buf,len,alignment)})();
