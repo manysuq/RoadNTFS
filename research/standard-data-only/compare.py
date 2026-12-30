@@ -24,6 +24,7 @@ def exact_image(seed,runs,want):
 
 def run(args):
     assert os.geteuid()!=0 and args.module.is_file()and not args.module.is_symlink() and args.trials>0
+    assert not args.census_plan or args.candidate_module is not None
     ko=args.module.read_bytes();k=Path(os.environ['RK_SWAP_MODULES'])
     binaries={'standard':ko}
     if args.candidate_module is not None:
@@ -52,6 +53,9 @@ def run(args):
             sub(anchor,anchor+'''\n  if((str=strstr(str,"STANDARD_PHASE_MOUNT "))!=NULL){char *e=strchr(str,'\\n');ck(e!=NULL,"mount phase");printf("MATCH_PHASE %.*s\\n",(int)(e-str),str);}
   str=msgs;
   if((str=strstr(str,"STANDARD_PHASE_WRITE "))!=NULL){char *e=strchr(str,'\\n');ck(e!=NULL,"write phase");printf("MATCH_PHASE %.*s\\n",(int)(e-str),str);}
+  str=msgs;''')
+        if args.census_plan:
+            sub(anchor,anchor+'''\n  if((str=strstr(str,"STANDARD_CENSUS_PLAN "))!=NULL){char *e=strchr(str,'\\n');ck(e!=NULL,"census plan");printf("MATCH_PLAN %.*s\\n",(int)(e-str),str);}
   str=msgs;''')
         prefix,source=attach((rg.HERE/'range_bench_init.c').read_text().split('int main(void)')[0],source)
         exe=sm.cc(z,'guest',prefix+'\n'+source)
@@ -125,6 +129,14 @@ def run(args):
                              seed_sha256=sm.sha(seed),module_sha256=sm.sha(native_modules[-1][2] if mode=='ntfs3'else binaries[mode]),
                              guest_sha256=sm.sha(exe),pwrite_ns=[j[1]for j in measured],fsync_ns=fs,
                              counters=counters,**io)
+                    if args.census_plan and mode=='candidate':
+                        found=re.findall(r'MATCH_PLAN STANDARD_CENSUS_PLAN ([^\r\n]+)',log)
+                        assert len(found)==1,found
+                        plan={key:int(value)for key,value in re.findall(r'(\w+)=(\d+)',found[0])}
+                        assert set(plan)=={'records','groups','spans','bytes'}
+                        assert plan['groups']==(plan['records']+3)//4 and 0<plan['spans']<=plan['groups']<=1024
+                        assert plan['bytes']==4096+16+1024*24
+                        row['census_plan']=plan
                     if args.phase_profile and mode!='ntfs3':
                         def phase(kind,keys):
                             match=re.findall(r'MATCH_PHASE STANDARD_PHASE_'+kind+r' ([^\r\n]+)',log)
@@ -147,4 +159,5 @@ if __name__=='__main__':
     p.add_argument('--fsync-group',type=int,choices=[1,4],default=1)
     p.add_argument('--candidate-module',type=Path,help='Optional independently built Standard-only module; triple rotation on identical clone seed')
     p.add_argument('--phase-profile',action='store_true',help='Require diagnostic phase reports from separately instrumented Standard module(s)')
+    p.add_argument('--census-plan',action='store_true',help='Require immutable census plan report from the candidate module')
     print('STANDARD_CLEAN_PASS rows='+str(len(run(p.parse_args()))))
