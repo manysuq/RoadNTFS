@@ -32,16 +32,17 @@ def fields(log,tag):
     found=re.findall(tag+r' ([^\r\n]+)',log);assert len(found)==1,(tag,found)
     return {k:int(v)for k,v in re.findall(r'(\w+)=(-?\d+)',found[0])}
 def main(a):
+    assert not (a.validation_both and a.validation_log)
     assert os.geteuid()!=0 and a.module.is_file()and not a.module.is_symlink()
     k=Path(os.environ['RK_SWAP_MODULES']);ko=a.module.read_bytes()
     vs,rs=rg.payload();v=vs[0];r=rs[:2048*B]
     with tempfile.TemporaryDirectory(prefix='rntfs-grouped-eio-')as tmp:
         z=Path(tmp);native=sm.stock_init(z);exe=z/'pid1'
         source=H/'fault_guest.c'
-        if a.validation_both or a.control_grouped:
+        if a.validation_both or a.validation_log or a.control_grouped:
             text=source.read_text()
             old='s_window_pages=2048"';assert text.count(old)==1
-            extra=(' standard_grouped=1 standard_log_batch=1'if a.validation_both else '')+(' standard_control_grouped=1'if a.control_grouped else '')
+            extra=(' standard_grouped=1 standard_log_batch=1'if a.validation_both else ' standard_log_batch=1'if a.validation_log else '')+(' standard_control_grouped=1'if a.control_grouped else '')
             text=text.replace(old,'s_window_pages=2048'+extra+'"')
             old='"STANDARD_SUMMARY ",'
             tags='"STANDARD_SUMMARY ","STANDARD_VALIDATION ",'+('"STANDARD_CONTROL ",'if a.control_grouped else '')
@@ -83,10 +84,10 @@ def main(a):
                 native_rd=rg.typed.native_init(w,k,native,[bytes(actual),r]);rg.base.runvm(k,im,native_rd,readonly=True)
                 assert im.read_bytes()==raw
                 row=dict(density=density,mode=mode,errors=result,summary=ss,changed=changes,only_intended_data=True,native_readonly=True)
-                if a.validation_both or a.control_grouped:
+                if a.validation_both or a.validation_log or a.control_grouped:
                     vd=fields(log,'STANDARD_VALIDATION')
-                    assert vd['grouped']==vd['log_batch']==int(a.validation_both) and vd['shadow']==0
-                    assert vd['log_pages']==(512 if a.validation_both else 0) and vd['log_batches']==(16 if a.validation_both else 0)
+                    assert vd['grouped']==int(a.validation_both) and vd['log_batch']==int(a.validation_both or a.validation_log) and vd['shadow']==0
+                    assert vd['log_pages']==(512 if a.validation_both or a.validation_log else 0) and vd['log_batches']==(16 if a.validation_both or a.validation_log else 0)
                     assert vd['calls']==vd['hits']==1 and vd['full']==0 and vd['context_bytes']==4096
                     if a.validation_both:assert vd['pages']==vd['native_blocks']==vd['hot']+vd['fallback'] and vd['spans']>0
                     else:assert vd['spans']==vd['pages']==vd['hot']==vd['fallback']==vd['batches']==0
@@ -103,5 +104,6 @@ if __name__=='__main__':
     p.add_argument('--density',choices=['sparse','dense'],nargs='+',default=['sparse','dense'])
     p.add_argument('--validation-both',action='store_true',help='Use both the independently tested exact census transport and empty-log verification flags')
     p.add_argument('--control-grouped',action='store_true',help='Use the separately tested exact immutable control-region transport')
+    p.add_argument('--validation-log',action='store_true',help='Use only the exact batched native-log reader, MFT scalar')
     main(p.parse_args())
 

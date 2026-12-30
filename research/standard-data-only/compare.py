@@ -28,6 +28,7 @@ def run(args):
     assert not args.validation_mode or (args.census_plan and args.candidate_module is not None)
     assert not args.control_mode or (args.validation_mode in ('scalar','transport') and args.census_plan and args.candidate_module is not None)
     assert args.validation_mode!='scalar' or args.control_mode is not None
+    assert not args.joint_best or (args.candidate_module is not None and args.census_plan and not args.control_mode and not args.validation_mode and not args.phase_profile)
     ko=args.module.read_bytes();k=Path(os.environ['RK_SWAP_MODULES'])
     binaries={'standard':ko}
     if args.candidate_module is not None:
@@ -42,7 +43,9 @@ def run(args):
             assert source.count(a)==1,(a,source.count(a));source=source.replace(a,b)
         start=source.index(' else module("/rust_ntfs.ko",');end=source.index(' int entropy=',start)
         base_opts='standard_data_only=1 joint_s_layout=2 extent_submit=1 borrow_folios=1 census_mode=2 s_window_pages=2048'
-        if args.validation_mode:
+        if args.joint_best:
+            source=source[:start]+f' else module("/rust_ntfs.ko",access("/validation_candidate",F_OK)==0?"{base_opts} standard_log_batch=1 standard_control_grouped=1":"{base_opts}");\n'+source[end:]
+        elif args.validation_mode:
             extra={'scalar':'','transport':'standard_grouped=1','log':'standard_log_batch=1',
                    'both':'standard_grouped=1 standard_log_batch=1',
                    'shadow':'standard_grouped=1 standard_log_batch=1 standard_validation_shadow=1'}[args.validation_mode]
@@ -72,10 +75,10 @@ def run(args):
         if args.census_plan:
             sub(anchor,anchor+'''\n  if((str=strstr(str,"STANDARD_CENSUS_PLAN "))!=NULL){char *e=strchr(str,'\\n');ck(e!=NULL,"census plan");printf("MATCH_PLAN %.*s\\n",(int)(e-str),str);}
   str=msgs;''')
-        if args.validation_mode:
+        if args.validation_mode or args.joint_best:
             sub(anchor,anchor+'''\n  if((str=strstr(str,"STANDARD_VALIDATION "))!=NULL){char *e=strchr(str,'\\n');ck(e!=NULL,"validation summary");printf("MATCH_VALIDATION %.*s\\n",(int)(e-str),str);}
   str=msgs;''')
-        if args.control_mode:
+        if args.control_mode or args.joint_best:
             sub(anchor,anchor+'''\n  if((str=strstr(str,"STANDARD_CONTROL "))!=NULL){char *e=strchr(str,'\\n');ck(e!=NULL,"control summary");printf("MATCH_CONTROL %.*s\\n",(int)(e-str),str);}
   str=msgs;''')
         prefix,source=attach((rg.HERE/'range_bench_init.c').read_text().split('int main(void)')[0],source)
@@ -109,7 +112,7 @@ def run(args):
                     entries=[('dev',0o40755,b'',0,0),('dev/console',0o20600,b'',5,1),('mnt',0o40755,b'',0,0),('proc',0o40755,b'',0,0),('init',0o100755,exe,0,0)]
                     for flag in ('small','revisit','entropy'):entries.append((flag,0o100400,b'1',0,0))
                     if args.fsync_group==4:entries.append(('group4',0o100400,b'1',0,0))
-                    if args.validation_mode and mode=='candidate':entries.append(('validation_candidate',0o100400,b'1',0,0))
+                    if (args.validation_mode or args.joint_best) and mode=='candidate':entries.append(('validation_candidate',0o100400,b'1',0,0))
                     entries+=native_modules if mode=='ntfs3'else [('rust_ntfs.ko',0o100400,binaries[mode],0,0),('roadntfs-test-pin',0o100400,f['regpin'],0,0)]
                     rd=w/'writer.gz';rd.write_bytes(rg.typed.newc(entries))
                     with open(os.environ['POOL_TIMING_LOCK'],'a')as lk:
@@ -159,13 +162,13 @@ def run(args):
                         assert plan['groups']==(plan['records']+3)//4 and 0<plan['spans']<=plan['groups']<=1024
                         assert plan['bytes']==4096+16+1024*24
                         row['census_plan']=plan
-                    if args.validation_mode:
+                    if args.validation_mode or args.joint_best:
                         found=re.findall(r'MATCH_VALIDATION STANDARD_VALIDATION ([^\r\n]+)',log)
                         if mode=='candidate' or (args.control_mode and mode=='standard'):
                             assert len(found)==1,found
                             vd={key:int(value)for key,value in re.findall(r'(\w+)=(\d+)',found[0])}
                             grouped=args.validation_mode in ('transport','both','shadow')
-                            logbatch=args.validation_mode in ('log','both','shadow')
+                            logbatch=args.joint_best or args.validation_mode in ('log','both','shadow')
                             assert vd['grouped']==int(grouped) and vd['log_batch']==int(logbatch) and vd['shadow']==int(args.validation_mode=='shadow')
                             assert vd['log_ns']>0 and vd['census_ns']>0
                             if logbatch:assert vd['log_pages']==len(base_log)//B and vd['log_batches']==len(base_log)//(32*B)==16
@@ -182,9 +185,9 @@ def run(args):
                             else:assert vd['spans']==vd['pages']==vd['hot']==vd['fallback']==vd['batches']==0
                             row['validation']=vd
                         else:assert not found
-                    if args.control_mode:
+                    if args.control_mode or args.joint_best:
                         found=re.findall(r'MATCH_CONTROL STANDARD_CONTROL ([^\r\n]+)',log)
-                        if mode!='ntfs3':
+                        if mode=='candidate' or (args.control_mode and mode=='standard'):
                             assert len(found)==1,found
                             cd={key:int(value)for key,value in re.findall(r'(\w+)=(\d+)',found[0])}
                             grouped=mode=='candidate';shadow=grouped and args.control_mode=='shadow'
@@ -221,4 +224,5 @@ if __name__=='__main__':
     p.add_argument('--census-plan',action='store_true',help='Require immutable census plan report from the candidate module')
     p.add_argument('--validation-mode',choices=['scalar','transport','log','both','shadow'],help='Separately staged #74 coherent transport/log options')
     p.add_argument('--control-mode',choices=['grouped','shadow'],help='Isolate optional exact control transport vs scalar on both identically staged modules')
+    p.add_argument('--joint-best',action='store_true',help='Original Standard vs grouped+immutable plan+log/control exact transports (MFT scalar)')
     print('STANDARD_CLEAN_PASS rows='+str(len(run(p.parse_args()))))
