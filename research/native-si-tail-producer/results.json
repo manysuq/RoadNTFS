@@ -1,0 +1,174 @@
+{
+  "qualified": true,
+  "scope": "standalone conditional native tail producer/read-only restart proof on exact #97 fixture; trusted old cohort and atomic 512B sector cuts; no bootstrap, retirement, foreign media or actual Windows recovery",
+  "cut_order": [
+    "OLD",
+    "REDO",
+    "ALREADY_NEW",
+    "REFUSE"
+  ],
+  "observed_same_tag_boundary": {
+    "distinct_mixed": 126,
+    "mixed USA/page_valid": 126,
+    "old_tag": 27639,
+    "observed_tag": 27639
+  },
+  "verified_variants": [
+    {
+      "delta": 1200000000,
+      "update_lsn": 2110785,
+      "forget_lsn": 2110812,
+      "newtail_usa": 27640,
+      "tail_sha256": "8e82d9a03ad1bb6a0d6e3df40d1ee3310e40513915105616c9e4159daade8197",
+      "home_sha256": "1c36cd45f172521f949c01d717695bc517a0382e23b04917b2381835409a1450",
+      "roots": [
+        {
+          "root": 0,
+          "before_records": 4,
+          "after_records": 6,
+          "dpt": "analysis creates entry",
+          "dirty_floor": 2110785
+        },
+        {
+          "root": 1,
+          "before_records": 35,
+          "after_records": 37,
+          "dpt": "retained",
+          "dirty_floor": 2109517
+        }
+      ],
+      "cut_counts": [
+        1020,
+        252,
+        4,
+        64260
+      ],
+      "repeat_counts": [
+        0,
+        53872,
+        11664,
+        0
+      ],
+      "tail_classes": {
+        "old": 1,
+        "torn": 254,
+        "new": 1,
+        "old_active_reader_fallback_verified": 255
+      },
+      "out_of_family_refused": 4096,
+      "dependency_corruptions_refused": [
+        "root0_USA",
+        "root1_USA",
+        "prior_tail_USA"
+      ],
+      "exact_action_derived_postimage": true,
+      "normalized_inverse_exact": true,
+      "logical_neighbors_and_unallocated_slot_unchanged": true,
+      "data_and_extents_unchanged": true
+    },
+    {
+      "delta": 316049152,
+      "update_lsn": 2110785,
+      "forget_lsn": 2110812,
+      "newtail_usa": 27640,
+      "tail_sha256": "115af44ae6fdc193a87470a36a43aca7c11554a3a1ac1fa6a611e4a1efd10269",
+      "home_sha256": "3d729009b749d9bc3086d9b051cb33690a432dfec4592e0765a4c880af6dee71",
+      "roots": [
+        {
+          "root": 0,
+          "before_records": 4,
+          "after_records": 6,
+          "dpt": "analysis creates entry",
+          "dirty_floor": 2110785
+        },
+        {
+          "root": 1,
+          "before_records": 35,
+          "after_records": 37,
+          "dpt": "retained",
+          "dirty_floor": 2109517
+        }
+      ],
+      "cut_counts": [
+        1020,
+        252,
+        4,
+        64260
+      ],
+      "repeat_counts": [
+        0,
+        53872,
+        11664,
+        0
+      ],
+      "tail_classes": {
+        "old": 1,
+        "torn": 254,
+        "new": 1,
+        "old_active_reader_fallback_verified": 255
+      },
+      "out_of_family_refused": 4096,
+      "dependency_corruptions_refused": [
+        "root0_USA",
+        "root1_USA",
+        "prior_tail_USA"
+      ],
+      "exact_action_derived_postimage": true,
+      "normalized_inverse_exact": true,
+      "logical_neighbors_and_unallocated_slot_unchanged": true,
+      "data_and_extents_unchanged": true
+    },
+    {
+      "delta": 1959506176,
+      "update_lsn": 2110785,
+      "forget_lsn": 2110812,
+      "newtail_usa": 27640,
+      "tail_sha256": "925aaa135954252b224c90769b463d033979dafb50d310497f937f42eeee02da",
+      "home_sha256": "d8b7ea827eac7bb2f3854959d283b0863137e712ded8f5b65d512291f8fda1f0",
+      "roots": [
+        {
+          "root": 0,
+          "before_records": 4,
+          "after_records": 6,
+          "dpt": "analysis creates entry",
+          "dirty_floor": 2110785
+        },
+        {
+          "root": 1,
+          "before_records": 35,
+          "after_records": 37,
+          "dpt": "retained",
+          "dirty_floor": 2109517
+        }
+      ],
+      "cut_counts": [
+        1020,
+        252,
+        4,
+        64260
+      ],
+      "repeat_counts": [
+        0,
+        53872,
+        11664,
+        0
+      ],
+      "tail_classes": {
+        "old": 1,
+        "torn": 254,
+        "new": 1,
+        "old_active_reader_fallback_verified": 255
+      },
+      "out_of_family_refused": 4096,
+      "dependency_corruptions_refused": [
+        "root0_USA",
+        "root1_USA",
+        "prior_tail_USA"
+      ],
+      "exact_action_derived_postimage": true,
+      "normalized_inverse_exact": true,
+      "logical_neighbors_and_unallocated_slot_unchanged": true,
+      "data_and_extents_unchanged": true
+    }
+  ]
+}
