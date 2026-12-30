@@ -160,6 +160,12 @@ def stage(out):
     assert hashlib.sha256(parser.read_bytes()).hexdigest()=='b3f9c1fd7045dd2bfa98e3a587ef5d11088487605f6275cd8eed5583d85d827c'
     subprocess.run(['patch','--batch','--forward','--fuzz=0','-s','-p1','-i',str(H/'native-lookup-profile.patch')],cwd=out,check=True)
     assert hashlib.sha256(parser.read_bytes()).hexdigest()=='cc8fa7444cee425ec1150bc1e8a98bee666dcab44472243cd05659959cc6df00'
+    # Native I30 open/bitmap decode into their one existing run buffer.
+    subprocess.run(['patch','--batch','--forward','--fuzz=0','-s','-p1','-i',str(H/'native-run-buffer.patch')],cwd=out,check=True)
+    assert hashlib.sha256(parser.read_bytes()).hexdigest()=='40e602b4efee320994dcdbecff3337bc100fc0a8920996a2518abe8f624968a9'
+    # Explicit bounded cursor replaces recursive native I30 traversal.
+    subprocess.run(['patch','--batch','--forward','--fuzz=0','-s','-p1','-i',str(H/'native-index-cursor.patch')],cwd=out,check=True)
+    assert hashlib.sha256(parser.read_bytes()).hexdigest()=='2449423ce2317f45c719df39c9700bce3fba50293bced6dacabee5548652ec47'
     vfs=out/'vfs.c'
     text=vfs.read_text()
     include='#include "guest_swap_kernel.h"'

@@ -145,5 +145,27 @@ def main():
                     seed.write_bytes(wire)
                     o=subprocess.check_output([exe,bi,seed,hashlib.sha256(wire).hexdigest(),hashlib.sha256(en2).hexdigest(),variant,ref],text=True)
                     result[variant]=json.loads(o);assert hashlib.sha256(bi.read_bytes()).digest()==before
+        # Conventional, separately generated native directory with many
+        # INDX children. Not an E2-enrolled image or a write-path test.
+        maker=(H.parent/'standard-concurrency-audit'/'make_dirs.c').read_text()
+        assert maker.count('i<12')==1 and maker.count('entry-%02u-')==1
+        source=d/'make_wide.c';source.write_text(maker.replace('i<12','i<256').replace('entry-%02u-','entry-%04u-'))
+        wide_maker=d/'make_wide'
+        subprocess.run(['cc','-O2','-Wall','-Wextra','-Werror','-I'+str(inc),'-L'+str(lib),'-o',str(wide_maker),str(source),'-lntfs-3g'],check=True)
+        wide=d/'wide-readonly.ntfs'
+        with wide.open('xb') as x:x.truncate(128*1024*1024)
+        assert wide.is_file() and not wide.is_symlink() and wide.stat().st_nlink==1
+        f.tcmd(tools,env,'mkntfs','-F','-Q','-T','-c4096','-s512','-L','ROAD-WIDE-RO',wide)
+        subprocess.run([str(wide_maker),str(wide),'parents-first'],env=env,check=True)
+        rows=[]
+        for line in f.tcmd(tools,env,'ntfsls','-a','-i','-p','/cohort-A',wide).decode().splitlines():
+            ino,name=line.strip().split(maxsplit=1)
+            if int(ino)>=16 and name not in ('.','..'):rows.append((int(ino),name))
+        assert len(rows)==257
+        rows.sort(key=lambda x:x[1].casefold())
+        listing=d/'wide-listing';listing.write_text(''.join(f'{i}\t{name}\n' for i,name in rows))
+        before=hashlib.sha256(wide.read_bytes()).digest()
+        result['wide-readonly']=json.loads(subprocess.check_output([exe,wide,seed,'-','-','wide-readonly',listing],text=True))
+        assert hashlib.sha256(wide.read_bytes()).digest()==before
         print(json.dumps(dict(scope='actual native initial enrollment + actual Rust parser + off-stack FFI + pure C adapter, host-only private candidate, no writer or QEMU',rust=version,actual_native_tests_old_new=[16,17],single_target_root_exact_epochs=2,results=result),sort_keys=True,indent=2))
 if __name__=='__main__':main()

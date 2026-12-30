@@ -35,7 +35,13 @@ fn denied()->i32{WRITES.fetch_add(1,Ordering::SeqCst);-95}
 #[no_mangle] extern "C" fn rntfs_write_disk_raw(_: *mut c_void,_:u64,_:*const u8,_:usize)->i32{denied()}
 #[no_mangle] extern "C" fn rntfs_flush_disk(_: *mut c_void)->i32{denied()}
 #[no_mangle] extern "C" fn rntfs_readahead_disk(_: *mut c_void,_:u64,_:usize){}
-#[no_mangle] extern "C" fn rntfs_emit_index(_: *mut c_void,_:u64,_:*const u8,_:usize,_:u8)->i32{1}
+struct Listing{limit:usize,rows:Vec<(u64,String)>}
+#[no_mangle] unsafe extern "C" fn rntfs_emit_index(cb:*mut c_void,ino:u64,p:*const u8,n:usize,_kind:u8)->i32{
+    let l=unsafe{&mut *cb.cast::<Listing>()};
+    if l.rows.len()==l.limit{return 0}
+    let name=std::str::from_utf8(unsafe{slice::from_raw_parts(p,n)}).unwrap();
+    l.rows.push((ino,name.to_owned()));1
+}
 #[no_mangle] unsafe extern "C" fn rntfs_direct_locked_read(ctx:*mut c_void,off:u64,p:*mut u8,n:usize)->i32{RW_CAPTURES.fetch_add(1,Ordering::SeqCst);unsafe{rntfs_read_disk(ctx,off,p,n)}}
 #[no_mangle] unsafe extern "C" fn rntfs_direct_sha(p:*const u8,n:usize,out:*mut u8){
     let mut child=Command::new("/usr/bin/sha256sum").stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
@@ -170,8 +176,53 @@ fn epoch(l:&mut Lab,phase:u32,target:usize,rank:u64,ticks:u64,observed:&[u8],exp
     assert_eq!(unsafe{e::publish_host(l.slot.p(),l.slot.n,phase,target,rank,ticks,token,b(&next))},0);
     next
 }
+fn native_wide(ctx:*mut c_void,image_len:usize,reference:&str){
+    let mut parser=Mem::new(rntfs_state_size());let pp=parser.p();
+    let mut dir=Mem::new(4096);let mut file=Mem::new(4096);let mut index=Mem::new(rntfs_index_workspace_size());
+    assert_eq!(unsafe{rntfs_open(ctx,pp,image_len as u64,dir.p().cast(),4096)},0);
+    let mut info=MaybeUninit::<FileInfo>::uninit();
+    assert_eq!(unsafe{rntfs_info(ctx,pp,10,dir.p().cast(),4096,info.as_mut_ptr())},0);
+    let up=unsafe{info.assume_init()};assert_eq!(up.size,131072);
+    let mut table=vec![0u8;131072];
+    for (i,p) in table.chunks_mut(4096).enumerate(){
+        assert_eq!(unsafe{rntfs_file_read(ctx,pp,10,up.sequence,(i*4096) as u64,p.as_mut_ptr(),p.len(),file.p().cast(),4096)},p.len() as i32);
+    }
+    let mut root=MaybeUninit::<FileInfo>::uninit();
+    assert_eq!(unsafe{rntfs_info(ctx,pp,5,dir.p().cast(),4096,root.as_mut_ptr())},0);
+    let root=unsafe{root.assume_init()};let name=b"cohort-A";let mut parent=0;
+    let mut parent_info=MaybeUninit::<FileInfo>::uninit();
+    assert_eq!(unsafe{rntfs_index_lookup(ctx,pp,5,root.sequence,table.as_ptr(),name.as_ptr(),name.len(),
+        dir.p().cast(),file.p().cast(),index.p().cast(),index.n,&mut parent,parent_info.as_mut_ptr())},1);
+    let parent_info=unsafe{parent_info.assume_init()};
+    let want:Vec<(u64,String)>=fs::read_to_string(reference).unwrap().lines().map(|line|{
+        let (ino,name)=line.split_once('\t').unwrap();(ino.parse().unwrap(),name.to_owned())
+    }).collect();
+    assert!(want.len()>180);
+    let mut all=Listing{limit:usize::MAX,rows:vec![]};
+    assert_eq!(unsafe{rntfs_index_iterate(ctx,pp,parent,parent_info.sequence,0,dir.p().cast(),index.p().cast(),index.n,
+        (&mut all as *mut Listing).cast())},0);
+    assert_eq!(all.rows,want);
+    // Stop/resume at a non-tree boundary and compare the entire ordering.
+    let mut resumed=Vec::new();
+    for skip in (0..want.len()).step_by(17){
+        let mut batch=Listing{limit:17,rows:vec![]};
+        assert_eq!(unsafe{rntfs_index_iterate(ctx,pp,parent,parent_info.sequence,skip as u64,dir.p().cast(),index.p().cast(),index.n,
+            (&mut batch as *mut Listing).cast())},0);
+        resumed.extend(batch.rows);
+    }
+    assert_eq!(resumed,want);
+    for (id,name) in &want{
+        let mut ino=0;let mut f=MaybeUninit::<FileInfo>::uninit();
+        assert_eq!(unsafe{rntfs_index_lookup(ctx,pp,parent,parent_info.sequence,table.as_ptr(),name.as_ptr(),name.len(),
+            dir.p().cast(),file.p().cast(),index.p().cast(),index.n,&mut ino,f.as_mut_ptr())},1);
+        assert_eq!(ino,*id);
+    }
+    assert_eq!(WRITES.load(Ordering::SeqCst),0);
+    println!("{{\"native_wide_directory_entries\":{},\"ordered_resumes_match\":true,\"native_lookup_matches\":true,\"write_callbacks\":0}}",want.len());
+}
 pub fn run(){
     let args:Vec<_>=env::args().collect();let image=fs::read(&args[1]).unwrap();let ctx=(&image as *const Vec<u8>).cast_mut().cast();
+    if args[5]=="wide-readonly"{native_wide(ctx,image.len(),&args[6]);return;}
     let raw=fs::read(&args[2]).unwrap();let data=Data::parse(&raw);
     let input=data.input(hex(&args[3]),hex(&args[4]));let mut parser=Mem::new(rntfs_state_size());let mut scratch=[0u8;4096];let pp=parser.p();
     assert_eq!(unsafe{rntfs_open(ctx,pp,image.len()as u64,scratch.as_mut_ptr(),4096)},0);

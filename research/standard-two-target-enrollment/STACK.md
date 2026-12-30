@@ -175,3 +175,67 @@ GCC's static frame records for the C bridge on this build report 56 bytes
 for `rntfs_read_disk`, 40 for `rntfs_read_disk_bulk`, 88 for
 `rntfs_direct_locked_read` and 8 for `rntfs_direct_sha`. These exclude
 kernel callees such as the buffer cache and are not their transitive bound.
+
+## Report-only direct stack budget and conventional I30 traversal
+
+The report-only entry is now separate from owner initialization.
+It calls the original shared validation and native lookup, compares
+all external-pinned groups through a C callback which demands an
+RO mount and RO block device, and returns a report only. The old
+RW capture and its predicates are byte-identical. No staged VFS
+caller or writable option is added.
+
+The shared native mapping-pair decode now fills an already-owned
+run array for I30 allocation and bitmap streams. The by-value API
+delegates to that same routine; validation, range limits and mapping
+pair rules remain identical. Native I30 traversal uses a single
+loop and fixed nine-cursor array (root + eight children) instead
+of nested node/child calls. A parent slot retains its original
+block, offset, search state and resume marker. A separator is emitted
+only after its selected child, and a terminal child ends its parent.
+The old visited bitmap and exact child VCN/depth checks stay in place.
+No additional child read or changed on-disk representation.
+
+With matched 7.3.8-arch1-1 Kbuild, actual partial direct frame subtotal
+for read-only qualification is 9,408 bytes before run-buffer changes,
+6,936 with shared in-place decode, and **6,320** with the cursor.
+Earlier figures include the old depth cap in the comparison; the
+final machine-code direct graph is now acyclic (90 functions).
+A dedicated check uses the exact normal merged .text and stack-size
+relocations from `parser.o`, identifies direct calls and rejects
+reachable recursion or unresolved control transfers. External calls
+receive separate conservative *prefix* budgets; this is intentionally
+not a proof of their own frames or of the complete kernel stack.
+
+```sh
+python3 research/standard-two-target-enrollment/ro_stack.py "$OUT/parser.o"
+```
+
+The cursor version passes this 8 KiB internal-only budget; the
+earlier recursive report-only object fails as unqualified (exit 2).
+The route reaches only named read-only bridge/core/memory boundaries;
+the highest prefix for native read callbacks is 6,112 bytes, SHA is
+4,176, the RO context/compare bridge is 2,176. The actual C bridge frame
+is 40 bytes and the RO context is 16. The three original frame sentinels
+remain 632, 824, 520. The complete staged module again links with
+matching toolchain including ORC/BTF. These are compiler/structural
+results, not latency measurements.
+
+Both optimized and checked host-native runs pass all previous
+fixtures and read-only reports (616 groups matched, 10,240 mapped
+pages, seven candidate comparisons). A separately generated *ordinary*
+multi-block directory contains 257 named native files. The unchanged
+native listing tool is the oracle; the real C ABI readdir returns
+exactly that ordered list, repeated 17-entry stop/resume calls
+reconstruct it exactly, and lookup of all 257 names returns their
+native IDs. SHA-256 is unchanged and no write callback is invoked.
+This tests native cursor order/continuation beyond the single-leaf E2
+profile; it does not exercise a runtime guest or persistence.
+
+The final whole-call gate remains closed: the unconnected VFS caller,
+its live kernel stack, the shared kernel buffer cache, SHA, scheduler
+and block-layer callback paths are not bounded by the direct Rust
+object. A true enrolled guest requires a complete caller/callee budget
+or an architecture isolating those phases into a bounded-stack
+read-only verifier. No experimental module was loaded and no storage
+write or recovery benchmark is claimed.

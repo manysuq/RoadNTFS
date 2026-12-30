@@ -18,7 +18,7 @@ LIMITS = {
     'parser::direct_native::parent::walk': 768,
 }
 
-def sizes(obj):
+def raw_sizes(obj):
     raw = Path(obj).read_bytes()
     if raw[:6] != b'\x7fELF\x02\x01':
         raise ValueError('ELF64 little-endian object required')
@@ -90,6 +90,14 @@ def sizes(obj):
                 values.append(frame)
     if not names:
         raise ValueError('no .stack_sizes records')
+    raw = {}
+    for symbol, value in zip(names, values):
+        raw[symbol] = max(raw.get(symbol, 0), value)
+    return raw
+
+def sizes(obj):
+    raw = raw_sizes(obj)
+    names, values = list(raw), list(raw.values())
     fields = subprocess.check_output(['c++filt', '-s', 'rust'],
              input='\n'.join(names)+'\n', text=True).splitlines()
     if len(fields) != len(names):
