@@ -166,7 +166,7 @@ sink exports) compiles for host with the new source, and the pure C
 adapter is compiled both as normal C and as host proof. The stage
 adds `standard_v2_adapter.o` to an isolated Kbuild output and
 [st2_ffi.h](st2_ffi.h) declares/size-checks the exact 64-bit C ABI;
-no kernel build was available to validate that Kbuild. The original
+the isolated Rust Kbuild result and its remaining limits are in [STACK.md](STACK.md). The original
 VFS/lock/DATA sources `vfs.c`, `guest_swap_kernel.h`,
 `standard_kernel.h`, `pool_map.h`, `direct_writer_kernel.h`
 and `ordinary_kernel.h` are all **byte-identical** to the old

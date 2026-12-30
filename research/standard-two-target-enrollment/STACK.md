@@ -12,13 +12,13 @@ and current traversals run sequentially. Every new key is validated;
 shorter names clear the reused tail for exact name comparisons. The
 checked result returns only the target fields consumed by the successor.
 The public FFI call now sequentially validates its arguments and pins,
-reads the actual native control using the unchanged parser, then qualifies
+reads the actual native control through the shared native parser, then qualifies
 and publishes the inactive owner. Intermediate state is private to the
 call. The experiments neither add a write hook nor turn on a runtime path.
 
 ## Individual compiler frames (bytes)
 
-| Symbol | Clean #106 | Saved origin/proof changes | This branch |
+| Symbol | Clean #106 | Saved origin/proof changes | First workspace refactor |
 |---|---:|---:|---:|
 | `rntfs_st2_init` | 10,072 | 2,888 | 648 |
 | `authority::validate_enrolled` | 11,624 | 2,200 | inlined |
@@ -114,3 +114,35 @@ outside the calculation. The three individual sentinels remain 648,
 16 baseline tests, 17 current tests, 10,240 mapped pages, seven native
 successors, unchanged image and zero write callbacks. Neither the
 enrolled kernel module nor write paths are enabled by this result.
+
+## Actual Linux Kbuild, matched compiler, individual frames
+
+The baseline #106 and the staged sources at a14ffcc were both compiled
+as `parser.o` with the signed Arch Linux 7.3.8-arch1-1 headers and the
+same Arch-packaged rustc 1:1.100.1-1 (20ddd0171), LLVM 23.1.5. Upstream
+rustc with the same version string is **not** compatible with the
+distribution-built core metadata. This is a compilation test; no
+experimental object was installed or loaded.
+
+| Symbol | #106 Kbuild | #107 Kbuild |
+|---|---:|---:|
+| `rntfs_st2_init` | 10,104 | 632 |
+| `parent::checked_scoped` | 4,184 | 824 |
+| `parent::walk` | 3,784 | 520 |
+
+Run from the root of each checkout with its own output directory,
+matching kernel build tree and matching compiler:
+
+```sh
+python3 -B research/standard-two-target-enrollment/stage.py --out "$OUT"
+RUSTC_BOOTSTRAP=1 make -C "$KDIR" M="$OUT" RUSTC="$RUSTC" \
+  KRUSTFLAGS=-Zemit-stack-sizes parser.o
+python3 /path/to/this-branch/research/standard-two-target-enrollment/frames.py "$OUT/parser.o"
+```
+
+The check handles normal Kbuild v0 symbols and the merged `.text`
+layout by matching every stack-table RELA entry to an exact function
+symbol in its own text section. No codegen switches are changed merely
+to enable symbol lookup. Both the Kbuild and comparison-object
+baselines fail the sentinel check (exit 1); both new objects pass
+(exit 0). In all four outputs `whole_call_proven` remains false.
