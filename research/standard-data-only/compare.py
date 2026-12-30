@@ -25,6 +25,10 @@ def exact_image(seed,runs,want):
 def run(args):
     assert os.geteuid()!=0 and args.module.is_file()and not args.module.is_symlink() and args.trials>0
     ko=args.module.read_bytes();k=Path(os.environ['RK_SWAP_MODULES'])
+    binaries={'standard':ko}
+    if args.candidate_module is not None:
+        assert args.candidate_module.is_file()and not args.candidate_module.is_symlink()
+        binaries['candidate']=args.candidate_module.read_bytes()
     native_modules=[(Path(rel).name[:-4],0o100400,sp.check_output(['zstd','-dc',k/'kernel'/rel]),0,0)for rel in ('fs/nls/nls_utf8.ko.zst','fs/ntfs3/ntfs3.ko.zst')]
     with tempfile.TemporaryDirectory(prefix='rntfs-standard-clean-')as tmp:
         z=Path(tmp);native=sm.stock_init(z)
@@ -61,8 +65,12 @@ def run(args):
             assert exact_image(seed,before[0][0],v)==seed
             expected=exact_image(seed,before[0][0],truth)
             for trial in range(args.trials):
-                order=['standard','ntfs3']
-                if (trial+(density=='dense'))%2:order.reverse()
+                order=[*binaries,'ntfs3']
+                if len(order)==2:
+                    if (trial+(density=='dense'))%2:order.reverse()
+                else:
+                    rotate=(trial+(density=='dense'))%len(order)
+                    order=order[rotate:]+order[:rotate]
                 for mode in order:
                     w=d/f'{mode}-{trial}';w.mkdir();im=w/'disk.img'
                     # Same regular file preparation and flush for both arms.
@@ -71,7 +79,7 @@ def run(args):
                     entries=[('dev',0o40755,b'',0,0),('dev/console',0o20600,b'',5,1),('mnt',0o40755,b'',0,0),('proc',0o40755,b'',0,0),('init',0o100755,exe,0,0)]
                     for flag in ('small','revisit','entropy'):entries.append((flag,0o100400,b'1',0,0))
                     if args.fsync_group==4:entries.append(('group4',0o100400,b'1',0,0))
-                    entries+=native_modules if mode=='ntfs3'else [('rust_ntfs.ko',0o100400,ko,0,0),('roadntfs-test-pin',0o100400,f['regpin'],0,0)]
+                    entries+=native_modules if mode=='ntfs3'else [('rust_ntfs.ko',0o100400,binaries[mode],0,0),('roadntfs-test-pin',0o100400,f['regpin'],0,0)]
                     rd=w/'writer.gz';rd.write_bytes(rg.typed.newc(entries))
                     with open(os.environ['POOL_TIMING_LOCK'],'a')as lk:
                         fcntl.flock(lk,fcntl.LOCK_EX);log=rg.base.runvm(k,im,rd)
@@ -83,7 +91,7 @@ def run(args):
                     raw=im.read_bytes();now=sm.native_records(raw,f['ids'])
                     assert tuple(now[0][1][1:3])==tuple(measured[-1][2:4])and now[1][1]==before[1][1]
                     counters=None
-                    if mode=='standard':
+                    if mode!='ntfs3':
                         matches=re.findall(r'STANDARD_SUMMARY ([^\r\n]+)',log);assert len(matches)==1
                         counters={key:int(value)for key,value in re.findall(r'(\w+)=(\d+)',matches[0])}
                         assert counters['rc']==counters['errors']==0 and counters['pages']==256
@@ -102,14 +110,14 @@ def run(args):
                     for name,val in [('stream.bin',truth),('lab-reserved.bin',r),('$Bitmap',bitmap)]: assert nt.cli('ntfscat',str(im),'/'+name)==val
                     native_rd=rg.typed.native_init(w,k,native,[bytes(truth),r]);rg.base.runvm(k,im,native_rd,readonly=True)
                     assert im.read_bytes()==raw
-                    if mode=='standard':
+                    if mode!='ntfs3':
                         verify=w/'verify.gz';verify.write_bytes(rg.typed.newc(entries+[('verify',0o100400,b'1',0,0)]))
                         assert 'STANDARD_REOPEN=PASS' in rg.base.runvm(k,im,verify)
                         assert im.read_bytes()==raw
                     row=dict(case=density,trial=trial+1,mode=mode,order=order,source_bytes=64*4*B,
                              fsync_group=args.fsync_group,acknowledged_groups=groups,
-                             exact_image=mode=='standard',native_readonly=True,standard_reopen=mode=='standard',
-                             seed_sha256=sm.sha(seed),module_sha256=sm.sha(native_modules[-1][2] if mode=='ntfs3'else ko),
+                             exact_image=mode!='ntfs3',native_readonly=True,standard_reopen=mode!='ntfs3',
+                             seed_sha256=sm.sha(seed),module_sha256=sm.sha(native_modules[-1][2] if mode=='ntfs3'else binaries[mode]),
                              guest_sha256=sm.sha(exe),pwrite_ns=[j[1]for j in measured],fsync_ns=fs,
                              counters=counters,**io)
                     row['cpu'],row['block_ms']=collect(log)
@@ -119,4 +127,5 @@ if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__);p.add_argument('--module',type=Path,required=True)
     p.add_argument('--density',choices=['dense','sparse'],nargs='+',default=['sparse','dense']);p.add_argument('--trials',type=int,default=3)
     p.add_argument('--fsync-group',type=int,choices=[1,4],default=1)
+    p.add_argument('--candidate-module',type=Path,help='Optional independently built Standard-only module; triple rotation on identical clone seed')
     print('STANDARD_CLEAN_PASS rows='+str(len(run(p.parse_args()))))
