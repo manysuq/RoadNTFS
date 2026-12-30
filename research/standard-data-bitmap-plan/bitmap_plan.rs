@@ -18,7 +18,11 @@ fn set_word(p:&mut[u8],at:usize,x:u64)->Res<()>{
     p.get_mut(at..end).ok_or(BAD)?.copy_from_slice(&x.to_le_bytes()); Ok(())
 }
 fn shape(volume:u64,m:usize,v:usize,bp:[u64;4])->Res<()>{
-    if volume==0||volume%B!=0||m==0||m>8192||v==0||v>4096{return Err(BAD);}
+    // NTFS BPB volume bytes can omit the final 512-byte sector of a
+    // cluster-aligned device. The native bound need only be sector-aligned;
+    // BOTH actual bitmap allocations remain strictly cluster-aligned and
+    // their exclusive ends must be at or below this exact native bound.
+    if volume<B||volume%512!=0||m==0||m>8192||v==0||v>4096{return Err(BAD);}
     let [md,ml,vd,vl]=bp;
     if md==0||vd==0||md%B!=0||vd%B!=0||ml%B!=0||vl%B!=0||
         ml<m as u64||vl<v as u64{return Err(BAD);}
@@ -136,6 +140,22 @@ mod tests{
         assert_eq!(build(&mut p,V,0,4096,BP),Err(BAD));
         assert_eq!(build(&mut p,V,8193,4096,BP),Err(BAD));
         assert_eq!(build(&mut p,V,10,4097,BP),Err(BAD));
+    }
+    #[test]fn native_sector_bound_not_rounded_to_device_cluster(){
+        // Real mkntfs 128MiB image BPB totals 262143 512-byte sectors.
+        let volume=V-512;
+        let mut p=vec![0;BYTES];
+        build(&mut p,volume,10,4096,BP).unwrap();
+        assert_eq!(locators(&p,volume,10,4096),Ok(BP));
+        let (_,key)=keys();let(mut mb,mut vb)=(vec![0;10],vec![0;4096]);
+        let mut observed=vec![];
+        read(&p,volume,&key,AT,&mut mb,&mut vb,|off,dst|{observed.push((off,dst.len()));Ok(())}).unwrap();
+        assert_eq!(observed,vec![(BP[0],10),(BP[2],4096)]);
+        // Do not round the volume up to the underlying device. A whole
+        // final cluster fits the device but crosses the native BPB limit.
+        assert_eq!(build(&mut p,volume,10,4096,[BP[0],B,V-B,B]),Err(BAD));
+        assert_eq!(build(&mut p,volume,10,4096,[BP[0],B,V-2*B,B]),Ok(()));
+        assert_eq!(build(&mut p,volume-1,10,4096,BP),Err(BAD));
     }
     #[test]fn final_key_refuses_malformed_geometry_and_nonzero_static_slots(){
         let (mut ctx,original)=keys();let mut key=vec![0;KEY];

@@ -30,11 +30,11 @@ mod bitmap_host_verify {
         let mut observed=0;unsafe{rntfs_compare_native_extent(ctx,off,expected,len,&mut observed)}
     }
     const RECORDS:usize=32;
-    const VOLUME:u64=1<<20;
+    const VOLUME:u64=(1<<20)-512; // native BPB bound, not rounded device bytes
     const MFT:u64=0x10000;
     const BP:[u64;4]=[0x20000,B as u64,0x30000,B as u64];
     const MN:usize=(RECORDS+7)/8;
-    const VN:usize=VOLUME as usize/B/8;
+    const VN:usize=(VOLUME as usize/B+7)/8;
     const OWNERS:[u64;3]=[16,20,24];
     const SEQ:[u16;3]=[1;3];
     const RANGES:[u64;3]=[0x40000,0x50000,0x60000];
@@ -60,7 +60,7 @@ mod bitmap_host_verify {
     }
     impl Fixture {
         fn new()->Self{
-            let mut image=vec![0;VOLUME as usize];
+            let mut image=vec![0;VOLUME as usize+512];
             image[MFT as usize..MFT as usize+RS].copy_from_slice(&record(BITMAP,BP[0],MN));
             let off=MFT as usize+6*RS;
             image[off..off+RS].copy_from_slice(&record(DATA,BP[2],VN));

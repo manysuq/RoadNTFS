@@ -1,12 +1,11 @@
 rustc 1.90.0 (1159e78c4 2025-09-14)
 
 Actual staged Rust host object:
-2f65bc121331c40a31d95325c160dbbfd4f67b1441ee6b00b327b77f6b6483ae  /home/alarm/roadntfs-bitmap-stage.8MtEwq/parser-host.o
-/home/alarm/roadntfs-bitmap-stage.8MtEwq/parser-host.o: ELF 64-bit LSB relocatable, ARM aarch64, version 1 (SYSV), not stripped
+b3e67369b67fcf809460e35d7f4ccd0d65e8af2fa13fe32537f9ad3cafeb87ac  /home/alarm/roadntfs-bitmap-sector-stage.myL3y8/parser-host.o
+/home/alarm/roadntfs-bitmap-sector-stage.myL3y8/parser-host.o: ELF 64-bit LSB relocatable, ARM aarch64, version 1 (SYSV), not stripped
 
 Relevant staged Standard host tests:
-
-running 21 tests
+running 22 tests
 test swap_group_lab::bitmap_host_verify::actual_warm_path_old_compiled_shadow_exact_and_fail_closed ... ok
 test swap_group_lab::fixed_pack::tests::collision_uses_exact_equality ... ok
 test swap_group_lab::fixed_pack::tests::exact_repetitions_all_geometries ... ok
@@ -24,24 +23,26 @@ test swap_group_lab::standard_bitmap_plan::tests::allocation_geometry_and_overla
 test swap_group_lab::standard_bitmap_plan::tests::errors_preserve_first_failure_no_retry ... ok
 test swap_group_lab::standard_bitmap_plan::tests::exact_both_current_reads_and_final_full_key ... ok
 test swap_group_lab::standard_bitmap_plan::tests::final_key_refuses_malformed_geometry_and_nonzero_static_slots ... ok
+test swap_group_lab::standard_bitmap_plan::tests::native_sector_bound_not_rounded_to_device_cluster ... ok
 test swap_group_lab::standard_bitmap_plan::tests::no_read_before_complete_plan_and_final_key_locator_validation ... ok
 test swap_group_lab::standard_plan::tests::bad_coverage_alias_and_bounds ... ok
 test swap_group_lab::standard_plan::tests::exact_extent_and_special_partial ... ok
 test swap_group_lab::standard_plan::tests::maximum_disjoint_schedule ... ok
 
-test result: ok. 21 passed; 0 failed; 0 ignored; 0 measured; 171 filtered out; finished in 5.79s
+test result: ok. 22 passed; 0 failed; 0 ignored; 0 measured; 171 filtered out; finished in 5.82s
 
 
 Pure plan unit tests:
 
-running 5 tests
-test tests::allocation_geometry_and_overlap_refusals ... ok
+running 6 tests
 test tests::errors_preserve_first_failure_no_retry ... ok
-test tests::exact_both_current_reads_and_final_full_key ... ok
+test tests::allocation_geometry_and_overlap_refusals ... ok
 test tests::final_key_refuses_malformed_geometry_and_nonzero_static_slots ... ok
+test tests::native_sector_bound_not_rounded_to_device_cluster ... ok
 test tests::no_read_before_complete_plan_and_final_key_locator_validation ... ok
+test tests::exact_both_current_reads_and_final_full_key ... ok
 
-test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 
 
 Exploratory baseline full parser suite, known incomplete fixture/adapter run:
