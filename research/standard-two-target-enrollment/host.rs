@@ -6,6 +6,20 @@ use super::v2_enrolled_ffi as e;
 use super::direct_native::authority::{self as a,Origin};
 use std::{fs,env,process::{Command,Stdio},io::Write,sync::atomic::{AtomicUsize,Ordering}};
 static WRITES:AtomicUsize=AtomicUsize::new(0);
+static RW_CAPTURES:AtomicUsize=AtomicUsize::new(0);
+static RO_COMPARES:AtomicUsize=AtomicUsize::new(0);
+static RO_ALLOWED:AtomicUsize=AtomicUsize::new(1);
+// Host model only: context permission is explicitly controlled for the
+// test. C on the kernel side checks the physical read-only mount/device.
+#[no_mangle] extern "C" fn rntfs_st2_ro_context(ctx:*mut c_void)->i32{
+    i32::from(!ctx.is_null()&&RO_ALLOWED.load(Ordering::SeqCst)==1)
+}
+#[no_mangle] unsafe extern "C" fn rntfs_st2_ro_compare(ctx:*mut c_void,off:u64,p:*const u8,n:usize)->i32{
+    if rntfs_st2_ro_context(ctx)!=1||n!=4096{return -117}
+    RO_COMPARES.fetch_add(1,Ordering::SeqCst);
+    unsafe{rntfs_direct_observed_equal(ctx,off,p,n)}
+}
+
 #[no_mangle] unsafe extern "C" fn rntfs_read_disk(ctx:*mut c_void,off:u64,p:*mut u8,n:usize)->i32{
     let image=unsafe{&*ctx.cast::<Vec<u8>>()};let Some(b)=image.get(off as usize..(off as usize).saturating_add(n))else{return -5};
     unsafe{slice::from_raw_parts_mut(p,n)}.copy_from_slice(b);0
@@ -22,7 +36,7 @@ fn denied()->i32{WRITES.fetch_add(1,Ordering::SeqCst);-95}
 #[no_mangle] extern "C" fn rntfs_flush_disk(_: *mut c_void)->i32{denied()}
 #[no_mangle] extern "C" fn rntfs_readahead_disk(_: *mut c_void,_:u64,_:usize){}
 #[no_mangle] extern "C" fn rntfs_emit_index(_: *mut c_void,_:u64,_:*const u8,_:usize,_:u8)->i32{1}
-#[no_mangle] unsafe extern "C" fn rntfs_direct_locked_read(ctx:*mut c_void,off:u64,p:*mut u8,n:usize)->i32{unsafe{rntfs_read_disk(ctx,off,p,n)}}
+#[no_mangle] unsafe extern "C" fn rntfs_direct_locked_read(ctx:*mut c_void,off:u64,p:*mut u8,n:usize)->i32{RW_CAPTURES.fetch_add(1,Ordering::SeqCst);unsafe{rntfs_read_disk(ctx,off,p,n)}}
 #[no_mangle] unsafe extern "C" fn rntfs_direct_sha(p:*const u8,n:usize,out:*mut u8){
     let mut child=Command::new("/usr/bin/sha256sum").stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
     child.stdin.take().unwrap().write_all(unsafe{slice::from_raw_parts(p,n)}).unwrap();
@@ -68,6 +82,25 @@ impl<'a> Data<'a>{
         e::Input{ids:self.ids,raw:b(self.raw),fields:self.field,
             index:core::array::from_fn(|i|e::Blocks{p:self.index[i].as_ptr(),n:self.index[i].len()}),
             lcns:self.lcns.as_ptr(),count:self.lcns.len(),wire:b(&self.wire),pin_seed:s,pin_en:en}
+    }
+}
+const EMPTY_REPORT:e::InitReport=e::InitReport{validated:0,groups:0,allocated:0,target:[0;2],parent:[0;2],leaf:[0;2]};
+fn fields(r:&e::InitReport)->(u64,u64,u64,[u64;2],[u64;2],[u64;2]){
+    (r.validated,r.groups,r.allocated,r.target,r.parent,r.leaf)
+}
+// Independent report-only caller. No owner, live capture or stamp buffers.
+struct RoLab{bind:Mem,dir:Mem,file:Mem,index:Mem,en:Mem,report:e::InitReport}
+impl RoLab{
+    fn new()->Self{Self{bind:Mem::new(e::rntfs_st2_bind_full_size()),dir:Mem::new(4096),
+        file:Mem::new(4096),index:Mem::new(rntfs_index_workspace_size()),en:Mem::new(a::EN_LEN),
+        report:EMPTY_REPORT}}
+    fn verify(&mut self,ctx:*mut c_void,p:*const c_void,input:&e::Input)->i32{
+        let before=RW_CAPTURES.load(Ordering::SeqCst);
+        let rc=unsafe{e::rntfs_st2_verify_ro(ctx,p,input,self.bind.m(),self.dir.m(),self.file.m(),
+            self.index.m(),self.en.m(),&mut self.report)};
+        assert_eq!(before,RW_CAPTURES.load(Ordering::SeqCst));
+        if rc!=0{assert_eq!(fields(&self.report),fields(&EMPTY_REPORT));}
+        rc
     }
 }
 struct Lab{slot:Mem,bind:Mem,stamp:Mem,live:Mem,dir:Mem,file:Mem,index:Mem,en:Mem,shadow:Mem,report:e::InitReport}
@@ -142,7 +175,21 @@ pub fn run(){
     let raw=fs::read(&args[2]).unwrap();let data=Data::parse(&raw);
     let input=data.input(hex(&args[3]),hex(&args[4]));let mut parser=Mem::new(rntfs_state_size());let mut scratch=[0u8;4096];let pp=parser.p();
     assert_eq!(unsafe{rntfs_open(ctx,pp,image.len()as u64,scratch.as_mut_ptr(),4096)},0);
+    RO_ALLOWED.store(0,Ordering::SeqCst);
+    let mut denied=RoLab::new();
+    assert_eq!(denied.verify(ctx,pp,&input),-117);
+    assert_eq!(RO_COMPARES.load(Ordering::SeqCst),0);
+    RO_ALLOWED.store(1,Ordering::SeqCst);
+    let mut ro=RoLab::new();let ro_rc=ro.verify(ctx,pp,&input);
+    let ro_groups=RO_COMPARES.load(Ordering::SeqCst);
     let mut lab=Lab::new(data.wire.len());let rc=lab.init(ctx,pp,&input);
+    assert_eq!(ro_rc,rc);
+    if rc!=0{assert_eq!(ro_groups,0);}
+    else{
+        assert_eq!(ro_groups,data.lcns.len());assert_eq!(fields(&ro.report),fields(&lab.report));
+        drop(ro); // scratch and all of its descriptors are now dead
+    }
+
     if args[5]=="interleaved"{
         assert_eq!(rc,-129);assert_eq!(lab.report.validated,1);assert_eq!(lab.report.target[0],lab.report.parent[1]);assert!(lab.release().is_null());
         println!("{{\"full_enrolled_facts_passed\":true,\"collision_lcn\":{},\"refused\":true,\"write_callbacks\":{}}}",lab.report.target[0],WRITES.load(Ordering::SeqCst));return
@@ -157,6 +204,7 @@ pub fn run(){
     for which in 0..2{
         let mut bad=data.input(hex(&args[3]),hex(&args[4]));
         if which==0{bad.pin_seed[0]^=1;}else{bad.pin_en[0]^=1;}
+        let mut ro_deny=RoLab::new();assert_eq!(ro_deny.verify(ctx,pp,&bad),-129);
         let mut deny=Lab::new(data.wire.len());assert_eq!(deny.init(ctx,pp,&bad),-129);assert!(deny.release().is_null());badpins+=1;
     }
     let mut deny=Lab::new(data.wire.len());
@@ -168,6 +216,7 @@ pub fn run(){
     let mut bad=image.clone();bad[at+37*4096+99]^=1;let badctx=(&bad as *const Vec<u8>).cast_mut().cast();
     let mut badparser=Mem::new(rntfs_state_size());let bp=badparser.p();
     assert_eq!(unsafe{rntfs_open(badctx,bp,bad.len()as u64,scratch.as_mut_ptr(),4096)},0);
+    let mut ro_deny=RoLab::new();assert_eq!(ro_deny.verify(badctx,bp,&input),-117);
     let mut deny=Lab::new(data.wire.len());assert_eq!(deny.init(badctx,bp,&input),-117);assert_eq!(deny.report.validated,1);assert!(deny.release().is_null());
     drop(bad);
     let origins=[lab.origin(0),lab.origin(1),lab.origin(2)];native_origin_check(pp,&data,&origins);
@@ -212,7 +261,7 @@ pub fn run(){
     observed=epoch(&mut lab,2,2,0,0,&observed,&want[6*n..7*n]);
     let returned=lab.release();assert_eq!(returned,lab.live.p().cast::<u8>());assert!(lab.release().is_null());assert_eq!(lab.live.as_bytes(),observed);
     assert_eq!(WRITES.load(Ordering::SeqCst),0);
-    println!("{{\"native_seed_groups\":{},\"allocated_clusters\":{},\"actual_parser_origin_pairs\":2,\"actual_cached_map_pages\":10240,\"native_successors_compared\":7,\"private_const_lifecycle\":true,\"bad_external_pins\":{},\"alias_current_adapter_and_cancel_refusals\":true,\"write_callbacks\":0}}",lab.report.groups,lab.report.allocated,badpins);
+    println!("{{\"native_seed_groups\":{},\"allocated_clusters\":{},\"actual_parser_origin_pairs\":2,\"actual_cached_map_pages\":10240,\"native_successors_compared\":7,\"private_const_lifecycle\":true,\"bad_external_pins\":{},\"read_only_report_equal\":true,\"read_only_groups_compared\":{},\"read_only_owner_or_rw_callback\":false,\"alias_current_adapter_and_cancel_refusals\":true,\"write_callbacks\":0}}",lab.report.groups,lab.report.allocated,badpins,ro_groups);
 }
 }
 fn main(){st2_host_main::run()}

@@ -166,12 +166,11 @@ sink exports) compiles for host with the new source, and the pure C
 adapter is compiled both as normal C and as host proof. The stage
 adds `standard_v2_adapter.o` to an isolated Kbuild output and
 [st2_ffi.h](st2_ffi.h) declares/size-checks the exact 64-bit C ABI;
-the isolated Rust Kbuild result and its remaining limits are in [STACK.md](STACK.md). The original
-VFS/lock/DATA sources `vfs.c`, `guest_swap_kernel.h`,
-`standard_kernel.h`, `pool_map.h`, `direct_writer_kernel.h`
-and `ordinary_kernel.h` are all **byte-identical** to the old
-actual stage. No runtime invokes these new APIs, no lock is
-removed, and no existing DATA function is modified or called.
+the isolated Rust Kbuild result and its remaining limits are in [STACK.md](STACK.md). The staged `vfs.c` adds only one include for the new guarded read-only
+comparison callback; `guest_swap_kernel.h`, `standard_kernel.h`,
+`pool_map.h`, `direct_writer_kernel.h` and `ordinary_kernel.h` remain
+**byte-identical** to the old stage. No runtime invokes these new APIs,
+no lock is removed, and no existing DATA function is modified or called.
 
 ## Off-stack ownership and receipt boundary
 
@@ -262,3 +261,37 @@ kernel+QEMU environment is still missing. No main/default/runtime
 change and no real-disk or recovery claim.
 
 Stack qualification work and current limitations: [STACK.md](STACK.md).
+
+## Report-only initial qualification
+
+The internal `rntfs_st2_verify_ro` C ABI shares the exact preflight,
+native lookup, independent enrollment pin, full native census and
+physical role-exclusion checks with the existing owner path. It returns
+only a scalar `st2_report` after exact comparison of every pinned native
+metadata group against the live read-only source. It does not hand back
+a `V2Registered`, initialize a slot, allocate a full live capture, build
+a stamp/lease, issue a write/flush, or claim any future writable authority.
+There is no new ioctl, mount option, device writer or ACK path.
+
+All caller-owned pointers are bounded and non-overlapping as in the
+original contract. The privileged C caller must hold mount lifetime and
+the existing mount serializer. On a nonzero result the report must not
+be consumed; the verifier writes it only after the comparison and final
+context check. The staged C callback accepts only the project’s exact
+synthetic virtio geometry with both RO mount and RO block device, and
+uses the existing exact referenced buffer comparison. It does not
+change the old RW capture predicate. It is not a test of concurrent
+external writers or future media persistence.
+
+Both optimized and checked host-native runs, using fresh synthetic
+images, exercised a separate report-only caller before the old owner.
+On the admitted 128 MiB fixture all nine scalar values including the
+coordinate arrays matched the old report (1, 616, 10,925 plus six
+coordinates), all 616 native groups were independently compared, and
+no old RW capture callback was invoked by the report-only caller.
+Both external pin mismatches, the disabled host RO context and the
+existing rejected layouts were refused without a report publication.
+The original 10,240 mapped-page and seven successor checks still passed.
+The host context flag only models the physical RO check; the new C
+callback is not yet reachable from the default VFS. The full guest
+stack and entry-point proof remain separate requirements.

@@ -48,6 +48,14 @@ def stage(out):
     let control_at=v2_map(p,l.control,DATA,Name::Unnamed,0)?;
     for vcn in 0..38{require(v2_map(p,l.control,DATA,Name::Unnamed,vcn)?==control_at+vcn,Error::Identity)?;}
     Ok(V2Validated{proposal:V2Registered{seed:s,layout:l,coords:[a,b],guard,loc:[la,lb],allocated,origins,control_at,control_group:control},shared:[root,reserve,control]})''')
+    # Report-only callers receive only a checked scalar; the original
+    # authority constructor uses the identical private role check.
+    sub("    pub fn admit(self)->Result<V2Registered<'a>>{", "    fn check_roles(&self)->Result<()>{")
+    sub('        Ok(self.proposal)\n    }', """        Ok(())
+    }
+    pub(crate) fn checked_count(&self)->Result<u64>{self.check_roles()?;Ok(self.proposal.allocated)}
+    pub fn admit(self)->Result<V2Registered<'a>>{self.check_roles()?;Ok(self.proposal)}
+""".rstrip())
     # No public entry that authorizes a grant before exact native enrollment checks.
     a=s.index("pub fn register_v2<'a,H:")
     s=s[:a]+'\n'+(H/'enrollment.rs').read_text()+'\nmod group_set;\n';p.write_text(s)
@@ -152,6 +160,12 @@ def stage(out):
     assert hashlib.sha256(parser.read_bytes()).hexdigest()=='b3f9c1fd7045dd2bfa98e3a587ef5d11088487605f6275cd8eed5583d85d827c'
     subprocess.run(['patch','--batch','--forward','--fuzz=0','-s','-p1','-i',str(H/'native-lookup-profile.patch')],cwd=out,check=True)
     assert hashlib.sha256(parser.read_bytes()).hexdigest()=='cc8fa7444cee425ec1150bc1e8a98bee666dcab44472243cd05659959cc6df00'
+    vfs=out/'vfs.c'
+    text=vfs.read_text()
+    include='#include "guest_swap_kernel.h"'
+    assert text.count(include)==1
+    vfs.write_text(text.replace(include,include+'\n#include "st2_verify_ro_kernel.h"'))
+    (out/'st2_verify_ro_kernel.h').write_text((H/'verify-ro-kernel.h').read_text())
     return out
 if __name__=='__main__':
     q=argparse.ArgumentParser();q.add_argument('--out',type=Path,required=True);a=q.parse_args();stage(a.out)
