@@ -104,7 +104,8 @@ def main():
             shutil.copyfile(H.parent/'standard-two-target-rust'/'root_probe.rs',tree/'root_probe.rs')
             subprocess.run([rust,*flags,str(tree/'root_probe.rs'),'-o',str(tree/'root')],check=True)
             subprocess.run([rust,*flags,'--test',str(tree/'direct_native/lib.rs'),'-o',str(tree/'native_tests')],check=True)
-            assert '16 passed; 0 failed' in subprocess.check_output([tree/'native_tests','--test-threads=1'],text=True)
+            expected_tests=16 if tree==baseline else 17
+            assert f'{expected_tests} passed; 0 failed' in subprocess.check_output([tree/'native_tests','--test-threads=1'],text=True)
         make=d/'make_dirs';subprocess.run(['cc','-O2','-Wall','-Wextra','-Werror','-I'+str(inc),'-L'+str(lib),'-o',str(make),str(H.parent/'standard-concurrency-audit'/'make_dirs.c'),'-lntfs-3g'],check=True)
         obj=d/'adapter.o';subprocess.run(['cc','-O2','-Wall','-Wextra','-Werror','-DST2_HOST','-c',str(H/'adapter.c'),'-o',str(obj)],check=True)
         subprocess.run(['ar','rcs',str(d/'libst2adapter.a'),str(obj)],check=True)
@@ -144,5 +145,5 @@ def main():
                     seed.write_bytes(wire)
                     o=subprocess.check_output([exe,bi,seed,hashlib.sha256(wire).hexdigest(),hashlib.sha256(en2).hexdigest(),variant,ref],text=True)
                     result[variant]=json.loads(o);assert hashlib.sha256(bi.read_bytes()).digest()==before
-        print(json.dumps(dict(scope='actual native initial enrollment + actual Rust parser + off-stack FFI + pure C adapter, host-only private candidate, no writer or QEMU',rust=version,actual_native_tests_old_new=[16,16],single_target_root_exact_epochs=2,results=result),sort_keys=True,indent=2))
+        print(json.dumps(dict(scope='actual native initial enrollment + actual Rust parser + off-stack FFI + pure C adapter, host-only private candidate, no writer or QEMU',rust=version,actual_native_tests_old_new=[16,17],single_target_root_exact_epochs=2,results=result),sort_keys=True,indent=2))
 if __name__=='__main__':main()

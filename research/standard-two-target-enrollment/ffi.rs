@@ -30,7 +30,7 @@ pub struct Input{
 pub struct MutBytes{pub p:*mut u8,pub n:usize}
 struct BindWs{
     nodes:[[MaybeUninit<Block<'static>>;128];3],spans:[Span;V2_NSPAN],
-    scratch:[u8;1024],seen:[u8;4096],plan:[u64;V2_NGROUP],authority:Workspace,origins:[Origin;3]
+    scratch:[u8;1024],seen:[u8;4096],authority:Workspace,origins:[Origin;3]
 }
 struct Slot{magic:u64,borrow:u64,token:u64,live:*mut u8,n:usize,protect:*const Protected,parser:*const c_void,value:MaybeUninit<V2Owner<'static,'static>>}
 #[repr(C)]
@@ -198,7 +198,7 @@ unsafe fn finish_init(ctx:*mut c_void,parser:*const c_void,input:*const Input,sl
         ptr::write_bytes(ptr::addr_of_mut!((*w).origins).cast::<Origin>(),0,3);
     }
     let validated=unsafe{validate_enrolled(snapshot,l,i.pin_seed,ShaMatch{bytes,at:0},native,i.pin_en,ShaMatch{bytes:native,at:0},
-        &mut (*w).spans,&mut (*w).scratch,&mut (*w).seen,&mut (*w).plan,&mut (*w).authority,&mut (*w).origins)}?;
+        &mut (*w).spans,&mut (*w).scratch,&mut (*w).seen,&mut (*w).authority,&mut (*w).origins)}?;
     let facts=validated.coords();
     unsafe{report.write(InitReport{validated:1,groups:i.count as u64,allocated:0,target:facts.map(|c|c.target),parent:facts.map(|c|c.parent),leaf:facts.map(|c|c.leaf)});}
     let r=validated.admit()?;let coords=r.coords();let allocated=r.allocated();

@@ -27,6 +27,17 @@ def stage(out):
     sub('pub fn validate_v2<','fn validate_v2<')
     sub('seen:&mut[u8;4096],plan:&mut[u64],w:&mut Workspace)->Result<V2Validated<\'a>>{',
         'seen:&mut[u8;4096],plan:&mut[u64],w:&mut Workspace,origins:&\'a mut [Origin;3])->Result<V2Validated<\'a>>{')
+    # Reuse the now-dead census bitmap for exact native group ownership.
+    # No extra u64 table, recursive sort, relaxed wire ordering or format change.
+    sub('seen:&mut[u8;4096],plan:&mut[u64],w:&mut Workspace,origins:', 'seen:&mut[u8;4096],w:&mut Workspace,origins:')
+    sub('v2_wire(s,l,p,plan)?;', 'v2_wire(s,l,p,seen)?;')
+    sub('p:&[Span],plan:&mut[u64])->Result<usize>{', 'p:&[Span],set:&mut[u8;4096])->Result<usize>{')
+    sub('    require(plan.len()>=V2_NGROUP,Error::Unsupported)?;\n    let mut n=1usize;plan[0]=0;',
+        '    set.fill(0);set[0]=1;let mut n=1usize; // native boot group zero')
+    sub('require(n<plan.len(),Error::Unsupported)?;plan[n]=c;n+=1;',
+        'require(n<V2_NGROUP,Error::Unsupported)?;require(group_set::insert(set,c),Error::Identity)?;n+=1;')
+    sub('    plan[..n].sort_unstable();\n    require(plan[..n].windows(2).all(|p|p[0]<p[1])&&s.wire.lcns==&plan[..n],Error::Identity)?;',
+        '    require(group_set::matches(set,s.wire.lcns,n),Error::Identity)?;')
     sub('    Ok(V2Validated{proposal:V2Registered{seed:s,layout:l,coords:[a,b],guard,loc:[la,lb],allocated},shared:[root,reserve,control]})',
         '''    for t in l.target {plain_origin(s.base,t.file,t.file_seq,V2_DATA,scratch)?;}
     plain_origin(s.base,l.reserve,l.reserve_seq,V2_RESERVE,scratch)?;
@@ -39,7 +50,10 @@ def stage(out):
     Ok(V2Validated{proposal:V2Registered{seed:s,layout:l,coords:[a,b],guard,loc:[la,lb],allocated,origins,control_at,control_group:control},shared:[root,reserve,control]})''')
     # No public entry that authorizes a grant before exact native enrollment checks.
     a=s.index("pub fn register_v2<'a,H:")
-    s=s[:a]+'\n'+(H/'enrollment.rs').read_text();p.write_text(s)
+    s=s[:a]+'\n'+(H/'enrollment.rs').read_text()+'\nmod group_set;\n';p.write_text(s)
+    module=out/'direct_native'/'authority'
+    module.mkdir(exist_ok=True)
+    (module/'group_set.rs').write_text((H/'group_set.rs').read_text())
     p=out/'direct_native/capture.rs';s=p.read_text()
     # Split off-stack init without copying pending page arrays on kernel stack.
     a='''        let s=registered.snapshot();require(live==s.wire.bytes,Error::Changed)?;'''

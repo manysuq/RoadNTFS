@@ -79,10 +79,10 @@ fn check_enrollment(r:&V2Registered<'_>,wire:&[u8])->Result<()> {
 /// identity/read from the caller, not an arbitrary physical pointer.
 pub fn validate_enrolled<'a,H:TrustedSha256,J:TrustedSha256>(s:V2Snapshot<'a>,l:V2Layout,
     expected_seed:[u8;32],seed_hash:H,native_enrollment:&[u8],expected_en:[u8;32],mut en_hash:J,
-    spans:&mut[Span],scratch:&mut[u8;RECORD],seen:&mut[u8;4096],plan:&mut[u64],w:&mut Workspace,origins:&'a mut [Origin;3])->Result<V2Validated<'a>>{
+    spans:&mut[Span],scratch:&mut[u8;RECORD],seen:&mut[u8;4096],w:&mut Workspace,origins:&'a mut [Origin;3])->Result<V2Validated<'a>>{
     require(native_enrollment.len()==EN_LEN,Error::Shape)?;
     en_hash.update(native_enrollment)?;require(en_hash.finish()?==expected_en,Error::Identity)?;
-    let v=validate_v2(s,l,expected_seed,seed_hash,spans,scratch,seen,plan,w,origins)?;
+    let v=validate_v2(s,l,expected_seed,seed_hash,spans,scratch,seen,w,origins)?;
     check_enrollment(&v.proposal,native_enrollment)?;Ok(v)
 }
 

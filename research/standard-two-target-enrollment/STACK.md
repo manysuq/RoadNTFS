@@ -21,7 +21,7 @@ call. The experiments neither add a write hook nor turn on a runtime path.
 | Symbol | Clean #106 | Saved origin/proof changes | This branch |
 |---|---:|---:|---:|
 | `rntfs_st2_init` | 10,072 | 2,888 | 648 |
-| `authority::validate_enrolled` | 11,624 | 2,200 | 2,200 |
+| `authority::validate_enrolled` | 11,624 | 2,200 | inlined |
 | `authority::v2_target` | 1,320 | 1,320 | 632 |
 | `parent::checked_scoped` | 4,200 | 4,200 | 824 |
 | `parent::walk` | 3,816 | 3,816 | 536 |
@@ -64,3 +64,29 @@ internal static subtotal alone still reaches 12,112 bytes on one path in
 the comparison object. This is not a worst-case bound. Keep the guest
 enrollment experiment and all subsequent write tests gated; no benchmark
 or change to promised durability is claimed.
+
+## Reuse the census bitmap instead of sorting a second plan
+
+The pinned E2 profile covers exactly 32,768 positions. Once the independent
+allocation census has succeeded, its 4 KiB scratch map is dead: clear and
+reuse it for the metadata union. Insert boot group zero and each native
+group exactly once. The advertised wire must remain strictly ordered,
+contain the same number of groups, and contain only marked positions.
+Those conditions prove set equality, including rejection of duplicates,
+missing or extra groups. The target/reserve exclusions and 8,192-entry
+cap are unchanged. This replaces a second table of 8,192 u64 values and
+its sort, without relying on a checksum or touching the on-disk layout.
+
+In the same x86-64 objects the actual C ABI size getter for the permanent
+bind workspace changes from 120,568 to 55,032 bytes relative to the frame
+refactor: exactly 65,536 fewer bytes per qualified binding, not 65,536
+bytes of I/O saved. The public size-query contract is unchanged. The new
+set test exhausts all 256 subsets of an eight-element universe covering
+byte and volume boundaries, and checks exclusivity, order and exact count.
+
+A separate cloud control booted the official Arch 7.3.8-arch1-1 kernel and
+its **stock ntfs3**, not this driver, in QEMU 10.0.13 TCG. The guest checked
+the block-device read-only flag, mounted a new synthetic 64 MiB image
+read-only, read and compared a 29-byte payload, unmounted and powered off.
+The host compared SHA-256 before/after. This validates the restored test
+machine, not RoadNTFS kernel enrollment or its performance.
