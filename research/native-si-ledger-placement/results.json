@@ -1,0 +1,233 @@
+{
+  "lifecycle": {
+    "cycles": [
+      {
+        "active_slot": 0,
+        "cuts": {
+          "home_slot": [
+            0,
+            64512,
+            1024,
+            0,
+            0
+          ],
+          "root_a": [
+            0,
+            0,
+            256,
+            0,
+            0
+          ],
+          "root_b": [
+            0,
+            0,
+            224,
+            32,
+            0
+          ],
+          "tail": [
+            224,
+            32,
+            0,
+            0,
+            0
+          ]
+        },
+        "false_ack": 0,
+        "generation": 1,
+        "invalid_inactive_repair_no_ack": true,
+        "negative": [
+          "root_before_home",
+          "wrong_root_copy_identity",
+          "root_b_before_a",
+          "new_slot_before_native_decision",
+          "stale_valid_wrong_parent_slot",
+          "future_foreign_slot",
+          "foreign_volume_valid_slot",
+          "active_slot_overwritten",
+          "unreconstructable_home_byte",
+          "checkpoint_without_provider"
+        ],
+        "next_slot": 1,
+        "qualifying_ack_mask_combinations": 1024,
+        "receipt_mask_combinations": 8388608,
+        "retirement_recomputed": true,
+        "unique_receipt_states": 8192
+      },
+      {
+        "active_slot": 1,
+        "cuts": {
+          "home_slot": [
+            0,
+            64512,
+            1024,
+            0,
+            0
+          ],
+          "root_a": [
+            0,
+            0,
+            256,
+            0,
+            0
+          ],
+          "root_b": [
+            0,
+            0,
+            224,
+            32,
+            0
+          ],
+          "tail": [
+            224,
+            32,
+            0,
+            0,
+            0
+          ]
+        },
+        "false_ack": 0,
+        "generation": 2,
+        "invalid_inactive_repair_no_ack": true,
+        "negative": [
+          "root_before_home",
+          "wrong_root_copy_identity",
+          "root_b_before_a",
+          "new_slot_before_native_decision",
+          "stale_valid_wrong_parent_slot",
+          "future_foreign_slot",
+          "foreign_volume_valid_slot",
+          "active_slot_overwritten",
+          "unreconstructable_home_byte",
+          "checkpoint_without_provider"
+        ],
+        "next_slot": 0,
+        "qualifying_ack_mask_combinations": 1024,
+        "receipt_mask_combinations": 8388608,
+        "retirement_recomputed": true,
+        "unique_receipt_states": 8192
+      },
+      {
+        "active_slot": 0,
+        "cuts": {
+          "home_slot": [
+            0,
+            64512,
+            1024,
+            0,
+            0
+          ],
+          "root_a": [
+            0,
+            0,
+            256,
+            0,
+            0
+          ],
+          "root_b": [
+            0,
+            0,
+            224,
+            32,
+            0
+          ],
+          "tail": [
+            224,
+            32,
+            0,
+            0,
+            0
+          ]
+        },
+        "false_ack": 0,
+        "generation": 3,
+        "invalid_inactive_repair_no_ack": true,
+        "negative": [
+          "root_before_home",
+          "wrong_root_copy_identity",
+          "root_b_before_a",
+          "new_slot_before_native_decision",
+          "stale_valid_wrong_parent_slot",
+          "future_foreign_slot",
+          "foreign_volume_valid_slot",
+          "active_slot_overwritten",
+          "unreconstructable_home_byte",
+          "checkpoint_without_provider"
+        ],
+        "next_slot": 1,
+        "qualifying_ack_mask_combinations": 1024,
+        "receipt_mask_combinations": 8388608,
+        "retirement_recomputed": true,
+        "unique_receipt_states": 8192
+      }
+    ],
+    "labels": [
+      "OLD",
+      "REPAIR",
+      "CHECKPOINT_PENDING",
+      "REUSE_READY",
+      "REFUSE"
+    ],
+    "no_native_checkpoint_execution": true,
+    "speculative_opaque_root_provider": true
+  },
+  "lock_probe": {
+    "cooperative_lock_denied": true,
+    "uncooperative_write_possible": true
+  },
+  "negative_admission": {
+    "MFT_bitmap_FILE_mismatch": "MFT bitmap / FILE IN_USE mismatch",
+    "dirty_volume": "admission refused",
+    "foreign_volume_serial": "admission refused",
+    "ledger_FILE_USA": "USA trailer",
+    "ledger_cluster_unallocated": "run points to unallocated LCN",
+    "ledger_header_checksum": "admission refused",
+    "ledger_short_initialized_size": "ledger exact initialized allocation",
+    "ledger_sparse_flag": "unsupported nonresident compression/sparse/encryption flags",
+    "ledger_two_hardlinks": "ledger regular single hardlink",
+    "nonblank_native_log_even_clean": "admission refused",
+    "nonempty_valid_slot_on_blank_log": "admission refused",
+    "other_named_ADS_alias": "physical cluster alias",
+    "other_unnamed_alias": "physical cluster alias",
+    "policy_device_identity": "refused",
+    "policy_exclusive_device": "refused",
+    "policy_fault_unit": "refused",
+    "policy_mode": "refused",
+    "policy_no_foreign_writers": "refused",
+    "policy_vfs_reserved": "refused",
+    "root_entry_wrong_FILE": "root index binding / conflicting alias",
+    "root_leaf_USA": "USA trailer",
+    "stale_FILE_sequence": "root index binding / conflicting alias",
+    "stale_valid_header_nonce": "admission refused",
+    "unhandled_attribute_list": "attribute list unsupported in bounded census",
+    "unowned_allocated_cluster": "allocated clusters without canonical owner",
+    "valid_relocated_extent_stale_enrollment": "admission refused"
+  },
+  "placement": {
+    "ads_scanned": true,
+    "all_owned_clusters": 644,
+    "allocated_bitmap_clusters": 644,
+    "allocated_records": 21,
+    "clean_blank_log": true,
+    "cluster": 4096,
+    "ledger_bytes": 12288,
+    "ledger_clusters": [
+      8704,
+      8705,
+      8706
+    ],
+    "ledger_identity": [
+      64,
+      1
+    ],
+    "mft_initialized_records": 66,
+    "native_permissive_dacl": true,
+    "native_single_owner": true,
+    "oracle_raw_ledger_and_bitmaps": true,
+    "record": 1024,
+    "sector": 512,
+    "volume_clusters": 16383
+  },
+  "qualified": true,
+  "scope": "actual bounded allocated NTFS image and independent placement oracle; conditional abstract two-slot retirement, no actual native root producer or mount"
+}
