@@ -48,6 +48,11 @@ def run(args):
         anchor='char *str=msgs;'
         sub(anchor,anchor+'''\n  if((str=strstr(str,"STANDARD_SUMMARY "))!=NULL){char *e=strchr(str,'\\n');ck(e!=NULL,"standard summary");printf("%.*s\\n",(int)(e-str),str);}
   str=msgs;''')
+        if args.phase_profile:
+            sub(anchor,anchor+'''\n  if((str=strstr(str,"STANDARD_PHASE_MOUNT "))!=NULL){char *e=strchr(str,'\\n');ck(e!=NULL,"mount phase");printf("MATCH_PHASE %.*s\\n",(int)(e-str),str);}
+  str=msgs;
+  if((str=strstr(str,"STANDARD_PHASE_WRITE "))!=NULL){char *e=strchr(str,'\\n');ck(e!=NULL,"write phase");printf("MATCH_PHASE %.*s\\n",(int)(e-str),str);}
+  str=msgs;''')
         prefix,source=attach((rg.HERE/'range_bench_init.c').read_text().split('int main(void)')[0],source)
         exe=sm.cc(z,'guest',prefix+'\n'+source)
         vs,rs=rg.payload();v=vs[0];r=rs[:2048*B]
@@ -120,6 +125,19 @@ def run(args):
                              seed_sha256=sm.sha(seed),module_sha256=sm.sha(native_modules[-1][2] if mode=='ntfs3'else binaries[mode]),
                              guest_sha256=sm.sha(exe),pwrite_ns=[j[1]for j in measured],fsync_ns=fs,
                              counters=counters,**io)
+                    if args.phase_profile and mode!='ntfs3':
+                        def phase(kind,keys):
+                            match=re.findall(r'MATCH_PHASE STANDARD_PHASE_'+kind+r' ([^\r\n]+)',log)
+                            assert len(match)==1,(kind,match)
+                            v={key:int(value)for key,value in re.findall(r'(\w+)=(\d+)',match[0])}
+                            assert set(v)==set(keys) and all(t>0 for t in v.values())
+                            return v
+                        m=phase('MOUNT',('home','derive','clean','log','control','census'))
+                        w=phase('WRITE',('batches','home','control','census','map','submit','fence','total'))
+                        assert w['batches']==counters['batches']
+                        assert sum(m.values())<=io['mount_ns']
+                        assert sum(w[k]for k in ('home','control','census','map','submit','fence'))<=w['total']<=io['warm_ns']
+                        row['phase_mount_ns'],row['phase_write_ns']=m,w
                     row['cpu'],row['block_ms']=collect(log)
                     rows.append(row);print('STANDARD_ROW '+json.dumps(row),flush=True);im.unlink()
         return rows
@@ -128,4 +146,5 @@ if __name__=='__main__':
     p.add_argument('--density',choices=['dense','sparse'],nargs='+',default=['sparse','dense']);p.add_argument('--trials',type=int,default=3)
     p.add_argument('--fsync-group',type=int,choices=[1,4],default=1)
     p.add_argument('--candidate-module',type=Path,help='Optional independently built Standard-only module; triple rotation on identical clone seed')
+    p.add_argument('--phase-profile',action='store_true',help='Require diagnostic phase reports from separately instrumented Standard module(s)')
     print('STANDARD_CLEAN_PASS rows='+str(len(run(p.parse_args()))))
