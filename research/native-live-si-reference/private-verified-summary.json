@@ -1,0 +1,401 @@
+{
+  "scope": "full synthetic trace replay verified privately; this is a summary, not public full trace",
+  "whole_trace": {
+    "verified": true,
+    "request_count": 807,
+    "payload_bytes": 29078016,
+    "qemu_independent_requests": 807,
+    "qemu_independent_replies": 806,
+    "initial_sha256": "49bc20df15e412a64472421e13fe86ff1c5165e18b2afccf160d4dc19fe68a14",
+    "final_sha256": "9f5ad5255633b7d8d24452d7fff674fd8ae3a1df50202922f1d3aa97e7a21af6",
+    "event_chain_sha256": "27db20309295bbdbe2755ea1f53dd599ef341459db51b83f5c6081aafeee13b5",
+    "counts": {
+      "0:0": 332,
+      "3:0": 3,
+      "1:1": 471,
+      "2:0": 1
+    },
+    "merkle_definition": "leaf=H(00||exact 4096 bytes); internal=H(01||left||right); all 262144 leaves in raw order; flat_sha256 is distinct and only selected"
+  },
+  "fences": 474,
+  "flat_prefixes": {
+    "794": "9ba01aa55bf5a26471fbd428be2f3fea8246dbb3bf6faf7526c8d2705e0a8fbb",
+    "795": "56d378fb174ebf758f6b4f173eedfb94f546f005f1a47fb33b052f1ebeb70c1d",
+    "796": "da5ee6f150fc87db0b4c1286e124a4063283eec9687e4d9dc3ac6cda36d80d1d",
+    "797": "1ec73a98003c3273f157db4f027e686a89dba6eb62ae5e98fd98578cd7941ee4",
+    "798": "32bece5609d0a38f4210c0638e729ba2adc5342dafd3ef3d9a3a128269953aa9",
+    "799": "010ef3cc31faa68a63692e66017e0f304d1df47ec1676411bcf8ef7c81a97034",
+    "800": "8b2fb0262d596cc0a961e3727db46718d76cbca80eab07f1f67ee0d659612b7b",
+    "801": "2b908c740c8c5d18b16944c52a639d79fbcd3ba076494461edd9f9323a11f11d",
+    "805": "9f5ad5255633b7d8d24452d7fff674fd8ae3a1df50202922f1d3aa97e7a21af6"
+  },
+  "native_root_proof": {
+    "qualified": true,
+    "scope": "observed bounded raw restart reachability + source-level ntfs3 tail/analysis contract, independent DFIR cross-check; not actual Windows native recovery",
+    "selected_root": 0,
+    "old_tail": {
+      "page": 2,
+      "dest": 26,
+      "end": 2110765,
+      "next": 2568
+    },
+    "new_tail": {
+      "page": 3,
+      "dest": 26,
+      "end": 2110905,
+      "next": 3616
+    },
+    "roots": [
+      {
+        "root": 0,
+        "oldest": 2110583,
+        "current": 2110765,
+        "logical_tail_end": 2110905,
+        "old_record_count": 4,
+        "new_record_count": 11,
+        "checkpoint": {
+          "start": 2110583,
+          "root": 0,
+          "restart": 2110765,
+          "dependencies": {
+            "oat": {
+              "lsn": 2110603,
+              "sha256": "3784c27480d3877472c3fd5f002409a5ec056a7b8e1ac913355ca55cade755e6",
+              "bytes": 984,
+              "pages": [
+                3
+              ],
+              "table": {
+                "entry_size": 40,
+                "capacity": 24,
+                "allocated": 14
+              }
+            },
+            "names": {
+              "lsn": 2110737,
+              "sha256": "a6f9f81702aa24dabf9c9e739ba220ac9b5b81ff343ad8284290f895106cd0bf",
+              "bytes": 136,
+              "pages": [
+                3
+              ]
+            },
+            "dpt": null,
+            "txn": null
+          },
+          "oat_slot": {
+            "slot": 24,
+            "file_ref": 281474976710656,
+            "type": 128
+          },
+          "dirty_entries": [],
+          "transactions": null
+        },
+        "dpt_provenance": "analysis creates single-cluster DPT at update LSN",
+        "actual_target_dpt": [
+          {
+            "slot": 24,
+            "vcn": 9,
+            "lcns": [
+              85854
+            ],
+            "transfer": 4096,
+            "oldest": 2110842
+          }
+        ],
+        "recent_actions": [
+          {
+            "lsn": 2110785,
+            "prev": 0,
+            "undo_next": 0,
+            "tx": 24,
+            "op": 7,
+            "slot": 24,
+            "vcn": 1,
+            "lcns": [
+              85846
+            ]
+          },
+          {
+            "lsn": 2110806,
+            "prev": 2110785,
+            "undo_next": 2110785,
+            "tx": 24,
+            "op": 20,
+            "slot": 104,
+            "vcn": 0,
+            "lcns": [
+              36
+            ]
+          },
+          {
+            "lsn": 2110831,
+            "prev": 2110806,
+            "undo_next": 0,
+            "tx": 24,
+            "op": 27,
+            "slot": 24,
+            "vcn": 0,
+            "lcns": []
+          },
+          {
+            "lsn": 2110842,
+            "prev": 0,
+            "undo_next": 0,
+            "tx": 24,
+            "op": 7,
+            "slot": 24,
+            "vcn": 9,
+            "lcns": [
+              85854
+            ]
+          },
+          {
+            "lsn": 2110869,
+            "prev": 2110842,
+            "undo_next": 0,
+            "tx": 24,
+            "op": 27,
+            "slot": 24,
+            "vcn": 0,
+            "lcns": []
+          },
+          {
+            "lsn": 2110880,
+            "prev": 0,
+            "undo_next": 0,
+            "tx": 24,
+            "op": 20,
+            "slot": 104,
+            "vcn": 0,
+            "lcns": [
+              36
+            ]
+          },
+          {
+            "lsn": 2110905,
+            "prev": 2110880,
+            "undo_next": 0,
+            "tx": 24,
+            "op": 27,
+            "slot": 24,
+            "vcn": 0,
+            "lcns": []
+          }
+        ]
+      },
+      {
+        "root": 1,
+        "oldest": 2109517,
+        "current": 2110583,
+        "logical_tail_end": 2110905,
+        "old_record_count": 35,
+        "new_record_count": 42,
+        "checkpoint": {
+          "start": 2110219,
+          "root": 1,
+          "restart": 2110583,
+          "dependencies": {
+            "oat": {
+              "lsn": 2110239,
+              "sha256": "6cd52aab71ab0eca4be8e45d7d1dfe66c266a970a41de14a6d75f76e52cecaa8",
+              "bytes": 984,
+              "pages": [
+                25
+              ],
+              "table": {
+                "entry_size": 40,
+                "capacity": 24,
+                "allocated": 14
+              }
+            },
+            "names": {
+              "lsn": 2110373,
+              "sha256": "a6f9f81702aa24dabf9c9e739ba220ac9b5b81ff343ad8284290f895106cd0bf",
+              "bytes": 136,
+              "pages": [
+                25
+              ]
+            },
+            "dpt": {
+              "lsn": 2110401,
+              "sha256": "b77b1e87ff7cbdfd58ebbad9a842d7c38a31d037443ea694976b3a8bbba47419",
+              "bytes": 1304,
+              "pages": [
+                25,
+                3
+              ],
+              "table": {
+                "entry_size": 40,
+                "capacity": 32,
+                "allocated": 2
+              }
+            },
+            "txn": null
+          },
+          "oat_slot": {
+            "slot": 24,
+            "file_ref": 281474976710656,
+            "type": 128
+          },
+          "dirty_entries": [
+            {
+              "slot": 24,
+              "transfer": 4096,
+              "vcn": 9,
+              "lcns": [
+                85854
+              ],
+              "oldest": 2109517
+            },
+            {
+              "slot": 104,
+              "transfer": 4096,
+              "vcn": 0,
+              "lcns": [
+                36
+              ],
+              "oldest": 2109761
+            }
+          ],
+          "transactions": null
+        },
+        "dpt_provenance": "existing checkpoint DPT",
+        "actual_target_dpt": [
+          {
+            "slot": 24,
+            "transfer": 4096,
+            "vcn": 9,
+            "lcns": [
+              85854
+            ],
+            "oldest": 2109517
+          }
+        ],
+        "recent_actions": [
+          {
+            "lsn": 2110785,
+            "prev": 0,
+            "undo_next": 0,
+            "tx": 24,
+            "op": 7,
+            "slot": 24,
+            "vcn": 1,
+            "lcns": [
+              85846
+            ]
+          },
+          {
+            "lsn": 2110806,
+            "prev": 2110785,
+            "undo_next": 2110785,
+            "tx": 24,
+            "op": 20,
+            "slot": 104,
+            "vcn": 0,
+            "lcns": [
+              36
+            ]
+          },
+          {
+            "lsn": 2110831,
+            "prev": 2110806,
+            "undo_next": 0,
+            "tx": 24,
+            "op": 27,
+            "slot": 24,
+            "vcn": 0,
+            "lcns": []
+          },
+          {
+            "lsn": 2110842,
+            "prev": 0,
+            "undo_next": 0,
+            "tx": 24,
+            "op": 7,
+            "slot": 24,
+            "vcn": 9,
+            "lcns": [
+              85854
+            ]
+          },
+          {
+            "lsn": 2110869,
+            "prev": 2110842,
+            "undo_next": 0,
+            "tx": 24,
+            "op": 27,
+            "slot": 24,
+            "vcn": 0,
+            "lcns": []
+          },
+          {
+            "lsn": 2110880,
+            "prev": 0,
+            "undo_next": 0,
+            "tx": 24,
+            "op": 20,
+            "slot": 104,
+            "vcn": 0,
+            "lcns": [
+              36
+            ]
+          },
+          {
+            "lsn": 2110905,
+            "prev": 2110880,
+            "undo_next": 0,
+            "tx": 24,
+            "op": 27,
+            "slot": 24,
+            "vcn": 0,
+            "lcns": []
+          }
+        ]
+      }
+    ],
+    "target_exact_full_raw_postimage": true,
+    "undo_normalized_exact": true,
+    "old_home_sha256": "e95daee445ce924354aa73568fc738bd5c5b1887d81ed2de3b24a5509857ccfc",
+    "new_home_sha256": "c249939321041555c8426bc4a24b6234515eddda61e2855e819718070d75ddb1",
+    "old_home_lsn": 2109822,
+    "new_home_lsn": 2110842,
+    "usa_before": 3,
+    "usa_after": 4,
+    "target_offset_in_FILE": 89,
+    "redo_bytes": 63,
+    "neighbor_equal": {
+      "36": {
+        "raw_equal": false,
+        "logical_equal": true,
+        "usa_only": true,
+        "old_usa": 4,
+        "new_usa": 5,
+        "raw_reprotected_exact": true
+      },
+      "37": {
+        "raw_equal": false,
+        "logical_equal": true,
+        "usa_only": true,
+        "old_usa": 4,
+        "new_usa": 5,
+        "raw_reprotected_exact": true
+      },
+      "39": {
+        "raw_equal": true,
+        "logical_equal": true
+      }
+    },
+    "data": {
+      "runs": [
+        [
+          0,
+          2003,
+          4096
+        ]
+      ],
+      "data_sha256": "bdc98500bf0ad636bbbd236cf1369808911cd4a3b8a9c01171015eeb686f4084",
+      "links": 1,
+      "size": 16777216
+    }
+  }
+}
