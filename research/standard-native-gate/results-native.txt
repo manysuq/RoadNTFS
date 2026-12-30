@@ -1,0 +1,23 @@
+PASS amortized_private_mediated scans=1 valid=1 scan_bytes=1015808 authority=641 submits=256 pwrite=256 fsync=128 ack=128 invalidations=0 rejected=1 counterexample=0
+PASS amortized_normal_contract_if_obeyed scans=1 valid=1 scan_bytes=1015808 authority=641 submits=256 pwrite=256 fsync=128 ack=128 invalidations=0 rejected=1 counterexample=0
+PASS concurrent_submits_and_checked_fence scans=1 valid=1 scan_bytes=1015808 authority=7 submits=2 pwrite=2 fsync=1 ack=1 invalidations=0 rejected=8 counterexample=0
+PASS revocation_drains_both_lower_writes scans=1 valid=1 scan_bytes=1015808 authority=7 submits=2 pwrite=2 fsync=0 ack=0 invalidations=1 rejected=8 counterexample=0
+PASS revocation_during_fsync_drains_before_reopen scans=1 valid=1 scan_bytes=1015808 authority=5 submits=2 pwrite=2 fsync=1 ack=0 invalidations=1 rejected=3 counterexample=0
+PASS pending_unknown_protected_rejects_requalification scans=2 valid=1 scan_bytes=1024000 authority=2 submits=0 pwrite=2 fsync=0 ack=0 invalidations=2 rejected=4 counterexample=0
+PASS pending_unknown_data_requires_fresh_qualification scans=2 valid=2 scan_bytes=2031616 authority=7 submits=2 pwrite=4 fsync=1 ack=1 invalidations=2 rejected=4 counterexample=0
+PASS unknown_write_eio_invalidates_before_lower_submit scans=2 valid=2 scan_bytes=2031616 authority=1 submits=0 pwrite=0 fsync=0 ack=0 invalidations=1 rejected=1 counterexample=0
+PASS unknown_short_write_invalidates_and_corrupts_protected scans=2 valid=1 scan_bytes=1024000 authority=1 submits=0 pwrite=1 fsync=0 ack=0 invalidations=1 rejected=1 counterexample=0
+PASS revocation_after_successful_fence_before_ack scans=1 valid=1 scan_bytes=1015808 authority=5 submits=2 pwrite=2 fsync=1 ack=0 invalidations=1 rejected=1 counterexample=0
+PASS superseded_scan_token_same_generation_reject scans=2 valid=2 scan_bytes=2031616 authority=6 submits=2 pwrite=2 fsync=1 ack=1 invalidations=0 rejected=1 counterexample=0
+PASS revoked_qualification_keeps_scan_gate_closed scans=2 valid=1 scan_bytes=2031616 authority=0 submits=0 pwrite=0 fsync=0 ack=0 invalidations=1 rejected=4 counterexample=0
+PASS write_eio_drains_other_io scans=1 valid=1 scan_bytes=1015808 authority=4 submits=2 pwrite=1 fsync=0 ack=0 invalidations=1 rejected=3 counterexample=0
+PASS short_pwrite_drains_other_io scans=1 valid=1 scan_bytes=1015808 authority=4 submits=2 pwrite=2 fsync=0 ack=0 invalidations=1 rejected=3 counterexample=0
+PASS flush_eio_no_ack scans=1 valid=1 scan_bytes=1015808 authority=6 submits=2 pwrite=2 fsync=0 ack=0 invalidations=1 rejected=2 counterexample=0
+PASS duplicate_plan_slot_revokes scans=1 valid=1 scan_bytes=1015808 authority=4 submits=1 pwrite=1 fsync=0 ack=0 invalidations=1 rejected=2 counterexample=0
+PASS incomplete_flush_revokes scans=1 valid=1 scan_bytes=1015808 authority=4 submits=1 pwrite=1 fsync=0 ack=0 invalidations=1 rejected=2 counterexample=0
+PASS stale_lease_and_certificate_reject scans=2 valid=2 scan_bytes=2031616 authority=18 submits=6 pwrite=6 fsync=3 ack=3 invalidations=1 rejected=3 counterexample=0
+PASS generation_exhaustion_no_wrap scans=1 valid=1 scan_bytes=1015808 authority=1 submits=0 pwrite=1 fsync=0 ack=0 invalidations=2 rejected=3 counterexample=0
+PASS counterexample_out_of_contract_unmediated_mutation scans=2 valid=1 scan_bytes=1024000 authority=5 submits=2 pwrite=2 fsync=1 ack=1 invalidations=0 rejected=0 counterexample=1
+PASS abandoned_session_reopen_full_admission scans=1 valid=1 scan_bytes=1015808 authority=8 submits=2 pwrite=2 fsync=1 ack=1 invalidations=0 rejected=3 counterexample=0
+PASS abrupt_child_exit_reopen_requires_full_admission scans=1 valid=1 scan_bytes=1015808 authority=8 submits=2 pwrite=2 fsync=1 ack=1 invalidations=0 rejected=3 counterexample=0
+SUMMARY cases=22 effect_ack=265 expected_contract_counterexamples=1
