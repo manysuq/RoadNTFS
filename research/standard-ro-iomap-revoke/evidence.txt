@@ -1,0 +1,6 @@
+Synthetic physical-RO concurrent EIO/revoke/cancel: ro-iomap-revoke-evidence.tar.zst
+Library ID: libfile_fde3_f-ae9a49e19ce081919ef3c2a97fa9fcc4_7fcb90b2e6a8819190102869daee5a3b
+Archive SHA256: f85064bf1a46e2bf4b49df7d8ec3d11a8dc7d31eff775b42ffc1b4f60a9a9cef
+Results SHA256: 11515ff6629f2d339fe6ff17cdfb793b3fd750ce7dce8c86972af14082c54e2f
+Module 8c1bb7b9a35ab011f7c416d7f730a4b74188b6a1c2118d21609f09770820242d
+2/2 actual sparse/dense, canceled 1 before lower submit each, 2 parent BIO/2 callbacks, actual backend EIO, no additional target sectors, full exact native/raw. No writer authority.

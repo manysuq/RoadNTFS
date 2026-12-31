@@ -1,0 +1,124 @@
+{
+  "status": "physical RO actual concurrent EIO and canceled pre-submit",
+  "raw_sha256": "caf65db7a1ddd3fd2e555d833275a9cdf3a7eedb6d6a3a9f01790686a826dd01",
+  "rows": [
+    {
+      "density": "sparse",
+      "sector": 160816,
+      "seed_sha256": "c3dc0d7a20865a62b1a589280bbca4179654db8d6392fed7f59317c416ac0545",
+      "bundle_sha256": "a2f4120485668685244040879a8fc58c1a5e2c2a45e5b14690774d1f02dd41da",
+      "module_sha256": "8c1bb7b9a35ab011f7c416d7f730a4b74188b6a1c2118d21609f09770820242d",
+      "guest_sha256": "2246e2fa660ed7a64ce1e8b51de848ade4e105ec4543a3237e377aa85177fdd2",
+      "fault": {
+        "read_errno": 5,
+        "delayed_errno": 117,
+        "next_errno": 5,
+        "read_sectors": 8,
+        "next_sectors": 0,
+        "written_sectors": 0,
+        "flushes": 0
+      },
+      "direct": {
+        "calls": 4,
+        "pages": 3,
+        "maps": 3,
+        "errors": 2,
+        "declined": 1,
+        "completed": 1,
+        "bytes": 4096
+      },
+      "hook": {
+        "submitted": 2,
+        "pages": 2,
+        "callbacks": 2,
+        "errors": 1,
+        "rejected": 0,
+        "protocol": 0,
+        "post": 3,
+        "user_partial": 0,
+        "cancelled": 1,
+        "wait_anomaly": 0
+      },
+      "cohort": {
+        "bytes": "2475806",
+        "workspace": "26816",
+        "initialized": "77",
+        "allocated": "32",
+        "streams": "19",
+        "physical": "21",
+        "sparse": "1",
+        "protected": "13",
+        "clusters": "6753",
+        "comparisons": "273",
+        "keys": "25",
+        "index": "1",
+        "depth": "2",
+        "initial": "1",
+        "ns": "95433631",
+        "sha": "a2f4120485668685244040879a8fc58c1a5e2c2a45e5b14690774d1f02dd41da"
+      },
+      "image_unchanged": true,
+      "physically_readonly": true,
+      "stock_native_readonly": true
+    },
+    {
+      "density": "dense",
+      "sector": 160816,
+      "seed_sha256": "0de91f0ccd652359903d96dd52416757d959c8ea71da6ff0af278ea312539d49",
+      "bundle_sha256": "5a56f6cb0d783bda762f4a080fbd1878da5b04d137c7822df5e3fc9dafd1ada3",
+      "module_sha256": "8c1bb7b9a35ab011f7c416d7f730a4b74188b6a1c2118d21609f09770820242d",
+      "guest_sha256": "2246e2fa660ed7a64ce1e8b51de848ade4e105ec4543a3237e377aa85177fdd2",
+      "fault": {
+        "read_errno": 5,
+        "delayed_errno": 117,
+        "next_errno": 5,
+        "read_sectors": 8,
+        "next_sectors": 0,
+        "written_sectors": 0,
+        "flushes": 0
+      },
+      "direct": {
+        "calls": 4,
+        "pages": 3,
+        "maps": 3,
+        "errors": 2,
+        "declined": 1,
+        "completed": 1,
+        "bytes": 4096
+      },
+      "hook": {
+        "submitted": 2,
+        "pages": 2,
+        "callbacks": 2,
+        "errors": 1,
+        "rejected": 0,
+        "protocol": 0,
+        "post": 3,
+        "user_partial": 0,
+        "cancelled": 1,
+        "wait_anomaly": 0
+      },
+      "cohort": {
+        "bytes": "3734630",
+        "workspace": "26816",
+        "initialized": "1101",
+        "allocated": "1056",
+        "streams": "19",
+        "physical": "22",
+        "sparse": "1",
+        "protected": "14",
+        "clusters": "7060",
+        "comparisons": "308",
+        "keys": "1049",
+        "index": "52",
+        "depth": "3",
+        "initial": "1",
+        "ns": "277763772",
+        "sha": "5a56f6cb0d783bda762f4a080fbd1878da5b04d137c7822df5e3fc9dafd1ada3"
+      },
+      "image_unchanged": true,
+      "physically_readonly": true,
+      "stock_native_readonly": true
+    }
+  ]
+}
