@@ -1,0 +1,51 @@
+{
+  "bounded_rows": 78,
+  "counts": {
+    "exact": {
+      "ack": 22,
+      "callbacks": 334,
+      "flush_attempts": 30,
+      "home_calls": 728,
+      "home_exact_blocks": 4368,
+      "home_exact_bytes": 15282176,
+      "home_shadow_calls": 0,
+      "implicit": 4,
+      "pages": 458,
+      "parent": 334,
+      "receipts": 328,
+      "rows": 34
+    },
+    "scalar": {
+      "ack": 22,
+      "callbacks": 334,
+      "flush_attempts": 30,
+      "home_calls": 728,
+      "home_exact_blocks": 0,
+      "home_exact_bytes": 0,
+      "home_shadow_calls": 0,
+      "implicit": 4,
+      "pages": 458,
+      "parent": 334,
+      "receipts": 328,
+      "rows": 34
+    },
+    "shadow": {
+      "ack": 22,
+      "callbacks": 334,
+      "flush_attempts": 30,
+      "home_calls": 728,
+      "home_exact_blocks": 4368,
+      "home_exact_bytes": 15282176,
+      "home_shadow_calls": 728,
+      "implicit": 4,
+      "pages": 458,
+      "parent": 334,
+      "receipts": 328,
+      "rows": 34
+    }
+  },
+  "full_targeted_rows": 24,
+  "matched_triples": 34,
+  "rows": 102,
+  "status": "planned bounded full + full-proof targeted qualification complete; only bounded benchmark eligible"
+}
