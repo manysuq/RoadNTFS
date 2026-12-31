@@ -67,3 +67,22 @@ Warm work median ms (actual pwrite/fsync work, **mount/open and drain separately
 Primary beats the diagnostic duplicate in **24/24** matched trial pairs; cell median speedups 1.64–2.27×. Stock beats primary in **24/24**; no parity or production speed claim. Both Road arms **independently** have identical 4,608 accepted DATA requests, 594 explicit ACKs/physical flushes, 4,632 parent BIO/callbacks, 52,224 pages, 1,782 full native proofs plus 8,622 exact live home/control proofs, 10,404 fresh live native observations, and 104,448 touched-page fence map checks. No change of acknowledgement boundary, no reuse of prior content certificate, no disabled primary comparison. Removing diagnostic duplicates intentionally removes extra cross-check redundancy; not a claim that arbitrary hardware or implementation faults are equivalently detected. Timings are only for these synthetic QEMU fixtures.
 
 `bench-results.json` SHA `0f04bc85c6bf941f115cd1eda1df278adfebda9ebc7efb91d16e66b99fe1063f`, `bench-summary.json` SHA `a734c35d864a80caabf983b11f3dd66bbfd2bf1bcb773fa20479b4a17efbef08`, independent `collect_bench.py` SHA `b21bbf77d62ea3e21f4e8d73546416c7ab28641269aa6ec07fae44aa2d84cfbc`. Raw complete smoke/matrix console, per-request timings and source artifact `direct-group-primary-matched-benchmark.tar.zst`, SHA `32e0fe1be70002e427782507d58871816f54599e25457845c5934f76bc5dfc6c`, Library `libfile_fde3_f-e035e25e6a088191905bbb00c8e27c0c_7fcb90b2e6a8819190102869daee5a3b`. Separate metrics-only projection (same pinned sources, read-only post-drain counters) next; no default/main or real-device changes.
+
+## Separate post-drain profiling projection (diagnostic, not benchmark)
+
+24/24 actual rows, 8 matching triples, one trial per cell on the distinct previously pinned metrics-only build. Rebuilt exactly `6de42d2803e5ab66fdd493d4fa992c6593a4435a0df74944a8066771782ee55e` with manifest `06c76d02a3cda94668bb44a302a658e62acd719ae0859d6549144759f350aeb6`; only read-only post-drain counters differ from ordinary source, same independent raw/native stock RO proofs and complete lower-I/O/ACK equality in each Road pair. No measured phase result substitutes the ordinary matrix above.
+
+| Density | Work | g | Shadow control/census (ms) | Primary control/census (ms) | primary live / work ms |
+|---|---|---:|---:|---:|---:|
+| sparse | seq | 4 | 107.863 / 10.881 | 21.688 / 8.186 | 18.532 / 121.404 |
+| sparse | seq | 128 | 102.901 / 1.342 | 17.436 / 1.049 | 12.902 / 93.207 |
+| sparse | random | 4 | 253.860 / 25.825 | 40.043 / 16.256 | 29.337 / 187.491 |
+| sparse | random | 128 | 192.973 / 1.593 | 37.510 / 1.297 | 26.815 / 150.641 |
+| dense | seq | 4 | 122.708 / 105.581 | 20.047 / 46.998 | 14.886 / 144.462 |
+| dense | seq | 128 | 101.293 / 4.475 | 17.557 / 2.771 | 12.405 / 98.665 |
+| dense | random | 4 | 235.191 / 202.880 | 42.303 / 94.256 | 27.655 / 253.937 |
+| dense | random | 128 | 185.943 / 8.267 | 34.279 / 4.047 | 22.174 / 129.067 |
+
+Exact-primary removes expensive duplicate observation; all current control pages hot, zero fallback, unchanged coverage. Dense g4 primary census remains about 32.5% seq/37.1% random, but g128 census only ~1–4ms. Primary controls about 14–25% of observed work (one diagnostic sample), live native capture/decode/compare about 9–18%. A large residual remains and cannot be attributed from these counters alone. Next measurement-only projection should isolate inclusive request proof, current exact map, device lease/cache, actual synchronous iomap wait, completion hook, full fence proof, all touched-page map, cache-range checking and checked flush; account nonoverlapping phases separately and retain every authority check. No proposed omission or cached certificate, no claim of strict/crash protection or production promotion.
+
+`profile-results.json` SHA `4de30dbc24e5822e5cb6648ce1b8d262d8919750f20fb71cf4557b1a34a36af1`, `profile-summary.json` SHA `e9c20eefa85ff6fddf6bb2f48f9331f315eea18f229d71cfcfa88f36178874c0`. Raw profile and reproducible exact source/Kbuild artifact `direct-group-primary-phase-profile.tar.zst`, SHA `6c6d55f994fc8515355a5851d26c3a2466b0edf72f385276b6783db53b9ba7e7`, Library `libfile_fde3_f-333b77de070c819181848eefa64e46d0_7fcb90b2e6a8819190102869daee5a3b`. This was a distinct diagnostic experiment, not combined with the 72-row benchmark.
