@@ -38,3 +38,18 @@ Cold whole 1MiB read phase median ms, mount excluded:
 All 12 pairs with 2 or 4 workers improve vs same-module serial (total 16/18 across worker counts). 4 workers 2.55x sparse / 2.22x dense, cold per-call median drops 1.076/1.096ms to 0.302/0.344ms; stock wins 16/18 across all tested cold rows. Single thread no sustained improvement. Warm phase already cache-only and mixed (e.g. dense4 serial2.10ms / parallel5.14ms / stock4.23ms), not claimed improved. Mount/open still slower than stock; dense4 parallel mount median111.48ms vs serial75.34/stock29.42, not a read-stage win. CPU and per-call distributions in compact results. Actual overlap and byte/error contracts verified on this constrained synthetic workload; retain explicit candidate, no default promotion without lockdep, memory pressure/reclaim/concurrency coverage. No generalized filesystem, strict, atomic, power-cut or real-device claim.
 
 111/111 fully verified actual rows across all completed qualification and timing runs; 21 checked DATA acknowledgements in qualification, no missing completion or failure ACK. Separate no-read checked DATA write overhead comparison is a follow-up (not included here). Pi host UBSan model repeated 400/400; raw host source and log retained. Compact results SHA `1ac8367052dc5d0e5bfea27eefca92445178fe7c51f5b67cecf4d168dce04f40` (154628 bytes). Raw evidence Library `libfile_fde3_f-3412757c1bcc81919dade09485fef302_7fcb90b2e6a8819190102869daee5a3b`, SHA `c567543da4f663cf0d01f63c0de07f3b2fd3d678d50b32e3007c265dfcb2d8b4` (194242 bytes), includes full signed toolchain manifest, build logs, both excluded prefixes, complete timing/qualification rows and source manifests. No binaries or images committed.
+
+## Follow-up no-reader checked DATA control (same exact normal V2 module)
+
+39/39 actual verified rows: smoke3 + g128=18 + g8=18 (wide16 flag0, wide16p flag1, stock ntfs3; 3 counterbalanced trials per arm/density). Same 16MiB existing fixed DATA, 128 x 128KiB ordinary pwrite, application fsync every 128 or 8 calls, native-independent raw/metadata/RO and draft reopen. Road 206 actual checked DATA ACKs, same 1 or 16 checked device flushes and no data reads, no new authority. Stock actually 2 or 17 flushes and can update native metadata, contextual comparator; contracts not identical. Separate mount, pwrite, fsync, drain, CPU and each actual ACK recorded.
+
+Elapsed median ms (write+fsync+drain; initially cold file cache):
+
+| workload | serial wide16 | gate wide16p | ntfs3 |
+|--|--:|--:|--:|
+| sparse g128 | 108.74 | 105.03 | 90.50 |
+| dense g128 | 117.21 | 115.73 | 94.90 |
+| sparse g8 | 128.48 | 136.67 | 121.45 |
+| dense g8 | 127.18 | 132.23 | 119.79 |
+
+Gate wins 5/12 pairs vs same module serial, 4/12 fsync pairs, 2/12 elapsed vs stock. Mixed, no improvement claimed for writer, no proof of non-inferiority either. No-reader aggregate uncontended gate acquire intervals median0.034–0.068ms over whole 16MiB, too small alone to explain elapsed changes; not pure CPU cost. Keep explicit gate for concurrent read research, no default promotion. Larger owner pwrite residual remains substantive; separate cold vs exact prefilled 16-page phase diagnostic follows. Compact write-result SHA `1e7606a687c22c89c3e0dbcc3b0535a5dc23c2927ee25919e5d4d8d45e919eb0`, 125769 bytes; full raw evidence Library `libfile_fde3_f-39fabe8d75248191bff865a6146b2182_7fcb90b2e6a8819190102869daee5a3b`, SHA `fa743561c36e772e6c6d19955f59ce919f2907ef61b68dff881df902a6fdf27c`, 77331 bytes. All completed, no exclusions.
