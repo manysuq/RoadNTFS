@@ -19,7 +19,7 @@ Signed exact Kbuild, stage manifest 655a4203995fa135ab3f6543b494ffe614883f36ba91
 
 All 92/92 rows succeeded: 8 exact no-write read rows, 2 writer smoke, 48 counterbalanced matched warm-write rows (3 repetitions for each density/g/variant), 24 qualification incl refusal/partial copy/raw-cache fallback/no amplification, and 10 real synthetic blkdebug EIO rows. Sum of successful checked DATA ACK = 352 across independent RoadNTFS rows. Native independent record mapping, raw allowed DATA-byte comparator, native file readback and native RO mount/reopen are checked by the harness. A failed operation may have written a subset of intended DATA, never receives a successful new batch ACK; this is not power-cut recovery or atomicity. Real concurrent memory pressure/dirty splitting remains unqualified.
 
-16 MiB existing initialized fixed DATA stream, same app fsync grouping, warm total pwrite+fsync medians (ms), drain separate; 4KiB page/block, synthetic whole unpartitioned virtio vda, same fresh seed for the 4 variants within each trial. Baseline is **same module with large disabled**; stock is ntfs3 with the same application calls, not proof of equal durability contract.
+16 MiB existing initialized fixed DATA stream, same app fsync grouping, warm total from after mount/open through close+umount (includes pwrite, fsync, fstat and drain) medians (ms); pwrite, fsync and drain also recorded separately; 4KiB page/block, synthetic whole unpartitioned virtio vda, same fresh seed for the 4 variants within each trial. Baseline is **same module with large disabled**; stock is ntfs3 with the same application calls, not proof of equal durability contract.
 
 | group | MFT fixture | order0 base | large4 | large16 | ntfs3 |
 | --- | --- | ---: | ---: | ---: | ---: |
