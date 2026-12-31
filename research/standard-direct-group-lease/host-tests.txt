@@ -1,0 +1,75 @@
+rustc 1.100.1 (20ddd0171 2026-11-25) (Arch Linux rust 1:1.100.1-1)
+
+running 32 tests
+test group::group_tests::actual_regular_file_group_lease_offsets_and_one_checked_sync_data ... ok
+test group::group_tests::diagnostic_counter_saturation_cannot_turn_checked_ack_into_error ... ok
+test group::group_tests::every_bounded_live_page_independently_compared_and_foreign_control_epoch_or_cache_denied ... ok
+test group::group_tests::fence_wrong_token_flush_eio_or_invalidation_blocks_new_group ... ok
+test group::group_tests::group_capacity_blocks_extra_without_reusing_or_poisoning ... ok
+test group::group_tests::group_start_and_fence_reject_missing_full_native_evidence ... ok
+test group::group_tests::invalidation_mid_callback_drains_prior_submission_without_new_ack ... ok
+test group::group_tests::no_group_and_stale_group_after_fence_requires_fresh_full_group ... ok
+test group::group_tests::normal_contract_counterexample_unrelated_external_map_change_not_a_strict_proof ... ok
+test group::group_tests::old_group_and_request_tokens_cross_incarnation_denied ... ok
+test group::group_tests::one_open_group_128_requests_only_four_full_checks_exact_live_pages_and_no_ack_before_fence ... ok
+test group::group_tests::post_live_mismatch_synchronously_poisons_while_known_completion_still_drains ... ok
+test group::group_tests::separate_open_group_empty_close_does_not_create_ack ... ok
+test tests::actual_group_three_serial_writes_including_revisit_fences_latest_bytes ... ok
+test tests::actual_regular_file_concurrent_completions_then_checked_sync_and_independent_image ... ok
+test tests::actual_regular_file_fence_releases_adapter_mutex_but_blocks_new_authority ... ok
+test tests::actual_regular_file_partial_write_keeps_previous_checked_ack_and_no_new_ack ... ok
+test tests::admission_requires_two_complete_exact_maps_and_safe_region ... ok
+test tests::all_32_pages_and_split_positions_exact ... ok
+test tests::bounded_group_128_requests_and_generation_overflow ... ok
+test tests::duplicate_wrong_slot_wrong_epoch_and_wrong_session_never_count_completion ... ok
+test tests::every_bio_page_mismatch_rejected_before_authorization ... ok
+test tests::exhaustive_four_bio_completion_permutations_and_fault_positions ... ok
+test tests::fragmented_request_drains_out_of_order_then_durable_fence_only ... ok
+test tests::invalidation_mid_request_or_post_proof_preserves_no_ack ... ok
+test tests::pending_group_still_needs_full_live_proof_and_reopen_no_old_token ... ok
+test tests::physical_gap_cannot_be_passed_as_single_bio ... ok
+test tests::previous_ack_survives_later_failed_or_stale_fence_but_no_new_ack ... ok
+test tests::real_regular_file_pending_group_flush_error_model_never_claims_durable ... ok
+test tests::reject_user_shape_without_poison_and_live_stale_proof_with_poison ... ok
+test tests::short_partial_or_error_drains_all_and_never_acks ... ok
+test tests::wrong_operation_range_alignment_overlap_backward_and_capacity_rejected ... ok
+
+test result: ok. 32 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
+
+
+running 32 tests
+test group::group_tests::diagnostic_counter_saturation_cannot_turn_checked_ack_into_error ... ok
+test group::group_tests::fence_wrong_token_flush_eio_or_invalidation_blocks_new_group ... ok
+test group::group_tests::every_bounded_live_page_independently_compared_and_foreign_control_epoch_or_cache_denied ... ok
+test group::group_tests::group_start_and_fence_reject_missing_full_native_evidence ... ok
+test group::group_tests::group_capacity_blocks_extra_without_reusing_or_poisoning ... ok
+test group::group_tests::invalidation_mid_callback_drains_prior_submission_without_new_ack ... ok
+test group::group_tests::no_group_and_stale_group_after_fence_requires_fresh_full_group ... ok
+test group::group_tests::normal_contract_counterexample_unrelated_external_map_change_not_a_strict_proof ... ok
+test group::group_tests::old_group_and_request_tokens_cross_incarnation_denied ... ok
+test group::group_tests::post_live_mismatch_synchronously_poisons_while_known_completion_still_drains ... ok
+test group::group_tests::separate_open_group_empty_close_does_not_create_ack ... ok
+test group::group_tests::one_open_group_128_requests_only_four_full_checks_exact_live_pages_and_no_ack_before_fence ... ok
+test group::group_tests::actual_regular_file_group_lease_offsets_and_one_checked_sync_data ... ok
+test tests::actual_regular_file_concurrent_completions_then_checked_sync_and_independent_image ... ok
+test tests::actual_group_three_serial_writes_including_revisit_fences_latest_bytes ... ok
+test tests::admission_requires_two_complete_exact_maps_and_safe_region ... ok
+test tests::bounded_group_128_requests_and_generation_overflow ... ok
+test tests::actual_regular_file_fence_releases_adapter_mutex_but_blocks_new_authority ... ok
+test tests::duplicate_wrong_slot_wrong_epoch_and_wrong_session_never_count_completion ... ok
+test tests::every_bio_page_mismatch_rejected_before_authorization ... ok
+test tests::fragmented_request_drains_out_of_order_then_durable_fence_only ... ok
+test tests::invalidation_mid_request_or_post_proof_preserves_no_ack ... ok
+test tests::pending_group_still_needs_full_live_proof_and_reopen_no_old_token ... ok
+test tests::physical_gap_cannot_be_passed_as_single_bio ... ok
+test tests::all_32_pages_and_split_positions_exact ... ok
+test tests::exhaustive_four_bio_completion_permutations_and_fault_positions ... ok
+test tests::previous_ack_survives_later_failed_or_stale_fence_but_no_new_ack ... ok
+test tests::reject_user_shape_without_poison_and_live_stale_proof_with_poison ... ok
+test tests::short_partial_or_error_drains_all_and_never_acks ... ok
+test tests::wrong_operation_range_alignment_overlap_backward_and_capacity_rejected ... ok
+test tests::actual_regular_file_partial_write_keeps_previous_checked_ack_and_no_new_ack ... ok
+test tests::real_regular_file_pending_group_flush_error_model_never_claims_durable ... ok
+
+test result: ok. 32 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+

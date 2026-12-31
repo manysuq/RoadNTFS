@@ -1,0 +1,6 @@
+Host-only bounded group lease: direct-group-host-evidence.tar.zst
+Library ID: libfile_fde3_f-f4efa96328a88191925efb2ba97c022f_7fcb90b2e6a8819190102869daee5a3b
+Archive SHA256: 0049b79777ae98c3cb4885a613a1c6662c2b9b246ed939b3ca0cef39be9f428f
+Final stage SHA256: 1f773527100f30530e4489249ab10d9a24a10bb3b09952d32fee5fe6e82bd5ef
+Final test log SHA256: d82f34094ba052e2ccd460e9b34a5d50737a1be903e74a0cb63dd951b6812a47
+32/32 1 thread and 32/32 4 threads. Full checks 4 vs 259 modeled for 128x128KiB; live exact 8192 pages. No kernel module or device write.

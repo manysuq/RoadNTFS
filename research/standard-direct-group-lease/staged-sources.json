@@ -1,0 +1,12 @@
+{
+  "base": {
+    "model.rs": "f78cc969a1e246d2ca31165c1369360e60db2986f28431a90def46b7e5d6c261",
+    "tests.rs": "5d2592696d33c834cba7d7adeb8fabfafc87e54af75d4bff2bff6b37af5b30f2"
+  },
+  "staged": {
+    "group.rs": "b918cec9cacbe11df9dc427c293c50f2247d73aeecdb7682ae27b476b8434bdf",
+    "group_tests.rs": "e034c836193a84d08d4dd83f19462040785583202dc4a5c2c8f23e9111225c6a",
+    "model.rs": "0b3510662d8bd7264d67f0ce4394aebb7d2b24a69187c37e9e51917f8430d682",
+    "tests.rs": "5d2592696d33c834cba7d7adeb8fabfafc87e54af75d4bff2bff6b37af5b30f2"
+  }
+}
