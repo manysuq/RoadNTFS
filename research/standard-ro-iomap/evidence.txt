@@ -1,0 +1,6 @@
+Synthetic raw evidence package: ro-iomap-evidence.tar.zst
+Library ID: libfile_fde3_f-b9d9583423848191a956f279946bcffc_7fcb90b2e6a8819190102869daee5a3b
+Archive SHA256: 3ae858b1c1e5a041dbee225f7b53025668a2b2da4edea185260b98f453077af6
+Results SHA256: 8ed66741af8b3812e2347aa4b592242da8f6b55019ea2d4805aa8779c201d5ba
+Module SHA256: 710afcca83face02c200e4c2eafda423e2852a137367c2893a970a104b76e3b3
+43 fully qualified synthetic physical RO rows, 36 matched matrix, 2 negative, 2 actual EIO, 3 comparator smoke. No write permission or real disks, prior RW Standard gates unchanged.
