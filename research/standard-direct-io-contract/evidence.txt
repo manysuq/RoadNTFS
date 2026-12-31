@@ -1,0 +1,5 @@
+Host only evidence: direct-contract-host-evidence.tar.zst
+Library ID: libfile_fde3_f-771fedc96c00819199f8df8049ab86d5_7fcb90b2e6a8819190102869daee5a3b
+Archive SHA256: c50c304311498c2f5498110cd87b5c1c5cf3ca8ef3ccc75d2ced04f9ddc81929
+Final Rust 1.100.1 host test log SHA256: 9ab7439e450adaa09c9c481484451cdee7e1146295b2dbee575d6ad84c505429
+19/19 single thread and 19/19 four threads, exact synthetic regular-file tests; no actual kernel direct writes or device/ARM qualification.
