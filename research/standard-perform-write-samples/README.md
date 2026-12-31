@@ -1,0 +1,26 @@
+# Kernel CPU-clock sampling of the fixed DATA buffered path
+
+Measurement only. Exact signed Arch 7.3.8 x86-64 kernel and QEMU TCG lab, normal module `399c098e22573e5fcc1de9902a891f4a9c687175197a3a2e7ec9de4921988e82`, stock ntfs3 `a60e0cbc2451d776dd68ba785f37690edac80d84c9212c2a268547e8ff371c40`, exact signed System.map `d5c62b9bac84ddb60d8ca4429979c794efade7ce4393154c4c62cc114c52e0e7`. The explicitly opted-in conditional NORMAL wide16 module has the same no-raw/metadata-writer assumption, immutable mount map, app fsync/check-fence semantics, and admission as previous studies; this is neither strict/mediated qualification nor power-loss recovery. UpCase/control/joined mount opt-ins are off. No source or driver changes, real disks, driver default promotion, or tracing-policy changes.
+
+## Method
+
+Same 16 MiB existing initialized fixed DATA stream, 128 x 128 KiB pwrite, g128; sparse/dense fixture (0/1024 bystander files). Warm prefill is a clean 4096-page cache with zero dirty/writeback or block writes/flush; cold uses a fresh mount. One ordinary per-thread PERF_TYPE_SOFTWARE/CPU_CLOCK event, 200 us sample period, kernel-only, IP/TID, ring 512 KiB, enabled exclusively around each pwrite. Exact guest `_stext`/`_etext` span and two module text anchors (`slf_write_begin`,`slf_write_end`) establish relocation and ELF symbol map; unsigned/unknown stock module IPs remain unlabelled. Core nearest preceding signed text symbol is approximate attribution, not an instruction count or exact phase timing. Each completed row passed the unchanged previous raw DATA oracle/native readonly (and Road exact-image/Standard reopen/check ACK) validation. All sample records valid, no lost, throttled, bad or unknown records; running/enabled validated. Profile overhead, software sampling jitter, TCG variability and different selected functions mean these shares cannot be interpreted as physical hardware performance or absolute driver speed.
+
+29 separately qualified rows: 24 paired primary rows (3 counterbalanced trials per arm/density/cache state), 4 smoke, 1 additional qualified stock row not included in the broken dense pair. Original warm matrix sparse 6/6 completed, dense stock 1/1 completed, next VM suffered a base kernel fatal interrupt at sched_clock_cpu/kcompactd during startup (empty `Modules linked in:`, before `/init` or sampling). The original raw partial log is preserved. One fresh complete dense block (6/6) with same density, seed and alternating arm order replaced the *entire* incomplete dense block for paired statistics. No other run excluded or rerun. The precise root cause of startup fault was not established. Total 14 Road checked DATA acknowledgements.
+
+Median per-row sample share (not relative speed):
+
+| cache | density | Road atomic copy | mandatory zero | combined | Road module | stock copy+zero |
+|---|---|---:|---:|---:|---:|---:|
+| cold | sparse | 49.1% | 37.1% | 86.2% | 5.7% | 64.9% |
+| cold | dense | 47.3% | 40.0% | 86.5% | 4.1% | 65.2% |
+| warm | sparse | 88.4% | 0% | 88.4% | 4.3% | 70.4% |
+| warm | dense | 89.0% | 0% | 89.0% | 5.7% | 69.9% |
+
+Combined is median of per-row sums, not the sum of medians. `results.json` includes individual pwrite/fsync aggregates, sample counts, raw symbol counts, ranges, seed/module hashes, and raw log hashes. Road cold samples per row [340,199,334] sparse / [298,244,265] dense; warm [281,157,155] / [283,193,292]. Median dirty/throttle share <=1.0%. The atomic copy function is `copy_folio_from_iter_atomic`; the allocation clear function is `clear_highpages_kasan_tagged`. This independently corroborates the prior function-graph residual rather than describing it as pure copy.
+
+## Architectural implication
+
+Exact Linux v7.3.8 [generic buffered write](https://raw.githubusercontent.com/gregkh/linux/v7.3.8/mm/filemap.c) still owns locked-folio write_begin, short usercopy retry/fault handling, write_end and dirty throttling. Its [atomic usercopy](https://raw.githubusercontent.com/gregkh/linux/v7.3.8/lib/iov_iter.c) uses kmap_local and the architecture's normal fault-disabled copy; no justification for a custom unsafe copy or disabling INIT_ON_ALLOC. Existing mandatory zeroing stays enabled. The prefilled workload still spends most sampled CPU in the common kernel copy, so more minor Rust mapping changes are not the most plausible win there.
+
+A different I/O contract is justified to study: the stock [iomap direct I/O](https://raw.githubusercontent.com/gregkh/linux/v7.3.8/fs/iomap/direct-io.c) path uses pinned user pages and handles actual completion and cache coordination; [documentation](https://raw.githubusercontent.com/gregkh/linux/v7.3.8/Documentation/filesystems/iomap/operations.rst) distinguishes direct I/O from buffered and permits -ENOTBLK fallback. Start with a separately staged, genuinely read-only, prevalidated allocated/aligned DATA path (no writer authority, no change to the previous RW gate). Full exact physical mapping and immutable RO lifetime must be established before submission; reject unsupported holes, initialized/EOF edges, resident/compressed streams, async/nowait and fallback rather than silently relaxing semantics. Direct write, flush/durability, partial writes and cache coherence are a different proof and not qualified here. Direct I/O timing is a separate comparison, not a buffered speed claim.

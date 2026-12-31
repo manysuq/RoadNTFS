@@ -1,0 +1,5 @@
+Synthetic raw evidence archive: perform-sample-evidence.tar.zst
+Library ID: libfile_fde3_f-6e8ff709f9108191804f8ffade61eaf5_7fcb90b2e6a8819190102869daee5a3b
+Archive SHA256: 00f1a206ecb5bfc42f0318e6446bc847ce1e3015fa4c8527e72cccc5a1b0d2ad
+Results SHA256: 60ccec9c00698c55569a206ce4356c57795af9240e8d80f53ad41ad40eddbbfc
+29 qualified rows; 24 paired, 4 smoke, 1 unpaired qualified stock; excluded 1 pre-init guest startup failure. 14 Road checked DATA ACK. No real disks or driver modifications.
