@@ -1,0 +1,39 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-2.0-only
+"""Same module scalar vs exact UpCase wave, serial mount otherwise identical."""
+import hashlib
+from pathlib import Path
+H=Path(__file__).resolve().parent
+outer=H.parent/'standard-wide-data-window'/'compare.py'
+raw=outer.read_bytes();assert hashlib.sha256(raw).hexdigest()=='6e893555daf5c5fe20204e981a4c796b76e3a63cc813f4f7d8577b0e7ca2a8c1'
+extra=r"""
+sub("choices=['base','large4','large16','wide4','wide16'],nargs='+',default=['base','large4','large16','wide4','wide16']",
+    "choices=['wide16','wide16u'],nargs='+',default=['wide16','wide16u']")
+sub('access("/wide16",F_OK)==0?"{opts} standard_normal_contract_fast=1 standard_cold_wave=1 standard_direct_folio=1 standard_large_folio_pages=16 standard_large_grouped_read=1 standard_large_single_read=2 standard_fixed_data_wide=1"',
+    'access("/wide16u",F_OK)==0?"{opts} standard_normal_contract_fast=1 standard_cold_wave=1 standard_direct_folio=1 standard_large_folio_pages=16 standard_large_grouped_read=1 standard_large_single_read=2 standard_fixed_data_wide=1 standard_upcase_wave=1":access("/wide16",F_OK)==0?"{opts} standard_normal_contract_fast=1 standard_cold_wave=1 standard_direct_folio=1 standard_large_folio_pages=16 standard_large_grouped_read=1 standard_large_single_read=2 standard_fixed_data_wide=1"')
+sub("if mode in ('large4','large16','wide4','wide16'):", "if mode in ('large4','large16','wide4','wide16','wide16u'):")
+assert t.count("if mode in ('base','large4','large16','wide4','wide16'):")==2
+t=t.replace("if mode in ('base','large4','large16','wide4','wide16'):","if mode in ('base','large4','large16','wide4','wide16','wide16u'):")
+assert t.count("mode[4:] if mode.startswith('wide')else mode[5:]")==2
+t=t.replace("mode[4:] if mode.startswith('wide')else mode[5:]","mode[4:].rstrip('u') if mode.startswith('wide')else mode[5:]")
+assert t.count('"STANDARD_WIDE_WINDOW "};')==2
+t=t.replace('"STANDARD_WIDE_WINDOW "};','"STANDARD_WIDE_WINDOW ","MOUNT_UPCASE_WAVE "};')
+sub('for(unsigned i=0;i<12;i++)','for(unsigned i=0;i<13;i++)')
+sub('for(unsigned i=0;i<8;i++)','for(unsigned i=0;i<9;i++)')
+sub("row['wide']=c",'''row['wide']=c
+                                        if mode=='wide16u':
+                                            mp=fields(log,'MOUNT_UPCASE_WAVE')
+                                            assert mp==dict(rc=0,selected=1,fallback=0,planned=32,refs=32,requested=32,waited=32,copied=32,shadow_bytes=0),mp
+                                            row['upcase']=mp
+                                        else:assert 'MOUNT_UPCASE_WAVE 'not in log''')
+sub("row['reopen_wide']=c",'''row['reopen_wide']=c
+                                        if mode=='wide16u':
+                                            mp=fields(reopen_log,'REOPEN_SESSION MOUNT_UPCASE_WAVE')
+                                            assert mp==dict(rc=0,selected=1,fallback=0,planned=32,refs=32,requested=32,waited=32,copied=32,shadow_bytes=0),mp
+                                            row['reopen_upcase']=mp
+                                        else:assert 'REOPEN_SESSION MOUNT_UPCASE_WAVE 'not in reopen_log''')
+sub("'WIDE_DATA_ROW '","'UPCASE_COMPARE_ROW '")
+sub("'WIDE_DATA_PASS rows='","'UPCASE_COMPARE_PASS rows='")
+"""
+text=raw.decode();anchor='\ntext=raw.decode()';assert text.count(anchor)==1
+exec(compile(text.replace(anchor,'\nextra += '+repr(extra)+anchor),str(outer),'exec'),{'__file__':str(outer),'__name__':__name__})

@@ -1,0 +1,1 @@
+Pi exact source hashes verified. No rustc in ordinary PATH or /usr/bin, ~/.cargo/bin, ~/.rustup/toolchains; Pi standalone Rust unit test not run, no toolchain installed. Signed cloud lab rustc 1.100.1, actual standalone planner tests 2/2 passed (528 in-run offsets, boundaries, malformed/overflow/unsupported shapes); see mount-upcase-v1-kbuild.log.
