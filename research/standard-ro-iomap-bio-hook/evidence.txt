@@ -1,0 +1,6 @@
+Synthetic physical-RO parent BIO callback evidence: ro-iomap-hook-evidence.tar.zst
+Library ID: libfile_fde3_f-511165a41a088191af2b42a50b9d80f3_7fcb90b2e6a8819190102869daee5a3b
+Archive SHA256: 5f16cdb851943e69c25f8b7ad5346da95cbd48218d77ea09123ccd76948817b0
+Results SHA256: 0e889da0ed83f2d2989bd3b2d1584a587adf630e8b6fb69e311acdfd3ccb6ba0
+Normal RO module 965a949dc02c59682537fe2a03ccaa17bf660d978ea1a8424d201b8bd3014360; scratch poison bac4ecd2cfad5d195829411672e00746ac75fc69d791a24464a6e6a3a845721c
+17 actual rows, 3866 parent READ BIO/3866 callbacks, 2 backend errors, 2 test-only scratch reject, 5 user faults, zero lifetime anomalies. Full raw/native exact unchanged; no write authority.
