@@ -1,0 +1,438 @@
+{
+  "counts": {
+    "road-narrow": {
+      "acks": 80,
+      "callbacks": 4160,
+      "cross_word": 0,
+      "flush_attempts": 80,
+      "high_parent": 0,
+      "home_calls": 8352,
+      "implicit": 0,
+      "max_parent": 32,
+      "max_request": 32,
+      "pages": 131072,
+      "parent_errors": 0,
+      "parents": 4160,
+      "receipts": 4096,
+      "rows": 32,
+      "user_partials": 0
+    },
+    "road-wide": {
+      "acks": 80,
+      "callbacks": 576,
+      "cross_word": 544,
+      "flush_attempts": 80,
+      "high_parent": 576,
+      "home_calls": 1184,
+      "implicit": 0,
+      "max_parent": 256,
+      "max_request": 256,
+      "pages": 131072,
+      "parent_errors": 0,
+      "parents": 576,
+      "receipts": 512,
+      "rows": 32,
+      "user_partials": 0
+    }
+  },
+  "median_cells": [
+    {
+      "density": "sparse",
+      "group_mib": 4,
+      "median_ms": {
+        "road-narrow": {
+          "drain_ns": 3.761,
+          "fsync_ns": 11.069,
+          "home_calls": 264,
+          "home_ns": 2.903,
+          "live_ns": 13.122,
+          "mount_open_ns": 52.322,
+          "pwrite_ns": 75.107,
+          "total_ns": 146.643,
+          "work_ns": 86.705
+        },
+        "road-wide": {
+          "drain_ns": 3.961,
+          "fsync_ns": 11.59,
+          "home_calls": 40,
+          "home_ns": 0.683,
+          "live_ns": 2.682,
+          "mount_open_ns": 52.167,
+          "pwrite_ns": 35.92,
+          "total_ns": 106.75,
+          "work_ns": 48.903
+        },
+        "stock-narrow": {
+          "drain_ns": 5.805,
+          "fsync_ns": 9.571,
+          "mount_open_ns": 27.43,
+          "pwrite_ns": 32.468,
+          "total_ns": 76.68,
+          "work_ns": 42.259
+        },
+        "stock-wide": {
+          "drain_ns": 7.091,
+          "fsync_ns": 11.161,
+          "mount_open_ns": 34.974,
+          "pwrite_ns": 24.224,
+          "total_ns": 74.487,
+          "work_ns": 35.973
+        }
+      },
+      "road_narrow_beats_stock_narrow": 0,
+      "road_wide_beats_stock_wide": 1,
+      "road_wide_wins": 4,
+      "stock_wide_wins": 3,
+      "workload": "sequential"
+    },
+    {
+      "density": "sparse",
+      "group_mib": 16,
+      "median_ms": {
+        "road-narrow": {
+          "drain_ns": 3.777,
+          "fsync_ns": 8.41,
+          "home_calls": 258,
+          "home_ns": 3.063,
+          "live_ns": 12.876,
+          "mount_open_ns": 55.482,
+          "pwrite_ns": 78.612,
+          "total_ns": 144.396,
+          "work_ns": 87.623
+        },
+        "road-wide": {
+          "drain_ns": 4.008,
+          "fsync_ns": 8.397,
+          "home_calls": 34,
+          "home_ns": 0.584,
+          "live_ns": 2.313,
+          "mount_open_ns": 52.813,
+          "pwrite_ns": 38.452,
+          "total_ns": 99.311,
+          "work_ns": 47.049
+        },
+        "stock-narrow": {
+          "drain_ns": 7.34,
+          "fsync_ns": 6.986,
+          "mount_open_ns": 27.613,
+          "pwrite_ns": 28.903,
+          "total_ns": 76.401,
+          "work_ns": 35.811
+        },
+        "stock-wide": {
+          "drain_ns": 7.205,
+          "fsync_ns": 6.836,
+          "mount_open_ns": 28.139,
+          "pwrite_ns": 19.444,
+          "total_ns": 60.495,
+          "work_ns": 26.459
+        }
+      },
+      "road_narrow_beats_stock_narrow": 0,
+      "road_wide_beats_stock_wide": 0,
+      "road_wide_wins": 4,
+      "stock_wide_wins": 4,
+      "workload": "sequential"
+    },
+    {
+      "density": "sparse",
+      "group_mib": 4,
+      "median_ms": {
+        "road-narrow": {
+          "drain_ns": 5.213,
+          "fsync_ns": 12.653,
+          "home_calls": 264,
+          "home_ns": 3.027,
+          "live_ns": 14.373,
+          "mount_open_ns": 76.711,
+          "pwrite_ns": 88.12,
+          "total_ns": 182.963,
+          "work_ns": 101.154
+        },
+        "road-wide": {
+          "drain_ns": 4.382,
+          "fsync_ns": 11.072,
+          "home_calls": 40,
+          "home_ns": 0.688,
+          "live_ns": 2.841,
+          "mount_open_ns": 54.591,
+          "pwrite_ns": 36.058,
+          "total_ns": 110.188,
+          "work_ns": 48.591
+        },
+        "stock-narrow": {
+          "drain_ns": 7.167,
+          "fsync_ns": 10.794,
+          "mount_open_ns": 38.711,
+          "pwrite_ns": 35.175,
+          "total_ns": 96.284,
+          "work_ns": 46.226
+        },
+        "stock-wide": {
+          "drain_ns": 7.038,
+          "fsync_ns": 9.638,
+          "mount_open_ns": 31.181,
+          "pwrite_ns": 20.283,
+          "total_ns": 69.155,
+          "work_ns": 31.663
+        }
+      },
+      "road_narrow_beats_stock_narrow": 0,
+      "road_wide_beats_stock_wide": 0,
+      "road_wide_wins": 4,
+      "stock_wide_wins": 4,
+      "workload": "permuted-1m"
+    },
+    {
+      "density": "sparse",
+      "group_mib": 16,
+      "median_ms": {
+        "road-narrow": {
+          "drain_ns": 4.035,
+          "fsync_ns": 8.559,
+          "home_calls": 258,
+          "home_ns": 2.7,
+          "live_ns": 12.496,
+          "mount_open_ns": 49.513,
+          "pwrite_ns": 70.381,
+          "total_ns": 131.621,
+          "work_ns": 78.303
+        },
+        "road-wide": {
+          "drain_ns": 3.821,
+          "fsync_ns": 8.87,
+          "home_calls": 34,
+          "home_ns": 0.718,
+          "live_ns": 2.395,
+          "mount_open_ns": 53.841,
+          "pwrite_ns": 34.772,
+          "total_ns": 101.985,
+          "work_ns": 43.535
+        },
+        "stock-narrow": {
+          "drain_ns": 7.214,
+          "fsync_ns": 7.401,
+          "mount_open_ns": 32.092,
+          "pwrite_ns": 39.77,
+          "total_ns": 87.664,
+          "work_ns": 47.514
+        },
+        "stock-wide": {
+          "drain_ns": 6.673,
+          "fsync_ns": 7.141,
+          "mount_open_ns": 31.472,
+          "pwrite_ns": 22.421,
+          "total_ns": 70.763,
+          "work_ns": 29.465
+        }
+      },
+      "road_narrow_beats_stock_narrow": 0,
+      "road_wide_beats_stock_wide": 0,
+      "road_wide_wins": 4,
+      "stock_wide_wins": 3,
+      "workload": "permuted-1m"
+    },
+    {
+      "density": "dense",
+      "group_mib": 4,
+      "median_ms": {
+        "road-narrow": {
+          "drain_ns": 4.589,
+          "fsync_ns": 15.346,
+          "home_calls": 264,
+          "home_ns": 2.943,
+          "live_ns": 13.731,
+          "mount_open_ns": 86.737,
+          "pwrite_ns": 83.316,
+          "total_ns": 196.548,
+          "work_ns": 98.94
+        },
+        "road-wide": {
+          "drain_ns": 4.896,
+          "fsync_ns": 16.626,
+          "home_calls": 40,
+          "home_ns": 0.82,
+          "live_ns": 3.25,
+          "mount_open_ns": 97.55,
+          "pwrite_ns": 40.531,
+          "total_ns": 162.577,
+          "work_ns": 58.183
+        },
+        "stock-narrow": {
+          "drain_ns": 6.07,
+          "fsync_ns": 11.451,
+          "mount_open_ns": 31.005,
+          "pwrite_ns": 34.593,
+          "total_ns": 84.051,
+          "work_ns": 46.38
+        },
+        "stock-wide": {
+          "drain_ns": 7.167,
+          "fsync_ns": 10.441,
+          "mount_open_ns": 32.987,
+          "pwrite_ns": 21.673,
+          "total_ns": 79.636,
+          "work_ns": 35.602
+        }
+      },
+      "road_narrow_beats_stock_narrow": 0,
+      "road_wide_beats_stock_wide": 1,
+      "road_wide_wins": 4,
+      "stock_wide_wins": 2,
+      "workload": "sequential"
+    },
+    {
+      "density": "dense",
+      "group_mib": 16,
+      "median_ms": {
+        "road-narrow": {
+          "drain_ns": 4.603,
+          "fsync_ns": 9.303,
+          "home_calls": 258,
+          "home_ns": 3.046,
+          "live_ns": 13.432,
+          "mount_open_ns": 95.217,
+          "pwrite_ns": 82.808,
+          "total_ns": 192.894,
+          "work_ns": 93.139
+        },
+        "road-wide": {
+          "drain_ns": 4.174,
+          "fsync_ns": 9.69,
+          "home_calls": 34,
+          "home_ns": 0.7,
+          "live_ns": 2.579,
+          "mount_open_ns": 96.485,
+          "pwrite_ns": 31.179,
+          "total_ns": 142.584,
+          "work_ns": 41.286
+        },
+        "stock-narrow": {
+          "drain_ns": 7.554,
+          "fsync_ns": 6.972,
+          "mount_open_ns": 32.053,
+          "pwrite_ns": 31.977,
+          "total_ns": 80.627,
+          "work_ns": 39.546
+        },
+        "stock-wide": {
+          "drain_ns": 7.485,
+          "fsync_ns": 6.943,
+          "mount_open_ns": 27.4,
+          "pwrite_ns": 20.547,
+          "total_ns": 62.028,
+          "work_ns": 28.65
+        }
+      },
+      "road_narrow_beats_stock_narrow": 0,
+      "road_wide_beats_stock_wide": 0,
+      "road_wide_wins": 4,
+      "stock_wide_wins": 4,
+      "workload": "sequential"
+    },
+    {
+      "density": "dense",
+      "group_mib": 4,
+      "median_ms": {
+        "road-narrow": {
+          "drain_ns": 4.513,
+          "fsync_ns": 18.061,
+          "home_calls": 264,
+          "home_ns": 3.486,
+          "live_ns": 14.571,
+          "mount_open_ns": 100.3,
+          "pwrite_ns": 95.995,
+          "total_ns": 220.861,
+          "work_ns": 114.853
+        },
+        "road-wide": {
+          "drain_ns": 4.46,
+          "fsync_ns": 15.508,
+          "home_calls": 40,
+          "home_ns": 0.689,
+          "live_ns": 3.262,
+          "mount_open_ns": 100.043,
+          "pwrite_ns": 38.429,
+          "total_ns": 166.213,
+          "work_ns": 53.992
+        },
+        "stock-narrow": {
+          "drain_ns": 6.723,
+          "fsync_ns": 9.978,
+          "mount_open_ns": 27.076,
+          "pwrite_ns": 35.942,
+          "total_ns": 83.153,
+          "work_ns": 48.231
+        },
+        "stock-wide": {
+          "drain_ns": 6.051,
+          "fsync_ns": 8.945,
+          "mount_open_ns": 25.881,
+          "pwrite_ns": 21.357,
+          "total_ns": 63.09,
+          "work_ns": 30.441
+        }
+      },
+      "road_narrow_beats_stock_narrow": 0,
+      "road_wide_beats_stock_wide": 0,
+      "road_wide_wins": 4,
+      "stock_wide_wins": 3,
+      "workload": "permuted-1m"
+    },
+    {
+      "density": "dense",
+      "group_mib": 16,
+      "median_ms": {
+        "road-narrow": {
+          "drain_ns": 5.803,
+          "fsync_ns": 11.692,
+          "home_calls": 258,
+          "home_ns": 3.421,
+          "live_ns": 13.915,
+          "mount_open_ns": 119.8,
+          "pwrite_ns": 90.897,
+          "total_ns": 235.583,
+          "work_ns": 102.977
+        },
+        "road-wide": {
+          "drain_ns": 4.552,
+          "fsync_ns": 10.15,
+          "home_calls": 34,
+          "home_ns": 0.642,
+          "live_ns": 2.626,
+          "mount_open_ns": 101.341,
+          "pwrite_ns": 43.981,
+          "total_ns": 160.423,
+          "work_ns": 53.995
+        },
+        "stock-narrow": {
+          "drain_ns": 7.521,
+          "fsync_ns": 7.799,
+          "mount_open_ns": 31.78,
+          "pwrite_ns": 33.013,
+          "total_ns": 81.13,
+          "work_ns": 41.388
+        },
+        "stock-wide": {
+          "drain_ns": 8.416,
+          "fsync_ns": 9.537,
+          "mount_open_ns": 29.422,
+          "pwrite_ns": 18.787,
+          "total_ns": 68.424,
+          "work_ns": 29.96
+        }
+      },
+      "road_narrow_beats_stock_narrow": 0,
+      "road_wide_beats_stock_wide": 0,
+      "road_wide_wins": 4,
+      "stock_wide_wins": 3,
+      "workload": "permuted-1m"
+    }
+  ],
+  "quartets": 32,
+  "road_narrow_beats_stock_narrow": 0,
+  "road_wide_beats_stock_wide": 2,
+  "road_wide_wins": 32,
+  "rows": 128,
+  "stock_wide_wins": 26
+}
