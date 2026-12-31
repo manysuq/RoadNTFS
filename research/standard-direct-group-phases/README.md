@@ -1,0 +1,24 @@
+# Separate direct group call-site phase diagnostics
+
+Measurement-only projection from the previously qualified exact-primary metrics module, not a new writer, benchmark, or default. `stage.py` checks all 78 exact base file hashes, then modifies only `group.h` and `vfs.c`: 18 disjoint inclusive call-site timers, post-drain counters. Statement expression wraps each existing scalar call once, preserves its type/return/short-circuit, same lock order, actual lower BIO/callback, live native compare and full checked fence. Void wrappers run one original successful route's lease release and no added I/O. Counters protected by the same outer writer serialization; ordinary error flow retained. No timing is used for authority, no tuning of submitted/acknowledged I/O or removal of any check.
+
+Exact manifest SHA `2ebca2d49e1396369e5b19eedfa1f9e3beab9dda7c63a09acf9008fd5a7c1dba`; successful signed 7.3.8 Kbuild module `e8994c5e35a67cced63cae72770f7ccdddc863d024ab48b5a83d302039785b7d`. Inherited Rust objtool diagnostic only; no new frame-size warning. Actual local own-frame reservation of inlined VFS write 208→216 bytes, fence 88→104 bytes, fsync wrapper 56 unchanged; this is **not** a total kernel/VFS/IRQ stack certification. New fields 288 bytes in mount-local state, parameter flags unchanged. No real disk, no production/default, no E2/strict/witness authority.
+
+**39/39 actual synthetic rows.** Twelve unchanged ordinary negative/positive no-write and actual WRITE/FLUSH EIO regressions (both densities × both comparison settings × 3 cases), 6 exact pairs, all expected terminal errors and original raw/native/stock RO/fresh direct no-write admission, no false ACK. Three separate seq sparse g128 smoke rows, then 24 diagnostic rows (8 matching triples one each), same ordinary exact checks and parent/completion/fence totals across both Road comparison settings, all exact whole raw and independent native readbacks. No time comparison with older normal benchmark, one diagnostic observation per cell. `measure.py` requires all nine request phases exactly once per pwrite and all nine fence phases exactly once per checked group, positive measured elapsed, nonoverlap sum <= corresponding guest syscall wall. `collect.py` checks pair equality, exact module and loaded flags, and accounts work wall exactly, including guest syscall and work residual. Control/census/live times are *nested* in inclusive categories, not counted twice.
+
+Primary diagnostic per-cell warm work and nonoverlapping major categories in ms (rounding), and nested proof other:
+
+| Density | Work | g | work | proof | map | actual iomap | checked flush | proof other |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| sparse | seq | 4 | 127.949 | 48.056 | 28.932 | 31.470 | 11.940 | 17.121 |
+| sparse | seq | 128 | 105.272 | 31.394 | 21.649 | 43.559 | 3.104 | 13.149 |
+| sparse | random | 4 | 168.566 | 81.605 | 32.066 | 34.373 | 13.519 | 29.016 |
+| sparse | random | 128 | 127.154 | 57.015 | 25.291 | 35.990 | 2.759 | 23.997 |
+| dense | seq | 4 | 140.253 | 75.387 | 21.648 | 28.829 | 8.544 | 13.229 |
+| dense | seq | 128 | 94.737 | 32.636 | 21.622 | 32.061 | 2.520 | 12.457 |
+| dense | random | 4 | 301.618 | 183.221 | 36.166 | 57.799 | 15.495 | 32.671 |
+| dense | random | 128 | 141.560 | 61.964 | 25.825 | 42.585 | 5.264 | 23.780 |
+
+Remaining proof-other 12.457–32.671 ms cannot all be attributed to home, includes identity and cached map admission. Map outside current live native capture/derive/compare 1.928–9.083 ms. Device/cache 1.724–2.765ms and completion hook 0.144–0.401ms small. Dense g4 census remains 44–106ms; no omission warranted, even for narrow conditional NORMAL. Actual synchronous iomap wait 28.829–57.799ms, not a pure CPU or device-only measurement, cannot be skipped or called latency of real storage. Next separate bounded home comparator candidate: same independent current coherent `sb_bread` exact byte equality, compare immutable boot 512B/control group/native FILE home/clean guards without redundant intermediate scratch copies, same per-block order/range/error and fresh live FILE capture. Require explicit experimental flags, original scalar shadow and actual expected-copy mismatch for each candidate block, full EIO and same-cadence comparison. If it doesn't establish a gain, reject; no reuse of prior content cert or repetition of already rejected equality-only MFT primitive.
+
+All raw timings and checks `results.json` SHA `40b4c440df0820aa6581e41e77957013c62e96656a4e8ef3ba0e378a905a887a`, `summary.json` SHA `31c563d387ca86c044a3c57ec1bcf5e6330adcad74c38ab7e6e3036d1c45cdce`. Full regression/smoke/matrix consoles, manifest/Kbuild and exact sources archive `direct-group-callsite-phases-evidence.tar.zst`, SHA `e99b88281ba8419fc22182cbbd92410deb4213d00e68b8688e468e84001be949`, Library `libfile_fde3_f-013a98f89a1481919ebd33fe966c3d77_7fcb90b2e6a8819190102869daee5a3b`. This remains independent of the normal 72-row benchmark.
