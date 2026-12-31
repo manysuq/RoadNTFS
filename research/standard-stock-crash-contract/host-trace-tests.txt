@@ -1,0 +1,12 @@
+test_case_builder (__main__.Test.test_case_builder) ... ok
+test_disallow_links (__main__.Test.test_disallow_links) ... ok
+test_flush_barrier (__main__.Test.test_flush_barrier) ... ok
+test_invalid_headers_and_flags (__main__.Test.test_invalid_headers_and_flags) ... ok
+test_parse_replay (__main__.Test.test_parse_replay) ... ok
+test_random_replay_independent_sector_oracle (__main__.Test.test_random_replay_independent_sector_oracle) ... ok
+test_torn (__main__.Test.test_torn) ... ok
+
+----------------------------------------------------------------------
+Ran 7 tests in 0.509s
+
+OK
