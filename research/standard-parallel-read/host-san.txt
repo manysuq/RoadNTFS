@@ -1,0 +1,3 @@
+gcc (GCC) 16.1.1 20260430
+dccd82d82f944279f5fbc0c0ce1e64b55eae5d512517677564969434cbc6d966  research/standard-parallel-read/lease_test.c
+PARALLEL_READ_HOST_LEASE 400 actual concurrent cases PASS (model only)
