@@ -1,0 +1,6 @@
+Synthetic RO diagnostic archive: ro-iomap-phase-evidence.tar.zst
+Library ID: libfile_fde3_f-1e05d02c25288191b27bf5fe88ab1e93_7fcb90b2e6a8819190102869daee5a3b
+Archive SHA256: d82ed90571e0178a60b07b24444dc8bf72cd724b73667940a432f52ac8a9e54a
+Results SHA256: c071d31e87252c2e510fd964a0f8097f13aa97ce18126126288f86778fbbc989
+Instrumented module: 244b2ca3891d3e6f72352447ceb01af8c70054b91072de9ccd877d1be12d1650
+13/13 actual physically RO native/raw qualified, no writes, wall phases only. Map proof 1.2–3.4%; iomap call 94–96%. Preserve proof, not primary latency bottleneck.
