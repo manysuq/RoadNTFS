@@ -1,0 +1,2 @@
+cc (GCC) 16.1.1 20260430
+INITIAL_CONTROL_ORDER 38 exact distinct slots, original H/D/C order, 32+6 wave and invalid index PASS
