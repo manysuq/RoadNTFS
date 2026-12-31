@@ -1,0 +1,326 @@
+{
+  "counts": {
+    "road-bounded": {
+      "ack": 594,
+      "bounded_home": 8622,
+      "callbacks": 4632,
+      "fence_pages": 104448,
+      "full": 1782,
+      "live_attempts": 10404,
+      "pages": 52224,
+      "parent_bio": 4632,
+      "physical_flush": 594,
+      "receipts": 4608,
+      "rows": 24
+    },
+    "road-primary": {
+      "ack": 594,
+      "bounded_home": 8622,
+      "callbacks": 4632,
+      "fence_pages": 104448,
+      "full": 1782,
+      "live_attempts": 10404,
+      "pages": 52224,
+      "parent_bio": 4632,
+      "physical_flush": 594,
+      "receipts": 4608,
+      "rows": 24
+    }
+  },
+  "expected_module": "52eb13a610a35a757862383da4b17895308e2a81c50209cb79aaa3702f909f2a",
+  "median_cells": [
+    {
+      "density": "sparse",
+      "fsync_group": 4,
+      "median_ms": {
+        "ntfs3-direct": {
+          "drain_ns": 7.098,
+          "fsync_ns": 34.845,
+          "mount_open_ns": 51.525,
+          "pwrite_ns": 41.979,
+          "total_ns": 150.828,
+          "work_ns": 77.328,
+          "work_plus_drain_ns": 84.426
+        },
+        "road-bounded": {
+          "drain_ns": 4.315,
+          "fsync_ns": 63.32,
+          "mount_open_ns": 65.207,
+          "pwrite_ns": 186.941,
+          "total_ns": 386.762,
+          "work_ns": 250.674,
+          "work_plus_drain_ns": 257.66
+        },
+        "road-primary": {
+          "drain_ns": 4.148,
+          "fsync_ns": 34.882,
+          "mount_open_ns": 71.754,
+          "pwrite_ns": 102.887,
+          "total_ns": 214.333,
+          "work_ns": 134.298,
+          "work_plus_drain_ns": 138.446
+        }
+      },
+      "primary_wins": 3,
+      "stock_wins": 3,
+      "workload": "sequential"
+    },
+    {
+      "density": "sparse",
+      "fsync_group": 128,
+      "median_ms": {
+        "ntfs3-direct": {
+          "drain_ns": 7.2,
+          "fsync_ns": 9.393,
+          "mount_open_ns": 32.725,
+          "pwrite_ns": 30.063,
+          "total_ns": 84.467,
+          "work_ns": 39.748,
+          "work_plus_drain_ns": 48.14
+        },
+        "road-bounded": {
+          "drain_ns": 5.349,
+          "fsync_ns": 10.036,
+          "mount_open_ns": 91.335,
+          "pwrite_ns": 191.016,
+          "total_ns": 296.687,
+          "work_ns": 202.926,
+          "work_plus_drain_ns": 209.284
+        },
+        "road-primary": {
+          "drain_ns": 5.099,
+          "fsync_ns": 11.013,
+          "mount_open_ns": 88.07,
+          "pwrite_ns": 112.742,
+          "total_ns": 233.287,
+          "work_ns": 123.648,
+          "work_plus_drain_ns": 129.347
+        }
+      },
+      "primary_wins": 3,
+      "stock_wins": 3,
+      "workload": "sequential"
+    },
+    {
+      "density": "sparse",
+      "fsync_group": 4,
+      "median_ms": {
+        "ntfs3-direct": {
+          "drain_ns": 6.671,
+          "fsync_ns": 29.557,
+          "mount_open_ns": 28.313,
+          "pwrite_ns": 30.038,
+          "total_ns": 94.99,
+          "work_ns": 58.286,
+          "work_plus_drain_ns": 64.957
+        },
+        "road-bounded": {
+          "drain_ns": 3.966,
+          "fsync_ns": 101.488,
+          "mount_open_ns": 62.829,
+          "pwrite_ns": 321.957,
+          "total_ns": 496.438,
+          "work_ns": 424.076,
+          "work_plus_drain_ns": 428.133
+        },
+        "road-primary": {
+          "drain_ns": 3.949,
+          "fsync_ns": 49.245,
+          "mount_open_ns": 57.055,
+          "pwrite_ns": 139.375,
+          "total_ns": 253.915,
+          "work_ns": 186.808,
+          "work_plus_drain_ns": 193.026
+        }
+      },
+      "primary_wins": 3,
+      "stock_wins": 3,
+      "workload": "random"
+    },
+    {
+      "density": "sparse",
+      "fsync_group": 128,
+      "median_ms": {
+        "ntfs3-direct": {
+          "drain_ns": 7.031,
+          "fsync_ns": 8.262,
+          "mount_open_ns": 26.872,
+          "pwrite_ns": 27.755,
+          "total_ns": 74.61,
+          "work_ns": 36.286,
+          "work_plus_drain_ns": 47.22
+        },
+        "road-bounded": {
+          "drain_ns": 4.004,
+          "fsync_ns": 8.027,
+          "mount_open_ns": 68.373,
+          "pwrite_ns": 297.136,
+          "total_ns": 378.793,
+          "work_ns": 305.443,
+          "work_plus_drain_ns": 309.447
+        },
+        "road-primary": {
+          "drain_ns": 3.638,
+          "fsync_ns": 7.155,
+          "mount_open_ns": 51.109,
+          "pwrite_ns": 131.513,
+          "total_ns": 194.581,
+          "work_ns": 139.007,
+          "work_plus_drain_ns": 142.645
+        }
+      },
+      "primary_wins": 3,
+      "stock_wins": 3,
+      "workload": "random"
+    },
+    {
+      "density": "dense",
+      "fsync_group": 4,
+      "median_ms": {
+        "ntfs3-direct": {
+          "drain_ns": 5.616,
+          "fsync_ns": 17.813,
+          "mount_open_ns": 28.561,
+          "pwrite_ns": 24.181,
+          "total_ns": 78.597,
+          "work_ns": 43.736,
+          "work_plus_drain_ns": 49.379
+        },
+        "road-bounded": {
+          "drain_ns": 4.921,
+          "fsync_ns": 129.18,
+          "mount_open_ns": 93.647,
+          "pwrite_ns": 202.586,
+          "total_ns": 422.832,
+          "work_ns": 332.04,
+          "work_plus_drain_ns": 337.258
+        },
+        "road-primary": {
+          "drain_ns": 3.923,
+          "fsync_ns": 57.881,
+          "mount_open_ns": 94.295,
+          "pwrite_ns": 94.923,
+          "total_ns": 265.644,
+          "work_ns": 153.059,
+          "work_plus_drain_ns": 157.57
+        }
+      },
+      "primary_wins": 3,
+      "stock_wins": 3,
+      "workload": "sequential"
+    },
+    {
+      "density": "dense",
+      "fsync_group": 128,
+      "median_ms": {
+        "ntfs3-direct": {
+          "drain_ns": 6.971,
+          "fsync_ns": 6.593,
+          "mount_open_ns": 28.664,
+          "pwrite_ns": 25.852,
+          "total_ns": 70.907,
+          "work_ns": 33.875,
+          "work_plus_drain_ns": 41.326
+        },
+        "road-bounded": {
+          "drain_ns": 4.445,
+          "fsync_ns": 13.211,
+          "mount_open_ns": 102.838,
+          "pwrite_ns": 173.346,
+          "total_ns": 309.101,
+          "work_ns": 186.816,
+          "work_plus_drain_ns": 194.895
+        },
+        "road-primary": {
+          "drain_ns": 4.212,
+          "fsync_ns": 10.41,
+          "mount_open_ns": 89.019,
+          "pwrite_ns": 76.879,
+          "total_ns": 175.815,
+          "work_ns": 88.135,
+          "work_plus_drain_ns": 92.22
+        }
+      },
+      "primary_wins": 3,
+      "stock_wins": 3,
+      "workload": "sequential"
+    },
+    {
+      "density": "dense",
+      "fsync_group": 4,
+      "median_ms": {
+        "ntfs3-direct": {
+          "drain_ns": 6.401,
+          "fsync_ns": 21.44,
+          "mount_open_ns": 28.951,
+          "pwrite_ns": 26.305,
+          "total_ns": 86.503,
+          "work_ns": 50.172,
+          "work_plus_drain_ns": 56.101
+        },
+        "road-bounded": {
+          "drain_ns": 4.313,
+          "fsync_ns": 219.136,
+          "mount_open_ns": 141.534,
+          "pwrite_ns": 363.65,
+          "total_ns": 713.788,
+          "work_ns": 583.392,
+          "work_plus_drain_ns": 587.704
+        },
+        "road-primary": {
+          "drain_ns": 4.509,
+          "fsync_ns": 105.125,
+          "mount_open_ns": 91.434,
+          "pwrite_ns": 158.837,
+          "total_ns": 359.741,
+          "work_ns": 263.561,
+          "work_plus_drain_ns": 267.688
+        }
+      },
+      "primary_wins": 3,
+      "stock_wins": 3,
+      "workload": "random"
+    },
+    {
+      "density": "dense",
+      "fsync_group": 128,
+      "median_ms": {
+        "ntfs3-direct": {
+          "drain_ns": 6.072,
+          "fsync_ns": 9.686,
+          "mount_open_ns": 30.53,
+          "pwrite_ns": 25.227,
+          "total_ns": 71.152,
+          "work_ns": 35.223,
+          "work_plus_drain_ns": 41.295
+        },
+        "road-bounded": {
+          "drain_ns": 4.944,
+          "fsync_ns": 12.806,
+          "mount_open_ns": 92.549,
+          "pwrite_ns": 292.502,
+          "total_ns": 402.648,
+          "work_ns": 306.051,
+          "work_plus_drain_ns": 311.123
+        },
+        "road-primary": {
+          "drain_ns": 4.374,
+          "fsync_ns": 9.352,
+          "mount_open_ns": 89.994,
+          "pwrite_ns": 136.589,
+          "total_ns": 241.536,
+          "work_ns": 146.643,
+          "work_plus_drain_ns": 151.017
+        }
+      },
+      "primary_wins": 3,
+      "stock_wins": 3,
+      "workload": "random"
+    }
+  ],
+  "metrics_only": false,
+  "primary_wins": 24,
+  "rows": 72,
+  "stock_wins": 24,
+  "triples": 24
+}

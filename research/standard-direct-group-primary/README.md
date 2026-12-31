@@ -46,3 +46,24 @@ The six missing dense/bounded primary cases were rerun with **both** diagnostic 
 Separate actual late native LogFile byte negative **8/8** (two densities, both proof arms, both loaded comparison settings). Only one last LogFile byte changed in the disposable input before boot; independently resolved offset 69,206,015. Native record and file oracle exact; no successful mount/admission, zero guest write sectors/flush, whole contaminated input image unchanged. This establishes that the primary log comparator itself rejects this condition without depending on the redundant scalar diagnostic. Not power-cut recovery.
 
 `qualified-results.json` SHA-256 `f2707d01bf27916cb5265833510ccfa4710d7dc2e482eaadb5fdbee98dbd059e`; collector SHA `a47b4ea7742a24d9815e5e7a0a3f7c64479f3a42fb5aba35bc859b9d0b0efc30`. Durable archive of exact pinned build, verified package fingerprints, source/harness, resumed console rows and collector: `direct-group-primary-resumed-qualification.tar.zst`, SHA `1a89e44ceb1a1eb6ca5b9bf343a9ebf80c145ecb176b6aff552e5a81bd0b70d8`, Library `libfile_fde3_f-632ae60d14888191a613558df7061ca8_7fcb90b2e6a8819190102869daee5a3b`. This supersedes the owner pause's missing qualification cases, **no performance timing claim yet**. Next ordinary same-module bounded diagnostic duplicate versus bounded exact primary versus stock ntfs3 with matched group cadence and fresh seed, then independent metrics-only projection. No default, main, E2, strict authority or real-device testing.
+
+## Same-module matched primary performance (all ordinary qualification complete)
+
+72/72 timed ordinary synthetic runs, 24 counterbalanced three-arm triples (3 trials per cell), separate 3/3 smoke excluded from medians. Both Road variants use the byte-identical previously qualified module `52eb13a6…`, bounded conditional NORMAL group, **same explicit fsync cadence**, actual loaded primary/shadow flags, same checked completion/fence and native live proof counts. Sequential 128×128 KiB (16 MiB); pseudo-random 256×4 KiB (1 MiB) fixed distinct offsets. Each triple uses equal fresh seed and payload. The stock ntfs3 arm has ordinary native metadata/mtime/ctime and different final close flush, so this is not equal strict/crash persistence or whole metadata equivalence to the deliberately narrow Road stage. All native target/control/bitmap/reserve and stock physically read-only reopen checks passed; the Road whole images are independently exact and pairwise identical; no kernel warning/BUG.
+
+Warm work median ms (actual pwrite/fsync work, **mount/open and drain separately** in summary):
+
+| Density | Work | fsync interval (calls) | Bounded shadow | Bounded exact primary | stock ntfs3 |
+|---|---|---:|---:|---:|---:|
+| sparse | seq 16 MiB | 4 | 250.674 | 134.298 | 77.328 |
+| sparse | seq 16 MiB | 128 | 202.926 | 123.648 | 39.748 |
+| sparse | random 1 MiB | 4 | 424.076 | 186.808 | 58.286 |
+| sparse | random 1 MiB | 128 | 305.443 | 139.007 | 36.286 |
+| dense | seq 16 MiB | 4 | 332.040 | 153.059 | 43.736 |
+| dense | seq 16 MiB | 128 | 186.816 | 88.135 | 33.875 |
+| dense | random 1 MiB | 4 | 583.392 | 263.561 | 50.172 |
+| dense | random 1 MiB | 128 | 306.051 | 146.643 | 35.223 |
+
+Primary beats the diagnostic duplicate in **24/24** matched trial pairs; cell median speedups 1.64–2.27×. Stock beats primary in **24/24**; no parity or production speed claim. Both Road arms **independently** have identical 4,608 accepted DATA requests, 594 explicit ACKs/physical flushes, 4,632 parent BIO/callbacks, 52,224 pages, 1,782 full native proofs plus 8,622 exact live home/control proofs, 10,404 fresh live native observations, and 104,448 touched-page fence map checks. No change of acknowledgement boundary, no reuse of prior content certificate, no disabled primary comparison. Removing diagnostic duplicates intentionally removes extra cross-check redundancy; not a claim that arbitrary hardware or implementation faults are equivalently detected. Timings are only for these synthetic QEMU fixtures.
+
+`bench-results.json` SHA `0f04bc85c6bf941f115cd1eda1df278adfebda9ebc7efb91d16e66b99fe1063f`, `bench-summary.json` SHA `a734c35d864a80caabf983b11f3dd66bbfd2bf1bcb773fa20479b4a17efbef08`, independent `collect_bench.py` SHA `b21bbf77d62ea3e21f4e8d73546416c7ab28641269aa6ec07fae44aa2d84cfbc`. Raw complete smoke/matrix console, per-request timings and source artifact `direct-group-primary-matched-benchmark.tar.zst`, SHA `32e0fe1be70002e427782507d58871816f54599e25457845c5934f76bc5dfc6c`, Library `libfile_fde3_f-e035e25e6a088191905bbb00c8e27c0c_7fcb90b2e6a8819190102869daee5a3b`. Separate metrics-only projection (same pinned sources, read-only post-drain counters) next; no default/main or real-device changes.
