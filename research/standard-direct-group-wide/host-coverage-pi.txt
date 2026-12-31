@@ -1,0 +1,5 @@
+all cap [1,256], each legal contiguous range, duplicates and tails: 2829056
+invalid cap/range/overflow and every late-overlap refusal: 255
+20000 deterministic split/reordered callback histories: callbacks=79920 error=3902 partial=5000
+256 single-page BIOs reversed; all 256 individual missing-page probes
+WIDE_HOST_COVERAGE_PASS
